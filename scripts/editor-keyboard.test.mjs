@@ -1,55 +1,98 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chromium } from 'playwright-core';
+import { startAskFixture } from './ask-browser-fixture.mjs';
 
-const origin = process.env.BIO_TEST_ORIGIN || 'http://127.0.0.1:5173';
+test('Python editor', { timeout: 180_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  await t.test('new exercises open blank and an existing Python draft survives until explicitly cleared', async () => {
+    const { page, visit, context } = await app.session('keyboard', { width: 1200, height: 800 });
+    try {
+      const loadExercise = (id) => visit(`/practice/${id}`);
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      const contents = () => editor.locator('.cm-line').allTextContents();
+      const run = page.getByRole('button', { name: 'Run', exact: true });
+      const submit = page.getByRole('button', { name: 'Submit', exact: true });
+      const clear = page.getByRole('button', { name: 'Clear code', exact: true });
 
-test('Tab indents Python selections, undo restores them, and Escape then Tab leaves the editor', async () => {
-  const browser = await chromium.launch({ channel: 'chrome' });
-  try {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    const lines = ['a = 1', 'b = 2', 'c = 3'];
-    await page.addInitScript((source) => localStorage.setItem('bio-tutor:python-draft:longest-run', source), lines.join('\n'));
-    await page.goto(new URL('/practice/longest-run', origin).href);
-    const editor = page.getByRole('textbox', { name: 'Python editor' });
-    const contents = () => editor.locator('.cm-line').allTextContents();
-    const focused = () => editor.evaluate((element) => document.activeElement === element);
-    await editor.focus();
-    assert.deepEqual(await contents(), lines);
-    const helpId = await editor.getAttribute('aria-describedby');
-    assert.match(await page.locator(`[id="${helpId}"]`).innerText(), /Esc then Tab to leave/);
+      await loadExercise('longest-run');
+      await editor.waitFor();
+      assert.deepEqual(await contents(), ['']);
+      assert.equal(await run.isDisabled(), true);
+      assert.equal(await submit.isDisabled(), true);
+      assert.equal(await clear.isDisabled(), true);
 
-    await page.keyboard.press('Tab');
-    assert.equal(await focused(), true);
-    assert.deepEqual(await contents(), ['    a = 1', ...lines.slice(1)]);
-    await page.keyboard.press('Shift+Tab');
-    assert.deepEqual(await contents(), lines);
+      await editor.focus();
+      await page.keyboard.insertText('text = input().strip()');
+      assert.equal(await run.isEnabled(), true);
+      assert.equal(await submit.isEnabled(), true);
 
-    await page.keyboard.press('Home');
-    await page.keyboard.press('Shift+ArrowRight');
-    await page.keyboard.press('Tab');
-    assert.deepEqual(await contents(), ['    a = 1', ...lines.slice(1)]);
-    await page.keyboard.press('Shift+Tab');
-    assert.deepEqual(await contents(), lines);
+      await loadExercise('deck-translator');
+      await editor.waitFor();
+      assert.deepEqual(await contents(), ['']);
+      await loadExercise('longest-run');
+      await editor.getByText('input', { exact: true }).waitFor();
+      assert.deepEqual(await contents(), ['text = input().strip()']);
+      await clear.click();
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      assert.deepEqual(await contents(), ['text = input().strip()']);
+      await clear.click();
+      await page.getByRole('button', { name: 'Clear', exact: true }).click();
+      assert.deepEqual(await contents(), ['']);
+      await page.reload();
+      await editor.waitFor();
+      assert.deepEqual(await contents(), ['']);
+      assert.equal(await submit.isDisabled(), true);
+    } finally {
+      await context.close();
+    }
+  });
 
-    await page.keyboard.press('Home');
-    await page.keyboard.press('Shift+ArrowDown');
-    await page.keyboard.press('Shift+ArrowDown');
-    await page.keyboard.press('Tab');
-    const block = ['    a = 1', '    b = 2', 'c = 3'];
-    assert.deepEqual(await contents(), block);
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await focused(), true);
-    assert.deepEqual(await contents(), lines);
-    await page.keyboard.press('ControlOrMeta+z');
-    assert.deepEqual(await contents(), block);
+  await t.test('Tab indents Python selections, undo restores them, and Escape then Tab leaves the editor', async () => {
+    const { page, visit, context } = await app.session('keyboard', { width: 1200, height: 800 });
+    try {
+      const lines = ['a = 1', 'b = 2', 'c = 3'];
+      await page.addInitScript((source) => localStorage.setItem('bio-tutor:account:v2:keyboard:draft:longest-run', source), lines.join('\n'));
+      await visit('/practice/longest-run');
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      const contents = () => editor.locator('.cm-line').allTextContents();
+      const focused = () => editor.evaluate((element) => document.activeElement === element);
+      await editor.focus();
+      assert.deepEqual(await contents(), lines);
+      const helpId = await editor.getAttribute('aria-describedby');
+      assert.match(await page.locator(`[id="${helpId}"]`).innerText(), /Esc then Tab to leave/);
 
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Tab');
-    assert.equal(await focused(), false);
-    assert.ok(await page.evaluate(() => document.activeElement !== document.body));
-    assert.deepEqual(await contents(), block);
-  } finally {
-    await browser.close();
-  }
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(), true);
+      assert.deepEqual(await contents(), ['    a = 1', ...lines.slice(1)]);
+      await page.keyboard.press('Shift+Tab');
+      assert.deepEqual(await contents(), lines);
+
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('Tab');
+      assert.deepEqual(await contents(), ['    a = 1', ...lines.slice(1)]);
+      await page.keyboard.press('Shift+Tab');
+      assert.deepEqual(await contents(), lines);
+
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Tab');
+      const block = ['    a = 1', '    b = 2', 'c = 3'];
+      assert.deepEqual(await contents(), block);
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await focused(), true);
+      assert.deepEqual(await contents(), lines);
+      await page.keyboard.press('ControlOrMeta+z');
+      assert.deepEqual(await contents(), block);
+
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(), false);
+      assert.ok(await page.evaluate(() => document.activeElement !== document.body));
+      assert.deepEqual(await contents(), block);
+    } finally {
+      await context.close();
+    }
+  });
 });

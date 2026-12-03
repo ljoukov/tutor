@@ -42,10 +42,11 @@ async function request(operation: string, apiKey: string, body: object): Promise
 	return response.json();
 }
 
-export async function startGoogleSignIn(apiKey: string, continueUri: URL) {
+export async function startGoogleSignIn(apiKey: string, continueUri: URL, sessionId?: string) {
 	const result = authUriResponse.parse(await request('accounts:createAuthUri', apiKey, {
 		continueUri: continueUri.href,
 		providerId: googleProvider,
+		...(sessionId && { sessionId }),
 		authFlowType: 'CODE_FLOW',
 		oauthScope: 'profile',
 		customParameter: { prompt: 'select_account' }
@@ -53,21 +54,22 @@ export async function startGoogleSignIn(apiKey: string, continueUri: URL) {
 	const authorization = new URL(result.authUri);
 	const state = authorization.searchParams.get('state');
 	if (authorization.origin !== 'https://accounts.google.com' || authorization.username ||
-		authorization.password || !state) {
+		authorization.password || !state || (sessionId && result.sessionId !== sessionId)) {
 		throw new Error('Invalid Google authorization URI');
 	}
 	return { authorization, sessionId: result.sessionId, state };
 }
 
-export async function finishGoogleSignIn(apiKey: string, requestUri: URL, sessionId: string) {
+export async function exchangeGoogleSignIn(apiKey: string, requestUri: URL, sessionId: string) {
 	const result = signInResponse.parse(await request('accounts:signInWithIdp', apiKey, {
 		requestUri: requestUri.href,
 		sessionId,
 		returnSecureToken: true
 	}));
-	return learnerSchema.parse({
+	const learner = learnerSchema.parse({
 		id: result.localId,
 		name: (result.displayName?.trim() || result.firstName?.trim() || result.email.split('@')[0]).slice(0, 160),
 		email: result.email
 	});
+	return { learner, idToken: result.idToken };
 }

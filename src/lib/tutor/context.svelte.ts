@@ -1,4 +1,5 @@
 import { createContext } from 'svelte';
+import { noteStudyEvent } from '#lib/activity/events.js';
 import type { TutorPracticeRequest } from './protocol';
 
 interface ExerciseContext {
@@ -8,37 +9,37 @@ interface ExerciseContext {
   runOutput: string;
 }
 
+interface WrittenContext {
+  writtenId: string;
+  answer: string;
+}
+
 export interface RunContext {
   label: string;
   code: string;
   runOutput: string;
 }
 
-interface Turn {
-  id: number;
+export interface Turn {
+  id: string;
   request: TutorPracticeRequest;
   reply: string;
   status: 'pending' | 'failed' | 'answered';
   error: string;
   caseLabel?: string;
+  contextLabel?: string;
 }
 
 export class Conversation {
   turns = $state<Turn[]>([]);
   draft = $state('');
-  nextId = 1;
-
-  append(request: TutorPracticeRequest, caseLabel?: string) {
-    const id = this.nextId++;
-    if (this.turns.length >= 32) this.turns.shift();
-    this.turns.push({ id, request, reply: '', status: 'pending', error: '', caseLabel });
-    return this.turns[this.turns.length - 1];
-  }
+  constructor(readonly id: string) {}
 }
 
 class AskState {
   open = $state(false);
   exercise = $state<(() => ExerciseContext) | null>(null);
+  written = $state<(() => WrittenContext) | null>(null);
   run = $state.raw<RunContext | null>(null);
   trigger: HTMLElement | null = null;
 
@@ -47,8 +48,16 @@ class AskState {
     return () => { if (this.exercise === read) this.exercise = null; };
   }
 
+  attachWritten(read: () => WrittenContext) {
+    this.written = read;
+    return () => { if (this.written === read) this.written = null; };
+  }
+
   show() {
-    if (!this.open) this.trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!this.open) {
+      this.trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      noteStudyEvent('askOpen');
+    }
     this.open = true;
   }
 

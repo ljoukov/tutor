@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
-	import { Search } from '@lucide/svelte';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Search from '@lucide/svelte/icons/search';
+	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import PapersEntry from '#lib/components/sections/PapersEntry.svelte';
 	import { papers } from '#lib/curriculum/papers.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const lock = getPaperLock();
 	const newestFirst = [...papers].sort((a, b) => b.year - a.year);
 	let search = $state('');
 	const words = $derived(search.toLowerCase().trim().split(/\s+/).filter(Boolean));
@@ -29,15 +32,15 @@
 </script>
 
 <svelte:head>
-	<title>Past papers · BIO</title>
+	<title>Paper practice · BIO</title>
 	<meta name="description" content="British Informatics Olympiad Round One question papers, mark schemes and topics by year." />
 </svelte:head>
 
 <div class="page paper-archive">
 	<header>
 		<div>
-			<h1>Past papers</h1>
-			<p>Round One · {newestFirst.at(-1)?.year}–{newestFirst[0]?.year}</p>
+			<h1>Paper practice</h1>
+			<p>Round One · 3 hours · {newestFirst.at(-1)?.year}–{newestFirst[0]?.year}</p>
 		</div>
 		<div class="tools">
 			<label>
@@ -50,11 +53,14 @@
 			</select>
 		</div>
 	</header>
+	{#if lock.active}
+		<p class="resume"><a class="button" href={`/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper <ArrowRight size={16} aria-hidden="true" /></a></p>
+	{/if}
 
 	{#if visible.length}
 		<div class="papers">
 			{#each visible as paper (paper.year)}
-				<PapersEntry {paper} related={data.related} />
+				<PapersEntry {paper} related={data.related} writtenParts={data.writtenParts} />
 			{/each}
 		</div>
 	{:else}
@@ -65,6 +71,7 @@
 <style>
 	header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .85rem 1.2rem; padding-block-end: 1rem; }
 	header p { color: var(--muted); margin-top: .42rem; font-size: .94rem; }
+	.resume { margin-bottom: .75rem; }
 	.tools { display: flex; gap: .45rem; max-width: 100%; }
 	.tools label { position: relative; min-width: 0; }
 	.tools label :global(svg) { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }

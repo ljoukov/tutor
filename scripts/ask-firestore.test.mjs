@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { createServer } from 'vite';
+
+// Run against a local Firestore emulator with FIRESTORE_EMULATOR_HOST=127.0.0.1:8080.
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+
+test('Firestore keeps Ask threads private, resumable, and safe to retry', {
+  skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a local emulator.',
+  timeout: 60_000
+}, async (t) => {
+  assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
+  process.env.GCP_PROJECT_ID = 'demo-bio-threads';
+  process.env.FIRESTORE_DATABASE_ID = 'tutor';
+  const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true } });
+  t.after(() => vite.close());
+  const store = await vite.ssrLoadModule('/src/lib/server/ask-store.ts');
+  const account = 'qa-' + randomUUID();
+  const other = 'qa-' + randomUUID();
+  const scope = 'exercise/longest-run';
+  const empty = await store.readThreadView(account, scope);
+  const thread = empty.activeId;
+  assert.deepEqual(empty.threads, []);
+  assert.deepEqual(empty.turns, []);
+  assert.equal((await store.readThreadView(account, scope)).activeId, thread);
+  const noChange = await store.changeThread(account, scope, 'new', randomUUID());
+  assert.equal(noChange.activeId, thread);
+
+  const firstId = randomUUID();
+  const original = { questionId: 'longest-run', action: 'ask', text: 'Why did my test fail?', code: 'print(3)', runOutput: 'Expected: 2; output: 3' };
+  const reserve = () => store.beginAskTurn(account, scope, thread, firstId, original, 'Example 1');
+  const competing = await Promise.all([reserve(), reserve()]);
+  assert.deepEqual(competing.map((result) => result.kind).sort(), ['busy', 'claimed']);
+  const reservation = competing.find((result) => result.kind === 'claimed');
+  await store.failAskTurn(account, scope, thread, firstId, reservation.lease);
+  assert.equal((await store.readThreadView(account, scope)).turns[0].status, 'failed');
+  const retry = await store.beginAskTurn(account, scope, thread, firstId, { ...original, code: 'print(9)' });
+  assert.equal(retry.kind, 'claimed');
+  assert.equal(retry.request.code, original.code);
+  assert.equal(await store.completeAskTurn(account, scope, thread, firstId, reservation.lease, 'Obsolete reply'), false);
+  const reply = 'Which input gives a different result?';
+  assert.equal(await store.completeAskTurn(account, scope, thread, firstId, retry.lease, reply), true);
+  assert.deepEqual(await reserve(), { kind: 'answered', reply });
+
+  const secondId = randomUUID();
+  const second = await store.beginAskTurn(account, scope, thread, secondId, {
+    questionId: 'longest-run', action: 'ask', text: 'What about this version?', code: 'print(4)'
+  });
+  assert.equal(second.kind, 'claimed');
+  assert.equal(second.request.code, 'print(4)');
+  assert.ok(second.request.history.some((message) => message.text.includes(reply)));
+  await store.completeAskTurn(account, scope, thread, secondId, second.lease, 'Which case did you run?');
+
+  const saved = await store.readThreadView(account, scope);
+  assert.equal(saved.threads.length, 1);
+  assert.equal(saved.threads[0].turnCount, 2);
+  assert.deepEqual(saved.turns.map((turn) => turn.id), [firstId, secondId]);
+  assert.deepEqual(saved.turns.map((turn) => turn.status), ['answered', 'answered']);
+  assert.equal(saved.turns[0].caseLabel, 'Example 1');
+  assert.equal(saved.turns[0].request.code, original.code);
+
+  const newer = randomUUID();
+  const changed = await store.changeThread(account, scope, 'new', newer);
+  assert.equal(changed.activeId, newer);
+  assert.deepEqual(changed.turns, []);
+  assert.deepEqual(changed.threads.map((summary) => summary.id), [thread]);
+  assert.equal((await store.changeThread(account, scope, 'new', randomUUID())).activeId, newer);
+  assert.equal((await store.readThreadView(account, scope, { threadId: thread })).turns.length, 2);
+  assert.equal((await store.readThreadView(account, scope)).activeId, newer);
+  const restored = await store.changeThread(account, scope, 'select', thread);
+  assert.deepEqual(restored.turns.map((turn) => turn.id), [firstId, secondId]);
+  assert.deepEqual((await store.readThreadView(other, scope)).turns, []);
+  await assert.rejects(store.readThreadView(other, scope, { threadId: newer }), { status: 404 });
+  assert.deepEqual((await store.readThreadView(account, 'general')).turns, []);
+  assert.deepEqual((await store.readThreadView(account, 'written/foundation-run-trace')).turns, []);
+
+  // Seed enough history to cross both page boundaries, including timestamp ties.
+  const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
+  const db = getFirestore();
+  const general = learnerDocument(db, account).collection('askScopes').doc(Buffer.from('general').toString('base64url'));
+  const threads = Array.from({ length: 27 }, () => randomUUID());
+  const batch = db.batch();
+  batch.set(general, { activeId: threads[0] });
+  for (const [index, id] of threads.entries()) {
+    batch.set(general.collection('threads').doc(id), {
+      id, title: 'Conversation ' + index, turnCount: index === 0 ? 35 : 1, updatedAt: 1_000
+    });
+  }
+  const turns = general.collection('threads').doc(threads[0]).collection('turns');
+  for (let sequence = 1; sequence <= 35; sequence++) {
+    const id = randomUUID();
+    batch.set(turns.doc(id), {
+      id, sequence, request: { action: 'ask', text: 'Question ' + sequence, page: 'practice' },
+      reply: 'Answer ' + sequence, status: 'answered', createdAt: sequence, lease: null, leaseUntil: 0
+    });
+  }
+  await batch.commit();
+  const latest = await store.readThreadView(account, 'general');
+  const earlier = await store.readThreadView(account, 'general', {
+    threadId: latest.threadId, beforeTurn: latest.beforeTurn, beforeThread: latest.beforeThread
+  });
+  assert.equal(latest.turns.length, 32);
+  assert.equal(latest.threads.length, 24);
+  assert.equal(earlier.beforeThread, null);
+  assert.equal(earlier.beforeTurn, null);
+  assert.deepEqual([...earlier.turns, ...latest.turns].map((turn) => turn.sequence),
+    Array.from({ length: 35 }, (_, index) => index + 1));
+  assert.deepEqual([...latest.threads, ...earlier.threads].map((item) => item.id).sort(), threads.sort());
+});

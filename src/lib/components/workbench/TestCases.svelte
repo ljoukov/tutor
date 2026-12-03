@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus } from '@lucide/svelte';
+  import Plus from '@lucide/svelte/icons/plus';
   import type { PracticeExample } from '#lib/curriculum/types.ts';
 
   let { examples, custom = $bindable(false), input = $bindable(''), expected = $bindable('') }: {

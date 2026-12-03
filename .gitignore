@@ -7,3 +7,8 @@ node_modules
 /coverage/
 test-results
 .DS_Store
+
+/src/routes/.well-known/workflow/
+/static/.well-known/workflow/
+/.workflow-data/
+/.swc

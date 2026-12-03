@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { ChevronLeft, ChevronRight, List } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import List from '@lucide/svelte/icons/list';
 
   let { compact = false }: { compact?: boolean } = $props();
   const lesson = $derived(page.data.lesson as { id: string; title: string } | null | undefined);

@@ -1,0 +1,39 @@
+import { questions, units } from './index';
+
+interface PlatformProblem {
+	platform: 'LeetCode' | 'Codeforces';
+	id: string;
+	url: string;
+}
+
+function normalized(text: string) {
+	return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function platformProblem(url: string, number?: string): PlatformProblem | undefined {
+	const codeforces = /^https:\/\/codeforces\.com\/problemset\/problem\/(\d+)\/([a-z]\d*)\/?$/i.exec(url);
+	if (codeforces) return { platform: 'Codeforces', id: codeforces[1] + codeforces[2].toUpperCase(), url };
+	if (number && /^https:\/\/leetcode\.com\/problems\//.test(url)) return { platform: 'LeetCode', id: number, url };
+}
+
+function searchText(title: string, topic: string, source?: PlatformProblem, extra = '') {
+	const short = source?.platform === 'LeetCode' ? 'LC' : 'CF';
+	const platform = source ? `${source.platform} ${short} ${source.id} ${short}${source.id}` : '';
+	return normalized(`${title} ${topic} ${platform} ${extra}`);
+}
+
+const unitTitles = new Map(units.map((unit) => [unit.id, unit.title]));
+export const pythonLibrary = questions.map((question) => {
+	const source = question.sourceRefs.map((ref) => platformProblem(ref.url, /LeetCode\s+(\d+)/i.exec(ref.label)?.[1])).find(Boolean);
+	return {
+		question, source,
+		search: searchText(question.title, question.skill, source, [question.difficulty, unitTitles.get(question.unitId)].join(' '))
+	};
+});
+
+export const platformLibrary = pythonLibrary.filter(({ source }) => source);
+
+export function searchLibrary(entries: typeof pythonLibrary, filter: string) {
+	const terms = normalized(filter).split(/\s+/);
+	return entries.filter((entry) => terms.every((term) => entry.search.includes(term)));
+}

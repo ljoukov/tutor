@@ -1,0 +1,29 @@
+import type { TutorPracticeRequest } from './protocol.js';
+
+export type AskScope = 'general' | `exercise/${string}` | `written/${string}`;
+
+export interface AskThreadSummary {
+	id: string;
+	title: string;
+	updatedAt: number;
+	turnCount: number;
+}
+
+export interface AskStoredTurn {
+	id: string;
+	sequence: number;
+	request: TutorPracticeRequest;
+	caseLabel?: string;
+	reply: string;
+	status: 'pending' | 'failed' | 'answered';
+	createdAt: number;
+}
+
+export interface AskThreadView {
+	activeId: string;
+	threadId: string;
+	turns: AskStoredTurn[];
+	beforeTurn: number | null;
+	threads: AskThreadSummary[];
+	beforeThread: string | null;
+}

@@ -18,7 +18,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Identify all legal preferences for each arriving car', 'Count equal-sized suffix groups', 'Use 1-based ranks and reject nonexistent lists'],
 		sourceRefs: [paperReference(2022, 'Q3(a)')],
 		examples: cases(['2 1 3\n3', '2 1 3'], ['4 3 2 1\n2', 'NONE']),
-		starterCode: 'order = list(map(int, input().split()))\nrank = int(input())\n',
 		tests: cases(
 			['1\n1', '1'], ['1 2 3 4\n24', '1 2 3 4'], ['2 4 1 3 5\n12', '3 1 4 1 2'],
 			['2 4 1 3 5\n13', '3 1 4 1 3'], ['4 1 6 2 5 3\n9', 'NONE'],
@@ -34,7 +33,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Exclude F and adjacent selected indices', 'Account for every split of the K picks', 'Use exact integer counts, including zero'],
 		sourceRefs: [paperReference(2023, 'Q1(c)'), paperReference(2023, 'Q1(d)')],
 		examples: cases(['5 2 3', '4'], ['1 0 1', '1']),
-		starterCode: 'length, picks, forbidden = map(int, input().split())\n',
 		tests: cases(['1 1 1', '0'], ['8 3 1', '10'], ['8 3 5', '13'], ['20 7 9', '2269'], ['200 50 112', '22588582448670526461321586150187580388608'])
 	},
 	{
@@ -46,7 +44,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Respect only edge neighbours', 'Exclude any empty region touching the border', 'Count both regions and their total area'],
 		sourceRefs: [paperReference(2023, 'Q2(d)')],
 		examples: cases(['3 3\n###\n#.#\n###', '1 1'], ['3 5\n#####\n#.#.#\n#####', '2 2']),
-		starterCode: 'rows, columns = map(int, input().split())\ngrid = [input().strip() for _ in range(rows)]\n',
 		tests: cases(
 			['4 5\n#####\n#...#\n#.#.#\n#####', '1 5'], ['3 3\n#.#\n#.#\n###', '0 0'],
 			['3 3\n###\n#.#\n##.', '1 1'], ['1 1\n.', '0 0'], ['2 2\n##\n##', '0 0']
@@ -61,7 +58,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Treat bins as labelled and items as identical', 'Respect capacity bounds', 'Use exact arithmetic and get the zero-item case right'],
 		sourceRefs: [paperReference(2023, 'Q3(d)')],
 		examples: cases(['3 3\n1 2 3', '6'], ['4 6\n1 2 3 4', '20']),
-		starterCode: 'bins, total = map(int, input().split())\ncapacity = list(map(int, input().split()))\n',
 		tests: cases(
 			['4 8\n2 3 4 5', '49'], ['3 0\n4 5 6', '1'], ['3 7\n1 2 3', '0'],
 			['2 2\n0 2', '1'],
@@ -77,7 +73,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Concatenate all required integers in order', 'Include crossing and overlapping instances', 'Use one-based indices and handle no match'],
 		sourceRefs: [paperReference(2024, 'Q1(c)')],
 		examples: cases(['8 12\n8910', '1 1'], ['11 11\n1', '1 2']),
-		starterCode: 'first, last = map(int, input().split())\nneedle = input().strip()\n',
 		tests: cases(['98 103\n010', '7 1'], ['98 104\n0010', '6 1'], ['99 105\n10', '3 6'], ['1 12\n22', '-1 0'], ['111 111\n11', '1 2'])
 	},
 	{
@@ -89,7 +84,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Generate valid palindromes without leading zeroes', 'Minimise the number of coins', 'Allow repeated values and resolve ties lexicographically'],
 		sourceRefs: [paperReference(2025, 'Q1(a)')],
 		examples: cases(['18', '7 11'], ['21', '1 9 11']),
-		starterCode: 'amount = int(input())\n',
 		tests: cases(['1', '1'], ['11', '11'], ['32', '1 9 22'], ['51', '7 44'], ['1030', '101 929'], ['5000', '6 4994'])
 	},
 	{
@@ -101,7 +95,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Skip previously taken seats', 'Handle first and final removals and wrapping', 'Return colours in seat rather than turn order'],
 		sourceRefs: [paperReference(2025, 'Q2(b)'), paperReference(2025, 'Q2(c)')],
 		examples: cases(['6 3 3', 'GGRRRG'], ['6 4 2', 'RGGRRG']),
-		starterCode: 'seats, red_jump, green_jump = map(int, input().split())\n',
 		tests: cases(['1 12 13', 'R'], ['9 1 2', 'RRGRRGRGG'], ['10 11 13', 'RGRRGGGRGR'], ['7 1000000000000000000 2', 'RRGGGRR'], ['8 4 9', 'GRRRGGRG'])
 	},
 	{
@@ -113,7 +106,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Generate only valid adjacent transfers', 'Keep trial moves independent', 'Test for a single-colour component after each move', 'Resolve ties by cell number'],
 		sourceRefs: [paperReference(2025, 'Q2(d)')],
 		examples: cases(['3 3\nRRG\nGR.\nRGG', '2 3'], ['1 3\nG.G', 'NONE']),
-		starterCode: 'rows, columns = map(int, input().split())\ngrid = [input().strip() for _ in range(rows)]\n',
 		tests: cases(['1 2\nRG', '1 2'], ['1 3\nRRG', '2 3'], ['2 2\nRG\nGR', 'NONE'], ['3 3\nRGR\n.G.\nGR.', '8 7'])
 	},
 	{
@@ -128,7 +120,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Model possible marks, including simultaneous starts and stops', 'Count differences from the same schedule', 'Deduplicate elapsed times and include zero'],
 		sourceRefs: [paperReference(2025, 'Q3(a)'), paperReference(2025, 'Q3(c)')],
 		examples: cases(['2\n1 2', '4'], ['3\n2 3 7', '12']),
-		starterCode: 'count = int(input())\ndurations = list(map(int, input().split()))\n',
 		tests: cases(
 			['1\n9', '2'], ['3\n2 2 2', '4'], ['5\n1 2 4 8 16', '32'], ['5\n3 3 3 3 3', '6'],
 			['5\n5 7 11 13 19', '48'], ['5\n20 37 44 46 87', '111'], ['9\n1 3 9 27 81 243 729 2187 6561', '9842']
@@ -143,7 +134,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Use base-three arithmetic for both dimensions', 'Respect the lower-left origin and output order', 'Read and write the requested number of levels'],
 		sourceRefs: [paperReference(2026, 'Q1(a)'), paperReference(2026, 'Q1(b)')],
 		examples: cases(['DECODE AI', '2 6'], ['ENCODE 3 13 5', 'HEB']),
-		starterCode: 'command, *arguments = input().split()\n',
 		tests: cases(
 			['DECODE A', '0 2'], ['DECODE IGAE', '55 7'], ['DECODE CGE', '19 19'],
 			['ENCODE 3 0 0', 'GGG'], ['ENCODE 3 26 26', 'CCC'], ['ENCODE 3 8 13', 'DFF'],
@@ -159,7 +149,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Use right-first interleaving and left rotation', 'Handle huge counts, including zero', 'Preserve order when splitting appearances'],
 		sourceRefs: [paperReference(2026, 'Q2(a)')],
 		examples: cases(['AABBCCDD\n1 2', 'ADCB\nACDB'], ['AABB\n0 0', 'AB\nAB']),
-		starterCode: 'cards = input().strip()\nrotation, rounds = map(int, input().split())\n',
 		tests: cases(['AABB\n0 1', 'BA\nBA'], ['AABBCC\n9 1', 'ACB\nBAC'], ['ABACBDCD\n0 43', 'BADC\nBADC'], ['AABBCCDD\n7 1000000000000', 'ABCD\nABCD'])
 	},
 	{
@@ -174,7 +163,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Exclude leading zeroes and count strict drops correctly', 'Count completions without enumerating candidates', 'Unrank in length-first numerical order with 1-based K'],
 		sourceRefs: [paperReference(2026, 'Q3(b)'), paperReference(2026, 'Q3(c)')],
 		examples: cases(['1', '10'], ['57', '250']),
-		starterCode: 'rank = int(input())\n',
 		tests: cases(['16', '100'], ['100', '422'], ['900', '11425'], ['2500', '44135'], ['10000000000', '2444444445555001111112223333344455'])
 	},
 	{
@@ -186,7 +174,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Resolve all six opposite sides correctly', 'Update red and blue separately in fixed order', 'Apply both phases, tile and edge tie-breaks, and final scoring'],
 		sourceRefs: [paperReference(2022, 'Q2(a)')],
 		examples: cases(['1 2\n1 1\n4 2', '1 1'], ['2 2\n2 1\n5 3', '2 1']),
-		starterCode: 'height, width = map(int, input().split())\nred_jump, blue_jump = map(int, input().split())\nwandering, local = map(int, input().split())\n',
 		tests: cases(['1 1\n1 1\n0 0', '0 0'], ['1 1\n1 2\n3 0', '0 0'], ['1 2\n1 3\n1 0', '0 0'], ['3 4\n17 5\n19 7', '5 1'], ['4 3\n6 8\n3 21', '3 4'])
 	},
 	{
@@ -198,7 +185,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Consider all relative orientations and contacting translations', 'Reject overlap and diagonal-only contact', 'Normalise and deduplicate the combined occupied sets under every allowed symmetry'],
 		sourceRefs: [paperReference(2023, 'Q2(a)'), paperReference(2023, 'Q2(c)')],
 		examples: cases(['1 1\n#\n1 1\n#', '1'], ['1 2\n##\n1 1\n#', '2']),
-		starterCode: 'def panel():\n    rows, columns = map(int, input().split())\n    return [input().strip() for _ in range(rows)]\n\nfirst = panel()\nsecond = panel()\n',
 		tests: cases(
 			['1 2\n##\n1 2\n##', '4'], ['2 2\n##\n#.\n1 2\n##', '8'],
 			['2 3\n###\n.#.\n2 2\n##\n#.', '21'], ['2 2\n##\n##\n2 2\n##\n##', '2'],
@@ -214,7 +200,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Recompute components after each board mutation', 'Use the correct key for components and both cells', 'Alternate turns and score only final monochromatic components'],
 		sourceRefs: [paperReference(2025, 'Q2(a)')],
 		examples: cases(['1 4\nRGRG', '1 0'], ['3 3\nRRG\nGR#\nRGG', '2 1']),
-		starterCode: 'height, width = map(int, input().split())\nboard = [list(input().strip()) for _ in range(height)]\n',
 		tests: cases(['1 1\n#', '0 0'], ['1 2\nRG', '1 0'], ['2 4\nRRG#\n#GRG', '1 1'], ['4 4\nRGG#\nR#GR\nGRG#\nRRGG', '1 4'], ['3 4\n#R#G\n#R#G\n#R#G', '1 1'])
 	},
 	{
@@ -230,7 +215,6 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Handle unused, one-worker, two-worker and completed jobs distinctly', 'Advance to the exact next event and finish simultaneous jobs together', 'Enumerate choices only at a mark', 'Deduplicate positive intervals without floating-point error'],
 		sourceRefs: [paperReference(2025, 'Q3(a)')],
 		examples: cases(['1\n2', '2'], ['2\n2 3', '11']),
-		starterCode: 'jobs = int(input())\nlengths = list(map(int, input().split()))\n',
 		tests: cases(['2\n3 4', '13'], ['3\n1 2 3', '31'], ['3\n1 1 1', '15'], ['4\n2 3 7 8', '159'], ['4\n1 1 1 1', '34'], ['4\n1 2 4 8', '132'])
 	}
 ];

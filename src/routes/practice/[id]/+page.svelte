@@ -11,7 +11,7 @@
 <svelte:head><title>{data.question.title} · BIO</title></svelte:head>
 
 <div class="practice-frame">
-  <StudyWorkbench question={data.question} accountId={page.data.user?.id ?? null}
+  <StudyWorkbench question={data.question} relatedText={data.relatedText} accountId={page.data.user?.id ?? null}
     onAttempt={(result) => practice.recordAttempt(data.question.id, result)} />
 </div>
 

@@ -21,7 +21,6 @@ const meshAndCascadeExercises: PracticeQuestion[] = [
 			"Repeat dispatches until no overloaded bin remains",
 			"Print the final bins in row order"
 		],
-		"starterCode": "height, width, batches = map(int, input().split())\nfor _ in range(batches):\n    row, column, parcels = map(int, input().split())\n    # Add this batch and stabilise the depot.\n",
 		"examples": [
 			{
 				"input": "1 2 1\n1 1 4",
@@ -73,7 +72,6 @@ const meshAndCascadeExercises: PracticeQuestion[] = [
 			"Award both boxes if a shared edge completes two",
 			"Carry the current player forward correctly"
 		],
-		"starterCode": "height, width, moves = map(int, input().split())\nfor _ in range(moves):\n    r1, c1, r2, c2 = map(int, input().split())\n    # Draw the edge and update the score.\n",
 		"examples": [
 			{
 				"input": "1 1 2\n0 0 0 1\n0 1 0 0",
@@ -125,7 +123,6 @@ const meshAndCascadeExercises: PracticeQuestion[] = [
 			"Count enclosed tiles without including the outside frame",
 			"Exclude sides bordering holes from the outside perimeter"
 		],
-		"starterCode": "count = int(input())\nfilled = set()\nfor _ in range(count):\n    x, y, direction = input().split()\n    filled.add((int(x), int(y), direction))\n# Count the outside boundary and the enclosed empty tiles.\n",
 		"examples": [
 			{
 				"input": "1\n0 0 U",
@@ -169,7 +166,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 8,
 		prompt: "The open rooms of a corridor have distinct positive integer labels. A move changes the label by a power of two (including 1) in either direction and must land in an open room.\n\nRead N S T, followed on the next line by N room labels. There are at most 50,000 rooms, all labels are at most 10⁹, and S and T are open rooms. Print the fewest moves from S to T and the number of shortest routes modulo 1,000,000,007. Print -1 0 if T is unreachable. Staying at S takes zero moves and counts as one route.",
-		starterCode: "size, start, target = map(int, input().split())\nopen_rooms = set(map(int, input().split()))\n# Search the corridor without constructing every pair of rooms.\n",
 		hints: ["From any room, check only room labels at positive or negative power-of-two offsets.", "When finding another predecessor at the same shortest distance, add its route count."],
 		rubric: ["Do not compare every pair of rooms", "Distinguish zero moves from unreachable", "Do not add routes from a longer path"],
 		sourceRefs: [paperReference(2016, 'Q3(a)')],
@@ -192,7 +188,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 8,
 		prompt: "A warehouse packs P kits for P distinct customers, one kit for each customer. Each kit weighs W units, and the kits contain K items in total. Each item uses one of the M allowed weights. Items of the same weight are indistinguishable inside a kit.\n\nRead P W K M, then the M distinct allowed positive weights. Assume 1 ≤ P ≤ 6, 1 ≤ W ≤ 50, 1 ≤ K ≤ 100, 1 ≤ M ≤ 12, and every allowed weight is at most W. Print the exact number of assignments of kit contents to customers.",
-		starterCode: "customers, kit_weight, item_total, options = map(int, input().split())\nweights = list(map(int, input().split()))\n# Count single-kit patterns before combining customers.\n",
 		hints: ["Iterate by weight type to count one-kit multisets without considering permutations of items.", "Combine customers one at a time; a state can track just how many items have been used."],
 		rubric: ["Treat each single-kit multiset as an unordered choice", "Treat customers as distinct", "Print zero for impossible totals"],
 		sourceRefs: [paperReference(2017, 'Q3(a)')],
@@ -215,7 +210,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Core",
 		marks: 7,
 		prompt: "You are given an alphabet string A of distinct uppercase letters in a chosen order. Build a lookup string B as follows. Start with a circular list equal to A and a cursor at its first symbol. Count K symbols including the current one and remove the symbol reached. Append it to B. Continue from its successor until the list is empty.\n\nProcess the message one letter at a time. For the letter at position i (starting at zero), let a be its zero-based index in A. Output B[(a + i × R) modulo |A|]. Read A K R message on one line. The length of A is 1…26, 1 ≤ K ≤ 10⁹, 0 ≤ R ≤ 10⁹, and the message contains 1…200 symbols from A. Print B, then the encoded message on the next line.",
-		starterCode: "alphabet, jump, turn, message = input().split()\njump, turn = int(jump), int(turn)\n# Build the lookup alphabet, then encode the message.\n",
 		hints: ["Count from the current symbol inclusively, so move by K−1 first.", "The cursor after removal is the removed index in the shortened list, wrapped when it was the final index."],
 		rubric: ["Use the given order of A", "Reduce K before each removal", "Track the shift separately from the shrinking list"],
 		sourceRefs: [paperReference(2018, 'Q2(a)')],
@@ -238,7 +232,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 7,
 		prompt: "Read one line of one to eight distinct integers from −100 to 100. A move swaps two neighboring values, but only if a neighboring value immediately outside that pair has a value strictly between the two swapped values. Either the immediate left or immediate right witness suffices; a missing neighbor cannot count.\n\nConsider all states reachable from the original sequence, including the original itself. Print the number of reachable states and the maximum, over those states, of the fewest swaps needed to reach that state.",
-		starterCode: "start = tuple(map(int, input().split()))\n# Enumerate legal swaps from each visited state.\n",
 		hints: ["For a proposed swap, compare only the neighbors just outside the pair.", "Use a queue and record a state when adding it, so its first distance is minimal."],
 		rubric: ["Test both witness sides", "Remember states that are already queued", "Return 1 0 if the start cannot move"],
 		sourceRefs: [paperReference(2018, 'Q3(a)')],
@@ -261,7 +254,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 7,
 		prompt: "Begin at (0,0), facing north. Read LIFETIME LIMIT COMMANDS. LIFETIME is 0…10,000, LIMIT is 0…100,000, and COMMANDS contains one to twenty letters F, L or R, repeated as needed. At move j, apply the next instruction, where F keeps direction and L/R turn 90 degrees. Try the cell ahead. If blocked by a mark, turn right and retry, up to four directions altogether. If all four are blocked, halt facing the direction of the first attempt. Otherwise move and mark the cell you left. A mark laid on move j blocks entry through the end of move j+LIFETIME. North increases y and east increases x.\n\nPrint the final x-coordinate, y-coordinate, heading (N, E, S or W), and number of completed moves.",
-		starterCode: "life, limit, commands = input().split()\nlife, limit = int(life), int(limit)\n# Use positions, headings and mark expiration times.\n",
 		hints: ["Store for each marked position the last move on which its mark prevents entry.", "A right-turn retry changes the heading used for the next instruction if the move succeeds."],
 		rubric: ["Wrap the command index", "Do not allow a marked position on its final blocked move", "Stop without incrementing the move count if all neighbors are blocked"],
 		sourceRefs: [paperReference(2019, 'Q2(a)')],
@@ -285,7 +277,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 8,
 		prompt: "Complete a permutation of the labels 1,…,N so that no three entries, consecutive or not, increase from left to right. The beginning of the permutation is fixed. Read one line containing N followed by zero or more distinct prefix entries in 1…N. Assume 1 ≤ N ≤ 40. Print the exact number of valid completions.",
-		starterCode: "number, *prefix = map(int, input().split())\n# Record the prefix constraints before counting its completions.\n",
 		hints: ["Track the smallest seen value and the smallest final value of a seen increasing pair.", "Once an increasing pair has appeared, every unused value larger than its final value would force a forbidden triple.", "If two states have the same relative ranks, their actual labels are irrelevant to the number of completions."],
 		rubric: ["Reject prefixes that already contain a rising triple", "Detect a larger unused value that cannot be placed", "Use rank compression or a counting recurrence rather than generating every permutation"],
 		sourceRefs: [paperReference(2019, 'Q3(a)')],
@@ -309,7 +300,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Core",
 		marks: 6,
 		prompt: "Read S R C, where S has 1…35 characters from IVXLCDM, R is 0…12, and C is one character from IVXLCDM. Repeat this operation R times: take each maximal run of equal characters, replace the run by its length written in canonical Roman notation and then the repeated character, and concatenate the replacements. The input is a string of symbols, not necessarily a numeral. Use standard subtractive pairs IV, IX, XL, XC, CD and CM when writing counts.\n\nPrint the length of the final string and the number of occurrences of C in it. No run exceeds 3,999 symbols.",
-		starterCode: "word, rounds, symbol = input().split()\nrounds = int(rounds)\n# Convert each run length to a Roman numeral before forming the next string.\n",
 		hints: ["Start by writing a helper that converts positive integers to Roman counts.", "A single replacement uses Roman count then the original symbol, even when those are the same."],
 		rubric: ["Use maximal runs", "Handle zero rounds", "Use subtractive notation for run lengths like 4 and 9"],
 		sourceRefs: [paperReference(2020, 'Q1(a)')],
@@ -332,7 +322,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 8,
 		prompt: "A connected tree has vertices numbered 1,…,N. It is encoded by its Prüfer sequence of N−2 labels: repeatedly remove the smallest leaf, recording its neighbor, until two vertices are left.\n\nA walker starts at vertex 1 at time 0. Each vertex remembers its own departures and uses its neighbors in increasing numerical order, returning to the beginning after the last. Thus the first departure from any vertex uses its smallest neighbor. Read N A B on the first line, then the Prüfer sequence on the second line when N > 2. Assume 2 ≤ N ≤ 1,000 and 0 ≤ A ≤ B ≤ 100,000. Print the walker’s vertices at times A and B.",
-		starterCode: "rooms, first_time, last_time = map(int, input().split())\ncode = list(map(int, input().split())) if rooms > 2 else []\n# Decode the tree before following the room-specific rotors.\n",
 		hints: ["A label that no longer occurs in the remaining code is a leaf, unless it was already removed.", "For each room store the index of its next exit. A move updates only the room it leaves."],
 		rubric: ["Join the final two vertices", "Use numerical neighbor order", "Allow both times to be zero or the same"],
 		sourceRefs: [paperReference(2020, 'Q2(a)')],
@@ -355,7 +344,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 8,
 		prompt: "An alphabet is given as A, a string of one to eight distinct uppercase letters in increasing order. List all strings of length L using A in lexicographic order, but omit any string with more than R identical consecutive letters.\n\nRead A L R K, where 1 ≤ L ≤ 60, 1 ≤ R ≤ L, and K is a positive rank given in decimal. Print the word of one-based rank K, or NONE if that rank is too large.",
-		starterCode: "alphabet, length, run_limit, rank = input().split()\nlength, run_limit, rank = int(length), int(run_limit), int(rank)\n# Count legal suffixes without listing all the words.\n",
 		hints: ["A suffix count is determined by how many letters are still needed and the current run state.", "At a position, subtract whole prefix groups until the rank lands in one of them."],
 		rubric: ["Do not use zero-based ranks accidentally", "Handle a one-letter alphabet", "Keep counts exact or cap them safely at the requested rank"],
 		sourceRefs: [paperReference(2020, 'Q3(a)')],
@@ -379,7 +367,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 7,
 		prompt: "A lettering game scores decompositions of a word. A one-letter word has one decomposition. A longer word is split into two nonempty blocks such that every symbol in the left block is strictly later in the alphabet than every symbol in the right block. Reverse each block and decompose each of them independently. Different split choices or block decompositions count separately.\n\nRead two nonempty uppercase words A and B of at most eight letters each. Print the number of decompositions of A, of B, and of A followed by B.",
-		starterCode: "a, b = input().split()\n# Try each legal split and combine counts for its reversed parts.\n",
 		hints: ["Every recursive argument is shorter than the current word.", "A candidate split is legal when the smallest left symbol is larger than the largest right symbol.", "Do not mistake a repeated letter on opposite sides for a strict ordering."],
 		rubric: ["Return one for a single letter", "Try every split", "Multiply the number of choices within the two blocks and add across splits"],
 		sourceRefs: [paperReference(2021, 'Q1(a)')],
@@ -403,7 +390,6 @@ const archiveExercises: PracticeQuestion[] = [
 		difficulty: "Stretch",
 		marks: 8,
 		prompt: "A conveyor starts empty. Items A, B, C and so on are available in this order. You can append the next unused item to the right end, swap the first two items, or move the last item to the front. The last two operations require at least two items. They count as different operations even if they happen to produce the same state.\n\nRead a permutation of the first N uppercase letters, 1 ≤ N ≤ 8. Print the minimum number of operations that reaches the target and the number of distinct sequences of that minimum length.",
-		starterCode: "target = input().strip()\n# Search over arrangements, including states with fewer than all items.\n",
 		hints: ["The next available item is determined by the number already on the belt.", "When two minimum-length paths reach the same state, keep both counts.", "A swap and a last-to-front move on two items reach the same state by distinct actions."],
 		rubric: ["Include the empty arrangement", "Allow swaps before appending all items", "Count duplicate neighbor states when their operations are distinct"],
 		sourceRefs: [paperReference(2021, 'Q3(a)')],

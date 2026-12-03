@@ -1,16 +1,21 @@
 <script lang="ts">
-  import { BookOpen, ChevronRight, CircleCheck } from '@lucide/svelte';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { findQuestion, questionTrack, questions, papers } from '#lib/curriculum/index.ts';
   import { courseStages } from '#lib/curriculum/course.js';
+  import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { practiceSequence } from '#lib/curriculum/sequence.js';
   import CourseMap from '#lib/components/CourseMap.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
+  import DailyWelcome from '#lib/components/focus/DailyWelcome.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   const practice = getProgress();
+  const hasPracticed = $derived(Object.keys(practice.progress).length > 0);
   const solved = $derived(questions.filter((question) => practice.progress[question.id]?.solved).length);
   const upcoming = $derived(practiceSequence.filter(({ question }) => !practice.progress[question.id]?.solved).slice(0, 3));
-  const next = $derived(upcoming[0]);
+  const next = $derived(chooseNextExercise(practice.progress, practice.recommendation));
   const lesson = $derived(next?.lesson);
   const stage = $derived(courseStages.find((entry) => entry.id === lesson?.stage));
   const currentExercises = $derived(lesson ? lesson.exercises.flatMap((id) => {
@@ -36,10 +41,11 @@
 <div class="page dashboard">
   <section class="intro" aria-labelledby="page-title">
     <div class="hero-copy">
-      <p class="eyebrow">British Informatics Olympiad · Round 1</p>
+      <p class="eyebrow"><DailyWelcome fallback="British Informatics Olympiad · Round 1" /></p>
       <h1 id="page-title">BIO practice</h1>
       {#if next}
-        <a class="button start" href={next.href}>{solved ? 'Continue practice' : 'Start practice'}</a>
+        <p class="recommended"><strong>{next.question.title}</strong>{#if next.reason}<span>{next.reason}</span>{/if}</p>
+        <a class="button start" href={next.href}>{hasPracticed ? 'Continue practice' : 'Start practice'}</a>
       {:else}
         <a class="button start" href="/curriculum#exercises">Revisit exercises</a>
       {/if}
@@ -88,7 +94,7 @@
       <a class="quick-link" href="/progress">View progress <ChevronRight size={16} aria-hidden="true" /></a>
       <a class="archive-link" href="/papers">
         <BookOpen size={20} aria-hidden="true" />
-        <span><strong>Past papers</strong><small>{Math.min(...years)}–{Math.max(...years)}</small></span>
+        <span><strong>Paper practice</strong><small>{Math.min(...years)}–{Math.max(...years)}</small></span>
         <ChevronRight size={16} class="archive-chevron" aria-hidden="true" />
       </a>
     </aside>
@@ -100,8 +106,11 @@
   .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 35%); gap: clamp(1.8rem, 7vw, 7rem); align-items: center; padding: clamp(1.4rem, 5vw, 3.65rem); background: var(--hero); color: var(--hero-ink); border: 1px solid var(--hero-line); border-radius: .65rem; }
   .intro .eyebrow { display: flex; align-items: center; gap: .65rem; color: var(--hero-muted); margin-bottom: 1.15rem; }
   .intro .eyebrow::before { content: ''; flex: 0 0 1.25rem; height: 1px; background: var(--accent); }
-  .intro h1 { font-size: clamp(3rem, 7.7vw, 6.2rem); }
-  .start { margin-top: 1.5rem; background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .intro .eyebrow :global(span) { font: 560 1rem/1.45 'Instrument Sans Variable', sans-serif; text-transform: none; letter-spacing: 0; }
+  .intro h1 { font-size: clamp(2.45rem, 1.9rem + 2.25vw, 3.55rem); line-height: 1.06; }
+  .recommended { display: grid; gap: .2rem; margin-top: .85rem; }
+  .recommended span { color: var(--muted); font-size: .87rem; line-height: 1.4; max-width: 56ch; }
+  .start { margin-top: .85rem; background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .start:hover { background: var(--accent-hover); border-color: transparent; }
   .hero-curriculum { --grid-ink: var(--hero-grid-ink); --grid-line: var(--hero-grid-line); --grid-base: var(--hero-grid); padding: clamp(.85rem, 2vw, 1.35rem); border: 1px solid var(--hero-line); border-radius: .48rem; background: var(--hero-panel); }
   .dashboard-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(236px, .39fr); gap: clamp(1.5rem, 4vw, 3rem); margin-top: clamp(1.8rem, 4vw, 3.4rem); }

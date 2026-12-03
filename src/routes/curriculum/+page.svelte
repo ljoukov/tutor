@@ -1,38 +1,52 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { ArrowDown, ArrowLeft, ArrowRight, Search } from '@lucide/svelte';
-  import { findQuestion, questionTrack, drills, questions, units } from '#lib/curriculum/index.js';
-  import { courseLessons, courseStages, writtenBank, writtenForLesson } from '#lib/curriculum/course.js';
+  import { onMount } from 'svelte';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import Search from '@lucide/svelte/icons/search';
+  import { findQuestion, questionTrack } from '#lib/curriculum/index.js';
+  import { platformLibrary, pythonLibrary, searchLibrary } from '#lib/curriculum/exercise-library.js';
+  import { courseLessons, courseStages } from '#lib/curriculum/topics.js';
   import { syllabusTactics } from '#lib/curriculum/skill-evidence.js';
   import TopicPicker from '#lib/components/TopicPicker.svelte';
+  import WorkedExample from '#lib/components/sections/WorkedExample.svelte';
+  import { walkthroughs } from '#lib/curriculum/walkthroughs.js';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from '#lib/components/sections/CourseWrittenExercises.svelte';
+  import type { PageProps } from './$types';
   import { getProgress } from '#lib/progress/context.svelte.js';
 
+  let { data }: PageProps = $props();
   const practice = getProgress();
-  const unitsById = new Map(units.map((unit) => [unit.id, unit]));
+  const platformSources = new Map(pythonLibrary.map((entry) => [entry.question.id, entry.source]));
   const selected = $derived(courseLessons.find((lesson) => lesson.id === page.url.searchParams.get('topic')) ?? courseLessons[0]);
   const stage = $derived(courseStages.find((entry) => entry.id === selected.stage) ?? courseStages[0]);
   const index = $derived(courseLessons.indexOf(selected));
-  const codeExercises = $derived(selected.exercises.flatMap((id) => {
-    const question = findQuestion(id);
-    return question ? [question] : [];
-  }));
-  const writtenExercises = $derived(writtenForLesson(selected).slice(0, selected.exercises.length ? 3 : 6));
-  let library = $state<'python' | 'written' | 'external'>('python');
+  const exerciseGroups = $derived.by(() => {
+    const steps = new Set(selected.steps);
+    return [
+      { title: 'Building blocks', ids: [...steps] },
+      { title: steps.size ? 'Apply it' : 'Python', ids: selected.exercises.filter((id) => !steps.has(id)) }
+    ].map(({ title, ids }) => ({ title, questions: ids.flatMap((id) => {
+      const question = findQuestion(id);
+      return question ? [question] : [];
+    }) })).filter((group) => group.questions.length);
+  });
+  const writtenExercises = $derived(data.lessonText);
+  let libraryReady = $state(false);
+  onMount(() => { libraryReady = true; });
+  let library = $state<'python' | 'written' | 'platform'>('python');
   let filter = $state('');
   let libraryLimit = $state(12);
   const query = $derived(filter.trim().toLowerCase());
-  const codeBank = $derived(questions.filter((question) =>
-    `${question.title} ${question.skill} ${unitsById.get(question.unitId)?.title ?? ''}`.toLowerCase().includes(query)));
-  const matchingWritten = $derived(writtenBank.filter((exercise) => `${exercise.skill} ${exercise.prompt}`.toLowerCase().includes(query)));
-  const externalDrills = $derived(drills.filter((drill) =>
-    `${drill.title} ${drill.topic} ${drill.difficulty} ${drill.url.includes('codeforces.com') ? 'Codeforces' : 'LeetCode'}`.toLowerCase().includes(query)));
-  const libraryCount = $derived(library === 'python' ? codeBank.length : library === 'written' ? matchingWritten.length : externalDrills.length);
+  const codeBank = $derived(searchLibrary(library === 'platform' ? platformLibrary : pythonLibrary, filter));
+  const matchingWritten = $derived(data.textRows.filter((exercise) => `${exercise.title} ${exercise.prompt} ${'detail' in exercise ? exercise.detail ?? '' : ''}`.toLowerCase().includes(query)));
+  const libraryCount = $derived(library === 'written' ? matchingWritten.length : codeBank.length);
 
   function openLibrary(next: typeof library) {
     library = next;
-    filter = '';
     libraryLimit = 12;
   }
 </script>
@@ -57,21 +71,25 @@
         <ul>{#each selected.checkpoints as checkpoint (checkpoint)}<li>{checkpoint}</li>{/each}</ul>
       </details>
     </header>
-    <div class="practice-columns" class:only-written={!codeExercises.length}>
-      {#if codeExercises.length}
+    {#key selected.id}{#if walkthroughs[selected.id]}<WorkedExample example={walkthroughs[selected.id]} ready={libraryReady} />{/if}{/key}
+    <div class="practice-columns" class:only-written={!exerciseGroups.length}>
+      {#if exerciseGroups.length}
         <section class="coding">
-          <h3>Python</h3>
-          <div class="problem-list">
-            {#each codeExercises as question (question.id)}
-              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
-                href={`/practice/${question.id}?topic=${selected.id}`} solved={practice.progress[question.id]?.solved} />
-            {/each}
-          </div>
+          {#each exerciseGroups as group (group.title)}
+            <h3>{group.title}</h3>
+            <div class="problem-list">
+              {#each group.questions as question (question.id)}
+                {@const source = platformSources.get(question.id)}
+                <ProblemRow title={question.title} description={source ? `${source.platform} ${source.id} · ${question.skill}` : question.skill} track={questionTrack(question)}
+                  href={`/practice/${question.id}?topic=${selected.id}`} solved={practice.progress[question.id]?.solved} />
+              {/each}
+            </div>
+          {/each}
         </section>
       {/if}
       {#if writtenExercises.length}
         <section class="written">
-          <h3>Written</h3>
+          <h3>Text problems</h3>
           <CourseWrittenExercises exercises={writtenExercises} />
         </section>
       {/if}
@@ -87,33 +105,31 @@
       <h2 id="bank-heading">Exercise library</h2>
       <label>
         <Search size={16} aria-hidden="true" />
-        <input type="search" aria-label="Find a skill or exercise" placeholder="Find a skill or exercise" bind:value={filter} oninput={() => libraryLimit = 12} />
+        <input type="search" disabled={!libraryReady} aria-label="Find a skill or exercise" placeholder="Find a skill or exercise" bind:value={filter} oninput={() => libraryLimit = 12} />
       </label>
     </div>
     <div class="library-types" aria-label="Exercise kind">
-      <button type="button" aria-pressed={library === 'python'} onclick={() => openLibrary('python')}>Python</button>
-      <button type="button" aria-pressed={library === 'written'} onclick={() => openLibrary('written')}>Written</button>
-      <button type="button" aria-pressed={library === 'external'} onclick={() => openLibrary('external')}>LeetCode &amp; Codeforces</button>
+      <button type="button" disabled={!libraryReady} aria-pressed={library === 'python'} onclick={() => openLibrary('python')}>Python</button>
+      <button type="button" disabled={!libraryReady} aria-pressed={library === 'written'} onclick={() => openLibrary('written')}>Text problems</button>
+      <button type="button" disabled={!libraryReady} aria-pressed={library === 'platform'} onclick={() => openLibrary('platform')}>LeetCode &amp; Codeforces</button>
     </div>
 
     {#if !libraryCount}<p class="empty">No exercises match your search.</p>{/if}
-    {#if library === 'python'}
-      <div class="problem-list">
-        {#each codeBank.slice(0, libraryLimit) as question (question.id)}
-          <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
-            href={`/practice/${question.id}`} solved={practice.progress[question.id]?.solved} />
-        {/each}
-      </div>
-    {:else if library === 'written'}
+    {#if library === 'written'}
       <CourseWrittenExercises exercises={matchingWritten.slice(0, libraryLimit)} />
     {:else}
-      <div class="drill-list">
-        {#each externalDrills.slice(0, libraryLimit) as drill (drill.id)}
-          <article>
-            <a href={drill.url} target="_blank" rel="noreferrer">{drill.title}</a>
-            <span>{drill.url.includes('codeforces.com') ? 'Codeforces' : 'LeetCode'} · {drill.topic} · {drill.difficulty}</span>
-            <p>{drill.check}</p>
-          </article>
+      <div class="problem-list">
+        {#each codeBank.slice(0, libraryLimit) as { question, source } (question.id)}
+          <div class="library-result">
+            <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
+              href={`/practice/${question.id}`} solved={practice.progress[question.id]?.solved} />
+            {#if source}
+              <a class="original" href={source.url} target="_blank" rel="noreferrer"
+                aria-label={`Source for ${question.title} on ${source.platform} (opens in a new tab)`}>
+                {source.platform} {source.id}<ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+            {/if}
+          </div>
         {/each}
       </div>
     {/if}
@@ -166,6 +182,7 @@
   .description { max-width: 68ch; font-size: 1.04rem; line-height: 1.58; margin-top: .8rem; color: var(--muted); }
   .problem-list { border-top: 1px solid var(--line); margin-top: 1rem; }
   .lesson h3 { margin: 0 0 .75rem; font: 500 clamp(1.55rem,2.3vw,1.95rem)/1.16 var(--display); }
+  .coding .problem-list + h3 { margin-top: 1.25rem; }
   .coding .problem-list { margin-top: 0; }
   .adjacent { display: flex; align-items: center; gap: .8rem; margin-top: .95rem; }
   .next { margin-left: auto; }
@@ -176,10 +193,11 @@
   .library label :global(svg) { position: absolute; top: 50%; left: .65rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   input { min-height: 44px; width: 100%; border: 1px solid var(--line); border-radius: .35rem; padding: .45rem .65rem .45rem 2rem; background: var(--panel); color: var(--ink); }
   .library-types { margin: .7rem 0; }
-  .drill-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
-  .drill-list article { background: var(--panel); border: 1px solid var(--line); border-radius: .36rem; padding: .75rem; display: grid; align-content: start; gap: .32rem; }
-  .drill-list a { font-weight: 650; text-underline-offset: .22em; }
-  .drill-list span, .drill-list p, .empty { color: var(--muted); font-size: .88rem; line-height: 1.5; }
+  .library-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); align-items: center; }
+  .library-result :global(.problem) { border: 0; }
+  .original { display: inline-flex; align-items: center; gap: .2rem; min-height: 44px; padding-inline: .65rem; color: var(--muted); font-size: .79rem; white-space: nowrap; text-decoration: none; }
+  .original:hover { color: var(--link); text-decoration: underline; }
+  .empty { color: var(--muted); font-size: .88rem; line-height: 1.5; }
   .evidence { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; }
   .evidence summary { padding-block: .4rem; font-weight: 640; cursor: pointer; }
   .evidence p { color: var(--muted); line-height: 1.5; margin-top: .4rem; }
@@ -187,7 +205,7 @@
   .evidence-list article { border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); padding: .8rem; }
   .evidence-list h3 { font-size: 1rem; }
   .evidence-list article > div { display: flex; flex-wrap: wrap; gap: .35rem .65rem; font-size: .84rem; margin-top: .6rem; color: var(--link); text-underline-offset: .2em; }
-  @media (max-width: 740px) { .heading { align-items: flex-start; flex-direction: column; gap: .7rem; } .practice-columns { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } .topic-intro { margin-top: .75rem; } .drill-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 460px) { .library-head { align-items: start; flex-direction: column; } .drill-list { grid-template-columns: 1fr; } }
+  @media (max-width: 740px) { .heading { align-items: flex-start; flex-direction: column; gap: .7rem; } .practice-columns { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } .topic-intro { margin-top: .75rem; } }
+  @media (max-width: 460px) { .library-head { align-items: start; flex-direction: column; } .original { padding-inline: .25rem; } }
   @media (any-pointer: coarse) { input { font-size: 1rem; } .technique summary { min-height: 44px; padding-block: .75rem; } }
 </style>

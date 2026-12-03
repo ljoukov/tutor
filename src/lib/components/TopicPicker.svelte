@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { ChevronDown, ListTree } from '@lucide/svelte';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ListTree from '@lucide/svelte/icons/list-tree';
   import { courseLessons, courseStages } from '#lib/curriculum/course.js';
 
   let { selected }: { selected: string } = $props();

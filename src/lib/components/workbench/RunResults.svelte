@@ -1,7 +1,13 @@
 <script lang="ts">
-  import { page } from '$app/state';
-  import { ArrowRight, CircleAlert, CircleCheck, MessageCircleQuestion } from '@lucide/svelte';
+  import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  const paperLock = getPaperLock();
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question';
+  import type { PracticeAttempt } from '#lib/progress/model.ts';
   import type { PythonCaseResult, PythonProgress } from './python/runner';
+  import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
+  import NextExercise from './NextExercise.svelte';
   interface Props {
     results: PythonCaseResult[];
     progress: PythonProgress | null;
@@ -10,9 +16,11 @@
     stale: boolean;
     stopped: boolean;
     ranCustom: boolean;
+    submittedAttempt: PracticeAttempt | null;
+    relatedText: TextProblemLink[];
     onAsk: (index: number, label: string) => void;
   }
-  let { results, progress, action, error, stale, stopped, ranCustom, onAsk }: Props = $props();
+  let { results, progress, action, error, stale, stopped, ranCustom, submittedAttempt, relatedText, onAsk }: Props = $props();
   let passed = $derived(results.filter((result) => result.status === 'passed').length);
   const labels = { passed: 'Passed', 'wrong-answer': 'Wrong output', error: 'Runtime error', timeout: 'Time limit' } as const;
   let selection = $state<{ items: PythonCaseResult[]; index: number } | null>(null);
@@ -27,7 +35,7 @@
     <p class="notice" role="status"><span class="activity" aria-hidden="true"></span>{progress.phase === 'loading' ? 'Starting Python…' : `Running ${progress.done}/${progress.total} cases…`}</p>
   {:else if error}
     <div class="summary"><strong role="status" class:failure={!stopped}>{error}</strong>
-      {#if !stopped}<button class="ask" type="button" onclick={() => onAsk(-1, 'Error')}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this error</button>{/if}
+      {#if !stopped && !paperLock.active}<button class="ask" type="button" onclick={() => onAsk(-1, 'Error')}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this error</button>{/if}
     </div>
   {:else if selected}
     <div class="summary">
@@ -39,11 +47,15 @@
         <p>{passed}/{results.length} {ranCustom ? 'custom cases' : action === 'run' ? 'examples' : 'cases'} passed{stale ? ' · Code changed since this run' : ''}</p>
       </div>
       {#if selected.status !== 'passed'}
-        <button class="ask" type="button" onclick={() => onAsk(index, labels[selected.status])}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this result</button>
-      {:else if action === 'submit' && passed === results.length && page.data.next}
-        <a class="next" href={page.data.next}>Next problem<ArrowRight size={15} aria-hidden="true" /></a>
+        {#if !paperLock.active}<button class="ask" type="button" onclick={() => onAsk(index, labels[selected.status])}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this result</button>{/if}
       {/if}
     </div>
+    {#if action === 'submit' && passed === results.length && !stale}
+      <div class="continue">
+        {#if submittedAttempt}<NextExercise attempt={submittedAttempt} />{/if}
+        <RelatedText items={relatedText} afterSolve />
+      </div>
+    {/if}
     {#if results.length > 6}
       <select aria-label="Test result case" value={index} onchange={(event) => select(Number(event.currentTarget.value))}>
         {#each results as item, i (i)}<option value={i}>{caseName(i)} · {labels[item.status]}</option>{/each}
@@ -64,6 +76,7 @@
       <div><dt>Expected</dt><dd><pre>{selected.expected || '(empty)'}</pre></dd></div>
       <div><dt>Output</dt><dd><pre>{selected.stdout || '(empty)'}</pre></dd></div>
     </dl>
+    {#if submittedAttempt && passed !== results.length}<NextExercise attempt={submittedAttempt} />{/if}
   {/if}
 </div>
 
@@ -76,8 +89,8 @@
   .failure, :global(.case-picker svg.failure) { color: var(--editor-error); }
   :global(.case-picker svg.passed) { color: var(--editor-pass); }
   .ask { border: 1px solid var(--editor-line); border-radius: .34rem; color: var(--editor-function); background: var(--editor-toolbar); padding: .35rem .5rem; font-size: .8rem; font-weight: 600; }
-  .next { display: inline-flex; align-items: center; gap: .4rem; min-height: 30px; padding: .35rem .55rem; font-size: .82rem; font-weight: 630; border-radius: .34rem; background: var(--editor-student); color: var(--editor-pass); text-decoration: none; }
-  .next:hover { text-decoration: underline; }
+  .continue { margin-top: .5rem; }
+  .continue :global(.next-exercise) { padding-inline: 0; }
   .activity { width: .7rem; aspect-ratio: 1; border: 1px solid var(--editor-line); border-block-start-color: var(--editor-focus); border-radius: 100%; animation: rotate .8s linear infinite; }
   @keyframes rotate { to { transform: rotate(1turn); } }
   @media (prefers-reduced-motion: reduce) { .activity { animation: none; } }
@@ -91,6 +104,6 @@
   dd { margin: .23rem 0 0; }
   pre { font: .82rem/1.5 var(--mono); margin: 0; padding: .45rem .55rem; border-radius: .3rem; background: var(--editor-toolbar); overflow: auto; }
   .stderr { color: var(--editor-error); background: var(--editor-error-bg); margin-bottom: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-  @media (any-pointer: coarse) { button, select, .case-picker button, .next { min-height: 44px; } }
+  @media (any-pointer: coarse) { button, select, .case-picker button { min-height: 44px; } }
   @container workspace (max-width: 470px) { dl { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -1,91 +1,162 @@
 <script lang="ts">
   import { afterNavigate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { onMount, untrack } from 'svelte';
-  import { MediaQuery, SvelteMap } from 'svelte/reactivity';
-  import { MessageCircle, X } from '@lucide/svelte';
-  import { Conversation, getAsk, type RunContext } from '#lib/tutor/context.svelte.ts';
+  import { onMount, tick, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Check from '@lucide/svelte/icons/check';
+  import History from '@lucide/svelte/icons/history';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import SquarePen from '@lucide/svelte/icons/square-pen';
+  import X from '@lucide/svelte/icons/x';
+  import { getAsk, type RunContext } from '#lib/tutor/context.svelte.ts';
   import type { SitePage, TutorPracticeRequest } from '#lib/tutor/protocol.ts';
+  import { browserValue, SubjectChat } from '#lib/tutor/chat-client.svelte.ts';
+  import { writtenDraftKey } from '#lib/tutor/written-location.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { courseLessons } from '#lib/curriculum/topics.ts';
   import TutorPanel from './workbench/TutorPanel.svelte';
 
   const ask = getAsk();
   const practice = getProgress();
   const dock = new MediaQuery('(min-width: 1180px)');
-  const conversations = new SvelteMap<string, Conversation>();
-  const pageLabels: Record<SitePage, string> = { practice: 'Practice', curriculum: 'Curriculum', papers: 'Past papers', progress: 'Progress' };
+  const pageLabels: Record<SitePage, string> = { practice: 'Practice', curriculum: 'Curriculum', papers: 'Paper practice', progress: 'Progress' };
+  let pickNext = $state<typeof import('#lib/curriculum/next-exercise.js').chooseNextExercise>();
   const choices: Record<SitePage, string> = {
     practice: 'Which exercise should I try next?', curriculum: 'What should I focus on in this topic?',
-    papers: 'How do I use the mark schemes?', progress: 'How do streaks and XP work?'
+    papers: 'Where can I practise these techniques?', progress: 'What should I revisit?'
   };
   let dialog = $state<HTMLDialogElement>();
   let heading = $state<HTMLHeadingElement>();
+  let historyHeading = $state<HTMLHeadingElement>();
+  let historyButton = $state<HTMLButtonElement>();
+  let historyOpen = $state(false);
   let mounted = $state(false);
+  const account = $derived(page.data.user?.id ?? null);
   const questionId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
-  const sitePage: SitePage = $derived(({ '/curriculum': 'curriculum', '/papers': 'papers', '/progress': 'progress' } as const)[page.url.pathname as '/curriculum' | '/papers' | '/progress'] ?? 'practice');
-  const topic = $derived(sitePage === 'curriculum' ? page.url.searchParams.get('topic') ?? undefined : undefined);
-  const paperYear = $derived(sitePage === 'papers' && /^#paper-\d{4}$/.test(page.url.hash) ? Number(page.url.hash.slice(7)) : undefined);
-  const key = $derived(questionId ? `exercise/${questionId}` : [sitePage, topic, paperYear].filter(Boolean).join('/'));
+  const siteRoutes: Partial<Record<string, SitePage>> = { '/curriculum':'curriculum', '/papers':'papers', '/progress':'progress' };
+  const sitePage = $derived(page.url.pathname.startsWith('/papers/') ? 'papers' : siteRoutes[page.url.pathname] ?? 'practice');
+  const selectedTopic = $derived(sitePage === 'curriculum' ? courseLessons.find((item) => item.id === page.url.searchParams.get('topic')) ?? courseLessons[0] : undefined);
+  const yearParam = $derived(sitePage === 'papers' ? page.params.year ?? page.url.hash.match(/^#paper-(\d{4})$/)?.[1] : undefined);
+  const paperYear = $derived(yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : undefined);
+  const written = $derived(page.data.writtenSubject);
+  const scope = $derived(questionId ? 'exercise/' + questionId : written ? 'written/' + written.id : 'general');
   const exercise = $derived(ask.exercise?.());
-  const title = $derived(questionId && exercise?.questionId === questionId ? exercise.title : paperYear ? `Round One · ${paperYear}` : pageLabels[sitePage]);
-  const conversation = $derived(conversations.get(key));
+  const title = $derived(written?.title ?? (questionId ? page.data.question?.title : undefined) ?? 'BIO practice');
+  const context = $derived(scope === 'general' && sitePage !== 'practice' ? selectedTopic?.title ?? (paperYear ? 'Round One · ' + paperYear : pageLabels[sitePage]) : undefined);
+  const suggested = $derived(questionId ? 'Where should I start?' : written ? 'How should I approach this question?' : choices[sitePage]);
+  const chat = $derived(new SubjectChat(account, scope, contextForTurn));
+  const panelKey = $derived('bio:ask:open:' + encodeURIComponent(account ?? 'guest'));
 
-  function snapshot(): Partial<TutorPracticeRequest> {
+  function contextForTurn(request: TutorPracticeRequest) {
+    if (request.page === 'curriculum') return courseLessons.find((item) => item.id === request.topic)?.title ?? pageLabels.curriculum;
+    if (request.page === 'papers') return request.year ? 'Round One · ' + request.year : pageLabels.papers;
+    return request.page === 'progress' ? pageLabels.progress : undefined;
+  }
+
+  function snapshot(run?: RunContext): Partial<TutorPracticeRequest> {
     if (questionId) {
-      return { questionId, code: (ask.run?.code ?? exercise?.code ?? '').slice(0,12_000), runOutput: (ask.run?.runOutput ?? exercise?.runOutput ?? '').slice(0,5000) };
+      return { questionId, code: (run?.code ?? exercise?.code ?? '').slice(0,12_000), runOutput: (run?.runOutput ?? exercise?.runOutput ?? '').slice(0,5000) };
+    }
+    if (written) {
+      const live = ask.written?.();
+      const answer = live && live.writtenId === written.id ? live.answer : browserValue('localStorage', writtenDraftKey(account, written.id));
+      return { writtenId:written.id, writtenAnswer:answer.slice(0,6000), ...(run && { code:run.code, runOutput:run.runOutput }) };
     }
     const solved = Object.entries(practice.progress).filter(([,item]) => item.solved).map(([id]) => id);
     const { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } = practice.activity;
-    return { page: sitePage, topic, year: paperYear, solved: solved.slice(0,200), activity: { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
+    return { page: sitePage, nextQuestionId:pickNext?.(practice.progress, practice.recommendation)?.question.id, topic:selectedTopic?.id, year:paperYear, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
   }
 
-  // Transfer only the case explicitly requested by the guest, once, to the same tab after Google sign-in.
-  const storageKey = 'bio:ask:pending-run';
+  function send(action: 'ask' | 'hint', text?: string, fromComposer = false) {
+    chat.send({ ...snapshot(), action, text }, fromComposer);
+  }
+
+  // Transfer only an explicitly selected attachment across the Google redirect in this tab.
+  const handoffKey = 'bio:ask:pending-run';
   let handoff = $state('');
   const signInHref = $derived.by(() => {
     const url = new URL(page.url.href);
     url.searchParams.set('panel','ask');
-    if (handoff && questionId && ask.run) url.searchParams.set('askRun',handoff);
-    return '/auth/start?' + new URLSearchParams({ returnTo: url.pathname + url.search + url.hash });
+    if (handoff && scope !== 'general' && ask.run) url.searchParams.set('askRun',handoff);
+    return '/welcome?' + new URLSearchParams({ returnTo: url.pathname + url.search + url.hash });
   });
 
   function prepareSignIn() {
-    if (!ask.run || !questionId || !handoff) return;
-    try { sessionStorage.setItem(storageKey, JSON.stringify({ id: handoff, questionId, run: ask.run, at: Date.now() })); } catch {}
+    if (!ask.run || scope === 'general' || !handoff) return;
+    browserValue('sessionStorage', handoffKey, JSON.stringify({ id:handoff, account, scope, run:ask.run, at:Date.now() }));
   }
 
+  let openedFromLink = false;
   afterNavigate(() => {
     const url = new URL(page.url.href);
     if (!['ask','tutor'].includes(url.searchParams.get('panel') ?? '')) return;
+    openedFromLink = true;
     ask.show();
     const id = url.searchParams.get('askRun');
-    if (id && page.data.user && questionId) {
+    if (id && account && scope !== 'general') {
       try {
-        const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as { id: string; questionId: string; at: number; run: RunContext } | null;
-        sessionStorage.removeItem(storageKey);
-        if (saved?.id === id && saved.questionId === questionId && Date.now() - saved.at < 15 * 60_000) {
+        const saved = JSON.parse(browserValue('sessionStorage', handoffKey) || 'null') as { id:string; account?:string|null; scope?:string; questionId?:string; at:number; run:RunContext } | null;
+        browserValue('sessionStorage', handoffKey, '');
+        if (saved?.id === id && (!saved.account || saved.account === account) && (saved.scope ?? 'exercise/' + saved.questionId) === scope && Date.now() - saved.at < 15 * 60_000) {
           if (typeof saved.run?.label === 'string' && typeof saved.run.code === 'string' && typeof saved.run.runOutput === 'string') ask.aboutRun(saved.run);
         }
-      } catch {}
+      } catch { /* An expired sign-in handoff opens a normal conversation. */ }
     }
     url.searchParams.delete('panel'); url.searchParams.delete('askRun');
     replaceState(url, page.state);
   });
 
   onMount(() => {
-    mounted = true;
     handoff = crypto.randomUUID();
+    if (!openedFromLink && !page.url.searchParams.has('panel')) ask.open = browserValue('sessionStorage', panelKey) === '1';
+    mounted = true;
   });
 
   $effect(() => {
-    const contextKey = key;
+    const current = chat;
+    current.listen();
+    historyOpen = false;
+    return () => { current.dispose(); ask.run = null; };
+  });
+
+  $effect(() => {
+    if (!mounted) return;
+    browserValue('sessionStorage', panelKey, ask.open ? '1' : '');
+    if (ask.open) {
+      const current = chat;
+      untrack(() => { void current.connect(); });
+    } else { historyOpen = false; }
+  });
+
+  // General Ask uses the same recommendation as Home. Load the exercise bank only when relevant.
+  $effect(() => {
+    if (mounted && ask.open && scope === 'general' && !pickNext) {
+      void import('#lib/curriculum/next-exercise.js').then((m) => { pickNext = m.chooseNextExercise; }).catch(() => {});
+    }
+  });
+
+  // A refresh can arrive during a server-side reply. Follow it until its saved turn settles.
+  $effect(() => {
+    if (!mounted || !ask.open || chat.writing || !chat.thread.turns.some((turn) => turn.status === 'pending')) return;
+    const current = chat;
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void current.refresh(); }, 2300);
+    return () => window.clearInterval(timer);
+  });
+
+  $effect(() => {
+    const selected = ask.run;
+    if (!mounted || !ask.open || !selected || scope === 'general' || chat.availability !== 'ready' || chat.generationUnavailable || chat.busy) return;
     untrack(() => {
-      if (!conversations.has(contextKey)) {
-        if (conversations.size >= 24) conversations.delete(conversations.keys().next().value!);
-        conversations.set(contextKey, new Conversation());
+      historyOpen = false;
+      const attachment = snapshot(selected);
+      const text = written ? 'How can I check my reasoning with this code?' : 'Help me debug this run (' + selected.label + ').';
+      const last = chat.thread.turns.at(-1);
+      if (last?.caseLabel !== selected.label || last.request.code !== attachment.code || last.request.runOutput !== attachment.runOutput || last.request.writtenAnswer !== attachment.writtenAnswer) {
+        chat.send({ ...attachment, action:'ask', text }, false, selected.label);
       }
+      ask.run = null;
     });
-    return () => { ask.run = null; };
   });
 
   $effect(() => {
@@ -94,41 +165,94 @@
     const visible = ask.open;
     const desktop = dock.current;
     if (!visible) {
-      if (el.open) { el.close(); ask.trigger?.focus({preventScroll: true}); }
+      if (el.open) { el.close(); ask.trigger?.focus({preventScroll:true}); }
       return;
     }
     if (el.open && el.matches(':modal') !== !desktop) el.close();
     if (!el.open) {
       if (desktop) el.show(); else el.showModal();
-      heading?.focus({ preventScroll: true });
+      heading?.focus({ preventScroll:true });
     }
   });
 
-  function escape(event: KeyboardEvent) {
-    if (event.key === 'Escape' && ask.open) { event.preventDefault(); ask.hide(); }
+  async function showHistory() {
+    historyOpen = true;
+    void chat.refresh();
+    await tick();
+    historyHeading?.focus({preventScroll:true});
+  }
+
+  async function hideHistory() {
+    historyOpen = false;
+    await tick();
+    historyButton?.focus({preventScroll:true});
+  }
+
+  async function choose(action: 'select' | 'new', id?: string) {
+    if (!await chat.choose(action, id)) return;
+    historyOpen = false;
+    await tick();
+    dialog?.querySelector<HTMLTextAreaElement>('textarea')?.focus({preventScroll:true});
+  }
+
+  function dismiss(event: Event) {
+    if (!ask.open) return;
+    event.preventDefault();
+    if (historyOpen) void hideHistory(); else ask.hide();
   }
   function backdrop(event: MouseEvent) {
     if (event.target !== dialog || !dialog || dock.current) return;
     const rect = dialog.getBoundingClientRect();
     if (event.clientY < rect.top || event.clientY >= rect.bottom || event.clientX < rect.left || event.clientX >= rect.right) ask.hide();
   }
+
+  function historyDate(timestamp: number) {
+    const date = new Date(timestamp), today = new Date();
+    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' });
+    return date.toLocaleDateString(undefined, { month:'short', day:'numeric', year:date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+  }
 </script>
 
-<svelte:window onkeydown={escape} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') dismiss(e); }} onfocus={() => { if (ask.open && mounted) void chat.refresh(); }} />
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-<dialog id="bio-ask" bind:this={dialog} aria-labelledby="bio-ask-title" oncancel={(e) => { e.preventDefault(); ask.hide(); }} onclick={backdrop}>
+<dialog id="bio-ask" bind:this={dialog} aria-label="Ask" oncancel={dismiss} onclick={backdrop}>
   <div class="heading">
     <span class="symbol"><MessageCircle size={18} aria-hidden="true" /></span>
-    <h2 id="bio-ask-title" tabindex="-1" bind:this={heading}>Ask</h2>
+    <h2 tabindex="-1" bind:this={heading}>{title}</h2>
     <button type="button" aria-label="Close Ask" onclick={() => ask.hide()}><X size={19} aria-hidden="true" /></button>
   </div>
-  <div class="subject">{title}</div>
-  {#key key}
-    {#if mounted && conversation}
-      <TutorPanel active={ask.open} thread={conversation} {snapshot} run={ask.run} isExercise={!!questionId}
-        suggestion={questionId ? 'Where should I start?' : choices[sitePage]} {signInHref} {prepareSignIn} />
-    {/if}
-  {/key}
+  {#if mounted && chat.availability === 'ready'}
+    <div class="toolbar">
+      {#if historyOpen}
+        <button type="button" onclick={hideHistory}><ArrowLeft size={15} aria-hidden="true" /> Conversation</button>
+      {:else}
+        <button type="button" aria-label="History" onclick={showHistory} bind:this={historyButton}><History size={15} aria-hidden="true" /> History</button>
+      {/if}
+      <button type="button" aria-label="New conversation" onclick={() => choose('new')} disabled={chat.switching || chat.writing || !chat.thread.turns.length}><SquarePen size={15} aria-hidden="true" /> New conversation</button>
+    </div>
+  {/if}
+  {#if historyOpen && chat.availability === 'ready'}
+    <section class="history" aria-label="Conversation history">
+      <h3 tabindex="-1" bind:this={historyHeading}>History</h3>
+      {#if chat.summaries.length}
+        <ul>
+          {#each chat.summaries as item (item.id)}
+            <li><button type="button" aria-current={item.id === chat.thread.id ? 'true' : undefined} disabled={chat.switching || chat.writing} onclick={() => choose('select',item.id)}>
+              <span>{item.title}</span><time datetime={new Date(item.updatedAt).toISOString()}>{historyDate(item.updatedAt)}</time>{#if item.id === chat.thread.id}<Check size={15} aria-hidden="true" />{/if}
+            </button></li>
+          {/each}
+        </ul>
+        {#if chat.beforeThread}<button class="more" type="button" disabled={chat.loadingHistory} onclick={() => chat.moreHistory()}>Older conversations</button>{/if}
+      {:else}<p>No previous conversations.</p>{/if}
+      {#if chat.error}<p role="status">{chat.error}</p><button class="more" type="button" onclick={() => chat.refresh()}>Try again</button>{/if}
+    </section>
+  {:else if mounted}
+    {#if context}<div class="subject">{context}</div>{/if}
+    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} isExercise={!!questionId}
+      suggestion={suggested} run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.deliver(id)}
+      onReconnect={() => chat.connect()} onDraft={(value) => chat.draft(value)} hasEarlier={chat.beforeTurn !== null}
+      loadingEarlier={chat.loadingEarlier} onEarlier={() => chat.earlier()} />
+  {/if}
 </dialog>
 
 <style>
@@ -142,9 +266,24 @@
   .symbol { color: var(--sage); display: grid; }
   .heading button { display: grid; place-content: center; width: 40px; height: 40px; background: transparent; color: var(--muted); border: 0; border-radius: .35rem; }
   .heading button:hover { background: var(--hover); color: var(--ink); }
-  .subject { border-bottom: 1px solid var(--line); color: var(--muted); padding: 0 .95rem .65rem; font-size: .85rem; }
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:0 .6rem .15rem; border-bottom:1px solid var(--line); }
+  .toolbar button,.more { display:inline-flex; gap:.36rem; align-items:center; min-height:36px; padding:.35rem; background:transparent; color:var(--muted); border:0; border-radius:.35rem; font:inherit; font-size:.82rem; font-weight:560; cursor:pointer; }
+  .toolbar button:hover:not(:disabled),.more:hover { color:var(--ink); background:var(--hover); }
+  .toolbar button:disabled { opacity:.45; cursor:default; }
+  .history { flex:1; min-height:0; overflow:auto; padding:.9rem; }
+  .history h3 { font-size:.98rem; margin:0 0 .55rem; }
+  .history p { font-size:.88rem; color:var(--muted); }
+  .history ul { padding:0; margin:0; list-style:none; }
+  .history li { border-top:1px solid var(--line); }
+  .history li button { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:.45rem; width:100%; min-height:48px; padding:.5rem .25rem; border:0; background:transparent; color:var(--ink); font:inherit; font-size:.9rem; text-align:start; cursor:pointer; }
+  .history li button:hover,.history li button:focus-visible { background:var(--hover); }
+  .history li span { overflow-wrap:anywhere; }
+  .history time { font-size:.74rem; color:var(--muted); }
+  .history :global(svg) { color:var(--sage); }
+  .heading h2 { overflow-wrap:anywhere; }
+  .subject { border-bottom: 1px solid var(--line); color: var(--muted); padding: .4rem .95rem; font-size: .85rem; }
   @media (min-width: 1180px) {
     dialog { inset: var(--app-header-height) 0 0 auto; width: var(--ask-width); height: calc(100dvh - var(--app-header-height)); max-height: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
   }
-  @media (any-pointer: coarse) { .heading button { width: 44px; height: 44px; } }
+  @media (any-pointer: coarse) { .heading button { width: 44px; height: 44px; } .toolbar button,.more { min-height:44px; } }
 </style>

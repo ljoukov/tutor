@@ -1,0 +1,48 @@
+<script lang="ts">
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import type { PageData } from '../../../routes/text/[id]/$types';
+  import PartContext from './PartContext.svelte';
+  import QuestionRules from './QuestionRules.svelte';
+  let { data, onAnswer }: { data: PageData; onAnswer: () => void } = $props();
+  const question = $derived(data.writtenSubject);
+  const context = $derived(data.textContext);
+  const official = $derived(question.kind === 'paper');
+  const paperUrl = $derived(question.source && /^https?:\/\//.test(question.source) ? question.source : null);
+  const codingUrl = $derived(context?.coding ? '/practice/' + context.coding.id : question.source?.startsWith('/practice/') ? question.source : null);
+</script>
+
+<article>
+  <header>
+    {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
+    <h1>{official && context?.title ? context.title : question.title}</h1>
+  </header>
+  <p class="prompt" id="text-prompt">{question.prompt}</p>
+  {#if context?.partContext}<PartContext text={context.partContext} />{/if}
+  {#if context && (context.rules || context.example || context.diagram)}
+    <QuestionRules rules={context.rules} diagram={context.diagram} example={context.example} title={official ? 'Rules' : context.title} />
+  {/if}
+  <button type="button" class="to-answer" onclick={onAnswer}>Write an answer <ArrowRight size={15} aria-hidden="true" /></button>
+  <footer>
+    {#if paperUrl}<a href={paperUrl} target="_blank" rel="noreferrer">{official ? 'Question paper' : 'Related paper'} <ArrowUpRight size={14} aria-hidden="true" /></a>{/if}
+    {#if data.relatedHref}<a href={data.relatedHref}>{question.relatedLabel} <ArrowRight size={14} aria-hidden="true" /></a>{/if}
+    {#if codingUrl && data.textBack.href.split('?')[0] !== codingUrl}
+      <a href={codingUrl}>{context?.coding?.title ?? 'Coding problem'} <ArrowRight size={14} aria-hidden="true" /></a>
+    {/if}
+  </footer>
+</article>
+
+<style>
+  article { padding: clamp(1rem, 2.5vw, 2.2rem); max-width: 80ch; }
+  header { margin-bottom: 1.1rem; }
+  .meta { color:var(--editor-muted); font-size:.82rem; font-weight:600; }
+  h1 { font-size:clamp(1.375rem,calc(1.2rem + .5vw),1.75rem); font-weight:550; line-height:1.2; letter-spacing:-.025em; margin-top:.36rem; text-wrap:balance; }
+  .prompt { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.58; }
+  .prompt { font-size:1.0625rem; font-weight:500; }
+  a, .to-answer { display:inline-flex; align-items:center; gap:.28rem; font-size:.86rem; font-weight:620; min-height:38px; color:var(--editor-function); }
+  footer { display:flex; flex-wrap:wrap; gap:.15rem 1rem; margin-top:1.1rem; }
+  footer a { text-decoration:none; }
+  footer a:hover, .to-answer:hover { text-decoration:underline; text-underline-offset:.2em; }
+  .to-answer { display:none; background:transparent; border:0; padding:0; margin-top:.7rem; }
+  @container text-workspace (max-width: 720px) { .to-answer { display:inline-flex; } a,.to-answer { min-height:44px; } }
+</style>

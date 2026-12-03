@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Check, Monitor, Moon, Sun } from '@lucide/svelte';
+  import Check from '@lucide/svelte/icons/check';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import Moon from '@lucide/svelte/icons/moon';
+  import Sun from '@lucide/svelte/icons/sun';
 
   type Theme = 'system' | 'light' | 'dark';
   const storageKey = 'bio-tutor:theme';

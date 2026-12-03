@@ -31,14 +31,6 @@ Input consists of three lines: the top row, the bottom row, and the message. Eac
 			input: 'ABC\nBCA\nCAB', output: 'ACA',
 			explanation: 'The first C moves the rows to CAB and ABC, so the first output letter is A. Update the rows to ABC and CBA before processing the next letter.'
 		}],
-		starterCode: `def solve():
-    top = input().strip()
-    bottom = input().strip()
-    message = input().strip()
-    # Translate the letters in order.
-
-solve()
-`,
 		tests: [
 			{ input: 'ABC\nBCA\nCAB', output: 'ACA' },
 			{ input: 'ABC\nBAC\nAAA', output: 'BBB' },
@@ -76,13 +68,6 @@ The first line gives rows, columns, and the number of commands. There are 1 to 4
 			input: '1 2 2\nR 0 0 E\nB 0 1 W', output: '0 2',
 			explanation: 'Both commands target the same interior edge. After the second command, both cells have one blue edge and no red edges.'
 		}],
-		starterCode: `def solve():
-    rows, columns, commands = map(int, input().split())
-    claims = [input().split() for _ in range(commands)]
-    # Apply the commands, then count the cells for each colour.
-
-solve()
-`,
 		tests: [
 			{ input: '1 2 2\nR 0 0 E\nB 0 1 W', output: '0 2' },
 			{ input: '2 2 0', output: '0 0' },
@@ -120,13 +105,6 @@ The first line gives the height and width, each between 1 and 80. The next lines
 			input: '3 4\nRR#B\nR##B\n#R#B', output: '2 1',
 			explanation: 'The bottom red cell is only diagonally adjacent to the red region above it. The blue cells form one vertical region.'
 		}],
-		starterCode: `def solve():
-    height, width = map(int, input().split())
-    grid = [input().strip() for _ in range(height)]
-    # Explore one region at a time.
-
-solve()
-`,
 		tests: [
 			{ input: '3 4\nRR#B\nR##B\n#R#B', output: '2 1' },
 			{ input: '2 2\nR#\n#B', output: '1 1' },
@@ -164,13 +142,6 @@ Print the fewest moves needed to reach the goal. Print -1 if the goal is unreach
 			input: 'A B C\nB A C', output: '3',
 			explanation: 'Put A on top of C, move B to the first tray, then move A to the second tray.'
 		}],
-		starterCode: `def solve():
-    start = tuple('' if tray == '-' else tray for tray in input().split())
-    goal = tuple('' if tray == '-' else tray for tray in input().split())
-    # Search through arrangements reachable by legal moves.
-
-solve()
-`,
 		tests: [
 			{ input: 'A B C\nB A C', output: '3' },
 			{ input: 'AB - -\nA B -', output: '1' },
@@ -208,17 +179,6 @@ For each of the two patterns, read a line giving its height and width (between 1
 			input: '1 1\n#\n1 1\n#', output: '2',
 			explanation: 'Joining on either side produces the same horizontal pair. Joining above or below produces the same vertical pair.'
 		}],
-		starterCode: `def read_tile():
-    height, width = map(int, input().split())
-    return [input().strip() for _ in range(height)]
-
-def solve():
-    first = read_tile()
-    second = read_tile()
-    # Count the distinct shapes that can be made by joining the tiles.
-
-solve()
-`,
 		tests: [
 			{ input: '1 1\n#\n1 1\n#', output: '2' },
 			{ input: '1 2\n##\n1 1\n#', output: '5' },
@@ -254,12 +214,6 @@ Read a single integer N, where 0 ≤ N ≤ 10^18. Print how many positive intege
 			input: '25', output: '11',
 			explanation: 'There are eight rises from 12 through 19 and three more at 23, 24, and 25.'
 		}],
-		starterCode: `def solve():
-    bound = input().strip()
-    # Count valid numbers up to the bound without listing them.
-
-solve()
-`,
 		tests: [
 			{ input: '25', output: '11' },
 			{ input: '9', output: '0' },
@@ -295,12 +249,6 @@ Read a valid word of 1 to 12 letters. Among all valid words with the same score,
 			input: 'AC', output: '2',
 			explanation: 'The words with score 4 are ABA, AC, CA, and D, in that order.'
 		}],
-		starterCode: `def solve():
-    word = input().strip()
-    # Count how many words of equal score appear before this word.
-
-solve()
-`,
 		tests: [
 			{ input: 'AC', output: '2' },
 			{ input: 'A', output: '1' },
@@ -337,12 +285,6 @@ Read one line containing the cars in their final bay order from left to right. I
 			input: '2 1 3', output: '2 1 1',
 			explanation: 'Car 1 starts at bay 2. Car 2 parks in bay 1. Car 3 can start at bay 1 and pass both occupied bays.'
 		}],
-		starterCode: `def solve():
-    final_order = list(map(int, input().split()))
-    # Find the earliest possible starting bay for each arriving car.
-
-solve()
-`,
 		tests: [
 			{ input: '2 1 3', output: '2 1 1' },
 			{ input: '1', output: '1' },

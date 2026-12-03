@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { basicSetup } from 'codemirror';
+  import { noteStudyEvent } from '#lib/activity/events.js';
   import { EditorView, keymap } from '@codemirror/view';
   import { EditorState } from '@codemirror/state';
   import { indentWithTab, isolateHistory } from '@codemirror/commands';
@@ -66,7 +67,15 @@
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           const next = update.state.doc.toString();
-          if (next !== code) onChange(next);
+          if (next !== code) {
+            let inserted = 0, deleted = 0;
+            update.changes.iterChangedRanges((oldStart, oldEnd, newStart, newEnd) => {
+              inserted += newEnd - newStart;
+              deleted += oldEnd - oldStart;
+            });
+            noteStudyEvent('edit', { operations: 1, inserted, deleted });
+            onChange(next);
+          }
         })
       ]
     });

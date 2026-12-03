@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { createServer } from 'vite';
+
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+
+test('supervisor reports join device-local days and prior attempts without exposing student text', {
+  skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback emulator.'
+}, async (t) => {
+  assert.match(emulator, /^(?:localhost|127\.0\.0\.1|\[::1\]):\d+$/);
+  process.env.SUPERVISOR_APP = '1';
+  process.env.GCP_PROJECT_ID = 'demo-bio-threads';
+  process.env.FIRESTORE_DATABASE_ID = 'supervisor-reports-test';
+  const server = await createServer({ mode:'test', logLevel:'error', server:{middlewareMode:true} });
+  t.after(() => server.close());
+  const { getFirestore, learnerDocument } = await server.ssrLoadModule('/src/lib/server/firestore.ts');
+  const { supervisorRoster, supervisorReport } = await server.ssrLoadModule('/src/lib/server/supervisor-reports.ts');
+  const db = getFirestore();
+  const student = { uid:randomUUID(), name:'Sample student', email:'sample@example.test', lastOffsetMinutes:120 };
+  const other = { uid:randomUUID(), name:'New account', email:'empty@example.test' };
+  const ref = learnerDocument(db,student.uid);
+  const recordedAt = '2026-05-04T23:10:00.000Z';
+  const date = '2026-05-05';
+  const now = Date.parse(recordedAt);
+  const batch = db.batch();
+  batch.set(ref,{identity:student});
+  batch.set(learnerDocument(db,other.uid),{identity:other});
+  batch.set(ref.collection('activityDays').doc(date),{
+    date, seconds:{editing:120,thinking:60,away:40}, counts:{run:3,askTurn:1,interruption:1}, operations:21,
+    runCases:5, failedRunCases:2, inserted:32, deleted:7, lastOffsetMinutes:120,
+    resources:{'practice:longest-run':{engagedSeconds:180,counts:{run:3},cases:5,failedCases:2}}
+  });
+  batch.set(ref.collection('activityEvents').doc('reason'),{
+    kind:'returnReason',id:'reason',at:now,localDate:date,offsetMinutes:120,outcome:'reference',resource:'practice:longest-run'
+  });
+  batch.set(ref.collection('activityEvents').doc('response'),{
+    kind:'answerEdit',id:'response',at:now,localDate:date,offsetMinutes:120,operations:2,resource:'paper-2024'
+  });
+  const original={attemptId:'first',questionId:'longest-run',passed:true,passedCases:4,totalCases:4,
+    recordedAt,utcOffsetMinutes:120};
+  batch.set(ref.collection('attempts').doc('first'),original);
+  const later={...original,attemptId:'repeat',recordedAt:'2026-05-06T14:00:00.000Z'};
+  batch.set(ref.collection('attempts').doc('repeat'),later);
+  // Records from before firstSolved was introduced must use the actual first accepted attempt.
+  batch.set(ref.collection('questions').doc('longest-run'),{solved:true,best:later});
+  await batch.commit();
+
+  const roster=await supervisorRoster(null,now);
+  const row=roster.find((s) => s.uid===student.uid);
+  assert.equal(row.date,date);
+  assert.equal(row.activeSeconds,180);
+  assert.equal(row.solved,1);
+  assert.equal(roster.find((s) => s.uid===other.uid).tracked,false);
+  const result=await supervisorReport(student.uid,null,7,now);
+  assert.equal(result.date,date);
+  assert.equal(result.day.solved,1);
+  assert.equal(result.day.accepted,1);
+  assert.equal(result.lifetime.accepted,2);
+  assert.equal(result.lifetime.solved,1);
+  assert.equal(result.day.runCases,5);
+  assert.equal(result.day.failedRunCases,2);
+  assert.equal(result.day.edits,21);
+  assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',180,2]]);
+  assert.equal(result.timeline.find((e) => e.id==='reason').detail,'Checked a reference');
+  const answer = result.timeline.find((e) => e.id==='response');
+  assert.equal(answer.label,'Edited an answer');
+  assert.equal(answer.subject,'2024 paper');
+  assert.equal(answer.detail,'2 edits');
+  assert.equal(result.trend.length,7);
+  const old=await supervisorReport(student.uid,'2026-05-04',28,now);
+  assert.equal(old.day.trackedDays,0);
+  assert.equal(old.day.solved,0);
+  assert.equal(old.trend.length,28);
+  assert.equal(await supervisorReport('unknown-'+randomUUID(),date,7,now),null);
+});

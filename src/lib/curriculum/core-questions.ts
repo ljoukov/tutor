@@ -14,7 +14,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Read one nonempty line and print one integer', 'Reset the current count when the letter changes', 'Handle a single-letter or all-equal input', 'Include a longest run that ends at the final letter'],
 		sourceRefs: [paperReference(2020, 'Q1(a)'), { label: 'CSES · Repetitions', url: 'https://cses.fi/problemset/task/1069/' }],
 		examples: [{ input: 'AABCCC', output: '3' }, { input: 'ABABA', output: '1' }],
-		starterCode: `text = input().strip()\n\n# Print the longest run length.\n`,
 		tests: [{ input: 'Z', output: '1' }, { input: 'AAAAAA', output: '6' }, { input: 'ABCCDDDEEEE', output: '4' }, { input: 'XXYZZ', output: '2' }]
 	},
 	{
@@ -29,7 +28,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Handle a row that already has one letter', 'Preserve the colour of an equal pair', 'For a mixed pair, select the missing colour', 'Use overlapping pairs from the old row and reduce until one remains'],
 		sourceRefs: [paperReference(2017, 'Q1(a)')],
 		examples: [{ input: 'RGB', output: 'G', explanation: 'RG makes B and GB makes R. The resulting BR makes G.' }, { input: 'RR', output: 'R' }],
-		starterCode: `row = input().strip()\n\n# Repeatedly reduce the row, then print its final letter.\n`,
 		tests: [{ input: 'G', output: 'G' }, { input: 'RBBB', output: 'G' }, { input: 'RGRGBBR', output: 'B' }, { input: 'RRRRRR', output: 'R' }]
 	},
 	{
@@ -44,7 +42,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Read the starting number and a one-based position', 'Handle positions on both sides of a change in digit width', 'Compute a number and digit offset within a width block', 'Handle large positions without constructing the full sequence'],
 		sourceRefs: [paperReference(2024, 'Q1(a)')],
 		examples: [{ input: '98 6', output: '0', explanation: 'The stream starts 9899100, where the sixth digit is the first zero of 100.' }, { input: '1 11', output: '0' }],
-		starterCode: `n, position = map(int, input().split())\n\n# Locate the digit and print it.\n`,
 		tests: [{ input: '1 1', output: '1' }, { input: '9 2', output: '1' }, { input: '999 10', output: '0' }, { input: '1000000000000000 1000000000000000', output: '9' }]
 	},
 	{
@@ -59,7 +56,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Handle a zero starting balance', 'Use exact arithmetic to round interest upward', 'Compute interest before paying and count each payment', 'Pay only the balance in the final month'],
 		sourceRefs: [paperReference(2018, 'Q1(a)')],
 		examples: [{ input: '250 10 100', output: '304' }, { input: '120 0 100', output: '120' }],
-		starterCode: `balance, rate, payment = map(int, input().split())\n\n# Simulate the payments in integer cents.\n`,
 		tests: [{ input: '0 20 100', output: '0' }, { input: '1 1 100', output: '2' }, { input: '501 5 200', output: '552' }, { input: '1000 3 200', output: '1102' }]
 	},
 	{
@@ -74,7 +70,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Map letters consistently between A = 0 and Z = 25', 'Decode the first letter with an initial previous value of zero', 'Undo the addition and wrap negative differences', 'Carry forward the previous decoded letter'],
 		sourceRefs: [paperReference(2022, 'Q1(a)')],
 		examples: [{ input: 'BDH', output: 'BCF' }, { input: 'BA', output: 'BZ' }],
-		starterCode: `encoded = input().strip()\n\n# Print the decoded message.\n`,
 		tests: [{ input: 'A', output: 'A' }, { input: 'ZZZ', output: 'ZAZ' }, { input: 'BCFJ', output: 'BBEF' }, { input: 'QAAA', output: 'QKQK' }]
 	},
 	{
@@ -89,7 +84,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Start the sequence with one 1 followed by 2', 'Generate enough terms to cover the whole input range', 'Choose terms from largest to smallest against the remaining total', 'Print all selected terms and stop at a remainder of zero'],
 		sourceRefs: [paperReference(2023, 'Q1(a)')],
 		examples: [{ input: '100', output: '89 8 3' }, { input: '7', output: '5 2' }],
-		starterCode: `total = int(input())\n\n# Print the selected terms, largest first.\n`,
 		tests: [{ input: '1', output: '1' }, { input: '34', output: '34' }, { input: '35', output: '34 1' }, { input: '1000000000000000', output: '806515533049393 190392490709135 2504730781961 365435296162 139583862445 53316291173 20365011074 7778742049 701408733 63245986 1346269 196418 46368 10946 1597 233 55 3' }]
 	},
 	{
@@ -104,7 +98,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Print the original string when there are zero rounds', 'Count consecutive equal characters and include the final group', 'Allow multi-digit run counts', 'Apply each round to the string produced by the previous round'],
 		sourceRefs: [paperReference(2020, 'Q1(a)')],
 		examples: [{ input: '1 XYYZZZ', output: '1X2Y3Z' }, { input: '2 1112', output: '132112' }],
-		starterCode: `rounds_text, text = input().split()\nrounds = int(rounds_text)\n\n# Apply the rewrites, then print the final string.\n`,
 		tests: [{ input: '0 QW', output: 'QW' }, { input: '1 AAAAAAAAAAAA', output: '12A' }, { input: '3 1', output: '1211' }, { input: '2 AAAA', output: '141A' }]
 	},
 	{
@@ -119,7 +112,6 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Use the prescribed starting bounds and compute their middle value', 'Update the upper bound on L and the lower bound on R', 'Use exact integers for every move', 'Print the middle of the final bounds as a fraction with no spaces'],
 		sourceRefs: [paperReference(2016, 'Q1(a)')],
 		examples: [{ input: 'LRLR', output: '5/8' }, { input: 'RR', output: '3/1' }],
-		starterCode: `moves = input().strip()\n\n# Track the lower and upper bounds as integer pairs.\n`,
 		tests: [{ input: 'L', output: '1/2' }, { input: 'LLLLL', output: '1/6' }, { input: 'RLLR', output: '7/5' }, { input: 'RLRLRLRLRL', output: '144/89' }]
 	}
 ];

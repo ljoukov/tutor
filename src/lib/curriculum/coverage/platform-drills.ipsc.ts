@@ -31,7 +31,6 @@ export const ipscPractice: PracticeQuestion[] = [
 			{ input: '3\n\n3 + 4 * 2 =\n\n17/6=\n\n9 - 9 =', output: '14\n2\n0' },
 			{ input: '2\n\n0 =\n\n20-2*5/4=', output: '0\n22' }
 		],
-		starterCode: 'import sys\n\nlines = sys.stdin.read().splitlines()\n# Read each expression and print its final value.\n',
 		tests: [
 			{ input: '3\n\n12+34=\n\n55/10+2*10=\n\n99-90*0=', output: '46\n70\n0' },
 			...fixtures.calculator
@@ -56,7 +55,6 @@ export const ipscPractice: PracticeQuestion[] = [
 			{ input: '3\n\n1\n1\n\n4\n4 2 3 1\n\n5\n2 3 1 5 4', output: '1\n1\n9' },
 			{ input: '2\n\n4\n2 3 4 1\n\n5\n2 1 3 5 4', output: '16\n2' }
 		],
-		starterCode: 'import sys\n\nvalues = iter(map(int, sys.stdin.read().split()))\ntest_count = next(values)\n# Process the permutations.\n',
 		tests: [
 			{ input: '2\n\n2\n2 1\n\n6\n2 3 1 5 6 4', output: '1\n54' },
 			...fixtures.countingSwaps
@@ -81,7 +79,6 @@ export const ipscPractice: PracticeQuestion[] = [
 			{ input: '2\n\n5 2\n5\n2\n\n4 5\n4\n3\n2\n1\n4', output: '4\n3' },
 			{ input: '1\n\n1 3\n1\n1\n1', output: '1' }
 		],
-		starterCode: 'import sys\n\nvalues = iter(map(int, sys.stdin.read().split()))\ntest_count = next(values)\n# Process the queue events.\n',
 		tests: [
 			{ input: '2\n\n3 3\n3\n3\n3\n\n3 4\n2\n1\n3\n2', output: '2\n1' },
 			...fixtures.queue

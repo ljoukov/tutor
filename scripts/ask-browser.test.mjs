@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { startAskFixture } from './ask-browser-fixture.mjs';
+
+function ask(page) {
+  const panel = page.getByRole('dialog', { name: 'Ask', exact: true });
+  const field = panel.getByRole('textbox', { name: 'Ask a question' });
+  const log = panel.getByRole('log');
+  async function open() {
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await field.waitFor();
+  }
+  async function close() {
+    await panel.getByRole('button', { name: 'Close Ask' }).click();
+    await panel.waitFor({state: 'hidden'});
+  }
+  async function send(text) {
+    await field.fill(text);
+    await field.press('Enter');
+  }
+  function reply(text) {
+    return log.getByText('Reply to: ' + text);
+  }
+  return { panel, field, log, open, close, send, reply };
+}
+
+test('saved Ask conversations', async (t) => {
+  const app = await startAskFixture(t);
+
+  await t.test('refresh restores the open thread and draft; new, history and close have distinct behavior', async () => {
+    const { page, visit, reload } = await app.session('alex');
+    const chat = ask(page);
+    await visit('/');
+    await chat.open();
+    const first = 'Which exercise is next?';
+    await chat.send(first);
+    await chat.reply(first).waitFor();
+    const firstId = app.posts.at(-1).threadId;
+    await chat.field.fill('My unsent follow-up');
+    await reload();
+    await chat.reply(first).waitFor();
+    assert.equal(await chat.field.inputValue(), 'My unsent follow-up');
+    await chat.close();
+    await reload();
+    await chat.panel.waitFor({state:'hidden'});
+    await chat.open();
+    assert.equal(await chat.field.inputValue(), 'My unsent follow-up');
+
+    await chat.panel.getByRole('button', {name:'New conversation'}).click();
+    await chat.reply(first).waitFor({state:'hidden'});
+    assert.equal(await chat.field.inputValue(), '');
+    const second = 'How do points work?';
+    await chat.send(second);
+    await chat.reply(second).waitFor();
+    assert.notEqual(app.posts.at(-1).threadId, firstId);
+    await chat.panel.getByRole('button', {name:'History'}).click();
+    await chat.panel.getByRole('button', {name: new RegExp('Which exercise is next')}).click();
+    await chat.reply(first).waitFor();
+    assert.equal(await chat.field.inputValue(), 'My unsent follow-up');
+    assert.equal(await chat.reply(second).count(), 0);
+    await chat.close();
+
+    await page.getByRole('navigation', {name:'Main navigation'}).getByRole('link', {name:'Progress'}).click();
+    await page.waitForURL('**/progress');
+    await page.getByRole('heading', {name:'Progress', exact:true}).waitFor();
+    await chat.open();
+    await chat.reply(first).waitFor();
+    await chat.send('What does this number mean?');
+    await chat.reply('What does this number mean?').waitFor();
+    assert.equal(app.posts.at(-1).scope, 'general');
+    assert.equal(app.posts.at(-1).page, 'progress');
+    assert.equal(app.posts.at(-1).threadId, firstId);
+    await chat.close();
+    await visit('/curriculum?topic=shortest-routes');
+    await chat.open();
+    await chat.reply(first).waitFor();
+    await chat.send('And for this topic?');
+    await chat.reply('And for this topic?').waitFor();
+    assert.equal(app.posts.at(-1).topic, 'shortest-routes');
+    assert.equal(app.posts.at(-1).threadId, firstId);
+  });
+
+  await t.test('reply survives a new device, while a draft and open state stay scoped to the signed-in browser account', async () => {
+    const desktop = await app.session('riley');
+    const desktopChat = ask(desktop.page);
+    await desktop.visit('/');
+    await desktopChat.open();
+    await desktopChat.send('Which exercise is next?');
+    await desktopChat.reply('Which exercise is next?').waitFor();
+    await desktopChat.field.fill('Unsent on desktop');
+    await desktop.context.close();
+    const { page, visit, reload, switchAccount } = await app.session('riley', {width: 390, height: 844});
+    const chat = ask(page);
+    await visit('/');
+    await chat.open();
+    await chat.reply('Which exercise is next?').waitFor();
+    assert.equal(await chat.field.inputValue(), '');
+    await chat.field.fill('Private mobile draft');
+    const bounds = await chat.panel.boundingBox();
+    assert.ok(bounds.width <= 390 && bounds.y >= 0 && bounds.y + bounds.height <= 845);
+    for (const name of ['History', 'New conversation', 'Close Ask']) {
+      const button = await chat.panel.getByRole('button', {name}).boundingBox();
+      assert.ok(button.height >= 44, name + ' meets the touch target height');
+    }
+    await switchAccount('sam');
+    await reload();
+    await chat.panel.waitFor({state:'hidden'});
+    await chat.open();
+    assert.equal(await chat.field.inputValue(), '');
+    assert.equal(await chat.reply('Which exercise is next?').count(), 0);
+    await chat.send('Sam question');
+    await chat.reply('Sam question').waitFor();
+    await switchAccount('riley');
+    await reload();
+    await chat.reply('Which exercise is next?').waitFor();
+    assert.equal(await chat.field.inputValue(), 'Private mobile draft');
+    assert.equal(await chat.reply('Sam question').count(), 0);
+  });
+
+  await t.test('sending clears immediately and a retry uses one turn, even with a new draft', async () => {
+    const { page, visit, reload } = await app.session('dan');
+    const chat = ask(page);
+    await visit('/practice/longest-run');
+    await chat.open();
+    const text = 'Why this answer?';
+    const release = app.hold(text);
+    app.failOnce(text);
+    try {
+      await chat.send(text);
+      assert.equal(await chat.field.inputValue(), '');
+      await chat.field.fill('Next question');
+      await chat.field.press('Enter');
+      assert.equal(await chat.field.inputValue(), 'Next question');
+    } finally { release(); }
+    await chat.panel.getByRole('button', {name:'Retry'}).click();
+    await chat.reply(text).waitFor();
+    const sent = app.posts.filter((item) => item.text === text);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].scope, 'exercise/longest-run');
+    assert.equal(sent[0].turnId, sent[1].turnId);
+    assert.equal(sent[0].threadId, sent[1].threadId);
+    assert.equal(await chat.field.inputValue(), 'Next question');
+    await reload();
+    await chat.reply(text).waitFor();
+    assert.equal(await chat.reply(text).count(), 1);
+    await chat.close();
+    await visit('/practice/look-and-say');
+    await chat.open();
+    assert.equal(await chat.field.inputValue(), '');
+    assert.equal(await chat.reply(text).count(), 0);
+  });
+
+  await t.test('a failed example attaches the executed code and only that message uses its snapshot', async () => {
+    const { page, visit } = await app.session('kim');
+    const chat = ask(page);
+    await visit('/practice/longest-run');
+    const editor = page.getByRole('textbox', {name: 'Python editor'});
+    const original = 'print("first version")';
+    await editor.fill(original);
+    await page.getByRole('button', {name:'Run',exact:true}).click();
+    const result = page.getByRole('button', {name:'Ask about this result'});
+    await result.waitFor({timeout: 60_000});
+    const edited = 'print("revised version")';
+    await editor.fill(edited);
+    await result.click();
+    await chat.log.getByText(/Reply to: Help me debug/).waitFor();
+    const attachment = app.posts.at(-1);
+    assert.equal(attachment.code, original);
+    assert.match(attachment.runOutput, /Expected:[\s\S]+Output:[\s\S]+first version/);
+    assert.match(attachment.caseLabel, /Example/);
+    await chat.send('Can you check my revision?');
+    await chat.reply('Can you check my revision?').waitFor();
+    assert.equal(app.posts.at(-1).code, edited);
+    assert.equal(app.posts.at(-1).caseLabel, undefined);
+  });
+
+  await t.test('refresh during generation follows the saved turn without submitting the question again', async () => {
+    const { page, visit, reload } = await app.session('casey');
+    const chat = ask(page);
+    await visit('/');
+    await chat.open();
+    const text = 'A question before refreshing';
+    const release = app.hold(text);
+    try {
+      const submitted = page.waitForRequest((req) => req.url().endsWith('/api/tutor') && req.method() === 'POST');
+      await chat.send(text);
+      await submitted;
+      await reload();
+      await chat.log.getByText(text).waitFor();
+      await chat.log.getByText('Thinking…').waitFor();
+    } finally { release(); }
+    await chat.reply(text).waitFor();
+    assert.equal(app.posts.filter((post) => post.text === text).length, 1);
+  });
+
+  await t.test('a late response stays with its problem as the user moves between exercises', async () => {
+    const { page, visit } = await app.session('lee');
+    const chat = ask(page);
+    await visit('/practice/longest-run');
+    await chat.open();
+    const first = 'Give me a hint about this run';
+    const release = app.hold(first);
+    try {
+      const submitted = page.waitForRequest((req) => req.url().endsWith('/api/tutor') && req.method() === 'POST');
+      await chat.send(first);
+      await submitted;
+      const next = page.getByRole('link', {name:'Next problem',exact:true});
+      const nextUrl = new URL(await next.getAttribute('href'), page.url());
+      await next.click();
+      await page.waitForURL(nextUrl.href);
+      await chat.panel.getByRole('heading', {name:await page.locator('main h1').innerText(),exact:true}).waitFor();
+      await chat.send('What about this sequence?');
+      await chat.reply('What about this sequence?').waitFor();
+      assert.equal(app.posts.at(-1).scope, 'exercise/' + nextUrl.pathname.split('/').at(-1));
+    } finally { release(); }
+    assert.equal(await chat.log.getByText(first).count(), 0);
+    await page.getByRole('link', {name:'Previous problem',exact:true}).click();
+    await chat.panel.getByRole('heading', {name:'Longest run',exact:true}).waitFor();
+    await chat.reply(first).waitFor();
+    assert.equal(await chat.reply('What about this sequence?').count(), 0);
+  });
+
+  await t.test('each official written part opens its own restorable conversation', async () => {
+    const { page, visit, reload } = await app.session('jo');
+    const chat = ask(page);
+    await visit('/papers#paper-2022');
+    const question = page.locator('#paper-2022 li').filter({has:page.getByRole('link',{name:/^Q1 /})}).first();
+    await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(b)',includeHidden:true})}).locator('summary').click();
+    await question.getByRole('link', {name:'Open 2022 Q1(b)'}).click();
+    await page.waitForURL('**/text/paper-2022-q1b?**');
+    const written = 'I think the first case has the same result.';
+    await page.getByRole('textbox', {name:'Your answer'}).fill(written);
+    await page.getByRole('button', {name:'Python scratchpad',exact:true}).click();
+    const scratch = page.getByRole('textbox',{name:'Python editor'});
+    const version = 'print("trace", input())';
+    await scratch.fill(version);
+    await page.getByRole('textbox',{name:'Standard input'}).fill('17');
+    await page.getByRole('button',{name:'Run',exact:true}).click();
+    const result = page.getByRole('button', {name:'Ask about this run'});
+    await result.waitFor({timeout:60_000});
+    await chat.open();
+    await chat.send('Why is this true for part b?');
+    await chat.reply('Why is this true for part b?').waitFor();
+    const partB = app.posts.at(-1);
+    assert.equal(partB.scope, 'written/paper-2022-q1b');
+    assert.equal(partB.writtenAnswer, written);
+    for (const field of ['code','runOutput','caseLabel']) assert.equal(partB[field], undefined);
+    await chat.close();
+    await scratch.fill('print("changed after the run")');
+    const scratchPost = page.waitForRequest(req => req.url().endsWith('/api/tutor') && req.method() === 'POST' && req.postDataJSON().caseLabel === 'Scratch run');
+    await result.click();
+    const runQuestion = (await scratchPost).postDataJSON().text;
+    await chat.reply(runQuestion).waitFor();
+    const attached = app.posts.at(-1);
+    assert.equal(attached.code,version);
+    assert.equal(attached.writtenAnswer,written);
+    assert.equal(attached.caseLabel,'Scratch run');
+    assert.match(attached.runOutput,/Input\n17[\s\S]+Output\ntrace 17/);
+    await chat.send('Was my written argument clear?');
+    await chat.reply('Was my written argument clear?').waitFor();
+    const followup = app.posts.at(-1);
+    for (const field of ['code','runOutput','caseLabel']) assert.equal(followup[field], undefined);
+    assert.equal(followup.writtenAnswer,written);
+    await reload();
+    await chat.reply('Why is this true for part b?').waitFor();
+    await visit('/curriculum?written=paper-2022-q1b');
+    await chat.reply('Why is this true for part b?').waitFor();
+    assert.equal(await page.getByRole('textbox', {name:'Your answer'}).inputValue(), written);
+    await chat.close();
+    const partC = question.getByRole('link', {name:'Open 2022 Q1(c)'});
+    await visit('/papers#paper-2022');
+    if (!(await partC.isVisible())) {
+      await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(c)',includeHidden:true})}).locator('summary').click();
+    }
+    await partC.click();
+    await chat.open();
+    await chat.send('Which idea fits part c?');
+    await chat.reply('Which idea fits part c?').waitFor();
+    assert.equal(await chat.reply('Why is this true for part b?').count(), 0);
+    assert.equal(app.posts.at(-1).scope, 'written/paper-2022-q1c');
+  });
+});

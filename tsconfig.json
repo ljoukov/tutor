@@ -8,6 +8,7 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "sourceMap": true,
+    "plugins": [{ "name": "workflow" }],
     "strict": true,
     "moduleResolution": "bundler"
   },
@@ -17,6 +18,7 @@
     "*"
   ],
   "exclude": [
-    "src/service-worker"
+    "src/service-worker",
+    "src/routes/.well-known/workflow"
   ]
 }

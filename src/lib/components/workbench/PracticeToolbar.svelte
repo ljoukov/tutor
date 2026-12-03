@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Check, Play, Square } from '@lucide/svelte';
+  import Check from '@lucide/svelte/icons/check';
+  import Play from '@lucide/svelte/icons/play';
+  import Square from '@lucide/svelte/icons/square';
   import { getWorkspaceCommands } from './commands.svelte.ts';
   import ProblemNavigation from './ProblemNavigation.svelte';
 
@@ -11,9 +13,9 @@
 <div class="practice-tools">
   <div class="navigation"><ProblemNavigation /></div>
   <div class="execute">
-    <button class="run" type="button" title={commands?.busy ? 'Stop execution' : 'Run (⌘/Ctrl + Enter)'}
+    <button class="run" type="button" aria-label={commands?.busy ? 'Stop' : 'Run'} title={commands?.busy ? 'Stop execution' : 'Run (⌘/Ctrl + Enter)'}
       disabled={!commands?.canRun && !commands?.busy} onclick={() => commands?.run()}>
-      {#if commands?.busy}<Square size={15} aria-hidden="true" />Stop{:else}<Play size={15} aria-hidden="true" />Run{/if}
+      {#if commands?.busy}<Square size={15} aria-hidden="true" /><span>Stop</span>{:else}<Play size={15} aria-hidden="true" /><span>Run</span>{/if}
     </button>
     <button class="submit" type="button" title="Submit (⌘/Ctrl + Shift + Enter)"
       disabled={!commands?.canSubmit} onclick={() => commands?.submit()}><Check size={17} aria-hidden="true" />Submit</button>
@@ -36,5 +38,10 @@
     .practice-tools { justify-content: center; }
     button { padding-inline: .6rem; }
     .run { min-width: 3.65rem; }
+  }
+  @media (max-width: 360px) {
+    button { padding-inline: .34rem; gap: .22rem; }
+    .run { min-width: 44px; }
+    .run span, .submit :global(svg) { display: none; }
   }
 </style>

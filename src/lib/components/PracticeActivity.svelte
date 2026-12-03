@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { CalendarDays, Check, Flame, Plus, Trophy } from '@lucide/svelte';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import Check from '@lucide/svelte/icons/check';
+  import Flame from '@lucide/svelte/icons/flame';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Trophy from '@lucide/svelte/icons/trophy';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   let { totals }: { totals?: { solved: number; available: number; attempted: number; submissions: number } } = $props();

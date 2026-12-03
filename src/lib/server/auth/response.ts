@@ -9,6 +9,19 @@ export function returnPath(value: string | null, origin: string) {
 	return target.pathname + target.search + target.hash;
 }
 
+export function learnerReturnTo(value: string | null, origin: string) {
+	const target = returnPath(value, origin);
+	const { pathname } = new URL(target, origin);
+	const learnerPage = ['/', '/curriculum', '/progress', '/papers'].includes(pathname)
+		|| /^\/(?:practice|text)\/[\w-]+\/?$/.test(pathname)
+		|| /^\/papers\/sit\/\d{4}\/?$/.test(pathname);
+	return learnerPage ? target : '/';
+}
+
+export function welcomePath(returnTo: string) {
+	return returnTo === '/' ? '/welcome' : '/welcome?' + new URLSearchParams({ returnTo });
+}
+
 export function authRedirect(location: string | URL) {
 	return new Response(null, { status: 303, headers: { ...headers, location: location.toString() } });
 }

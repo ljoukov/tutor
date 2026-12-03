@@ -1,0 +1,64 @@
+import { resolve } from '$app/paths';
+import { progressAccountHeader } from './model';
+
+export interface NextProblemRecommendation {
+  questionId: string;
+  reason: string;
+  basedOnAttemptId: string;
+}
+interface RecommendationResponse {
+  recommendation: NextProblemRecommendation | null;
+  pending: boolean;
+}
+
+export function createRecommendations() {
+  let current = $state.raw<NextProblemRecommendation | null>(null);
+  let accountId: string | null = null;
+  let controller: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function cancel() {
+    controller?.abort();
+    clearTimeout(timer);
+    timer = undefined;
+  }
+
+  function setAccount(id: string | null) {
+    cancel();
+    accountId = id;
+    current = null;
+    if (id) refresh();
+  }
+
+  function refresh(attemptId?: string) {
+    if (!accountId) return;
+    cancel();
+    const active = new AbortController();
+    controller = active;
+    const headers = { [progressAccountHeader]: accountId };
+    if (attemptId && current?.basedOnAttemptId !== attemptId) current = null;
+    let delay = 900;
+    const deadline = Date.now() + 3 * 60_000;
+    async function load() {
+      let again = false;
+      try {
+        const response = await fetch(resolve('/api/recommendations'), { headers, signal: active.signal, cache: 'no-store' });
+        if (active.signal.aborted) return;
+        if (response.status === 401 || response.status === 409) { current = null; return; }
+        if (!response.ok) throw new Error();
+        const { recommendation, pending }: RecommendationResponse = await response.json();
+        if (active.signal.aborted) return;
+        current = recommendation;
+        again = pending || Boolean(attemptId && recommendation?.basedOnAttemptId !== attemptId);
+      } catch {
+        again = Boolean(attemptId);
+      }
+      if (again && !active.signal.aborted && Date.now() < deadline && document.visibilityState !== 'hidden') {
+        timer = setTimeout(load, delay);
+        delay = Math.min(8_000, Math.ceil(delay * 1.6));
+      }
+    }
+    void load();
+  }
+  return { get current() { return current; }, setAccount, refresh, cancel };
+}

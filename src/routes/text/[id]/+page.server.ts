@@ -1,0 +1,47 @@
+import { error } from '@sveltejs/kit';
+import { courseLessons, writtenForLesson } from '#lib/curriculum/course.js';
+import { findQuestion, paperCoverage } from '#lib/curriculum/index.js';
+import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
+import { selectedWritten } from '#lib/server/selected-written.js';
+import { writtenPaperYear } from '#lib/tutor/written-location.js';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ params, url, parent }) => {
+  const status = await parent();
+  const subject = selectedWritten(params.id, status);
+  if (!subject) error(404, 'Text problem not found');
+  const textContext = textProblemContext(subject);
+  const topic = courseLessons.find((item) => item.id === url.searchParams.get('topic'));
+  const source = url.searchParams.get('from');
+  const fromExercise = source === 'practice' ? findQuestion(url.searchParams.get('exercise') ?? '') : undefined;
+  const followups = fromExercise ? textProblemsForQuestion(fromExercise.id) : [];
+  const coding = followups.some((item) => item.id === subject.id) ? fromExercise : undefined;
+  const paper = /^(?:paper-)?(\d{4})-q([123])([b-z])$/.exec(subject.id);
+  const fromPapers = source === 'papers' || (!source && subject.kind === 'paper');
+  const curriculum = '/curriculum' + (topic ? '?topic=' + topic.id : '');
+  const textBack = coding
+    ? { href: '/practice/' + coding.id + (topic?.exercises.includes(coding.id) ? '?topic=' + topic.id : ''), label: coding.title }
+    : fromPapers ? { href: '/papers' + (paper ? '#paper-' + paper[1] : ''), label: paper ? paper[1] + ' paper' : 'Paper practice' }
+    : { href: curriculum, label: topic?.title ?? 'Curriculum' };
+
+  const lesson = topic ?? courseLessons.find((item) => writtenForLesson(item).some((exercise) => exercise.id === subject.id));
+  const part = paper && paperCoverage.find((item) => item.year === Number(paper[1]) && item.track === Number(paper[2]));
+  const candidates = coding ? followups : subject.kind === 'paper' && part
+    ? part.parts.filter((item) => item.kind === 'written').map((item) => ({ id: `paper-${part.year}-q${part.track}${item.part}`, title: `Q${part.track}(${item.part})` }))
+    : lesson ? writtenForLesson(lesson).map((item) => ({ id: item.id, title: item.skill })) : [];
+  const siblings = candidates.filter(({ id }) => {
+    const year = writtenPaperYear(id);
+    return !year || (!status.paperStatusUnavailable && status.activePaper?.year !== year);
+  });
+  const index = siblings.findIndex((item) => item.id === subject.id);
+  const query = new URLSearchParams();
+  query.set('from', coding ? 'practice' : fromPapers ? 'papers' : 'curriculum');
+  if (coding) query.set('exercise', coding.id);
+  if (topic) query.set('topic', topic.id);
+  const link = (item: { id: string; title: string } | undefined) => item
+    ? { href: '/text/' + encodeURIComponent(item.id) + '?' + query, label: item.title } : null;
+  return { writtenSubject: subject, textContext, textBack,
+    textPrevious: index > 0 ? link(siblings[index - 1]) : null,
+    textNext: index >= 0 ? link(siblings[index + 1]) : null,
+    relatedHref: subject.relatedId ? '/text/' + encodeURIComponent(subject.relatedId) + '?' + query : null };
+};

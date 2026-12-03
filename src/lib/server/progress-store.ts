@@ -1,70 +1,7 @@
-import { Firestore } from '@google-cloud/firestore';
-import { getVercelOidcToken } from '@vercel/oidc';
-import { GoogleAuth, IdentityPoolClient } from 'google-auth-library';
-import {
-	FIRESTORE_DATABASE_ID, FIRESTORE_SERVICE_ACCOUNT_JSON, GCP_AUDIENCE, GCP_PROJECT_ID,
-	GCP_PROJECT_NUMBER, GCP_SERVICE_ACCOUNT_EMAIL, GCP_WORKLOAD_IDENTITY_POOL_ID,
-	GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID
-} from '$app/env/private';
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
-
-let firestore: Firestore | undefined;
-
-function getFirestoreAuth(projectId: string) {
-	const projectNumber = GCP_PROJECT_NUMBER;
-	const serviceAccount = GCP_SERVICE_ACCOUNT_EMAIL;
-	const pool = GCP_WORKLOAD_IDENTITY_POOL_ID;
-	const provider = GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID;
-	const audience = GCP_AUDIENCE;
-	if (!projectNumber || !serviceAccount || !pool || !provider) {
-		throw new Error('Configure all four Firestore workload identity settings.');
-	}
-	const authClient = new IdentityPoolClient({
-		type: 'external_account',
-		audience: `//iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${pool}/providers/${provider}`,
-		subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
-		token_url: 'https://sts.googleapis.com/v1/token',
-		service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${serviceAccount}:generateAccessToken`,
-		subject_token_supplier: {
-			getSubjectToken: () => getVercelOidcToken(audience ? { audience } : undefined)
-		},
-		scopes: ['https://www.googleapis.com/auth/datastore']
-	});
-	return new GoogleAuth({ authClient, projectId });
-}
-
-function getFirestore() {
-	if (firestore) return firestore;
-	const projectId = GCP_PROJECT_ID;
-	if (!projectId) throw new Error('GCP_PROJECT_ID is required for Firestore.');
-	const settings = { projectId, databaseId: FIRESTORE_DATABASE_ID || '(default)', preferRest: true };
-	if (FIRESTORE_SERVICE_ACCOUNT_JSON) {
-		const credentials = JSON.parse(FIRESTORE_SERVICE_ACCOUNT_JSON);
-		if (credentials?.type !== 'service_account' || !credentials.client_email || !credentials.private_key) {
-			throw new Error('Expected a Firestore service account.');
-		}
-		firestore = new Firestore({ ...settings, credentials });
-	} else if (GCP_WORKLOAD_IDENTITY_POOL_ID || process.env.VERCEL) {
-		firestore = new Firestore({ ...settings, auth: getFirestoreAuth(projectId) });
-	} else {
-		firestore = new Firestore(settings);
-	}
-	return firestore;
-}
-
-export function isProgressConfigured() {
-	if (!GCP_PROJECT_ID) return false;
-	if (FIRESTORE_SERVICE_ACCOUNT_JSON || (!process.env.VERCEL && !GCP_WORKLOAD_IDENTITY_POOL_ID)) return true;
-	return Boolean(
-		GCP_PROJECT_NUMBER && GCP_SERVICE_ACCOUNT_EMAIL &&
-		GCP_WORKLOAD_IDENTITY_POOL_ID && GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID
-	);
-}
-
-function learnerDocument(db: Firestore, learnerId: string) {
-	const documentId = `user-${Buffer.from(learnerId).toString('base64url')}`;
-	return db.collection('tutorLearners').doc(documentId);
-}
+import { getFirestore, learnerDocument } from './firestore.js';
+import { analysisJobDocument, recommendationDocument, recommendationJobKey, type RecommendationState } from './recommendation-store.js';
+export { isFirestoreConfigured as isProgressConfigured } from './firestore.js';
 
 export async function readProgress(learnerId: string): Promise<ProgressMap> {
 	const db = getFirestore();
@@ -107,22 +44,45 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promi
 	const summary = learner.collection('questions').doc(attempt.questionId);
 	const event = learner.collection('attempts').doc(attempt.attemptId);
 	return db.runTransaction(async (transaction) => {
-		const [saved, record] = await transaction.getAll(event, summary);
+		const key = recommendationJobKey(learnerId);
+		const current = recommendationDocument(db, key);
+		const job = analysisJobDocument(db, key, attempt.attemptId);
+		const [saved, record, header, queued] = await transaction.getAll(event, summary, current, job);
+		const state = header.data() as RecommendationState | undefined;
 		let previous = record.data() as QuestionProgress | undefined;
 		if (saved.exists) {
 			if (!previous || saved.get('questionId') !== attempt.questionId) {
 				throw new Error('Inconsistent practice attempt.');
 			}
-			return previous;
+			if (queued.exists) return previous;
 		}
-		if (previous?.solved && !previous.firstSolved) {
+		if (!saved.exists && previous?.solved && !previous.firstSolved) {
 			const history = await transaction.get(learner.collection('attempts').where('questionId', '==', attempt.questionId));
 			let firstSolved = earliestSolve(previous.best, previous.latest);
 			for (const doc of history.docs) firstSolved = earliestSolve(firstSolved, doc.data() as PracticeAttempt);
 			if (firstSolved) previous = { ...previous, firstSolved };
 		}
-		const next = addAttempt(previous, attempt);
-		transaction.create(event, attempt);
+		// Each distinct attempt gets its own durable work item. Only the newest
+		// recorded attempt is allowed to publish the account's visible recommendation.
+		const submitted = saved.exists ? saved.data() as PracticeAttempt : attempt;
+		const latest = state?.latest ?? (await transaction.get(learner.collection('attempts')
+			.orderBy('recordedAt', 'desc').limit(1))).docs[0]?.data() as PracticeAttempt | undefined;
+		const newer = !latest || submitted.recordedAt > latest.recordedAt ||
+			(submitted.recordedAt === latest.recordedAt && submitted.attemptId >= latest.attemptId);
+		const newJob = (item: PracticeAttempt) => ({
+			account: learnerId, key, revision: item.attemptId, attempt: item, pending: true,
+			recoverAfter: 0, workLease: null, workUntil: 0, dispatchLease: null, failures: 0
+		});
+		transaction.create(job, newJob(submitted));
+		if (newer || !state) {
+			const anchor = newer ? submitted : latest!;
+			transaction.set(current, { revision: anchor.attemptId, latest: anchor, pending: true }, { merge: true });
+			// Upgrade a legacy account when its first newly received item is old offline history.
+			if (!newer) transaction.create(analysisJobDocument(db, key, anchor.attemptId), newJob(anchor));
+		}
+		if (saved.exists) return previous!;
+		const next = addAttempt(previous, submitted);
+		transaction.create(event, submitted);
 		transaction.set(summary, next);
 		return next;
 	});

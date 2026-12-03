@@ -42,7 +42,6 @@ export interface PracticeQuestion {
 	rubric: string[];
 	sourceRefs: PaperReference[];
 	examples: PracticeExample[];
-	starterCode: string;
 	tests: { input: string; output: string }[];
 	figure?: { kind: 'table'; caption: string; columns: string[]; rows: string[][] };
 }

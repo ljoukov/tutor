@@ -1,0 +1,31 @@
+import type { ActivityEvent, ActivityKind, ActivityOutcome } from './types';
+
+export type ActionDetail = Pick<ActivityEvent, 'outcome' | 'operations' | 'inserted' | 'deleted' | 'cases' | 'failedCases'>;
+export const actionSignal = 'bio:practice-activity';
+
+export function noteStudyEvent(kind: ActivityKind, details: ActionDetail = {}) {
+	if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(actionSignal, { detail: { kind, ...details } }));
+}
+
+export function noteAnswerEdit(before: string, after: string) {
+	if (before === after) return;
+	const limit = Math.min(before.length, after.length);
+	let prefix = 0, suffix = 0;
+	while (prefix < limit && before[prefix] === after[prefix]) prefix++;
+	while (suffix < limit - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
+	noteStudyEvent('answerEdit', { operations: 1, inserted: after.length - prefix - suffix, deleted: before.length - prefix - suffix });
+}
+
+export function setPracticeBreak(paused: boolean) {
+	noteStudyEvent(paused ? 'breakStart' : 'breakEnd');
+}
+
+// Convert runner diagnostics locally. The code, error text and inputs never enter an activity batch.
+export function runOutcome(cases: readonly {status: string; stderr: string}[], checkExpected = true): ActivityOutcome {
+	const failed = cases.find((item) => item.status === 'timeout') ?? cases.find((item) => item.status === 'error') ??
+		(checkExpected ? cases.find((item) => item.status === 'wrong-answer') : undefined);
+	if (!failed) return 'passed';
+	if (failed.status === 'timeout') return 'timeout';
+	if (failed.status === 'wrong-answer') return 'wrong-answer';
+	return /(?:SyntaxError|IndentationError|TabError):/.test(failed.stderr) ? 'syntax-error' : 'runtime-error';
+}

@@ -1,0 +1,32 @@
+<script lang="ts">
+  import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
+  import AccountMenu from '#lib/components/AccountMenu.svelte';
+  import ThemeControl from '#lib/components/ThemeControl.svelte';
+  import type { LayoutProps } from './$types';
+  let { data, children }: LayoutProps = $props();
+</script>
+
+<svelte:head><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<a class="skip-link button" href="#report">Skip to report</a>
+<header>
+  <div class="shell">
+    <a class="brand" href="/supervisor" aria-label="BIO supervisor home"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
+    <div class="controls">
+      <ThemeControl />
+      {#if data.user}<AccountMenu user={data.user} />{/if}
+    </div>
+  </div>
+</header>
+<main id="report" tabindex="-1">{@render children()}</main>
+
+<style>
+  header{border-bottom:1px solid var(--line);background:var(--panel)}
+  .shell{min-height:66px;width:min(1224px,calc(100% - clamp(2rem,8vw,7rem)));margin:auto;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+  .brand,.controls,.mark{display:inline-flex;align-items:center}
+  .brand{text-decoration:none;gap:.55rem}
+  .brand strong{font-size:1.11rem;letter-spacing:-.05em}
+  .brand>span:last-child{color:var(--muted);border-left:1px solid var(--line);padding-left:.65rem;font-size:.9rem}
+  .mark{background:var(--accent);color:var(--on-accent);padding:.4rem;border-radius:.35rem}
+  .controls{gap:.55rem}
+  @media(max-width:440px){.shell{min-height:59px}}
+</style>

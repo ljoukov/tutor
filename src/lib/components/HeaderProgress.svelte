@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Flame } from '@lucide/svelte';
+  import Flame from '@lucide/svelte/icons/flame';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   const progress = getProgress();

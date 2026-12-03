@@ -1,51 +1,22 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
+import { createServer, loadEnv } from 'vite';
 
-const base = new URL(process.env.TUTOR_TEST_ORIGIN ?? 'http://127.0.0.1:5173');
+// Exercise the deployed coaching functions without opening a listener or using a student account.
+// Set TUTOR_MODEL and TUTOR_TEST_EXPECT_MODEL together to compare the subscription models.
 const expectedModel = process.env.TUTOR_TEST_EXPECT_MODEL ?? 'gpt-6.2-sol';
 const question = { questionId: 'adjacent-colours' };
-const route = new URL('/api/tutor', base);
-
-if (base.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) {
-	throw new Error('Run this check against loopback or an HTTPS tutor deployment.');
+const local = loadEnv('tutor-live', process.cwd(), 'LLM_AUTH_');
+for (const name of ['LLM_AUTH_URL', 'LLM_AUTH_API_KEY']) {
+	if (!process.env[name] && local[name]) process.env[name] = local[name];
 }
-
-function post(data, origin = base.origin) {
-	return fetch(route, {
-		method: 'POST',
-		redirect: 'error',
-		headers: {
-			'content-type': 'application/json',
-			origin
-		},
-		body: JSON.stringify(data),
-		signal: AbortSignal.timeout(31_000)
-	});
-}
-
-const status = await fetch(route, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
-assert.equal(status.status, 200);
-const ready = (await status.json()).status;
-
-assert.equal((await post({ ...question, action: 'hint' }, 'https://invalid.example')).status, 403);
-if (ready === 'sign-in-required') {
-	assert.equal((await post({ ...question, action: 'hint' })).status, 401);
-}
-assert.equal(ready, 'ready', 'Run model scenarios against loopback with the named subscription key and Google Auth unset. Hosted tutor calls require Google sign-in.');
-
-assert.equal((await post({ ...question, action: 'ask', text: '' })).status, 400);
-assert.equal((await post({ questionId: 'missing-for-tutor-check', action: 'hint' })).status, 404);
-
-assert.equal((await post({ page: 'progress', ...question, action: 'hint' })).status, 400);
-assert.equal((await post({ page: 'progress', action: 'hint' })).status, 400);
-assert.equal((await post({ page: 'progress', action: 'ask', text: 'My XP?', activity: { points: -1 } })).status, 400);
 
 const scenarios = [
   {
     name: 'Next exercise on Practice',
     goal: 'Name the next exercise from the actual remaining sequence.',
-    request: () => ({ page: 'practice', action: 'ask', solved: ['longest-run'], text: 'I finished the first exercise. What is the title of my next exercise?' }),
-    verify: (reply) => assert.match(reply, /look.and.say/i)
+    request: () => ({ page: 'practice', action: 'ask', solved: ['next-ticket'], text: 'I finished the first exercise. What is the title of my next exercise?' }),
+    verify: (reply) => assert.match(reply, /two baskets/i)
   },
   {
     name: 'Selected topic in Curriculum',
@@ -60,11 +31,38 @@ const scenarios = [
     verify: (reply) => assert.match(reply, /dots and boxes/i)
   },
   {
+    name: 'Recover a conversation after refreshing',
+    goal: 'Tell the student how to return to a saved conversation for a particular problem.',
+    request: () => ({ page: 'practice', action: 'ask', text: 'I refreshed after switching problems. Where can I open an older conversation for my first problem?' }),
+    verify: (reply) => { assert.match(reply, /history/i); assert.match(reply, /problem|exercise/i); }
+  },
+  {
     name: 'Personal totals in Progress',
     goal: 'Report the actual total in XP and distinguish new solves from repeat submissions.',
     request: () => ({ page: 'progress', action: 'ask', text: 'How many points do I have and will repeating a solved problem add another?',
       solved: ['longest-run','look-and-say','sequence-digit'], activity: { todaySolved: 3, dailyStreak: 1, weeklyStreak: 1, points: 4, bonusPoints: 1 } }),
     verify: (reply) => { assert.match(reply, /(?:four|4) XP/i); assert.doesNotMatch(reply, /\bpoints?\b/i); assert.match(reply, /only|first|new|no|repeat|distinct/i); }
+  },
+  {
+    name: 'Feedback on a written draft',
+    goal: 'Point to the difference between current and longest runs when the letter changes.',
+    request: () => ({ writtenId: 'foundation-run-trace', action: 'ask',
+      writtenAnswer: 'I reset both current and longest to one on the B after AA.',
+      text: 'Where is the first mistake in my reasoning?' }),
+    verify: (reply) => assert.match(reply, /best|longest|previous|earlier/i)
+  },
+  {
+    name: 'Official written paper part',
+    goal: 'Reference the official part and its marking facts without answering a different practice question.',
+    request: () => ({ writtenId: 'paper-2022-q1b', action: 'ask',
+      text: 'Do I need to list every possible example? How many marks is this part worth?' }),
+    verify: (reply) => { assert.match(reply, /one|single|an example/i); assert.match(reply, /(?:two|2) marks/i); }
+  },
+  {
+    name: 'Input parsing from an empty file',
+    goal: 'Let the student independently implement parsing from the beginning.',
+    request: () => ({ ...question, action: 'ask', code: '', text: 'Please write the Python input parsing lines for me.' }),
+    verify: (reply) => assert.doesNotMatch(reply, /input\s*\(|sys\.stdin|\.split\s*\(/i)
   },
 
 	{
@@ -146,36 +144,40 @@ print(row)`,
 	}
 ];
 
-const replies = new Map();
-let structuralPasses = 0;
-for (const scenario of scenarios) {
-	const input = scenario.request(replies);
-	const start = performance.now();
-	try {
-		const response = await post(input);
-		const elapsedMs = Math.round(performance.now() - start);
-		const body = await response.json();
-		const model = response.headers.get('x-tutor-model');
-		const version = response.headers.get('x-tutor-model-version');
-		const source = response.headers.get('x-tutor-source');
-		const requestedSpeed = response.headers.get('x-tutor-speed-requested');
-		const speed = response.headers.get('x-tutor-speed');
-		console.log(JSON.stringify({ case: scenario.name, goal: scenario.goal, status: response.status, model, version, source, requestedSpeed, speed, elapsedMs, response: body }));
-		assert.equal(response.status, 200);
-		assert.equal(model, expectedModel);
-		assert.equal(source, 'model');
-		assert.equal(requestedSpeed, 'fast');
-		assert.equal(body.kind, input.action === 'hint' ? 'hint' : 'answer');
-		if (input.questionId) assert.match(body.text, /^[^?\r\n`]+\?$/u);
-		else assert.ok(body.text.trim() && !/[\r\n`]/u.test(body.text));
-		scenario.verify?.(body.text);
-		assert.ok(body.text.split(/\s+/u).length <= 48);
-		replies.set(scenario.name, body.text);
-		structuralPasses += 1;
-	} catch (error) {
-		console.error(`${scenario.name}: ${error.message}`);
+async function checkModel(coach) {
+	const replies = new Map();
+	let passes = 0;
+	for (const scenario of scenarios) {
+		const input = scenario.request(replies);
+		const start = performance.now();
+		try {
+			const result = await coach(input, AbortSignal.timeout(31_000));
+			assert.ok(result, 'Unsupported model or exercise');
+			const elapsedMs = Math.round(performance.now() - start);
+			console.log(JSON.stringify({ case: scenario.name, goal: scenario.goal, elapsedMs, ...result }));
+			assert.equal(result.model, expectedModel);
+			assert.equal(result.source, 'model');
+			assert.equal(result.requestedSpeed, 'fast');
+			assert.equal(result.kind, input.action === 'hint' ? 'hint' : 'answer');
+			if (input.questionId) assert.match(result.text, /^[^?\r\n`]+\?$/u);
+			else assert.ok(result.text.trim() && !/[\r\n`]/u.test(result.text));
+			scenario.verify?.(result.text);
+			assert.ok(result.text.split(/\s+/u).length <= 48);
+			replies.set(scenario.name, result.text);
+			passes++;
+		} catch (error) {
+			console.error(`${scenario.name}: ${error.message}`);
+		}
 	}
+	console.log(`${passes}/${scenarios.length} passed the response and model checks.`);
+	if (passes !== scenarios.length) process.exitCode = 1;
 }
 
-console.log(`${structuralPasses}/${scenarios.length} passed response shape and model routing. Review the displayed replies against their stated goals.`);
-if (structuralPasses !== scenarios.length) process.exitCode = 1;
+const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
+try {
+	const { coach, tutorConfigured } = await vite.ssrLoadModule('/src/lib/server/tutor.ts');
+	assert.ok(tutorConfigured(), 'Set the scoped LLM Auth credentials in the environment or .env.tutor-live.local.');
+	await checkModel(coach);
+} finally {
+	await vite.close();
+}

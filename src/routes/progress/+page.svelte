@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import { ChevronRight, CloudCheck, NotebookText } from '@lucide/svelte';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import CloudCheck from '@lucide/svelte/icons/cloud-check';
+	import NotebookText from '@lucide/svelte/icons/notebook-text';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
 	import { questions, questionTrack } from '#lib/curriculum/index.js';
@@ -14,7 +15,7 @@
 	const formatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 	const statusCopy = {
 		local: 'Saved on this device',
-		locked: 'Sign in to sync',
+		locked: 'Session expired',
 		synced: 'Progress synced',
 		offline: 'Sync pending'
 	} as const;
@@ -46,8 +47,8 @@
 <div class="page progress-page">
 	<header class="page-heading">
 		<h1>Progress</h1>
-		{#if page.data.authConfigured && (!page.data.user || practice.syncStatus === 'locked')}
-			<a class="sync sign-in" data-sveltekit-reload data-sveltekit-preload-data="false" href="/auth/start?returnTo=%2Fprogress">Sign in to sync progress</a>
+		{#if practice.syncStatus === 'locked'}
+			<a class="sync sign-in" data-sveltekit-reload data-sveltekit-preload-data="false" href="/welcome?returnTo=%2Fprogress">Continue with Google</a>
 		{:else}
 			<span class="sync" role="status">
 				{#if practice.syncStatus === 'synced'}<CloudCheck size={16} aria-hidden="true" />{:else}<NotebookText size={16} aria-hidden="true" />{/if}
@@ -95,14 +96,19 @@
 			</div>
 		{/if}
 	</section>
+	<section class="privacy" id="activity-privacy" aria-labelledby="activity-title">
+		<h2 id="activity-title">Activity privacy</h2>
+		<p>The two BIO supervisors can see your name, email, practice time, edit counts, test and submission results, Ask usage, and time away from BIO. Quiet time on a page is an estimate. A switch might mean checking a paper or taking a break. You can add a reason or skip it.</p>
+		<p>Your saved Ask conversations help with follow-up replies and exercise recommendations. Supervisors see when and where you used Ask in BIO. Reports exclude chat text, typed code and browsing destinations.</p>
+	</section>
 </div>
 
 <style>
+  .privacy { max-width:68ch; margin-block:2.5rem 1rem; scroll-margin-top:6rem; border-top:1px solid var(--line); padding-top:1.35rem; }
+  .privacy p { line-height:1.5; font-size:.9rem; color:var(--muted); margin:.55rem 0; }
 	.progress-page { padding-block: clamp(1.75rem, 4vw, 3.75rem); }
 	.page-heading { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: baseline; justify-content: space-between; margin-bottom: 1.3rem; }
-	h1, h2 { margin: 0; line-height: 1; font-family: var(--display); font-weight: 500; }
-	h1 { font-size: clamp(3.1rem, 7vw, 5.6rem); letter-spacing: -0.045em; }
-	h2 { font-size: clamp(1.85rem, 3.6vw, 2.65rem); margin-bottom: 0.85rem; letter-spacing: -0.035em; }
+	h2 { margin-bottom: 0.85rem; }
 	.sync { display: inline-flex; color: var(--muted); align-items: center; gap: 0.45rem; font-size: 0.88rem; }
 	.sign-in { min-height: 44px; color: var(--link); text-underline-offset: .2em; }
 	.overview { padding: clamp(1rem, 2.4vw, 1.8rem); border: 1px solid var(--hero-line); border-radius: 0.65rem; background: var(--hero); color: var(--hero-ink); }

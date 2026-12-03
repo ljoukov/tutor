@@ -1,0 +1,36 @@
+export const activityModes = ['editing', 'thinking', 'ask', 'reading', 'away', 'idle', 'break'] as const;
+export const activityKinds = ['edit', 'answerEdit', 'run', 'submit', 'askOpen', 'askTurn', 'interruption', 'return', 'breakStart', 'breakEnd', 'returnReason'] as const;
+export const activityOutcomes = ['passed', 'wrong-answer', 'syntax-error', 'runtime-error', 'timeout', 'stopped', 'runner-error', 'reference', 'paper', 'thinking', 'distracted', 'other', 'break'] as const;
+
+export type ActivityMode = typeof activityModes[number];
+export type ActivityKind = typeof activityKinds[number];
+export type ActivityOutcome = typeof activityOutcomes[number];
+
+interface TimedRecord {
+	id: string;
+	localDate: string;
+	/** Minutes east of UTC, as reported on the student's device. */
+	offsetMinutes: number;
+	resource?: string;
+}
+
+export interface ActivitySlice extends TimedRecord {
+	from: number;
+	to: number;
+	mode: ActivityMode;
+}
+export interface ActivityEvent extends TimedRecord {
+	at: number;
+	kind: ActivityKind;
+	outcome?: ActivityOutcome;
+	operations?: number;
+	inserted?: number;
+	deleted?: number;
+	cases?: number;
+	failedCases?: number;
+}
+
+export interface ActivityBatch {
+	slices: ActivitySlice[];
+	events: ActivityEvent[];
+}

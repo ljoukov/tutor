@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { ArrowUpRight, Check, Play } from '@lucide/svelte';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import Check from '@lucide/svelte/icons/check';
+  import Play from '@lucide/svelte/icons/play';
 
   let { title, description, track, href, external = false, solved = false }: {
     title: string; description?: string; track?: number | string; href: string; external?: boolean; solved?: boolean;

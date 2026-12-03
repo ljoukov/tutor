@@ -1,58 +1,59 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import { ChartNoAxesColumnIncreasing, ChevronDown, CodeXml, Files, ListOrdered, LogIn, MessageCircle } from '@lucide/svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ChartNoAxesColumnIncreasing from '@lucide/svelte/icons/chart-no-axes-column-increasing';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import CodeXml from '@lucide/svelte/icons/code-xml';
+  import Files from '@lucide/svelte/icons/files';
+  import ListOrdered from '@lucide/svelte/icons/list-ordered';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
   import ThemeControl from '#lib/components/ThemeControl.svelte';
+  import AccountMenu from '#lib/components/AccountMenu.svelte';
   import HeaderProgress from '#lib/components/HeaderProgress.svelte';
+  import ProblemTime from '#lib/components/ProblemTime.svelte';
+  import FocusMenu from '#lib/components/focus/FocusMenu.svelte';
   import PracticeToolbar from '#lib/components/workbench/PracticeToolbar.svelte';
+  import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import type { Learner } from '#lib/auth/types.ts';
 
-  let { user, authConfigured }: { user: Learner | null; authConfigured: boolean } = $props();
+  let { user }: { user: Learner } = $props();
   const ask = getAsk();
+  const paperLock = getPaperLock();
   const practiceId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : null);
-  const returnTo = $derived(page.url.pathname + page.url.search + page.url.hash);
-  const initial = $derived(user ? [...user.name.trim()][0]?.toUpperCase() ?? 'U' : '');
-  let navMenu = $state<HTMLDetailsElement>(), accountMenu = $state<HTMLDetailsElement>();
+  const inSitting = $derived(!!paperLock.active && page.url.pathname === `/papers/sit/${paperLock.active.year}`);
+  const written = $derived(page.data.writtenSubject);
+  const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
+  const workspace = $derived(!!(practiceId || textBack));
+  const timedResource = $derived(practiceId ?? (written && !paperLock.active ? 'written:' + written.id : null));
+  let navMenu = $state<HTMLDetailsElement>();
   const links = [
     { href: '/', text: 'Practice', Icon: CodeXml },
     { href: '/curriculum', text: 'Curriculum', Icon: ListOrdered },
-    { href: '/papers', text: 'Papers', Icon: Files },
+    { href: '/papers', text: 'Paper practice', Icon: Files },
     { href: '/progress', text: 'Progress', Icon: ChartNoAxesColumnIncreasing }
   ];
 
   function active(href: string) {
-    return href === '/' ? page.url.pathname === '/' || !!practiceId : page.url.pathname.startsWith(href);
+    return href === '/' ? page.url.pathname === '/' || workspace : page.url.pathname.startsWith(href);
   }
 
   function closeMenus(event?: MouseEvent | KeyboardEvent) {
     if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
-    for (const menu of [accountMenu, navMenu]) {
-      if (!menu?.open) continue;
-      if (event instanceof MouseEvent && event.target instanceof Node && menu.contains(event.target)) continue;
-      menu.open = false;
-      if (event instanceof KeyboardEvent) menu.querySelector('summary')?.focus();
-    }
+    if (!navMenu?.open) return;
+    if (event instanceof MouseEvent && event.target instanceof Node && navMenu.contains(event.target)) return;
+    navMenu.open = false;
+    if (event instanceof KeyboardEvent) navMenu.querySelector('summary')?.focus();
   }
   afterNavigate(() => closeMenus());
 </script>
 
 <svelte:window onclick={closeMenus} onkeydown={closeMenus} />
-{#snippet account()}
-  {#if user}
-    <span class="email">{user.email}</span>
-    <form method="POST" action={`/auth/logout?returnTo=${encodeURIComponent(returnTo)}`} data-sveltekit-reload>
-      <button type="submit">Sign out</button>
-    </form>
-  {:else if authConfigured}
-    <a class="menu-link" href={`/auth/start?returnTo=${encodeURIComponent(returnTo)}`} data-sveltekit-reload data-sveltekit-preload-data="false">Sign in with Google</a>
-  {/if}
-{/snippet}
-
 <a href="#main-content" class="button skip-link">Skip to content</a>
-<header class:workspace={!!practiceId}>
+<header class:workspace class:sitting={inSitting} class:written={!!written && !textBack}>
   <div class="bar">
-    {#if practiceId}
+    {#if workspace}
       <details class="site-menu" bind:this={navMenu}>
         <summary aria-label="BIO navigation">
           <span class="logo" aria-hidden="true"><CodeXml size={19} strokeWidth={2.1} /></span><span class="bio-label">BIO</span><ChevronDown size={13} aria-hidden="true" />
@@ -63,39 +64,47 @@
               <a {href} aria-current={active(href) ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{text}</a>
             {/each}
           </nav>
-          <div class="compact-account">
-            {@render account()}
+          <div class="menu-progress"><HeaderProgress /></div>
+          {#if !paperLock.active}<div class="practice-actions"><FocusMenu /></div>{/if}
+          <div class="menu-appearance">
             <div class="appearance"><span>Appearance</span><ThemeControl /></div>
           </div>
         </div>
       </details>
-      <PracticeToolbar questionId={practiceId} />
+      {#if practiceId}<PracticeToolbar questionId={practiceId} />
+      {:else if textBack}<a class="text-back" href={textBack.href} title={'Back to ' + textBack.label}><ArrowLeft size={16} aria-hidden="true" /><span>{textBack.label}</span></a>{/if}
     {:else}
       <a class="wordmark" href="/" aria-label="BIO home">
         <span class="logo" aria-hidden="true"><CodeXml size={20} strokeWidth={2.1} /></span>BIO
       </a>
+      {#if inSitting}<span class="exam-label">Paper practice</span>{:else}
       <nav class="primary" aria-label="Main navigation">
         {#each links as { href, text, Icon } (href)}
           <a {href} aria-current={active(href) ? 'page' : undefined}><Icon size={16} strokeWidth={1.7} aria-hidden="true" /><span>{text}</span></a>
         {/each}
       </nav>
+      {/if}
     {/if}
     <div class="controls">
-      <HeaderProgress />
-      <button type="button" class="ask" aria-expanded={ask.open} aria-controls="bio-ask" onclick={() => ask.open ? ask.hide() : ask.show()}>
-        <MessageCircle size={16} strokeWidth={1.8} aria-hidden="true" />Ask
-      </button>
-      <div class="utilities">
-        {#if user}
-          <details class="account" bind:this={accountMenu}>
-            <summary aria-label={`Google account for ${user.name}`}><span class="avatar" aria-hidden="true">{initial}</span><span class="account-name">{user.name}</span><ChevronDown size={13} aria-hidden="true" /></summary>
-            <div class="dropdown account-dropdown">{@render account()}</div>
-          </details>
-        {:else if authConfigured}
-          <a class="signin" aria-label="Sign in with Google" data-sveltekit-reload data-sveltekit-preload-data="false"
-            href={`/auth/start?returnTo=${encodeURIComponent(returnTo)}`}><LogIn size={16} aria-hidden="true" /><span>Sign in<span class="google-label"> with Google</span></span></a>
+      {#if !inSitting}<div class="bar-progress"><HeaderProgress /></div>{/if}
+      {#if timedResource}
+        <ProblemTime account={user.id} resource={timedResource} />
+      {/if}
+      {#if paperLock.active}
+        {#if page.url.pathname !== `/papers/sit/${paperLock.active.year}`}
+          <a class="ask" href={`/papers/sit/${paperLock.active.year}`}>Resume paper</a>
         {/if}
-        <ThemeControl />
+      {:else}
+      <button type="button" class="ask" aria-label="Ask" aria-expanded={ask.open} aria-controls="bio-ask" onclick={() => ask.open ? ask.hide() : ask.show()}>
+        <MessageCircle size={16} strokeWidth={1.8} aria-hidden="true" /><span>Ask</span>
+      </button>
+      {/if}
+      <div class="utilities">
+        <div class="bar-theme"><ThemeControl /></div>
+        <AccountMenu {user}>
+          {#if !paperLock.active && !workspace}<FocusMenu />{/if}
+          <a href="/progress#activity-privacy" class="menu-link">Activity privacy</a>
+        </AccountMenu>
       </div>
     </div>
   </div>
@@ -104,8 +113,16 @@
 <style>
   header { position: sticky; top: 0; z-index: 8; background: var(--panel); border-block-end: 1px solid var(--line); }
   .bar { width: min(1380px, 100% - clamp(2rem, 6vw, 5.5rem)); margin-inline: auto; height: 68px; display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.7rem); }
+  .exam-label { color:var(--muted); font-size:.93rem; }
+  .sitting .bar { height:51px; display:flex; padding-top:0; }
+  .sitting .controls { margin-left:auto; }
   .workspace { color: var(--editor-ink); background: var(--editor-toolbar); border-color: var(--editor-line); }
+  .workspace { --clock-ink: var(--editor-ink); --clock-muted: var(--editor-muted); --clock-hover: var(--editor-active); --clock-panel: var(--editor-panel); --clock-line: var(--editor-line); }
   .workspace .bar { height: 47px; width: calc(100% - 1rem); gap: .55rem; }
+  .text-back { display:flex; align-items:center; gap:.4rem; min-width:0; min-height:44px; padding:0 .4rem; font-size:.86rem; font-weight:620; text-decoration:none; }
+  .text-back:hover { text-decoration:underline; }
+  .text-back :global(svg) { flex:none; }
+  .text-back span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .wordmark, .site-menu > summary { display: inline-flex; align-items: center; gap: .6rem; color: inherit; text-decoration: none; font-size: 1.17rem; font-weight: 750; letter-spacing: -.035em; white-space: nowrap; min-height: 44px; }
   .logo { display: grid; place-items: center; width: 35px; height: 35px; color: var(--on-accent); background: var(--accent); border-radius: .4rem; }
   .workspace .logo { width: 30px; height: 30px; }
@@ -115,40 +132,44 @@
   .primary a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
   .controls, .utilities { display: flex; align-items: center; gap: .75rem; }
   .controls { margin-inline-start: auto; }
-  .ask, .signin, summary { display: inline-flex; min-height: 40px; align-items: center; gap: .38rem; color: inherit; font-size: .86rem; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
+  .menu-progress { display: none; }
+  .ask, summary { display: inline-flex; min-height: 40px; align-items: center; gap: .38rem; color: inherit; font-size: .86rem; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
   .ask { min-height: 34px; padding-inline: .65rem; border: 1px solid var(--line); border-radius: .42rem; background: transparent; color: var(--sage); }
   .workspace .ask { color: var(--editor-pass); border-color: var(--editor-line); }
   .ask:hover, .ask[aria-expanded='true'] { background: var(--sage-soft); }
-  .account, .site-menu { position: relative; flex: none; }
+  .site-menu { position: relative; flex: none; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
-  .avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--on-accent); background: var(--accent); }
-  .account-name { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; }
   .dropdown { position: absolute; inset-block-start: 100%; z-index: 9; min-width: 11rem; padding: .35rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .45rem; box-shadow: var(--shadow); }
-  .account-dropdown { inset-inline-end: 0; }
-  .dropdown :is(a, button), .appearance { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
-  .dropdown :is(a, button):hover { background: var(--hover); }
+  .dropdown a, .appearance, .menu-link { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
+  .dropdown a:hover, .menu-link:hover { background: var(--hover); }
   .appearance { justify-content: space-between; }
-  .email { display: block; margin: .4rem .55rem; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
-  .compact-account { display: none; }
+  .menu-appearance { display: none; }
+  .practice-actions { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.25rem; }
   @media (max-width: 1000px) {
     .bar { display: grid; grid-template-columns: minmax(0,1fr) auto; width: calc(100% - 1.4rem); height: auto; gap: .18rem .4rem; padding-top: .33rem; }
     .primary { grid-column: 1/-1; grid-row: 2; width: 100%; justify-content: space-between; margin: 0; }
     .primary a { min-height: 39px; padding-inline: .18rem; gap: .28rem; font-size: .83rem; }
     .controls { grid-column: 2; grid-row: 1; gap: .4rem; }
     .workspace .bar { display: flex; padding-top: 0; }
-    .workspace .utilities { display: none; }
-    .compact-account { display: block; margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--line); }
-    .google-label { display: none; }
+    .workspace .bar-theme { display: none; }
+    .menu-appearance { display: block; margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--line); }
   }
   @media (max-width: 500px) {
+    .workspace .bar-progress, .written .bar-progress { display: none; }
+    .menu-progress { display: block; padding-inline: .55rem; border-block-start: 1px solid var(--line); }
+    .written { --clock-detail-offset: -4.8rem; }
     .workspace .bar { gap: .22rem; width: calc(100% - .5rem); }
     .workspace .bio-label { display: none; }
-    .site-menu > summary { gap: .1rem; }
+    .site-menu > summary { gap: .1rem; min-width: 44px; }
     .workspace .logo { width: 24px; height: 26px; }
     .workspace .ask { padding-inline: .28rem; gap: .2rem; font-size: .8rem; }
-    .account-name { display: none; }
   }
-  @media (max-width: 400px) { .primary a :global(svg), .signin span { display: none; } .signin { width: 32px; justify-content: center; } .controls, .utilities { gap: .3rem; } }
-  @media (any-pointer: coarse) { .ask,.signin,summary,.dropdown :is(a,button),.primary a { min-height: 44px; } }
+  @media (max-width: 400px) { .primary a :global(svg) { display: none; } .controls, .utilities { gap: .3rem; } }
+  @media (max-width: 360px) {
+    .workspace button.ask { min-width: 44px; justify-content: center; }
+    .workspace button.ask span { display: none; }
+    .workspace .bar, .workspace .controls { gap: .12rem; }
+  }
+  @media (any-pointer: coarse) { .ask,summary,.dropdown a,.menu-link,.primary a { min-height: 44px; } }
 </style>

@@ -1,8 +1,14 @@
 <script lang="ts">
+  import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
+  import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { smallerExercise } from '#lib/curriculum/sequence.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
+  import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
-  let { question }: { question: PracticeQuestion } = $props();
+  let { question, relatedText }: { question: PracticeQuestion; relatedText: TextProblemLink[] } = $props();
   const titleId = $props.id();
+  const practice = getProgress();
+  const smaller = $derived(smallerExercise(question.id, new Set(Object.keys(practice.progress).filter((id) => practice.progress[id].solved))));
 </script>
 
 <article aria-labelledby={titleId}>
@@ -15,6 +21,9 @@
   </header>
 
   <div class="prompt">{question.prompt}</div>
+  {#if smaller}
+    <a class="smaller" href={`/practice/${smaller.id}`}><CornerUpLeft size={15} aria-hidden="true" /><span>Try a smaller problem <strong>{smaller.title}</strong></span></a>
+  {/if}
 
   {#if question.figure?.kind === 'table'}
     <div class="table-scroll">
@@ -51,6 +60,8 @@
     </section>
   {/if}
 
+  <RelatedText items={relatedText} />
+
   {#if question.sourceRefs.length}
     <footer>
       <h2>Sources</h2>
@@ -70,11 +81,13 @@
 <style>
   article { min-inline-size: 0; min-block-size: 0; overflow: auto; scrollbar-color: var(--editor-line) transparent; padding: clamp(.9rem, 1.5vw, 1.55rem); background: var(--editor-panel); color: var(--editor-ink); }
   header { margin-block-end: 1rem; }
-  h1 { font-family: var(--display); font-size: clamp(1.8rem, 2.55vw, 2.4rem); font-weight: 570; line-height: 1.08; letter-spacing: -.035em; margin: .45rem 0 0; }
+  h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
   .metadata span + span { display: inline-flex; gap: .75rem; align-items: center; }
   .metadata span + span::before { content: ''; inline-size: .22rem; block-size: .22rem; border-radius: 100%; background: currentColor; }
   .prompt { font-size: 1rem; line-height: 1.58; white-space: pre-wrap; overflow-wrap: anywhere; max-inline-size: 67ch; }
+  .smaller { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-top: .45rem; text-decoration: none; color: var(--editor-muted); }
+  .smaller strong { margin-inline-start: .3rem; color: var(--editor-function); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
   .table-scroll { overflow: auto; margin-block-start: 1.1rem; }
   table { border-collapse: collapse; font-size: .88rem; }
   caption { text-align: start; margin-block-end: .45rem; color: var(--editor-muted); }

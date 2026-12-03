@@ -1,0 +1,302 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+const askButton = (page) => page.getByRole('button', { name: 'Ask', exact: true });
+const editor = (page) => page.getByRole('textbox', { name: 'Python editor' });
+const mark = (page) => page.getByRole('spinbutton', { name: 'Marks for Q1(b)', exact: true });
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const pickPart = (page, q, p) => page.getByRole('button', { name: 'Q' + q + '(' + p + ')', exact: true }).click();
+const responseBox = (page, q, p = 'b') => page.getByRole('textbox', { name: 'Q' + q + '(' + p + ')', exact: true });
+
+async function startPaper(page, year) {
+  await page.goto('/papers');
+  await page.getByRole('link', { name: 'Start ' + year + ' timed paper' }).click();
+  await page.getByRole('button', { name: 'Start paper' }).click();
+  await editor(page).waitFor();
+  assert.match(await page.getByRole('timer').innerText(), /(?:03:00:00|02:59:\d\d)/);
+  await askButton(page).waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('link', { name: /mark scheme/i }).count(), 0);
+  return new URL(page.url()).searchParams.get('attempt');
+}
+
+async function handIn(page) {
+  await page.getByRole('button', { name: 'Hand in', exact: true }).click();
+  await page.getByRole('button', { name: 'Keep working' }).click();
+  assert.equal(await page.getByRole('timer').isVisible(), true);
+  await page.getByRole('button', { name: 'Hand in', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm hand-in' }).click();
+  await page.getByRole('heading', { name: 'Mark your paper' }).waitFor();
+  assert.equal(await page.getByRole('timer').count(), 0);
+  await page.getByRole('link', { name: 'Official mark scheme' }).waitFor();
+}
+
+test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
+  if (emulator) assert.match(emulator, /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/);
+  const secret = randomUUID();
+  Object.assign(process.env, {
+    FIREBASE_AUTH_API_KEY: 'browser-test', AUTH_SESSION_SECRET: secret,
+    GCP_PROJECT_ID: emulator ? 'demo-bio-threads' : '', FIRESTORE_DATABASE_ID: 'tutor',
+    FIRESTORE_SERVICE_ACCOUNT_JSON: '', GCP_WORKLOAD_IDENTITY_POOL_ID: '',
+    LLM_AUTH_API_KEY: 'test-only', LLM_AUTH_URL: 'http://127.0.0.1:1'
+  });
+  const cacheDir = await mkdtemp(join(tmpdir(), 'bio-paper-vite-'));
+  const server = await createServer({ mode: 'test', cacheDir, logLevel: 'error', server: {
+    host: '127.0.0.1', port: 0, fs: { allow: [process.cwd(), await realpath('node_modules'), cacheDir] }
+  } });
+  t.after(async () => { await server.close(); await rm(cacheDir, { recursive: true, force: true }); });
+  await server.listen();
+  const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+  const { setLearner } = await server.ssrLoadModule('/src/lib/server/auth/session.ts');
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+
+  function addAccount(context, id) {
+    let cookie;
+    setLearner({ set: (name, value) => { cookie = { name, value, url: origin }; } },
+      new URL(origin), secret, { id, name: 'BIO test', email: id + '@example.test' });
+    return context.addCookies([cookie]);
+  }
+
+  await t.test('a newcomer can find the first exercise, worked examples and local platform problems on a phone', async () => {
+    const context = await browser.newContext({ baseURL: origin, ...phone });
+    try {
+      await addAccount(context, 'course-' + randomUUID());
+      const page = await context.newPage();
+      await page.goto('/');
+      await page.getByRole('link', { name: 'Start practice' }).click();
+      await page.getByRole('heading', { name: 'Next ticket' }).waitFor();
+      assert.match(page.url(), /\/practice\/next-ticket/);
+      await Promise.all([
+        page.waitForResponse((response) => new URL(response.url()).pathname === '/api/progress'),
+        page.goto('/curriculum?topic=scan-input', { waitUntil: 'domcontentloaded' })
+      ]);
+      const example = page.getByRole('figure');
+      await example.getByRole('button', { name: 'Next step' }).click();
+      await example.getByText(/Step 2 of/).waitFor();
+      await page.getByRole('button', { name: 'LeetCode & Codeforces' }).click();
+      const library = page.getByRole('region', { name: 'Exercise library' });
+      await library.getByRole('searchbox').fill('231A');
+      const local = library.getByRole('link', { name: /Team/ }).filter({ hasNotText: 'Codeforces' });
+      await local.click();
+      await page.getByRole('heading', { name: 'Team', exact: true }).waitFor();
+      assert.match(page.url(), /\/practice\/vote-cards/);
+    } finally { await context.close(); }
+  });
+
+  await t.test('signed-in answers, selected part and marks survive refresh on a phone', {
+    skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback Firestore emulator.'
+  }, async () => {
+    const context = await browser.newContext({ baseURL: origin, ...phone });
+    try {
+      await addAccount(context, 'paper-phone-' + randomUUID());
+      const page = await context.newPage();
+      const home = await context.newPage();
+      await home.goto('/');
+      await askButton(home).waitFor();
+      const id = await startPaper(page, 2026);
+      assert.ok(id);
+      await home.getByRole('link', { name: 'Resume paper', exact: true }).waitFor();
+      for (let q = 1; q <= 3; q++) {
+        await page.getByRole('button', { name: 'Q' + q, exact: true }).click();
+        await page.getByRole('region', { name: 'Question ' + q + ' Python program' }).waitFor();
+        const program = editor(page);
+        await program.waitFor();
+        assert.deepEqual(await program.locator('.cm-line').allTextContents(), ['']);
+        await program.fill('print(' + q + ' * int(input()))');
+        await page.getByLabel('Standard input').fill('7');
+        await pickPart(page, q, 'b');
+        await responseBox(page, q).fill('answer for question ' + q);
+      }
+      await pickPart(page, 3, 'a');
+      await page.getByRole('button', { name: 'Run', exact: true }).click();
+      const output = page.getByRole('region', { name: 'Question 3 Python program' });
+      await output.getByText('Output', { exact: true }).or(output.getByText(/could not start/i)).waitFor({ timeout: 45_000 });
+      assert.equal(await output.getByText('21', { exact: true }).count(), 1, await output.innerText());
+      await pickPart(page, 3, 'b');
+      await responseBox(page, 3).waitFor();
+      await page.reload();
+      await responseBox(page, 3).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('attempt'), id);
+      assert.equal(new URL(page.url()).searchParams.get('question'), '3');
+      assert.equal(new URL(page.url()).searchParams.get('part'), 'b');
+      assert.equal(await responseBox(page, 3).inputValue(), 'answer for question 3');
+      await pickPart(page, 3, 'a');
+      assert.equal(await page.getByLabel('Standard input').inputValue(), '7');
+      for (let q = 1; q <= 3; q++) {
+        await page.getByRole('button', { name: 'Q' + q, exact: true }).click();
+        await page.getByRole('region', { name: 'Question ' + q + ' Python program' }).waitFor();
+        await editor(page).waitFor();
+        assert.equal(await editor(page).innerText(), 'print(' + q + ' * int(input()))');
+        await pickPart(page, q, 'b');
+        assert.equal(await responseBox(page, q).inputValue(), 'answer for question ' + q);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await handIn(page);
+      await askButton(home).waitFor();
+      await mark(page).fill('2');
+      await mark(page).press('Tab');
+      await page.getByText('2 / 100', { exact: true }).waitFor();
+      await page.reload();
+      await mark(page).waitFor();
+      assert.equal(await mark(page).inputValue(), '2');
+      await page.getByRole('group', { name: 'Submitted answer for question 3(b)' }).getByText('answer for question 3').waitFor();
+      await page.getByRole('button', { name: 'Start another sitting' }).click();
+      await editor(page).waitFor();
+      assert.notEqual(new URL(page.url()).searchParams.get('attempt'), id);
+      assert.deepEqual(await editor(page).locator('.cm-line').allTextContents(), ['']);
+      assert.equal(new URL(page.url()).searchParams.get('part'), null);
+    } finally { await context.close(); }
+  });
+
+  await t.test('written parts have independent runnable scratchpads and only answers are submitted', {
+    skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback Firestore emulator.'
+  }, async () => {
+    const account = 'paper-scratch-' + randomUUID();
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 1366, height: 900 } });
+    try {
+      await addAccount(context, account);
+      const page = await context.newPage();
+      const id = await startPaper(page, 2025);
+      const submitted = 'print("Official program")';
+      const scratchCode = 'print(int(input()) * 3)';
+      await editor(page).fill(submitted);
+      await pickPart(page, 1, 'b');
+      const answer = responseBox(page, 1);
+      const scratch = page.getByRole('region', { name: 'Python scratchpad', exact: true });
+      await answer.fill('My reasoning');
+      const rules = page.locator('details').filter({ has: page.getByText('Question rules', { exact:true }) });
+      await rules.locator('summary').click();
+      await rules.getByText(/palindrome/i).first().waitFor();
+      await rules.locator('summary').click();
+      await editor(scratch).waitFor();
+      const writing = page.getByRole('region', { name: 'Q1(b)', exact:true });
+      const [left, right, answerArea, editorArea] = await Promise.all([writing.boundingBox(), scratch.boundingBox(), answer.boundingBox(), editor(scratch).boundingBox()]);
+      const height = page.viewportSize().height;
+      assert.ok(left.height > height * .55 && right.height > height * .55, 'both desktop panes use the available height');
+      assert.ok(answerArea.height > height * .3 && editorArea.height > height * .3, 'both inputs leave space for a multiline solution');
+      assert.ok(left.x + left.width <= right.x, 'side-by-side desktop workspace');
+      assert.deepEqual(await editor(scratch).locator('.cm-line').allTextContents(), ['']);
+      await editor(scratch).fill(scratchCode);
+      await scratch.getByLabel('Standard input').fill('7');
+      await scratch.getByRole('button', { name: 'Run' }).click();
+      await scratch.getByText('21', { exact: true }).waitFor({ timeout:45_000 });
+      assert.equal(await page.getByRole('button', {name:/^Ask/}).count(), 0);
+      await pickPart(page, 1, 'c');
+      await editor(scratch).waitFor();
+      assert.deepEqual(await editor(scratch).locator('.cm-line').allTextContents(), ['']);
+      assert.equal(await scratch.getByLabel('Standard input').inputValue(), '');
+      await pickPart(page, 1, 'b');
+      await answer.waitFor();
+      await page.setViewportSize(phone.viewport);
+      await page.reload();
+      await answer.waitFor();
+      assert.equal(await answer.inputValue(), 'My reasoning');
+      const heading = await page.getByRole('heading', {name:'2025 paper'}).evaluate((node) => ({
+        size:parseFloat(getComputedStyle(node).fontSize), width:node.offsetWidth, scroll:node.scrollWidth
+      }));
+      assert.ok(heading.size >= 22 && heading.size <= 30 && heading.scroll <= heading.width);
+      assert.equal(await scratch.isVisible(), false);
+      await page.getByRole('button', { name: 'Python scratchpad', exact:true }).click();
+      await editor(scratch).waitFor();
+      assert.equal(await answer.isVisible(), false);
+      assert.equal(await editor(scratch).innerText(), scratchCode);
+      assert.equal(await scratch.getByLabel('Standard input').inputValue(), '7');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await pickPart(page, 1, 'a');
+      await editor(page).waitFor();
+      assert.equal(await editor(page).innerText(), submitted);
+      await handIn(page);
+      const result = await context.request.get('/api/papers/sitting?year=2025&id=' + id, {
+        headers: { 'x-paper-account': account }
+      });
+      assert.equal(result.status(),200);
+      assert.deepEqual((await result.json()).sitting.answers, { q1:submitted, q1b:'My reasoning' });
+    } finally { await context.close(); }
+  });
+
+  await t.test('signed-in paper lock, hand-in and deadline use real Firestore across browser sessions', {
+    skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback Firestore emulator.'
+  }, async () => {
+    const account = 'paper-' + randomUUID();
+    const context = await browser.newContext({ baseURL: origin });
+    const otherDevice = await browser.newContext({ baseURL: origin });
+    try {
+      await Promise.all([addAccount(context, account), addAccount(otherDevice, account)]);
+      const page = await context.newPage();
+      const stale = await otherDevice.newPage();
+      await stale.goto('/');
+      await askButton(stale).waitFor();
+      const attemptId = await startPaper(page, 2025);
+      assert.ok(attemptId);
+      const api = (action, extras = {}, id = attemptId) => context.request.post('/api/papers/sitting', {
+        headers: { origin, 'x-paper-account': account }, data: { action, id, year: 2025, ...extras }
+      });
+      const askHeaders = { origin, 'x-ask-account': account };
+      const threadId = randomUUID();
+      async function assertAskLocked(request) {
+        const thread = { action: 'new', scope: 'general', threadId };
+        const pending = { page: 'practice', text: 'What next?', action: 'ask', scope: 'general', threadId, turnId: randomUUID() };
+        const responses = await Promise.all([
+          request.get('/api/tutor', { headers: askHeaders }),
+          request.post('/api/tutor', { headers: askHeaders, data: pending }),
+          request.get('/api/ask/threads?scope=general', { headers: askHeaders }),
+          request.post('/api/ask/threads', { headers: askHeaders, data: thread })
+        ]);
+        assert.deepEqual(responses.map((res) => res.status()), [423,423,423,423]);
+      }
+      await assertAskLocked(stale.request);
+      await stale.bringToFront();
+      await stale.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await stale.getByRole('link', { name: 'Resume paper', exact: true }).waitFor();
+      const fresh = await otherDevice.newPage();
+      await fresh.goto('/');
+      await fresh.getByRole('link', { name: 'Resume paper', exact: true }).waitFor();
+      await assertAskLocked(fresh.request);
+      assert.equal((await api('mark', { marks: { q1: 1 } })).status(), 409);
+      const savedResponse = page.waitForResponse((res) => res.request().method() === 'POST' &&
+        res.url().includes('/api/papers/sitting') && res.request().postDataJSON().action === 'save');
+      await pickPart(page, 1, 'b');
+      await responseBox(page, 1).fill('My answer');
+      assert.equal((await savedResponse).status(), 200);
+      await fresh.getByRole('link', { name: 'Resume paper', exact: true }).click();
+      await pickPart(fresh, 1, 'b');
+      assert.equal(await responseBox(fresh, 1).inputValue(), 'My answer');
+      await handIn(page);
+      const lateEdit = await api('save', { answers: { q1b: 'Late answer' } });
+      assert.equal((await lateEdit.json()).sitting.answers.q1b, 'My answer');
+      assert.equal((await stale.request.get('/api/ask/threads?scope=general', { headers: askHeaders })).status(), 200);
+      await mark(page).fill('1');
+      const markSaved = page.waitForResponse((res) => res.request().method() === 'POST' &&
+        res.url().includes('/api/papers/sitting') && res.request().postDataJSON().action === 'mark');
+      await mark(page).press('Tab');
+      await markSaved;
+      await fresh.reload();
+      await mark(fresh).waitFor();
+      assert.equal(await mark(fresh).inputValue(), '1');
+      const nextId = randomUUID();
+      assert.equal((await api('start', {}, nextId)).status(), 200);
+      const { learnerDocument, getFirestore } = await server.ssrLoadModule('/src/lib/server/firestore.ts');
+      const db = getFirestore();
+      const record = learnerDocument(db, account);
+      const deadline = Date.now() - 10_000;
+      const batch = db.batch();
+      batch.update(record.collection('paperSittings').doc(nextId), { startedAt: deadline - 3 * 3600_000, deadline });
+      batch.update(record.collection('paperStatus').doc('active'), { deadline });
+      await batch.commit();
+      const timedOut = await api('save', { answers: { q1b: 'Too late' } }, nextId);
+      const { sitting } = await timedOut.json();
+      assert.equal(sitting.finishedAt, deadline);
+      assert.equal(sitting.answers.q1b, undefined);
+      await page.goto('/papers/sit/2025?attempt=' + nextId);
+      await page.getByText('Time is up', { exact: true }).waitFor();
+      assert.equal(await editor(page).count(), 0);
+    } finally { await Promise.all([context.close(), otherDevice.close()]); }
+  });
+});

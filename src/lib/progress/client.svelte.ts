@@ -1,3 +1,4 @@
+import { createRecommendations } from './recommendations.svelte.ts';
 import { resolve } from '$app/paths';
 import { calculateActivity, localDay, solveCelebration, type SolveCelebration } from './activity';
 import {
@@ -53,8 +54,10 @@ export function createProgress() {
 	let syncStatus = $state<SyncStatus>('local');
 	let today = $state(localDay(new Date()));
 	let celebration = $state.raw<SolveCelebration | null>(null);
+	let lastSubmission = $state.raw<PracticeAttempt | null>(null);
 	let scope = storageScope(null);
 	let started = false;
+	const recommendations = createRecommendations();
 
 	const progress = $derived.by(() => {
 		if (syncStatus === 'locked') return {};
@@ -159,6 +162,7 @@ export function createProgress() {
 				if (signal.aborted) return;
 				updateCache({ ...remote, [attempt.questionId]: saved });
 				clearAttempt(attempt.attemptId);
+				recommendations.refresh(attempt.attemptId);
 			}
 			syncStatus = 'synced';
 		} catch {
@@ -189,12 +193,14 @@ export function createProgress() {
 		remote = {};
 		pending = [];
 		celebration = null;
+		lastSubmission = null;
 		syncStatus = 'local';
-		if (started) restore();
+		if (started) { recommendations.setAccount(accountId); restore(); }
 	}
 
 	function start() {
 		started = true;
+		recommendations.setAccount(scope.accountId);
 		restore();
 		let midnightTimer: number;
 		function updateDay() {
@@ -206,20 +212,22 @@ export function createProgress() {
 			midnightTimer = window.setTimeout(updateDay, next.getTime() - now.getTime());
 		}
 		function onFocus() {
+			recommendations.refresh();
 			updateDay();
 			void sync();
 		}
 		updateDay();
 		window.addEventListener('focus', onFocus);
-		window.addEventListener('online', sync);
+		window.addEventListener('online', onFocus);
 		window.addEventListener('storage', storageChanged);
 		return () => {
 			started = false;
+			recommendations.setAccount(null);
 			scope.cancel.abort();
 			scope = storageScope(scope.accountId);
 			window.clearTimeout(midnightTimer);
 			window.removeEventListener('focus', onFocus);
-			window.removeEventListener('online', sync);
+			window.removeEventListener('online', onFocus);
 			window.removeEventListener('storage', storageChanged);
 		};
 	}
@@ -233,6 +241,7 @@ export function createProgress() {
 			...result, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
 			utcOffsetMinutes: -now.getTimezoneOffset()
 		};
+		lastSubmission = attempt;
 		pending = [...pending, attempt];
 		store(`${scope.queuePrefix}${attempt.attemptId}`, attempt);
 		const reward = firstSolve ? solveCelebration(attempt.attemptId, questionId, activity) : null;
@@ -244,6 +253,8 @@ export function createProgress() {
 	return {
 		get progress() { return progress; },
 		get activity() { return activity; },
+		get recommendation() { return recommendations.current; },
+		get lastSubmission() { return lastSubmission; },
 		get celebration() { return celebration; },
 		dismissCelebration(id: string) {
 			if (celebration?.id === id) celebration = null;

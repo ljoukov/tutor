@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { BadgeCheck, Flame, PartyPopper, X } from '@lucide/svelte';
+  import BadgeCheck from '@lucide/svelte/icons/badge-check';
+  import Flame from '@lucide/svelte/icons/flame';
+  import PartyPopper from '@lucide/svelte/icons/party-popper';
+  import X from '@lucide/svelte/icons/x';
   import { page } from '$app/state';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import AwardMedal from '#lib/components/AwardMedal.svelte';

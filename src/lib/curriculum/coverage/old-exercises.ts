@@ -148,11 +148,6 @@ Award one point for each pair of equal-valued chips, and one point for each choi
 		difficulty: 'Core',
 		hints: ['If 7 appears four times, how many ways can you choose two of those positions?', 'What changes if K is one, or K is larger than the number of available chips?'],
 		rubric: ['Count equal-valued pairs by their positions', 'Count each group of K positions once', 'Let both rules contribute for the same group', 'Return zero for the group rule when K exceeds the chip count'],
-		starterCode: `target, size = map(int, input().split())
-values = list(map(int, input().split()))
-
-# Print the score from both rules.
-`
 	}),
 	training(2007, 2, {
 		id: 'ring-exchange',
@@ -169,11 +164,6 @@ Before each requested move, if the player has no legal move, print LOSE and the 
 		difficulty: 'Stretch',
 		hints: ['On A.AABBB, where is the vacancy and which two A tokens can fill it?', 'Which moves are available to the other player on a candidate board?'],
 		rubric: ['Wrap ring neighbours at positions 1 and 6', 'Apply the extra restriction when entering the centre', 'Select the correct tactical category before comparing indices', 'Differentiate a no-move result, a repeat, and a requested turn limit'],
-		starterCode: `count, player = input().split()
-board = input().strip()
-
-# Simulate the requested turns.
-`
 	}),
 	training(2007, 3, {
 		id: 'rewritten-prefix-counts',
@@ -186,11 +176,6 @@ In each round, simultaneously replace P with QR, Q with P, R with RS, and S with
 		difficulty: 'Stretch',
 		hints: ['What information about the full expansion of a single letter would you need if the entire expansion fits in the prefix?', 'Can you recurse into just the letter whose expansion contains the end of the requested prefix?'],
 		rubric: ['Use simultaneous replacements in the correct order', 'Precompute complete lengths and letter counts', 'Descend only into a partially covered expansion', 'Handle zero rounds, an empty prefix, and large requests'],
-		starterCode: `rounds, length = map(int, input().split())
-text = input().strip()
-
-# Count the four letters without constructing a huge string.
-`
 	}),
 	training(2008, 1, {
 		id: 'prime-gap-pairs',
@@ -201,11 +186,6 @@ text = input().strip()
 		difficulty: 'Core',
 		hints: ['When deciding whether a smaller prime p contributes, how many candidate values can q have?', 'What is special about a gap of zero?'],
 		rubric: ['Exclude 0 and 1 from the primes', 'Count each pair once with p ≤ q', 'Include a valid equal pair', 'Support many queries without building a separate sieve for each one'],
-		starterCode: `query_count = int(input())
-queries = [tuple(map(int, input().split())) for _ in range(query_count)]
-
-# Print the answer for each query.
-`
 	}),
 	training(2008, 2, {
 		id: 'rotor-roundtrip',
@@ -220,13 +200,6 @@ Pass the position through rotor one, then rotor two. Reflect by exchanging A wit
 		difficulty: 'Stretch',
 		hints: ['Write down the effective six-entry permutation for one rotor under offset 5.', 'Given a rotor table from input positions to output positions, how can you build the table in the opposite direction?'],
 		rubric: ['Use the correct first and second offsets from the processed count', 'Apply inverse mappings in reverse order after reflection', 'Advance the offset only after transforming the current letter', 'Handle both carries and large starting counts without repeated stepping'],
-		starterCode: `used = int(input())
-first = input().strip()
-second = input().strip()
-message = input().strip()
-
-# Print the transformed string.
-`
 	}),
 	training(2008, 3, {
 		id: 'shelf-cycle-distance',
@@ -237,10 +210,6 @@ message = input().strip()
 		difficulty: 'Stretch',
 		hints: ['Which positions move when you rotate the suffix of BCDAEF rather than its prefix?', 'How can you tell that you have reached an ordering in the fewest possible steps?'],
 		rubric: ['Generate both rotations of each permitted section', 'Give the target a distance of zero', 'Use breadth-first search over distinct permutations', 'Return −1 if no path reaches the target'],
-		starterCode: `arrangement = input().strip()
-
-# Print the shortest distance to ABCDEF.
-`
 	}),
 	training(2009, 1, {
 		id: 'pattern-in-trail',
@@ -251,11 +220,6 @@ message = input().strip()
 		difficulty: 'Core',
 		hints: ['Which earlier pattern prefix must already have matched before using the current trail letter as pattern letter i?', 'If you update one table for the current trail letter, in which direction can you avoid using that same letter twice?'],
 		rubric: ['Start with one way to match the empty prefix', 'Match letters in order without requiring adjacency', 'Count different choices of repeated letters separately', 'Use exact integers throughout'],
-		starterCode: `pattern = input().strip()
-trail = input().strip()
-
-# Print the number of matching choices.
-`
 	}),
 	training(2009, 2, {
 		id: 'one-click-fall',
@@ -270,12 +234,6 @@ Print the final H rows followed by the total score on its own line.`,
 		difficulty: 'Stretch',
 		hints: ['Could deleting a group while searching create new neighbours in the same round?', 'What order will feeder letters occupy after two gaps open in one column?'],
 		rubric: ['Find entire orthogonal groups and exclude singletons', 'Score group sizes before altering the board', 'Preserve survivors and feed from the lowest gap upward', 'Remember each feeder position across rounds'],
-		starterCode: `height, width, rounds = map(int, input().split())
-board = [input().strip() for _ in range(height)]
-feeders = [input().strip() for _ in range(width)]
-
-# Print the ending board and score.
-`
 	}),
 	training(2009, 3, {
 		id: 'rank-composition',
@@ -290,11 +248,6 @@ The ordered lists may be too numerous to enumerate.`,
 		difficulty: 'Stretch',
 		hints: ['How many completions of a prefix depend only on the sum still to be made?', 'When recovering a composition, how does the desired rank change after skipping all candidates with next part 1?'],
 		rubric: ['Store the number of suffixes for each remaining sum', 'Sum earlier blocks to find a rank', 'Subtract complete blocks to recover each part', 'Use a one-based rank and exact arithmetic in both directions'],
-		starterCode: `command = input().strip()
-values = list(map(int, input().split()))
-
-# Print either the one-based rank or the matching composition.
-`
 	}),
 	training(2010, 1, {
 		id: 'base-multiplier-catalogue',
@@ -305,10 +258,6 @@ values = list(map(int, input().split()))
 		difficulty: 'Core',
 		hints: ['When dividing by B, which quantity gives you the lowest remaining digit?', 'If a product has another digit, what happens to the two signatures?'],
 		rubric: ['Extract digits in the requested base', 'Count instances of each digit', 'Print accepted factors in increasing order', 'Handle no acceptable factor and base 2'],
-		starterCode: `base, number = map(int, input().split())
-
-# Print the accepted decimal multipliers.
-`
 	}),
 	training(2010, 2, {
 		id: 'labelled-cube-walk',
@@ -323,11 +272,6 @@ Print the final zero-based row, column, heading (N/E/S/W), and top label, separa
 		difficulty: 'Stretch',
 		hints: ['When you roll east, which face becomes the top and which face stays facing north?', 'Separate the direction change from the cube rotation and from the movement on the board.'],
 		rubric: ['Write back the cell before rolling and retain it on the next visit', 'Use consistent heading and face orientation', 'Wrap both axes while keeping movement direction', 'Print the correct state for zero steps'],
-		starterCode: `height, width, steps = map(int, input().split())
-board = [list(map(int, input().strip())) for _ in range(height)]
-
-# Print row, column, heading and top face.
-`
 	}),
 	training(2010, 3, {
 		id: 'sealed-jugs',
@@ -340,10 +284,5 @@ All jugs start empty. One move fills a jug to capacity, empties a jug, or pours 
 		difficulty: 'Stretch',
 		hints: ['For a pour, which two limits determine the actual quantity moved?', 'How do you tell whether a tuple matches the requested targets when one entry is −1?'],
 		rubric: ['Represent amounts by fixed jug position', 'Generate complete fill, empty, and pour moves', 'Use breadth-first search and track visited tuples', 'Recognize a goal at the initial state or report an impossible target'],
-		starterCode: `capacities = tuple(map(int, input().split()))
-targets = tuple(map(int, input().split()))
-
-# Print the shortest number of moves.
-`
 	})
 ];

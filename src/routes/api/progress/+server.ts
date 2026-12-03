@@ -2,6 +2,8 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.js';
 import { isProgressConfigured, readProgress, writeAttempt } from '#lib/server/progress-store.js';
+import { recommendationJobKey } from '#lib/server/recommendation-store.js';
+import { dispatchRecommendation } from '#lib/server/recommendation-dispatch.js';
 import type { RequestHandler } from './$types';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -74,7 +76,15 @@ export const POST: RequestHandler = async (event) => {
 	}
 	if (!attempt) return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
 	try {
-		return json({ progress: await writeAttempt(learner, attempt) }, { headers: noStore });
+		const progress = await writeAttempt(learner, attempt);
+		try {
+			await dispatchRecommendation(recommendationJobKey(learner), attempt.attemptId);
+		} catch {
+			// The progress and outbox record are already committed. Retrying the same
+			// receipt only retries dispatch; the solve and its XP count once.
+			return json({ error: 'analysis_pending' }, { status: 503, headers: { ...noStore, 'retry-after': '2' } });
+		}
+		return json({ progress }, { headers: noStore });
 	} catch (error) {
 		return storageError(error);
 	}

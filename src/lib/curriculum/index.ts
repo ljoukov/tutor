@@ -1,5 +1,10 @@
 import { additionalQuestions } from './additional-questions';
 import { coreQuestions } from './core-questions';
+import { foundationSteps } from './foundation-steps';
+import { simulationSteps } from './simulation-steps';
+import { searchSteps } from './search-steps';
+import { countingSteps } from './counting-steps';
+import { platformSteps } from './platform-steps';
 import { training2011To2015 } from './coverage/early-exercises';
 import { training2016To2021 } from './coverage/middle-exercises';
 import { training2007To2010 } from './coverage/old-exercises';
@@ -19,6 +24,11 @@ export type * from './coverage-types';
 export type * from './types';
 
 export const questions = [
+	...foundationSteps,
+	...simulationSteps,
+	...searchSteps,
+	...countingSteps,
+	...platformSteps,
 	...coreQuestions,
 	...representationQuestions,
 	...additionalQuestions,

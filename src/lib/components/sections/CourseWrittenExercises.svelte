@@ -1,70 +1,27 @@
-<script lang="ts" module>
-	export interface CourseWrittenExercise {
-		id: string;
-		prompt: string;
-		answer: string;
-		skill: string;
-		source?: string;
-	}
-</script>
-
 <script lang="ts">
-	import { ChevronDown } from '@lucide/svelte';
-	import WrittenPractice from './WrittenPractice.svelte';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { page } from '$app/state';
+	import { writtenLocation } from '#lib/tutor/written-location.js';
 
-	let { exercises }: { exercises: CourseWrittenExercise[] } = $props();
+	let { exercises }: { exercises: {id:string; title:string; detail?:string}[] } = $props();
 </script>
 
 {#if exercises.length}
-	<ul class="exercises" aria-label="Written practice">
-		{#each exercises as { id, prompt, answer, skill, source } (id)}
-			<li>
-				<details>
-					<summary>
-						<span>{skill}</span>
-						<span class="chevron"><ChevronDown size={16} aria-hidden="true" /></span>
-					</summary>
-					<div class="body">
-						<WrittenPractice {id} {prompt} {answer} />
-						{#if source}
-							<p class="source">
-								{#if /^https?:\/\//i.test(source)}
-									<a href={source} target="_blank" rel="noopener noreferrer">Source exercise</a>
-								{:else}
-									{source}
-								{/if}
-							</p>
-						{/if}
-					</div>
-				</details>
-			</li>
+	<ul aria-label="Text problems">
+		{#each exercises as exercise (exercise.id)}
+			<li><a href={writtenLocation(page.url,exercise.id)}>
+				<span>{exercise.title}{#if exercise.detail}<small>{exercise.detail}</small>{/if}</span>
+				<ChevronRight size={16} aria-hidden="true"/>
+			</a></li>
 		{/each}
 	</ul>
 {/if}
 
 <style>
-	.exercises { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--line); }
-	details { border-block-end: 1px solid var(--line); }
-	summary {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: .6rem;
-		min-height: 60px;
-		padding: .85rem .45rem;
-		border-radius: .35rem;
-		font-size: 1rem;
-		line-height: 1.42;
-		font-weight: 550;
-		cursor: pointer;
-		list-style: none;
-	}
-	summary > span:first-of-type { overflow-wrap: anywhere; }
-	summary::-webkit-details-marker { display: none; }
-	summary:hover { background: var(--hover); }
-	.chevron { display: inline-flex; color: var(--muted); }
-	details[open] > summary .chevron { transform: rotate(180deg); }
-	.body { padding: 0 .75rem .7rem; border-top: 1px solid var(--line); }
-	.source { color: var(--muted); font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
-	.source a { color: var(--link); text-underline-offset: .2em; }
+	ul { margin:0; padding:0; list-style:none; border-top:1px solid var(--line); }
+	li { border-bottom:1px solid var(--line); }
+	a { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-height:52px; padding:.62rem .45rem; color:var(--ink); text-decoration:none; font-size:1rem; line-height:1.4; font-weight:550; }
+	a:hover, a:focus-visible { background:var(--hover); }
+	a :global(svg) { flex:none; color:var(--link); }
+	small { display:block; margin-top:.16rem; color:var(--muted); font-size:.8rem; font-weight:450; }
 </style>

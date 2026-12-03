@@ -14,7 +14,6 @@ export const representationQuestions: PracticeQuestion[] = [
 		rubric: ['Mirror the left half for even and odd digit counts', 'Require the result to be strictly greater', 'Carry through consecutive nines in the relevant prefix', 'Produce a longer palindrome when every digit is nine'],
 		sourceRefs: [paperReference(2019, 'Q1(a)')],
 		examples: [{ input: '2510', output: '2552' }, { input: '18991', output: '19091' }],
-		starterCode: `digits = input().strip()\n\n# Print the next larger mirror number.\n`,
 		tests: [
 			{ input: '6', output: '7' },
 			{ input: '202', output: '212' },
@@ -34,7 +33,6 @@ export const representationQuestions: PracticeQuestion[] = [
 		rubric: ['Distinguish letters, commas and matching group delimiters', 'Compute the length of a nested group without expanding it', 'Handle positive multi-digit repeat counts', 'Skip whole items and reduce the position inside repeated groups', 'Keep one-based indexing and return OUT when the input asks beyond the end'],
 		sourceRefs: [paperReference(2024, 'Q2(a)')],
 		examples: [{ input: '[A,[B,C]*3,D]\n6', output: 'B', explanation: 'The flattened sequence is ABCBCBCD.' }, { input: '[A,B]*2\n5', output: 'OUT' }],
-		starterCode: `expression = input().strip()\nposition = int(input())\n\n# Parse the expression and print the letter, or OUT.\n`,
 		tests: [
 			{ input: '[Z]\n1', output: 'Z' },
 			{ input: '[A,[B,C]*12,D]\n25', output: 'C' },

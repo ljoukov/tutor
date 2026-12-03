@@ -1,0 +1,281 @@
+import { noteStudyEvent } from '#lib/activity/events.js';
+import { resolve } from '$app/paths';
+import { Conversation, type Turn } from './context.svelte';
+import type { TutorError, TutorPracticeRequest, TutorResponse, TutorStatus } from './protocol';
+import type { AskStoredTurn, AskThreadSummary, AskThreadView } from './threads';
+
+type Availability = TutorStatus['status'] | 'idle' | 'loading' | 'error' | 'paper-active' | 'account-changed';
+
+export function browserValue(storage: 'localStorage' | 'sessionStorage', key: string, value?: string): string {
+  try {
+    const store = window[storage];
+    if (value === undefined) return store.getItem(key) ?? '';
+    if (value) store.setItem(key, value);
+    else store.removeItem(key);
+  } catch { /* The open conversation still works with browser storage disabled. */ }
+  return '';
+}
+
+class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
+}
+
+export class SubjectChat {
+  thread = $state(new Conversation(''));
+  summaries = $state<AskThreadSummary[]>([]);
+  availability = $state<Availability>('idle');
+  error = $state('');
+  generationUnavailable = $state(false);
+  writing = $state(false);
+  switching = $state(false);
+  loadingEarlier = $state(false);
+  loadingHistory = $state(false);
+  beforeTurn = $state<number | null>(null);
+  beforeThread = $state<string | null>(null);
+  private destroyed = false;
+  private revision = 0;
+  private reading = false;
+  private channel?: BroadcastChannel;
+  private ownSend = '';
+  private readonly prefix: string;
+  private readonly headers: Record<string,string>;
+
+  constructor(readonly account: string | null, readonly scope: string, readonly label: (request: TutorPracticeRequest) => string | undefined) {
+    this.prefix = 'bio:ask:v1:' + encodeURIComponent(account ?? 'guest') + ':' + encodeURIComponent(scope);
+    this.headers = { 'x-ask-account': account ?? 'guest' };
+  }
+
+  get busy() { return this.switching || this.writing || this.thread.turns.some((t) => t.status === 'pending'); }
+
+  listen() {
+    if (this.account && typeof BroadcastChannel !== 'undefined') {
+      this.channel = new BroadcastChannel(this.prefix);
+      this.channel.onmessage = (e) => { if (e.data === this.thread.id) void this.refresh(); };
+    }
+  }
+
+  dispose() {
+    this.destroyed = true;
+    this.channel?.close();
+  }
+
+  private async view(params: Record<string,string> = {}, action?: 'new' | 'select'): Promise<AskThreadView> {
+    const query = new URLSearchParams({ scope: this.scope, ...params });
+    const response = await fetch(resolve('/api/ask/threads') + (action ? '' : '?' + query), {
+      method: action ? 'POST' : 'GET',
+      headers: action ? { ...this.headers, 'Content-Type':'application/json' } : this.headers,
+      body: action ? JSON.stringify({ scope:this.scope, threadId:params.threadId, action }) : undefined
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new ApiError(body.message || 'Could not open the conversation.', response.status, body.code);
+    }
+    return response.json();
+  }
+
+  private outbox(threadId: string): Turn[] {
+    try {
+      const value = JSON.parse(browserValue('sessionStorage', this.prefix + ':outbox:' + threadId) || '[]');
+      return Array.isArray(value) ? value.filter((t) => t && typeof t.id === 'string' && t.request && typeof t.request.action === 'string') : [];
+    } catch { return []; }
+  }
+
+  private saveOutbox(threadId: string, rows: Turn[]) {
+    browserValue('sessionStorage', this.prefix + ':outbox:' + threadId, rows.length ? JSON.stringify(rows) : '');
+  }
+
+  private localTurn(turn: AskStoredTurn): Turn {
+    return { ...turn, error:turn.status === 'failed' ? 'Could not reply.' : '', contextLabel:this.label(turn.request) };
+  }
+
+  private accept(view: AskThreadView, replace = false) {
+    let thread = this.thread;
+    if (thread.id !== view.threadId) {
+      thread = new Conversation(view.threadId);
+      thread.draft = browserValue('localStorage', this.prefix + ':draft:' + view.threadId);
+      this.thread = thread;
+      replace = true;
+    }
+    browserValue('sessionStorage', this.prefix + ':selected', view.threadId);
+    const received = view.turns.map((item) => this.localTurn(item));
+    const receivedIds = new Set(received.map((item) => item.id));
+    // Preserve previously loaded pages. A local request can temporarily precede its Firestore write.
+    const local = this.outbox(thread.id);
+    const localIds = new Set(local.map((item) => item.id));
+    const overlaps = thread.turns.some((t) => receivedIds.has(t.id));
+    const earlier = replace || !overlaps ? [] : thread.turns.filter((t) => !receivedIds.has(t.id) && !localIds.has(t.id));
+    const unsaved = local.filter((t) => !receivedIds.has(t.id));
+    for (const turn of unsaved) {
+      if (turn.status === 'pending' && turn.id !== this.ownSend) {
+        turn.status = 'failed';
+        turn.error = 'Send interrupted.';
+      }
+    }
+    this.saveOutbox(thread.id, unsaved);
+    thread.turns = [...earlier, ...received, ...unsaved];
+    if (replace || !earlier.length) this.beforeTurn = view.beforeTurn;
+    this.summaries = view.threads;
+    this.beforeThread = view.beforeThread;
+    this.error = '';
+    this.availability = 'ready';
+  }
+
+  private report(error: unknown) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 423 || error.code === 'account-changed')) {
+      this.availability = error.code === 'account-changed' ? 'account-changed' : error.status === 401 ? 'sign-in-required' : 'paper-active';
+      this.thread = new Conversation('');
+      this.summaries = [];
+    } else {
+      this.error = error instanceof ApiError ? error.message : 'Could not connect.';
+      if (!this.thread.id) this.availability = 'error';
+    }
+  }
+
+  async connect() {
+    if (this.availability === 'loading' || this.destroyed) return;
+    if (this.thread.id && this.availability === 'ready' && !this.generationUnavailable) { await this.refresh(); return; }
+    this.error = '';
+    if (!this.thread.id) this.availability = 'loading';
+    const revision = ++this.revision;
+    try {
+      if (!this.account) { this.availability = 'sign-in-required'; return; }
+      const statusRequest = fetch(resolve('/api/tutor'), { headers:this.headers })
+        .then(async (response) => {
+          if (response.ok) return (await response.json() as TutorStatus).status;
+          if (response.status === 423) return 'paper-active';
+          if (response.status === 401) return 'sign-in-required';
+          if (response.status === 409 && (await response.json()).code === 'account-changed') return 'account-changed';
+          return 'unconfigured';
+        }).catch(() => 'unconfigured');
+      const selected = browserValue('sessionStorage', this.prefix + ':selected');
+      let view: AskThreadView;
+      try { view = await this.view(selected ? { threadId:selected } : {}); }
+      catch (error) {
+        if (!selected || !(error instanceof ApiError) || error.status !== 404) throw error;
+        view = await this.view();
+      }
+      const status = await statusRequest;
+      if (!this.destroyed && revision === this.revision) {
+        if (status === 'account-changed' || status === 'paper-active' || status === 'sign-in-required') {
+          this.availability = status;
+          this.thread = new Conversation('');
+          this.summaries = [];
+          return;
+        }
+        this.generationUnavailable = status !== 'ready';
+        this.accept(view, true);
+      }
+    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); }
+  }
+
+  async refresh() {
+    if (!this.thread.id || this.destroyed || this.reading || this.switching || this.writing || this.loadingEarlier || this.loadingHistory) return;
+    this.reading = true;
+    const revision = this.revision;
+    try {
+      const view = await this.view({ threadId:this.thread.id });
+      if (!this.destroyed && revision === this.revision) this.accept(view);
+    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); }
+    finally { this.reading = false; }
+  }
+
+  async choose(action: 'new' | 'select', threadId = crypto.randomUUID() as string) {
+    if (this.switching || this.destroyed || this.availability !== 'ready') return false;
+    const revision = ++this.revision;
+    this.switching = true;
+    try {
+      const view = await this.view({ threadId }, action);
+      if (this.destroyed || revision !== this.revision) return false;
+      this.accept(view, true);
+      return true;
+    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); return false; }
+    finally { this.switching = false; }
+  }
+
+  async earlier() {
+    if (this.beforeTurn === null || this.loadingEarlier || this.switching) return;
+    this.loadingEarlier = true;
+    const revision = this.revision;
+    try {
+      const view = await this.view({ threadId:this.thread.id, beforeTurn:String(this.beforeTurn) });
+      if (this.destroyed || revision !== this.revision) return;
+      const ids = new Set(this.thread.turns.map((t) => t.id));
+      this.thread.turns = [...view.turns.filter((t) => !ids.has(t.id)).map((t) => this.localTurn(t)), ...this.thread.turns];
+      this.beforeTurn = view.beforeTurn;
+      this.error = '';
+    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); }
+    finally { this.loadingEarlier = false; }
+  }
+
+  async moreHistory() {
+    if (!this.beforeThread || this.loadingHistory || this.switching) return;
+    this.loadingHistory = true;
+    const revision = this.revision;
+    try {
+      const view = await this.view({ threadId:this.thread.id, beforeThread:this.beforeThread });
+      if (this.destroyed || revision !== this.revision) return;
+      const ids = new Set(this.summaries.map((t) => t.id));
+      this.summaries = [...this.summaries, ...view.threads.filter((t) => !ids.has(t.id))];
+      this.beforeThread = view.beforeThread;
+      this.error = '';
+    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); }
+    finally { this.loadingHistory = false; }
+  }
+
+  draft(value: string) {
+    this.thread.draft = value;
+    if (this.thread.id) browserValue('localStorage', this.prefix + ':draft:' + this.thread.id, value);
+  }
+
+  send(request: TutorPracticeRequest, clearDraft: boolean, caseLabel?: string) {
+    if (this.availability !== 'ready' || this.generationUnavailable || !this.thread.id || this.busy || this.destroyed) return;
+    const turn: Turn = { id:crypto.randomUUID(), request, caseLabel, contextLabel:this.label(request), reply:'', status:'pending', error:'' };
+    this.thread.turns.push(turn);
+    noteStudyEvent('askTurn');
+    if (clearDraft) this.draft('');
+    void this.deliver(turn.id);
+  }
+
+  async deliver(id: string) {
+    const thread = this.thread;
+    const turn = thread.turns.find((item) => item.id === id);
+    if (!turn || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
+    ++this.revision;
+    this.writing = true;
+    this.ownSend = id;
+    turn.status = 'pending';
+    turn.error = '';
+    this.saveOutbox(thread.id, [...this.outbox(thread.id).filter((t) => t.id !== id), turn]);
+    try {
+      const response = await fetch(resolve('/api/tutor'), {
+        method:'POST', headers:{ ...this.headers, 'Content-Type':'application/json' },
+        body: JSON.stringify({ ...turn.request, scope:this.scope, turnId:id, threadId:thread.id, caseLabel:turn.caseLabel })
+      });
+      const body: TutorResponse | TutorError = await response.json();
+      if ('message' in body) {
+        if (response.status === 409 && body.code === 'in-progress') return;
+        turn.status = 'failed';
+        turn.error = body.message;
+        if (!this.destroyed && this.thread === thread) {
+          if (body.code === 'account-changed') this.report(new ApiError(body.message, 409, body.code));
+          if (body.access === 'sign-in-required') this.report(new ApiError(body.message, 401));
+          if (response.status === 423) this.report(new ApiError(body.message, 423));
+        }
+        if (body.access === 'unconfigured') this.generationUnavailable = true;
+      } else if (response.ok) {
+        turn.status = 'answered';
+        turn.reply = body.text;
+      } else { throw new Error(); }
+    } catch {
+      turn.status = 'failed';
+      turn.error = 'Could not reply.';
+    } finally {
+      this.ownSend = '';
+      this.writing = false;
+      const remaining = this.outbox(thread.id).filter((item) => item.id !== id);
+      if (turn.status !== 'answered') remaining.push(turn);
+      this.saveOutbox(thread.id, remaining);
+      if (!this.destroyed) this.channel?.postMessage(thread.id);
+    }
+  }
+}

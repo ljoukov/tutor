@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check } from '@lucide/svelte';
+	import Check from '@lucide/svelte/icons/check';
 
 	type Item = { id: string; title: string; status: 'Solved' | 'In progress' | 'Untried' };
 

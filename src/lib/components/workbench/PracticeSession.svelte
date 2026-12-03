@@ -1,14 +1,22 @@
 <script lang="ts">
-  import { BookOpen, Check, CodeXml, RotateCcw, Terminal } from '@lucide/svelte';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import Check from '@lucide/svelte/icons/check';
+  import CodeXml from '@lucide/svelte/icons/code-xml';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import Terminal from '@lucide/svelte/icons/terminal';
   import { onDestroy, onMount, tick } from 'svelte';
+  import { noteStudyEvent, runOutcome } from '#lib/activity/events.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
-  import type { AttemptResult } from '#lib/progress/model.ts';
+  import type { AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import SolveCelebration from '#lib/components/SolveCelebration.svelte';
   import ExerciseDescription from './ExerciseDescription.svelte';
   import PythonEditor from './PythonEditor.svelte';
+  import type { TextProblemLink } from './RelatedText.svelte';
+  import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import { writtenPaperYear } from '#lib/tutor/written-location.js';
   import RunResults from './RunResults.svelte';
   import TestCases from './TestCases.svelte';
   import PaneDivider from './PaneDivider.svelte';
@@ -18,21 +26,25 @@
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
-  let { question, draftKey, onAttempt }: {
+  let { question, draftKey, relatedText, onAttempt }: {
     question: PracticeQuestion;
     draftKey: string;
+    relatedText: TextProblemLink[];
     onAttempt?: (result: AttemptResult) => void;
   } = $props();
   const id = $props.id();
   const ask = getAsk();
   const practice = getProgress();
+  const paperLock = getPaperLock();
+  const availableText = $derived(paperLock.active
+    ? relatedText.filter((item) => writtenPaperYear(item.id) !== paperLock.active?.year) : relatedText);
   const commands = getWorkspaceCommands();
   const runner = new PythonRunner();
 
-  let code = $state<string | undefined>();
-  let editorCode = $derived(code ?? question.starterCode);
+  let editorCode = $state('');
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
+  let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
   let action = $state<Action>('run');
   let progress = $state<PythonProgress | null>(null);
   let error = $state('');
@@ -63,9 +75,12 @@
   ] as const;
 
   onMount(() => {
-    try { code = localStorage.getItem(draftKey) ?? undefined; } catch { /* A draft can also live in memory. */ }
+    try { editorCode = localStorage.getItem(draftKey) ?? ''; } catch { /* A draft can also live in memory. */ }
+    const stopOnExit = () => { if (progress) stop(); };
+    window.addEventListener('pagehide', stopOnExit, true);
+    return () => window.removeEventListener('pagehide', stopOnExit, true);
   });
-  onDestroy(() => { runVersion++; runner.dispose(); });
+  onDestroy(() => { if (progress) noteStudyEvent(action, { outcome:'stopped' }); runVersion++; runner.dispose(); });
 
   $effect(() => commands.attach(() => ({
     questionId: question.id, busy: !!progress, canRun, canSubmit,
@@ -76,7 +91,7 @@
   })));
 
   function setCode(next: string) {
-    code = next;
+    editorCode = next;
     try { localStorage.setItem(draftKey, next); } catch { /* Keep editing when storage is unavailable. */ }
   }
   function caseLabel(index: number) {
@@ -114,7 +129,7 @@
   async function finishReset(confirmed: boolean) {
     confirmingReset = false;
     if (confirmed) {
-      setCode(question.starterCode);
+      setCode('');
       lastRunCode = null; results = []; error = ''; consoleTab = 'cases';
       await tick();
       document.getElementById(`${id}-code`)?.querySelector<HTMLElement>('.cm-content')?.focus();
@@ -124,6 +139,7 @@
     }
   }
   function stop() {
+    noteStudyEvent(action, { outcome: 'stopped' });
     runVersion++;
     runner.cancel();
     progress = null;
@@ -141,6 +157,7 @@
     ranCustom = next === 'run' && custom;
     const cases = next === 'submit' ? submitCases : ranCustom ? [{ input: customInput, output: customExpected }] : question.examples;
     action = next;
+    submittedAttempt = null;
     error = '';
     stopped = false;
     results = [];
@@ -153,12 +170,17 @@
       const finished = await runner.run(submittedCode, cases, (update) => { if (version === runVersion) progress = update; });
       if (version !== runVersion) return;
       results = finished;
+      noteStudyEvent(next, { outcome: runOutcome(finished), cases: finished.length, failedCases: finished.filter((item) => item.status !== 'passed').length });
       if (next === 'submit') {
         const passedCases = finished.filter((item) => item.status === 'passed').length;
         onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length });
+        submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
       }
     } catch (cause) {
-      if (version === runVersion) error = cause instanceof Error ? cause.message : 'Python could not start. Try again.';
+      if (version === runVersion) {
+        error = cause instanceof Error ? cause.message : 'Python could not start. Try again.';
+        noteStudyEvent(next, { outcome: 'runner-error' });
+      }
     } finally {
       if (version === runVersion) progress = null;
     }
@@ -184,7 +206,7 @@
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
-    <ExerciseDescription {question} />
+    <ExerciseDescription {question} relatedText={availableText} />
   </div>
   <PaneDivider orientation="vertical" label="Problem width" firstPanel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
@@ -195,12 +217,12 @@
         <span class="shortcut-hint" id={`${id}-shortcuts`}><span class="sr-only">Tab indents and Shift+Tab outdents. </span><kbd>Esc</kbd> then <kbd>Tab</kbd> to leave</span>
         <div class="editor-tools">
           {#if confirmingReset}
-            <span>Reset code?</span><button type="button" bind:this={cancelButton} onclick={() => finishReset(false)}>Cancel</button>
-            <button type="button" onclick={() => finishReset(true)}>Reset</button>
+            <span>Clear code?</span><button type="button" bind:this={cancelButton} onclick={() => finishReset(false)}>Cancel</button>
+            <button type="button" onclick={() => finishReset(true)}>Clear</button>
           {:else}
             <span>Python 3</span>
-            <button type="button" class="icon-button" aria-label="Reset code" title="Reset code" bind:this={resetButton}
-              onclick={startReset} disabled={!!progress || editorCode === question.starterCode}><RotateCcw size={15} aria-hidden="true" /></button>
+            <button type="button" class="icon-button" aria-label="Clear code" title="Clear code" bind:this={resetButton}
+              onclick={startReset} disabled={!!progress || !editorCode}><RotateCcw size={15} aria-hidden="true" /></button>
           {/if}
         </div>
       </header>
@@ -217,7 +239,7 @@
           {#if action === 'submit' && results.length && results.every((item) => item.status === 'passed') && !stale && !progress}
             <SolveCelebration />
           {/if}
-          <RunResults {results} {progress} {action} {error} {stale} {stopped} {ranCustom} onAsk={askAboutResult} />
+          <RunResults {results} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt} relatedText={availableText} onAsk={askAboutResult} />
         {:else}
           <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />
         {/if}
