@@ -1,15 +1,32 @@
 import { additionalQuestions } from './additional-questions';
 import { coreQuestions } from './core-questions';
+import { training2011To2015 } from './coverage/early-exercises';
+import { training2016To2021 } from './coverage/middle-exercises';
+import { training2007To2010 } from './coverage/old-exercises';
+import { ipscPractice } from './coverage/platform-drills.ipsc';
+import { training2022To2026 } from './coverage/recent-exercises';
 import { representationQuestions } from './representation-questions';
 import { units } from './units';
 
-export { drills } from './drills';
+export { getPaperCoverage, paperCoverage } from './coverage';
+export { drills, findExternalDrill } from './coverage/related-drills';
 export { paperReference, papers } from './papers';
 export { studyDays } from './plan';
+export { analysedProgrammingQuestions, getSkillEvidence, syllabusTactics } from './skill-evidence';
 export { bioTracks, units } from './units';
+export type * from './coverage-types';
 export type * from './types';
 
-export const questions = [...coreQuestions, ...representationQuestions, ...additionalQuestions];
+export const questions = [
+	...coreQuestions,
+	...representationQuestions,
+	...additionalQuestions,
+	...training2007To2010,
+	...training2011To2015,
+	...training2016To2021,
+	...training2022To2026,
+	...ipscPractice
+];
 
 export function findQuestion(id: string) {
 	return questions.find((question) => question.id === id);

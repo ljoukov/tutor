@@ -1,6 +1,6 @@
-.svelte-kit/
-coverage/
-test-results/
+/.svelte-kit/
+/coverage/
+/test-results/
 .env
 .env.*
 !.env.example

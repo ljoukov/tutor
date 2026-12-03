@@ -1,16 +1,19 @@
 <script lang="ts">
   import { BookOpen, ChevronRight, CircleCheck, Layers3 } from '@lucide/svelte';
-  import { findQuestion, questions, studyDays, papers } from '#lib/curriculum/index.ts';
-  import CurriculumGrid from '#lib/components/CurriculumGrid.svelte';
+  import { findQuestion, questions, papers, units } from '#lib/curriculum/index.ts';
+  import { courseLessons, courseStages } from '#lib/curriculum/course.js';
+  import CourseMap from '#lib/components/CourseMap.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   const practice = getProgress();
-  const firstDay = studyDays.find((day) => day.questionIds.length) ?? studyDays[0];
-  const firstExercise = firstDay?.questionIds[0] ?? questions[0]?.id;
+  const unitsById = new Map(units.map((unit) => [unit.id, unit]));
+  const firstLesson = courseLessons[0];
   const solved = $derived(questions.filter((question) => practice.progress[question.id]?.solved).length);
-  const nextDay = $derived(studyDays.find((day) => day.questionIds.some((id) => !practice.progress[id]?.solved)) ?? firstDay);
-  const nextExercise = $derived(nextDay?.questionIds.find((id) => !practice.progress[id]?.solved) ?? firstExercise);
+  const nextLesson = $derived(courseLessons.find((lesson) =>
+    lesson.exercises.some((id) => findQuestion(id) && !practice.progress[id]?.solved)) ?? firstLesson);
+  const nextExercise = $derived(nextLesson.exercises.find((id) => findQuestion(id) && !practice.progress[id]?.solved) ?? firstLesson.exercises[0]);
+  const stage = $derived(courseStages.find((entry) => entry.id === nextLesson.stage) ?? courseStages[0]);
 </script>
 
 <svelte:head><title>Practice · BIO Tutor</title></svelte:head>
@@ -20,39 +23,38 @@
     <div class="hero-copy">
       <p class="eyebrow">British Informatics Olympiad · Round 1</p>
       <h1 id="page-title">BIO practice</h1>
-      <p class="subtitle">Work through past papers, practise in Python and get a hint when you’re stuck.</p>
+      <p class="subtitle">Build your Python skills for BIO Round One, from short programs to timed mixed practice.</p>
       <div class="hero-actions">
         {#if nextExercise}
-          <a class="button start" href={`/practice/${nextExercise}`}>{solved ? 'Continue practice' : 'Start practice'}</a>
+          <a class="button start" href={`/practice/${nextExercise}?topic=${nextLesson.id}`}>{solved ? 'Continue practice' : 'Start practice'}</a>
         {/if}
         <a class="plan-link" href="/curriculum">View curriculum <ChevronRight size={16} aria-hidden="true" /></a>
       </div>
     </div>
     <div class="hero-curriculum">
-      <div class="grid-header"><span>20-day study plan</span><Layers3 size={18} aria-hidden="true" /></div>
-      <CurriculumGrid days={studyDays} selectedDay={nextDay?.day ?? 1} />
+      <div class="grid-header"><span>Study path</span><Layers3 size={18} aria-hidden="true" /></div>
+      <CourseMap active={stage.id} darkBackdrop />
     </div>
   </section>
 
   <div class="dashboard-content">
-    {#if nextDay}
-      <section class="practice" aria-labelledby="day-heading">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Day {nextDay.day} of {studyDays.length}</p>
-            <h2 id="day-heading">{nextDay.title}</h2>
-          </div>
+    <section class="practice" aria-labelledby="topic-heading">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">{stage.title}</p>
+          <h2 id="topic-heading">{nextLesson.title}</h2>
         </div>
-        <div class="problem-list">
-          {#each nextDay.assignments as assignment (assignment.track)}
-            {@const question = assignment.questionId ? findQuestion(assignment.questionId) : undefined}
-            <ProblemRow title={question?.title ?? assignment.title} description={assignment.description}
-              track={assignment.track} href={question ? `/practice/${question.id}` : assignment.url}
-              external={!question} solved={question ? practice.progress[question.id]?.solved : false} />
-          {/each}
-        </div>
-      </section>
-    {/if}
+      </div>
+      <div class="problem-list">
+        {#each nextLesson.exercises as id (id)}
+          {@const question = findQuestion(id)}
+          {#if question}
+            <ProblemRow title={question.title} description={question.skill} track={unitsById.get(question.unitId)?.track}
+              href={`/practice/${id}?topic=${nextLesson.id}`} solved={practice.progress[id]?.solved} />
+          {/if}
+        {/each}
+      </div>
+    </section>
 
     <aside class="overview" aria-labelledby="practice-summary">
       <div class="summary-heading">

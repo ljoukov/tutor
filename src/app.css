@@ -59,6 +59,9 @@
 }
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
+@media (any-pointer: coarse) {
+  html { touch-action: pan-x pan-y; }
+}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 main:has(.practice-frame) { background: var(--workspace); min-height: calc(100dvh - 69px); }

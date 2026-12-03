@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 
 const base = new URL(process.env.TUTOR_TEST_ORIGIN ?? 'http://127.0.0.1:5173');
-const expectedModel = process.env.TUTOR_TEST_EXPECT_MODEL ?? 'gpt-6-luna';
+const expectedModel = process.env.TUTOR_TEST_EXPECT_MODEL ?? 'gpt-6.2-sol';
 const question = { questionId: 'adjacent-colours' };
 const route = new URL('/api/tutor', base);
 

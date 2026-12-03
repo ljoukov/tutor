@@ -86,7 +86,7 @@
   .email { display: block; padding: .2rem .45rem .5rem; color: var(--muted); font-size: .86rem; }
   .account-menu button { text-align: left; width: 100%; padding: .48rem; border: 0; border-radius: .25rem; color: var(--ink); background: transparent; }
   .account-menu button:hover { background: var(--hover); }
-  @media (max-width: 640px) {
+  @media (max-width: 780px) {
     .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .45rem .5rem; padding-top: .6rem; width: calc(100% - 2rem); }
     nav { grid-column: 1 / -1; grid-row: 2; width: 100%; margin: 0; justify-content: space-between; gap: .2rem; }
     .controls { grid-column: 2; grid-row: 1; gap: .35rem; }

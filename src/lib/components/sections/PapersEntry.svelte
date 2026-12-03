@@ -29,7 +29,7 @@
 					href={paperReference(paper.year, `Q${question.number}`).url}
 					target="_blank"
 					rel="noopener noreferrer"
-					aria-label={`${paper.year} Question ${question.number}, ${question.title} (PDF, opens in a new tab)`}
+					aria-label={`Q${question.number} ${question.title}, ${paper.year} (PDF, opens in a new tab)`}
 				>
 					<span class="question-number">Q{question.number}</span>
 					<span>{question.title}</span>

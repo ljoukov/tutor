@@ -3,6 +3,51 @@ import type { OfficialPaper, PaperReference, Track } from './types';
 type PaperTopics = [title: string, skill: string][];
 
 const topics: [number, PaperTopics][] = [
+	[2007, [
+		["Cards", "Count equal pairs and target-sum subsets"],
+		["Mu Torere", "Enumerate legal moves and trace a two-player strategy"],
+		["String rewriting", "Compose substitution counts and find characters without expansion"],
+	]],
+	[2008, [
+		["Goldbach Conjecture", "Sieve primes and count unordered pairs"],
+		["Enigma Machine", "Apply reversible permutations and step rotating state"],
+		["Shirts", "Find shortest paths over permutations"],
+	]],
+	[2009, [
+		["Digit Words", "Recognise ordered subsequences"],
+		["Puzzle Game", "Find connected groups, remove them and refill a board"],
+		["Child’s Play", "Count ordered compositions and unrank them"],
+	]],
+	[2010, [
+		["Anagram Numbers", "Compare decimal digit counts after multiplication"],
+		["Die Tipping", "Track die orientation, grid values and turn rules"],
+		["Juggl(ug)ing", "Search fill, empty and pour states for a shortest solution"],
+	]],
+	[2011, [
+		["Fibonacci Letters", "Iterate a recurrence with modular letter values"],
+		["Accordion Patience", "Simulate stacks with priority-dependent legal moves"],
+		["Upside-Down", "Count and rank complementary mirrored digits"],
+	]],
+	[2012, [
+		["Distinct Prime Factorisation", "Find prime factors and use each once"],
+		["On the Right Track", "Route through junctions with changing switch state"],
+		["Number Ladder", "Search a graph defined by distances between letter counts"],
+	]],
+	[2013, [
+		["Watching the Clock", "Find when two modular progressions meet"],
+		["Neutron", "Apply ordered sliding moves and test game outcomes"],
+		["Unlock", "Solve a modular grid with local button effects"],
+	]],
+	[2014, [
+		["Lucky Numbers", "Sieve by deleting positions while keeping their order"],
+		["Loops", "Trace coloured tile connections and detect closed cycles"],
+		["Increasing Passwords", "Count and unrank increasing combinations"],
+	]],
+	[2015, [
+		["Block Palindromes", "Count splits with matching prefixes and suffixes"],
+		["Battleships", "Place pieces in order under overlap and adjacency constraints"],
+		["Modern Art", "Rank and unrank permutations with repeated items"],
+	]],
 	[2016, [
 		["Promenade Fractions", "Track fraction bounds with exact integer arithmetic"],
 		["Migration", "Queue cascades across a sparse square grid"],
@@ -61,6 +106,15 @@ const topics: [number, PaperTopics][] = [
 ];
 
 const questionPages: Record<number, [number, number, number]> = {
+	2007: [2, 3, 5],
+	2008: [2, 3, 5],
+	2009: [2, 3, 5],
+	2010: [2, 3, 5],
+	2011: [2, 3, 5],
+	2012: [2, 3, 5],
+	2013: [2, 3, 5],
+	2014: [2, 3, 4],
+	2015: [2, 3, 5],
 	2016: [2, 3, 5],
 	2017: [2, 3, 5],
 	2018: [2, 3, 4],
@@ -76,12 +130,20 @@ const questionPages: Record<number, [number, number, number]> = {
 
 const tracks = [1, 2, 3] as const;
 
+const historicalFileNames: Record<number, [exam: string, marks: string]> = {
+	2007: ['bio07exam.pdf', 'bio07marks.pdf'],
+	2010: ['bio-10-exam.pdf', 'bio-10-marks.pdf'],
+	2011: ['bio2011-Round1-Exam.pdf', 'bio2011-Round1-Marks.pdf']
+};
+
 export const papers: OfficialPaper[] = topics.map(([year, items]) => {
-	const base = `https://www.olympiad.org.uk/papers/${year}/bio/bio${year % 100}`;
+	const base = `https://www.olympiad.org.uk/papers/${year}/bio/`;
+	const stem = `bio${String(year % 100).padStart(2, '0')}`;
+	const [exam, marks] = historicalFileNames[year] ?? [`${stem}-exam.pdf`, `${stem}-marks.pdf`];
 	return {
 		year,
-		url: `${base}-exam.pdf`,
-		answerUrl: `${base}-marks.pdf`,
+		url: `${base}${exam}`,
+		answerUrl: `${base}${marks}`,
 		questions: tracks.map((number) => ({
 			number,
 			title: items[number - 1][0],

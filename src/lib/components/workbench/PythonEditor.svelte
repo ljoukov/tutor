@@ -73,6 +73,7 @@
 
 <style>
   .code-area { block-size: clamp(16rem, 37vh, 27rem); position: relative; min-inline-size: 0; background: var(--editor-bg); font-size: .88rem; }
+  @media (any-pointer: coarse) { .code-area { font-size: 1rem; } }
   .code-area:focus-within { box-shadow: inset 0 0 0 1px var(--editor-line); }
   .mount { block-size: 100%; }
   pre { position: absolute; inset: 0; pointer-events: none; overflow: hidden; margin: 0; padding: .75rem 1rem .75rem 3.55rem; font: inherit; font-family: var(--mono, monospace); line-height: 1.65; color: var(--editor-ink); }

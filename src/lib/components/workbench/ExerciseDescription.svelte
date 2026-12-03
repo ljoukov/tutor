@@ -10,9 +10,6 @@
     <div class="metadata">
       <span>{question.skill}</span>
       <span>{question.difficulty}</span>
-      {#if question.marks > 0}
-        <span>{question.marks} {question.marks === 1 ? 'mark' : 'marks'}</span>
-      {/if}
     </div>
     <h1 id={titleId}>{question.title}</h1>
   </header>

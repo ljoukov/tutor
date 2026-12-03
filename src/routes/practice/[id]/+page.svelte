@@ -7,21 +7,24 @@
 
   let { data }: PageProps = $props();
   const practice = getProgress();
+  const query = $derived(data.lesson ? `?topic=${data.lesson.id}` : '');
 </script>
 
 <svelte:head><title>{data.question.title} · BIO Tutor</title></svelte:head>
 
 <div class="practice-frame">
   <div class="toolbar">
-    <a class="back" href="/curriculum"><ChevronLeft size={17} aria-hidden="true" /> Curriculum</a>
+    <a class="back" href={`/curriculum${query}`}>
+      <ChevronLeft size={17} aria-hidden="true" /> {data.lesson?.title ?? 'Curriculum'}
+    </a>
     <nav aria-label="Practice problems">
       {#if data.previous}
-        <a href={`/practice/${data.previous}`} aria-label="Previous problem"><ChevronLeft size={19} aria-hidden="true" /></a>
+        <a href={`/practice/${data.previous}${query}`} aria-label="Previous problem"><ChevronLeft size={19} aria-hidden="true" /></a>
       {:else}
         <span aria-hidden="true"><ChevronLeft size={19} /></span>
       {/if}
       {#if data.next}
-        <a href={`/practice/${data.next}`} aria-label="Next problem"><ChevronRight size={19} aria-hidden="true" /></a>
+        <a href={`/practice/${data.next}${query}`} aria-label="Next problem"><ChevronRight size={19} aria-hidden="true" /></a>
       {:else}
         <span aria-hidden="true"><ChevronRight size={19} /></span>
       {/if}
