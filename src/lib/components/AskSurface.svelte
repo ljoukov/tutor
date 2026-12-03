@@ -20,7 +20,7 @@
   const ask = getAsk();
   const practice = getProgress();
   const dock = new MediaQuery('(min-width: 1180px)');
-  const pageLabels: Record<SitePage, string> = { practice: 'Practice', curriculum: 'Curriculum', papers: 'Paper practice', progress: 'Progress' };
+  const pageLabels: Record<SitePage, string> = { practice: 'Practice', curriculum: 'Explore', papers: 'Paper practice', progress: 'Progress' };
   let pickNext = $state<typeof import('#lib/curriculum/next-exercise.js').chooseNextExercise>();
   const choices: Record<SitePage, string> = {
     practice: 'Which exercise should I try next?', curriculum: 'What should I focus on in this topic?',

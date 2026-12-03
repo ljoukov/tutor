@@ -22,7 +22,7 @@ async function startPaper(page, year) {
   await page.getByRole('main').getByRole('link', { name:'Paper practice', exact:true }).click();
   await page.getByRole('heading', { name:'Paper practice', exact:true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/curriculum/papers');
-  assert.equal(await navigation.getByRole('link', { name:'Curriculum' }).getAttribute('aria-current'), 'page');
+  assert.equal(await navigation.getByRole('link', { name:'Explore' }).getAttribute('aria-current'), 'page');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('link', { name: 'Start ' + year + ' timed paper' }).click();
   await page.getByRole('button', { name: 'Start paper' }).click();
@@ -82,25 +82,32 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await page.getByRole('heading', { name: 'Next ticket' }).waitFor();
       assert.match(page.url(), /\/practice\/next-ticket/);
       assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
-      await Promise.all([
-        page.waitForResponse((response) => new URL(response.url()).pathname === '/api/progress'),
-        page.goto('/curriculum?topic=scan-input', { waitUntil: 'domcontentloaded' })
-      ]);
+      await page.goto('/');
+      const destinations = page.getByRole('navigation', { name: 'Practice destinations' });
+      await destinations.getByRole('link', { name: 'Problem bank', exact: true }).waitFor();
+      await destinations.getByRole('link', { name: /^Paper practice/ }).waitFor();
+      await destinations.getByRole('link', { name: 'Browse topics', exact: true }).click();
+      for (const question of ['Q1', 'Q2', 'Q3']) {
+        await page.getByRole('heading', { name: new RegExp(`^${question}\\b`) }).waitFor();
+      }
+      assert.equal(await page.getByRole('region', { name: 'Problem bank' }).count(), 0);
+      await page.getByRole('link', { name: 'Read and scan input', exact: true }).click();
+      await page.waitForURL((url) => url.searchParams.get('topic') === 'scan-input');
       const example = page.getByRole('figure');
-      const lesson = page.getByRole('region', { name: 'Input, output and one pass' });
-      const check = lesson.getByRole('link', { name: 'Try the check' });
+      const lesson = page.getByRole('region', { name: 'Read and scan input' });
+      const check = lesson.getByRole('link', { name: 'Open problem', exact: true });
       const checkTarget = new URL(await check.getAttribute('href'), origin);
       assert.equal(checkTarget.pathname, '/practice/next-ticket');
       assert.equal(checkTarget.searchParams.get('mode'), 'check');
-      assert.equal(await lesson.locator('.problem').count(), 2);
-      const labels = lesson.locator('.problem').getByText(/^(Easy|Medium|Hard)$/);
-      assert.equal(await labels.count(), 2);
       await example.getByRole('button', { name: 'Next step' }).click();
       await example.getByText(/Step 2 of/).waitFor();
+      await lesson.getByRole('link', { name: /More problems/ }).click();
+      await page.waitForURL((url) => url.searchParams.get('view') === 'bank' && url.searchParams.get('skill') === 'scan-input');
+      assert.equal(await lesson.count(), 0);
       const library = page.getByRole('region', { name: 'Problem bank' });
       assert.equal(await library.getByRole('button', { name: 'Coding problems', exact: true }).getAttribute('aria-pressed'), 'true');
       await library.getByRole('searchbox').fill('231A');
-      const local = library.locator('a[href="/practice/vote-cards"]');
+      const local = library.locator('a[href^="/practice/vote-cards?"]');
       await local.getByText('Team', { exact: true }).waitFor();
       assert.equal(await library.getByRole('link', { name: /Source for Team/ }).getAttribute('href'), 'https://codeforces.com/problemset/problem/231/A');
       await local.click();

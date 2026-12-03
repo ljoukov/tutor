@@ -3,6 +3,7 @@
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
+  import { skillById } from '#lib/curriculum/skills.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import DailyWelcome from '#lib/components/focus/DailyWelcome.svelte';
@@ -18,16 +19,16 @@
     ? { example: walkthroughs[next.lesson.id], href: '/curriculum?topic=' + next.lesson.id + '#worked-example' }
     : null);
   const primary = $derived(paper.active
-    ? { heading: paper.active.year + ' paper', context: 'Timed sitting', label: 'Continue sitting', href: '/curriculum/papers/sit/' + paper.active.year }
+    ? { heading: paper.active.year + ' paper', context: 'Timed sitting', label: 'Resume sitting',
+        href: '/curriculum/papers/sit/' + paper.active.year + '?' + new URLSearchParams({ attempt: paper.active.id }) }
     : next ? {
       heading: next.question.title,
       difficulty: codingDifficulty(next.question.id),
-      context: next.kind === 'transfer' ? 'Mixed check' : next.kind === 'check' ? 'Quick check' : next.lesson?.title ?? '',
-      label: next.kind === 'repair' ? 'Try a smaller problem' : next.kind === 'transfer' ? 'Try the check'
-        : practiced ? 'Continue practice' : 'Start practice',
+      context: next.kind === 'transfer' ? 'Mixed practice' : next.lesson ? skillById(next.lesson.id)?.title ?? next.lesson.title : '',
+      label: practice.progress[next.question.id]?.solved ? 'Revisit problem' : practiced ? 'Continue practice' : 'Start practice',
       href: next.href
     }
-    : { heading: 'Problem bank', context: '', label: 'Choose a problem', href: '/curriculum#exercises' });
+    : null);
 </script>
 
 <svelte:head><title>BIO practice</title></svelte:head>
@@ -37,13 +38,15 @@
     <p class="greeting"><DailyWelcome fallback="British Informatics Olympiad · Round 1" /></p>
     <h1>BIO practice</h1>
   </header>
-  <section class="continue" aria-labelledby="next-title">
-    <div>
-      {#if primary.context}<p>{primary.context}</p>{/if}
-      <div class="rated-title"><h2 id="next-title">{primary.heading}</h2><DifficultyLabel difficulty={primary.difficulty} /></div>
-    </div>
-    <a class="button start" href={primary.href}>{primary.label}<ArrowRight size={17} aria-hidden="true" /></a>
-  </section>
+  {#if primary}
+    <section class="continue" aria-labelledby="next-title">
+      <div>
+        {#if primary.context}<p>{primary.context}</p>{/if}
+        <div class="rated-title"><h2 id="next-title">{primary.heading}</h2><DifficultyLabel difficulty={primary.difficulty} /></div>
+      </div>
+      <a class="button start" href={primary.href}>{primary.label}<ArrowRight size={17} aria-hidden="true" /></a>
+    </section>
+  {/if}
   <HomeDestinations />
   {#if preview?.example}
     <WorkedExample example={preview.example} previewHref={preview.href} />
@@ -51,7 +54,7 @@
 </div>
 
 <style>
-  .home { max-width: 58rem; padding-block: clamp(2rem, 7vh, 4.5rem) 3rem; }
+  .home { max-width: 55rem; padding-block: clamp(1.65rem, 5vh, 3.4rem) 3rem; }
   header { margin-bottom: clamp(1.4rem, 3vw, 2.1rem); }
   .greeting { min-height: 1.55em; margin: 0 0 .55rem; line-height: 1.55; color: var(--muted); }
   h1 { font-size: clamp(2.5rem, 2.15rem + 2vw, 3.55rem); }

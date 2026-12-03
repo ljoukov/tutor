@@ -2,10 +2,10 @@
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import ChartNoAxesColumnIncreasing from '@lucide/svelte/icons/chart-no-axes-column-increasing';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CodeXml from '@lucide/svelte/icons/code-xml';
-  import ListOrdered from '@lucide/svelte/icons/list-ordered';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
   import HeaderProgress from '#lib/components/HeaderProgress.svelte';
@@ -28,7 +28,7 @@
   let navMenu = $state<HTMLDetailsElement>();
   const links = [
     { href: '/', text: 'Practice', Icon: CodeXml },
-    { href: '/curriculum', text: 'Curriculum', Icon: ListOrdered },
+    { href: '/curriculum', text: 'Explore', Icon: BookOpen },
     { href: '/progress', text: 'Progress', Icon: ChartNoAxesColumnIncreasing }
   ];
 

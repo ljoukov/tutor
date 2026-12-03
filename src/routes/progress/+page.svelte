@@ -1,14 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import History from '@lucide/svelte/icons/history';
-	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
-	import { codingDifficulty } from '#lib/curriculum/difficulty.js';
-	import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
-	import type { Track } from '#lib/curriculum/types.js';
 	import { bioTracks } from '#lib/curriculum/units.js';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
@@ -19,19 +16,17 @@
 	const practice = getProgress();
 	const paperLock = getPaperLock();
 	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
-	let selectedTrack = $state<Track>(1);
+	const currentUrl = $derived(page.shallow?.url ?? page.url);
+	const selectedTrack = $derived(bioTracks.find(({ number }) => String(number) === currentUrl.searchParams.get('track'))?.number ?? 1);
 
 	const skills = $derived(summarizeSkills(practice.progress, practice.now));
-	const next = $derived(chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now));
-	const nextUp = $derived(paperLock.active
-		? {
-			title: `${paperLock.active.year} paper`,
-			label: 'Resume sitting',
-			href: paperHref(paperLock.active.year, paperLock.active.id)
-		}
-		: next
-			? { title: next.question.title, difficulty: codingDifficulty(next.question.id), label: 'Open problem', href: next.href }
-			: { title: 'Problem bank', label: 'Find a problem', href: resolve('/curriculum') + '#exercises' });
+
+	function showTrack(number: number) {
+		const url = new URL(currentUrl.href);
+		if (number === 1) url.searchParams.delete('track');
+		else url.searchParams.set('track', String(number));
+		return goto(url, { shallow: true, replace: true, reset: false });
+	}
 
 	function paperHref(year: number, attempt: string) {
 		return resolve('/curriculum/papers/sit/[year]', { year: String(year) }) + '?' + new URLSearchParams({ attempt });
@@ -51,13 +46,10 @@
 
 	{#if practice.syncStatus === 'locked'}
 		<a class="resume" data-sveltekit-reload data-sveltekit-preload-data="false" href={resolve('/welcome') + '?returnTo=%2Fprogress'}>Continue with Google</a>
-	{:else}
-		<section class="next" aria-labelledby="next-title">
-			<div>
-				<p>Next up</p>
-				<div class="next-title"><h2 id="next-title">{nextUp.title}</h2><DifficultyLabel difficulty={nextUp.difficulty} /></div>
-			</div>
-			<a class="button open" href={nextUp.href}>{nextUp.label} <ArrowRight size={16} aria-hidden="true" /></a>
+	{:else if paperLock.active}
+		<section class="sitting" aria-labelledby="sitting-title">
+			<h2 id="sitting-title">{paperLock.active.year} paper</h2>
+			<a class="button open" href={paperHref(paperLock.active.year, paperLock.active.id)}>Resume sitting <ArrowRight size={16} aria-hidden="true" /></a>
 		</section>
 	{/if}
 	{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
@@ -67,7 +59,7 @@
 			<div class="track-picker" role="group" aria-label="BIO question type">
 				{#each bioTracks as track (track.number)}
 					<button type="button" aria-controls={'progress-track-' + track.number}
-						aria-pressed={selectedTrack === track.number} onclick={() => selectedTrack = track.number}>Q{track.number}</button>
+						aria-pressed={selectedTrack === track.number} onclick={() => showTrack(track.number)}>Q{track.number}</button>
 				{/each}
 			</div>
 			<div class="tracks">
@@ -122,15 +114,12 @@
 	.page-heading { margin-bottom: clamp(.9rem, 2vw, 1.45rem); }
 	.history, .section-heading a, .resume { display: inline-flex; min-height: 44px; align-items: center; gap: .43rem; color: var(--link); text-decoration: none; font-size: .89rem; font-weight: 590; }
 	a:hover { text-decoration: underline; text-underline-offset: .18em; }
-	.next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.35rem; padding: clamp(1rem, 2.6vw, 1.5rem); border: 1px solid var(--hero-line); border-radius: .57rem; background: var(--hero); }
-	.next p { color: var(--hero-muted); margin: 0 0 .28rem; font-size: .88rem; }
-	.next-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem; }
-	.next h2 { font-size: clamp(1.43rem, 1.1rem + 1.25vw, 2rem); overflow-wrap: anywhere; }
+	.sitting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.35rem; padding: clamp(1rem, 2.6vw, 1.5rem); border: 1px solid var(--hero-line); border-radius: .57rem; background: var(--hero); }
+	.sitting h2 { font-size: clamp(1.43rem, 1.1rem + 1.25vw, 2rem); }
 	.open { flex: none; min-height: 44px; gap: .5rem; color: var(--on-accent); background: var(--accent); border-color: transparent; }
 	.open:hover { color: var(--on-accent); background: var(--accent-hover); border-color: transparent; text-decoration: none; }
 	.pending { color: var(--muted); font-size: .83rem; margin-top: .4rem; }
-	.practice-by-question { margin-top: clamp(1.45rem, 4vw, 2.5rem); }
-	.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.6vw, 2rem); }
+	.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.6vw, 2rem); align-items: start; }
 	.track-picker { display: none; }
 	.secondary { margin-top: clamp(1.5rem, 4vw, 2.55rem); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem clamp(1rem, 3vw, 2rem); }
 	.papers, .activity { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; }

@@ -1,4 +1,5 @@
 import { adaptiveExercise, skills, type Skill } from '#lib/curriculum/skills.js';
+import { bankTopicId } from '#lib/curriculum/bank-topics.js';
 import type { PracticeAttempt, ProgressMap, QuestionProgress } from './model';
 
 export type SkillStatus = 'unseen' | 'practising' | 'ready' | 'independent';
@@ -77,9 +78,17 @@ export function skillEvidence(progress: ProgressMap, now = new Date()) {
 
 export function summarizeSkills(progress: ProgressMap, now = new Date()): SkillSummary[] {
 	const evidence = skillEvidence(progress, now);
+	const archiveAttempts = new Map<string, boolean>();
+	for (const [questionId, record] of Object.entries(progress)) {
+		if (adaptiveExercise(questionId)) continue;
+		const topic = bankTopicId(questionId);
+		if (topic) archiveAttempts.set(topic, record.solved || archiveAttempts.get(topic) === true);
+	}
 	return skills.map(({ id, title, track }) => {
 		const state = evidence.get(id);
-		const status = state?.transfer ? 'independent' : state?.checks.length || state?.practised ? 'ready' : state?.attempted ? 'practising' : 'unseen';
+		const practised = state?.practised || archiveAttempts.get(id);
+		const attempted = state?.attempted || archiveAttempts.has(id);
+		const status = state?.transfer ? 'independent' : state?.checks.length || practised ? 'ready' : attempted ? 'practising' : 'unseen';
 		return { id, title, track, status, ...(state?.dueAt !== undefined && { dueAt: new Date(state.dueAt).toISOString() }) };
 	});
 }

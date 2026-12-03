@@ -24,7 +24,7 @@ test('an unassisted blank-editor check and a check with help record different ev
   try {
     await visit('/progress');
     const topics = page.getByLabel('Practice by question type');
-    await topics.getByRole('link', { name: /Read and scan input.*Next ticket/ }).click();
+    await topics.getByRole('link', { name: /Next ticket/ }).click();
     await page.getByText('Quick check', { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
     assert.equal(await page.getByText('Read one integer and print one integer', { exact: true }).count(), 0);
@@ -33,8 +33,12 @@ test('an unassisted blank-editor check and a check with help record different ev
     await visit('/progress');
     await page.getByRole('heading', { name: 'Progress', exact: true }).waitFor();
     const shortImplementation = topics.getByRole('region', { name: /^Q1\b/ });
-    await shortImplementation.getByText('1 of 4 topics practised', { exact: true }).waitFor();
-    const continuation = shortImplementation.getByRole('link', { name: /Read and scan input.*Longest run/ });
+    const inputTopic = shortImplementation.getByRole('listitem').filter({
+      has: page.getByRole('heading', { name: 'Read and scan input', exact: true })
+    });
+    await inputTopic.getByText('Practised', { exact: true }).waitFor();
+    await shortImplementation.getByText('0 of 4 topics solved independently', { exact: true }).waitFor();
+    const continuation = inputTopic.getByRole('link', { name: /Longest run/ });
     assert.equal(await continuation.getAttribute('href'), '/practice/longest-run?topic=scan-input');
     await continuation.click();
     await page.getByRole('heading', { name: 'Longest run', exact: true }).waitFor();

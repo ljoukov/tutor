@@ -1,21 +1,71 @@
+import { bankTopicId } from './bank-topics';
 import { foundationChecks, writtenBank, writtenForLesson, type CourseWrittenExercise } from './course.server';
+import { paperCoverage } from './coverage';
+import type { ExamPartCoverage } from './coverage-types';
 import { writtenDifficulty, type Difficulty } from './difficulty';
+import { findQuestion, questionTrack } from './index';
+import { skillById } from './skills';
 import { courseLessons } from './topics';
+import type { Track } from './types';
 import { originalFollowups } from './text-context/original.server';
 import { writtenPaperYear } from '../tutor/written-location';
 
-interface TextIndexRow { id: string; title: string; prompt: string; detail?: string; difficulty?: Difficulty }
-function indexRow(exercise: CourseWrittenExercise): TextIndexRow {
-	return { id:exercise.id, title:exercise.skill.replace(/\.$/, ''), prompt:exercise.prompt,
-		detail:exercise.paperPart ? 'Practice · ' + exercise.paperPart : undefined, difficulty:writtenDifficulty(exercise.id) };
+interface TextIndexRow {
+	id: string;
+	title: string;
+	prompt: string;
+	detail?: string;
+	difficulty?: Difficulty;
+	track?: Track;
+	skillIds: string[];
 }
-const originals = originalFollowups.map(({ id, title, prompt, questionIds }) => ({
-	questionIds, row: { id, title, prompt, difficulty:writtenDifficulty(id) }
-}));
+
+function topicsForQuestions(ids: readonly string[]) {
+	return ids.flatMap((id) => {
+		const topic = bankTopicId(id);
+		const course = courseLessons.filter((lesson) => skillById(lesson.id) && lesson.exercises.includes(id));
+		return [...(topic ? [topic] : []), ...course.map((lesson) => lesson.id)];
+	});
+}
+
+const writtenParts = new Map<string, { track: Track; part: ExamPartCoverage; codingIds: string[] }>();
+for (const { year, track, parts } of paperCoverage) {
+	const codingIds = parts.filter((part) => part.kind === 'code').flatMap(({ practiceIds }) => practiceIds);
+	for (const part of parts) {
+		if (part.kind === 'written') writtenParts.set(`${year}-q${track}${part.part}`, { track, part, codingIds });
+	}
+}
+
+function indexRow(exercise: CourseWrittenExercise, foundation?: string): TextIndexRow {
+	const source = writtenParts.get(exercise.id);
+	const track = source?.track ?? (foundation ? skillById(foundation)?.track : undefined);
+	const topicMatches = source ? courseLessons.filter((lesson) =>
+		skillById(lesson.id)?.track === track && lesson.written.test(exercise.skill)
+	).map((lesson) => lesson.id) : [];
+	const related = [...topicsForQuestions(source?.part.practiceIds ?? []), ...topicMatches];
+	const fallback = related.length ? related : topicsForQuestions(source?.codingIds ?? []);
+	const skillIds = foundation ? [foundation] : [...new Set(fallback)];
+	return {
+		id: exercise.id, title: exercise.skill.replace(/\.$/, ''), prompt: exercise.prompt,
+		detail: exercise.paperPart, difficulty: writtenDifficulty(exercise.id), track, skillIds
+	};
+}
+
+const originals = originalFollowups.map(({ id, title, prompt, questionIds }) => {
+	const question = findQuestion(questionIds[0]);
+	const row: TextIndexRow = {
+		id, title, prompt, difficulty: writtenDifficulty(id),
+		track: question && questionTrack(question), skillIds: [...new Set(topicsForQuestions(questionIds))]
+	};
+	return { questionIds, row };
+});
+const foundations = Object.entries(foundationChecks).flatMap(([topic, checks]) => checks.map((check) => indexRow(check, topic)));
+const adapted = writtenBank.map((exercise) => indexRow(exercise));
+const byId = new Map([...foundations, ...adapted].map((row) => [row.id, row]));
 const allText = [
-	...Object.values(foundationChecks).flat().map(indexRow),
+	...foundations,
 	...originals.map(({ row }) => row),
-	...writtenBank.map(indexRow)
+	...adapted
 ];
 
 export function curriculumText(topic: string | null, status: { activePaper: { year:number } | null; paperStatusUnavailable:boolean }) {
@@ -26,9 +76,9 @@ export function curriculumText(topic: string | null, status: { activePaper: { ye
 	};
 	const exercises = writtenForLesson(lesson);
 	const selection = [
-		...exercises.slice(0,1).map(indexRow),
+		...exercises.slice(0,1).flatMap(({ id }) => byId.get(id) ?? []),
 		...originals.filter((item) => item.questionIds.some((id) => lesson.exercises.includes(id))).map(({ row }) => row),
-		...exercises.slice(1).map(indexRow)
+		...exercises.slice(1).flatMap(({ id }) => byId.get(id) ?? [])
 	];
 	return {
 		textRows: allText.filter(allowed),

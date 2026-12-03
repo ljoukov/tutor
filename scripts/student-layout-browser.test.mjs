@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
-test('student entry, first day, text workspace and clock across viewport sizes and appearances', async (t) => {
+test('student entry, practice navigation and text workspace across viewport sizes and appearances', async (t) => {
   const app = await startAskFixture(t);
   const directory = process.env.BIO_LAYOUT_SCREENSHOTS;
   if (directory) await mkdir(directory,{recursive:true});
@@ -48,8 +48,8 @@ test('student entry, first day, text workspace and clock across viewport sizes a
           await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
           assert.equal(await page.getByRole('link',{name:/with Google/i}).count(),0);
           const destinations = page.getByRole('navigation', {name:'Practice destinations'});
-          assert.deepEqual(await destinations.getByRole('link').evaluateAll((links) => links.map((link) => link.pathname)),
-            ['/curriculum', '/curriculum/papers', '/progress']);
+          assert.deepEqual(await destinations.getByRole('link').evaluateAll((links) => links.map((link) => link.pathname + link.search)),
+            ['/curriculum', '/curriculum?view=bank', '/curriculum/papers']);
           const firstCheck = page.getByRole('link', { name: 'Start practice', exact: true });
           assert.equal(new URL(await firstCheck.getAttribute('href'), app.origin).searchParams.get('mode'), 'check');
           assert.equal(await page.getByRole('figure').count(), 0);
@@ -57,6 +57,17 @@ test('student entry, first day, text workspace and clock across viewport sizes a
           await layout('home');
           const dismiss = page.getByRole('button',{name:'Dismiss activity notice'});
           if (await dismiss.isVisible()) await dismiss.click();
+
+          await destinations.getByRole('link',{name:'Browse topics',exact:true}).click();
+          await page.getByRole('heading',{name:/^Q1\b/}).waitFor();
+          await layout('topics');
+          await page.getByRole('link',{name:'Problem bank',exact:true}).click();
+          await page.getByRole('region',{name:'Problem bank'}).getByRole('searchbox').waitFor();
+          await layout('bank');
+          await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Progress'}).click();
+          await page.getByRole('link',{name:'More problems for Read and scan input'}).waitFor();
+          await layout('progress');
+
           await visit('/text/paper-2022-q1b');
           await page.getByRole('heading',{level:1}).waitFor();
           await layout('text');

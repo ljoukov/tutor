@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
@@ -7,88 +7,197 @@
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from './CourseWrittenExercises.svelte';
   import { difficulties, type Difficulty } from '#lib/curriculum/difficulty.js';
-  import { questionTrack } from '#lib/curriculum/index.js';
-  import { codingLibrary, searchLibrary } from '#lib/curriculum/exercise-library.js';
+  import { codingLibrary, matchesSearch, searchLibrary, searchTerms } from '#lib/curriculum/exercise-library.js';
+  import { curriculumBankHref, curriculumBankReturn } from '#lib/curriculum/navigation.js';
   import { skills } from '#lib/curriculum/skills.js';
+  import type { Track } from '#lib/curriculum/types.js';
+  import { bioTracks } from '#lib/curriculum/units.js';
   import { getProgress } from '#lib/progress/context.svelte.js';
 
-  let { textRows }: { textRows: { id: string; title: string; prompt: string; detail?: string; difficulty?: Difficulty }[] } = $props();
+  interface TextRow {
+    id: string;
+    title: string;
+    prompt: string;
+    detail?: string;
+    difficulty?: Difficulty;
+    track?: Track;
+    skillIds: string[];
+  }
+
+  let { textRows }: { textRows: TextRow[] } = $props();
   const practice = getProgress();
   const pageSize = 12;
-  const kinds = [['coding', 'Coding problems'], ['written', 'Text problems']] as const;
+  const kinds = [['', 'Coding problems'], ['written', 'Text problems']] as const;
   const skillNames = new Map(skills.map((skill) => [skill.id, skill.title]));
-  const activeKind = $derived(page.url.searchParams.get('kind') === 'written' ? 'written' : 'coding');
-  const activeSkill = $derived(skills.find(({ id }) => id === page.url.searchParams.get('skill'))?.id ?? '');
-  const activeDifficulty = $derived(difficulties.find((value) => value === page.url.searchParams.get('difficulty')) ?? '');
+  const currentUrl = $derived(page.shallow?.url ?? page.url);
+  const activeKind = $derived(currentUrl.searchParams.get('kind') === 'written' ? 'written' : '');
+  const activeTrack = $derived<Track | ''>(bioTracks.find(({ number }) => String(number) === currentUrl.searchParams.get('track'))?.number ?? '');
+  const activeSkill = $derived(skills.find(({ id }) => id === currentUrl.searchParams.get('skill'))?.id ?? '');
+  const activeDifficulty = $derived(difficulties.find((value) => value === currentUrl.searchParams.get('difficulty')) ?? '');
+  const activeStatus = $derived(activeKind === 'written' ? '' : ['unsolved', 'solved'].find((value) => value === currentUrl.searchParams.get('status')) ?? '');
+  let searchDraft = $state<string | null>(null);
+  const query = $derived(searchDraft ?? currentUrl.searchParams.get('q') ?? '');
+  let queryTimer: ReturnType<typeof setTimeout> | undefined;
   let ready = $state(false);
-  let filter = $state('');
   let pageLimit = $state(pageSize);
-  onMount(() => { ready = true; });
 
-  const codings = $derived(searchLibrary(
-    codingLibrary.filter(({ skillId, difficulty }) =>
+  const filters = $derived({
+    track: activeTrack,
+    skill: activeSkill,
+    kind: activeKind,
+    difficulty: activeDifficulty,
+    status: activeStatus,
+    q: query
+  } as const);
+  const filtered = $derived(Boolean(activeTrack || activeSkill || activeDifficulty || activeStatus || query.trim()));
+  const bankLocation = $derived(new URL(curriculumBankHref(filters), currentUrl.origin));
+  const bankReturn = $derived(curriculumBankReturn(bankLocation));
+  const baseCoding = $derived(searchLibrary(
+    codingLibrary.filter(({ track, skillId, difficulty }) =>
+      (!activeTrack || activeTrack === track) &&
       (!activeSkill || skillId === activeSkill) &&
       (!activeDifficulty || activeDifficulty === difficulty)
-    ), filter
+    ), query
   ));
-  const query = $derived(filter.trim().toLowerCase());
-  const written = $derived(textRows.filter(({ title, prompt, detail, difficulty }) =>
+  const codings = $derived(activeStatus ? baseCoding.filter(({ question }) =>
+    Boolean(practice.progress[question.id]?.solved) === (activeStatus === 'solved')
+  ) : baseCoding);
+  const terms = $derived(searchTerms(query));
+  const written = $derived(textRows.filter(({ title, prompt, detail, difficulty, track, skillIds }) =>
+    (!activeTrack || activeTrack === track) &&
+    (!activeSkill || skillIds.includes(activeSkill)) &&
     (!activeDifficulty || activeDifficulty === difficulty) &&
-    [title, prompt, detail, difficulty].join(' ').toLowerCase().includes(query)
+    (!terms.length || matchesSearch([title, prompt, detail, difficulty, ...skillIds.map((id) => skillNames.get(id))].join(' '), terms))
   ));
   const count = $derived(activeKind === 'written' ? written.length : codings.length);
+  const loadingStatus = $derived(Boolean(activeStatus) && !practice.progressReady);
+  const allSolved = $derived(!count && activeStatus === 'unsolved' && baseCoding.length > 0);
 
-  async function updateFilter(name: 'kind' | 'skill' | 'difficulty', value: string) {
-    const url = new URL(page.url.href);
-    if (value) url.searchParams.set(name, value);
-    else url.searchParams.delete(name);
+  function resetTransient() {
+    clearTimeout(queryTimer);
+    searchDraft = null;
     pageLimit = pageSize;
-    await goto(url, { replaceState: true, reset: false });
+  }
+
+  onMount(() => {
+    ready = true;
+    window.addEventListener('popstate', resetTransient);
+    return () => {
+      clearTimeout(queryTimer);
+      window.removeEventListener('popstate', resetTransient);
+    };
+  });
+
+  afterNavigate(({ shallow }) => {
+    if (!shallow) resetTransient();
+  });
+
+  function scopeExists(kind: string, track: Track, skill: string) {
+    return kind === 'written'
+      ? textRows.some((row) => row.track === track && row.skillIds.includes(skill))
+      : codingLibrary.some((row) => row.track === track && row.skillId === skill);
+  }
+
+  async function applyFilters(overrides: Partial<typeof filters>, replace = false) {
+    clearTimeout(queryTimer);
+    const previousSearch = searchDraft;
+    const next = { ...filters, ...overrides };
+    if (next.kind === 'written') next.status = '';
+    if (next.track && next.skill && !scopeExists(next.kind, next.track, next.skill)) {
+      if (overrides.track !== undefined) next.skill = '';
+      else if (overrides.skill !== undefined) next.track = '';
+    }
+    pageLimit = pageSize;
+    const href = curriculumBankHref(next);
+    if (href !== currentUrl.pathname + currentUrl.search) await goto(href, { shallow: true, replace, reset: false });
+    if (previousSearch === searchDraft) searchDraft = null;
+  }
+
+  function search(value: string) {
+    clearTimeout(queryTimer);
+    searchDraft = value;
+    pageLimit = pageSize;
+    queryTimer = setTimeout(() => void applyFilters({ q: value }, true), 150);
+  }
+
+  function codingHref(id: string) {
+    return '/practice/' + id + (bankReturn ? '?' + new URLSearchParams({ fromBank: bankReturn }) : '');
   }
 </script>
 
-<section class="library" id="exercises" aria-labelledby="bank-heading">
-  <header class="library-head">
-    <h2 id="bank-heading">Problem bank</h2>
-    <label class="search">
-      <Search size={16} aria-hidden="true" />
-      <input type="search" disabled={!ready} aria-label="Search problems" placeholder="Search problems"
-        bind:value={filter} oninput={() => pageLimit = pageSize} />
-    </label>
-  </header>
-
+<section class="library" aria-labelledby="bank-heading">
   <div class="bank-controls">
-    <div class="library-types" aria-label="Problem type" role="group">
-      {#each kinds as [value, label] (value)}
-        <button type="button" disabled={!ready} aria-pressed={activeKind === value}
-          onclick={() => updateFilter('kind', value === 'coding' ? '' : value)}>{label}</button>
-      {/each}
+    <div class="bank-tools">
+      <div class="library-types" aria-label="Problem type" role="group">
+        {#each kinds as [value, label] (value)}
+          <button type="button" disabled={!ready} aria-pressed={activeKind === value}
+            onclick={() => applyFilters({ kind: value })}>{label}</button>
+        {/each}
+      </div>
+      <label class="search">
+        <Search size={16} aria-hidden="true" />
+        <input type="search" disabled={!ready} aria-label="Search problems" placeholder="Search problems"
+          maxlength="120" value={query} oninput={(event) => search(event.currentTarget.value)} />
+      </label>
     </div>
     <div class="filters">
-      {#if activeKind === 'coding'}
-        <select class="skill-filter" aria-label="Skill" disabled={!ready} value={activeSkill}
-          onchange={(event) => updateFilter('skill', event.currentTarget.value)}>
-          <option value="">All skills</option>
-          {#each skills as { id, title } (id)}<option value={id}>{title}</option>{/each}
-        </select>
-      {/if}
-      <select aria-label="Difficulty" disabled={!ready} value={activeDifficulty}
-        onchange={(event) => updateFilter('difficulty', event.currentTarget.value)}>
+      <select class="question-filter" aria-label="BIO question" disabled={!ready} value={activeTrack}
+        onchange={(event) => {
+          const track = event.currentTarget.value ? Number(event.currentTarget.value) as Track : '';
+          void applyFilters({ track });
+        }}>
+        <option value="">All questions</option>
+        {#each bioTracks as { number, title } (number)}<option value={number}>Q{number} · {title}</option>{/each}
+      </select>
+      <select class="skill-filter" aria-label="Topic" disabled={!ready} value={activeSkill}
+        onchange={(event) => applyFilters({ skill: event.currentTarget.value })}>
+        <option value="">All topics</option>
+        {#each bioTracks as { number } (number)}
+          <optgroup label={'Q' + number + ' topics'}>
+            {#each skills.filter((skill) => skill.track === number) as { id, title } (id)}<option value={id}>{title}</option>{/each}
+          </optgroup>
+        {/each}
+      </select>
+      <select class="difficulty-filter" aria-label="Difficulty" disabled={!ready} value={activeDifficulty}
+        onchange={(event) => applyFilters({ difficulty: event.currentTarget.value as Difficulty | '' })}>
         <option value="">Any difficulty</option>
         {#each difficulties as difficulty (difficulty)}<option value={difficulty}>{difficulty}</option>{/each}
       </select>
+      {#if activeKind !== 'written'}
+        <select class="status-filter" aria-label="Status" disabled={!ready} value={activeStatus}
+          onchange={(event) => applyFilters({ status: event.currentTarget.value })}>
+          <option value="">Any status</option>
+          <option value="unsolved">Unsolved</option>
+          <option value="solved">Solved</option>
+        </select>
+      {/if}
     </div>
   </div>
 
-  {#if !count}<p class="empty">No problems match your search.</p>{/if}
-  {#if activeKind === 'written'}
-    <CourseWrittenExercises exercises={written.slice(0, pageLimit)} />
+  <div class="results-summary">
+    <span aria-live="polite">{loadingStatus ? 'Loading progress…' : `${count} ${count === 1 ? 'problem' : 'problems'}`}</span>
+    {#if filtered}
+      <button class="quiet" type="button" disabled={!ready}
+        onclick={() => applyFilters({ q: '', track: '', skill: '', difficulty: '', status: '' })}>Clear filters</button>
+    {/if}
+  </div>
+  {#if loadingStatus}
+    <div class="problem-list" aria-busy="true"></div>
+  {:else if !count}
+    <div class="empty">
+      <p>{allSolved ? 'You’ve solved the matching problems.' : 'No problems match your filters.'}</p>
+      {#if allSolved}
+        <button class="button" type="button" onclick={() => applyFilters({ status: 'solved' })}>Show solved problems</button>
+      {/if}
+    </div>
+  {:else if activeKind === 'written'}
+    <CourseWrittenExercises exercises={written.slice(0, pageLimit)} location={bankLocation} showTrack />
   {:else}
     <div class="problem-list">
-      {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty } (question.id)}
+      {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, track } (question.id)}
         <div class="library-result">
           <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
-            {difficulty} track={questionTrack(question)} href={'/practice/' + question.id} solved={practice.progress[question.id]?.solved} />
+            {difficulty} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
           {#if source}
             <a class="original" href={source.url} target="_blank" rel="noreferrer"
               aria-label={'Source for ' + question.title + ' on ' + source.platform + ' (opens in a new tab)'}>
@@ -99,39 +208,45 @@
       {/each}
     </div>
   {/if}
-  {#if count > pageLimit}
+  {#if !loadingStatus && count > pageLimit}
     <button class="button more" onclick={() => pageLimit += pageSize}>Show more</button>
   {/if}
 </section>
 
 <style>
-  .library { border-top: 1px solid var(--line); margin-top: clamp(2.25rem, 5vw, 3.5rem); padding-top: 1.25rem; scroll-margin-top: 4.5rem; }
-  .library-head { display: flex; justify-content: space-between; align-items: end; gap: 1rem; }
-  .search { position: relative; width: min(100%, 18rem); display: block; }
-  .search :global(svg) { position: absolute; top: 50%; left: .65rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-  input, select, .library-types button { min-height: 44px; border: 1px solid var(--line); border-radius: .35rem; background: var(--panel); color: var(--ink); }
-  input { width: 100%; padding: .45rem .65rem .45rem 2rem; }
-  select { min-width: 0; padding: .4rem .6rem; }
-  .bank-controls, .library-types, .filters { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .bank-controls { justify-content: space-between; gap: .6rem 1rem; margin: .8rem 0 1rem; }
-  .library-types button { color: var(--muted); font-size: .88rem; font-weight: 620; padding: .45rem .65rem; }
+  .bank-tools { display: flex; justify-content: space-between; align-items: center; gap: .65rem 1rem; }
+  .search { position: relative; width: min(100%, 20rem); display: block; }
+  .search :global(svg) { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  input, select, .library-types button { min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); color: var(--ink); }
+  input { width: 100%; padding: .45rem .65rem .45rem 2.1rem; }
+  select { min-width: 0; width: 100%; padding: .4rem .6rem; font-size: .9rem; text-overflow: ellipsis; }
+  .bank-controls { display: grid; gap: .65rem; margin-bottom: .35rem; }
+  .library-types { display: flex; gap: .35rem; }
+  .library-types button { color: var(--muted); font-size: .88rem; font-weight: 630; padding: .45rem .65rem; white-space: nowrap; }
   .library-types button[aria-pressed='true'] { color: var(--ink); border-color: var(--link); background: var(--hover); }
   .library-types button:hover { border-color: var(--link); }
+  .filters { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+  .question-filter { flex: 1.1 1 11rem; max-width: 16rem; }
+  .skill-filter { flex: 1.2 1 12.5rem; max-width: 19.5rem; }
+  .difficulty-filter, .status-filter { flex: 1 1 8.5rem; max-width: 11rem; }
+  .results-summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: .5rem 1rem; color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums; }
+  .quiet { min-height: 44px; border: 0; padding-inline: .2rem; background: transparent; color: var(--link); font-weight: 630; }
+  .quiet:hover { text-decoration: underline; text-underline-offset: .2em; }
   .problem-list { border-top: 1px solid var(--line); }
   .library-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); align-items: center; }
   .library-result :global(.problem) { border: 0; }
   .original { display: inline-flex; align-items: center; gap: .2rem; min-height: 44px; padding-inline: .65rem; color: var(--muted); font-size: .79rem; white-space: nowrap; text-decoration: none; }
   .original:hover { color: var(--link); text-decoration: underline; }
-  .more { margin-top: .8rem; }
-  .empty { color: var(--muted); margin-block: .7rem; font-size: .88rem; line-height: 1.5; }
-  @media (max-width: 1000px) { .library { scroll-margin-top: 6.5rem; } }
-  @media (max-width: 520px) {
-    .library-head { align-items: start; flex-direction: column; gap: .7rem; }
+  .more { margin-top: .8rem; min-height: 44px; }
+  .empty { display: grid; gap: .7rem; justify-items: start; color: var(--muted); border-top: 1px solid var(--line); padding: 1.25rem 0; font-size: .92rem; line-height: 1.5; }
+  @media (max-width: 36rem) {
+    .bank-tools { align-items: stretch; flex-direction: column; }
     .search { width: 100%; }
     .library-result { grid-template-columns: minmax(0, 1fr); }
     .original { justify-self: start; margin-inline-start: .3rem; }
-    .filters { flex-wrap: nowrap; width: 100%; }
-    .skill-filter { flex: 1; }
+    .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filters select { max-width: none; }
+    .library-types button { flex: 1; }
   }
   @media (any-pointer: coarse) { input, select { font-size: 1rem; } }
 </style>

@@ -77,6 +77,21 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
     } finally { await context.close(); }
   });
 
+  await t.test('text workspace returns to the exact filtered bank', async () => {
+    const {page, visit, context} = await app.session('text-bank-navigation', {width:390,height:844});
+    try {
+      const bank = '/curriculum?view=bank&track=1&skill=scan-input&kind=written&difficulty=Easy&q=Trace+the+current';
+      await visit(bank);
+      await page.getByRole('region', {name:'Problem bank'}).getByRole('link', {name:/Trace the current and best run/}).click();
+      await follow(page, '/text/foundation-run-trace');
+      const back = page.getByRole('link', {name:'Problem bank', exact:true});
+      assert.equal(await back.getAttribute('href'), bank);
+      await back.click();
+      await page.waitForURL(new URL(bank, app.origin).href);
+      await page.getByRole('region', {name:'Problem bank'}).getByRole('link', {name:/Trace the current and best run/}).waitFor();
+    } finally { await context.close(); }
+  });
+
   await t.test('a scratch run stays separate from the answer and follows the selected writing and Ask subject', async () => {
     const {page, visit, reload, context, switchAccount} = await app.session('text-persistence');
     try {

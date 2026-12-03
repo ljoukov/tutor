@@ -1,3 +1,5 @@
+import { curriculumBankReturn } from '#lib/curriculum/navigation.js';
+
 export function writtenDraftKey(accountId: string | null | undefined, id: string) {
 	return `bio-tutor:written:v1:${encodeURIComponent(accountId ?? 'guest')}:${encodeURIComponent(id)}`;
 }
@@ -12,7 +14,10 @@ export function writtenLocation(current: Pick<URL, 'href'>, id: string, openAsk 
 	const papers = url.pathname === '/curriculum/papers';
 	const query = new URLSearchParams({ from: papers ? 'papers' : 'curriculum' });
 	if (papers && writtenPaperYear(id)) query.set('year', String(writtenPaperYear(id)));
-	if (!papers && url.searchParams.get('topic')) query.set('topic', url.searchParams.get('topic')!);
+	const bank = curriculumBankReturn(url);
+	const topic = url.searchParams.get('topic');
+	if (bank) query.set('fromBank', bank);
+	else if (!papers && topic) query.set('topic', topic);
 	if (openAsk) query.set('panel', 'ask');
 	return '/text/' + encodeURIComponent(id) + '?' + query;
 }

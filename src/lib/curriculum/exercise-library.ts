@@ -1,6 +1,7 @@
+import { bankTopicId } from './bank-topics';
 import { codingDifficulty } from './difficulty';
-import { questions, units } from './index';
-import { adaptiveExercise, skillById } from './skills';
+import { questions, questionTrack, units } from './index';
+import { skillById } from './skills';
 
 interface PlatformProblem {
 	platform: 'LeetCode' | 'Codeforces';
@@ -10,6 +11,10 @@ interface PlatformProblem {
 
 function normalized(text: string) {
 	return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+export function searchTerms(filter: string) {
+	return normalized(filter).split(/\s+/).filter(Boolean);
 }
 
 function platformProblem(url: string, number?: string): PlatformProblem | undefined {
@@ -27,16 +32,21 @@ function searchText(title: string, topic: string, source?: PlatformProblem, extr
 const unitTitles = new Map(units.map((unit) => [unit.id, unit.title]));
 export const codingLibrary = questions.map((question) => {
 	const source = question.sourceRefs.map((ref) => platformProblem(ref.url, /LeetCode\s+(\d+)/i.exec(ref.label)?.[1])).find(Boolean);
-	const skillId = adaptiveExercise(question.id)?.skillId;
+	const skillId = bankTopicId(question.id);
 	const skillTitle = skillId && skillById(skillId)?.title;
 	const difficulty = codingDifficulty(question.id);
 	return {
-		question, source, skillId, difficulty,
+		question, source, skillId, difficulty, track: questionTrack(question),
 		search: searchText(question.title, question.skill, source, [difficulty, unitTitles.get(question.unitId), skillTitle].join(' '))
 	};
 });
 
 export function searchLibrary(entries: typeof codingLibrary, filter: string) {
-	const terms = normalized(filter).split(/\s+/);
+	const terms = searchTerms(filter);
 	return entries.filter((entry) => terms.every((term) => entry.search.includes(term)));
+}
+
+export function matchesSearch(text: string, terms: readonly string[]) {
+	const source = normalized(text);
+	return terms.every((term) => source.includes(term));
 }

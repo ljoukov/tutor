@@ -3,22 +3,35 @@ import test from 'node:test';
 import { createServer } from 'vite';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
+const bankPage = '/curriculum?view=bank';
+const codingLink = (scope, id) => scope.locator(`a[href^="/practice/${id}?"]`);
+
 async function captureBank(page, library, path) {
 	if (!path) return;
 	await library.evaluate((element) => element.scrollIntoView({ block: 'start' }));
 	await page.screenshot({ path });
 }
 
-test('every coding library result is playable and has examples and independent test cases', async (t) => {
+test('all bank rows have a question type and topic, and coding results have runnable cases', async (t) => {
 	const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	t.after(() => vite.close());
 	const { codingLibrary, searchLibrary } = await vite.ssrLoadModule('/src/lib/curriculum/exercise-library.ts');
+	const { skills } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts');
+	const { curriculumText } = await vite.ssrLoadModule('/src/lib/curriculum/text-index.ts');
 	const { practiceSequence } = await vite.ssrLoadModule('/src/lib/curriculum/sequence.ts');
 	const playable = new Set(practiceSequence.map(({ question }) => question.id));
-	for (const { question } of codingLibrary) {
+	const topics = new Set(skills.map(({ id }) => id));
+	for (const { question, track, skillId } of codingLibrary) {
 		assert.ok(playable.has(question.id), question.title);
 		assert.ok(question.examples.length && question.tests.length, question.title);
 		assert.ok(question.tests.some((item) => !question.examples.some((example) => item.input === example.input)), question.title);
+		assert.ok([1, 2, 3].includes(track), question.title);
+		assert.ok(topics.has(skillId), question.title);
+	}
+	const { textRows } = curriculumText(null, { activePaper: null, paperStatusUnavailable: false });
+	for (const { id, track, skillIds } of textRows) {
+		assert.ok([1, 2, 3].includes(track), id);
+		assert.ok(skillIds.length && skillIds.every((skillId) => topics.has(skillId)), id);
 	}
 	const platformLibrary = codingLibrary.filter(({ source }) => source);
 	assert.ok(platformLibrary.length > 0);
@@ -34,7 +47,7 @@ test('coding problems are searchable by platform and keep their source links', a
 	const app = await startAskFixture(t);
 	const { page, visit, context } = await app.session('exercise-library', { width: 390, height: 844 });
 	try {
-		await visit('/curriculum#exercises');
+		await visit(bankPage);
 		const library = page.getByRole('region', { name: 'Problem bank' });
 		const types = library.getByRole('group', { name: 'Problem type' });
 		assert.equal(await types.getByRole('button').count(), 2);
@@ -43,7 +56,7 @@ test('coding problems are searchable by platform and keep their source links', a
 		await captureBank(page, library, process.env.BIO_BANK_CODING_SCREENSHOT);
 		const search = library.getByRole('searchbox');
 		await search.fill('CF 520B');
-		const local = library.locator('a[href="/practice/cf-520b-two-buttons"]');
+		const local = codingLink(library, 'cf-520b-two-buttons');
 		await local.waitFor();
 		await local.getByText('Two Buttons', { exact: true }).waitFor();
 		assert.equal(await library.getByRole('link', { name: /Source for Two Buttons/ }).getAttribute('href'), 'https://codeforces.com/problemset/problem/520/B');
@@ -53,7 +66,7 @@ test('coding problems are searchable by platform and keep their source links', a
 			['CF633A', 'Ebony and Ivory', 'cf-633a-ebony-and-ivory', 'https://codeforces.com/problemset/problem/633/A']
 		]) {
 			await search.fill(searchTerm);
-			const match = library.locator(`a[href="/practice/${slug}"]`);
+			const match = codingLink(library, slug);
 			await match.getByText(title, { exact: true }).waitFor();
 			assert.equal(await library.getByRole('link', { name: 'Source for ' + title }).getAttribute('href'), source);
 		}
@@ -61,25 +74,36 @@ test('coding problems are searchable by platform and keep their source links', a
 		await search.fill('LeetCode 1480');
 		const runningSum = library.getByRole('link', { name: /Running Sum of 1d Array/ }).filter({ hasText: 'Running Sum of 1d Array' });
 		await runningSum.waitFor();
-		assert.equal(await runningSum.getAttribute('href'), '/practice/score-after-each-round');
+		await page.waitForURL((url) => url.searchParams.get('q') === 'LeetCode 1480');
+		const bankUrl = new URL(page.url());
+		const workspace = new URL(await runningSum.getAttribute('href'), app.origin);
+		assert.equal(workspace.pathname, '/practice/score-after-each-round');
+		assert.equal(workspace.searchParams.get('fromBank'), bankUrl.pathname + bankUrl.search);
 		await runningSum.click();
 		await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).waitFor();
 		assert.equal(await page.getByRole('link', { name: 'Test data · NeuLab' }).getAttribute('href'), '/licenses/leetcode-grading-cases.txt');
+		await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
+		await page.waitForURL(bankUrl.href);
+		assert.equal(await search.inputValue(), 'LeetCode 1480');
 
-		await visit('/curriculum#exercises');
+		await visit(bankPage);
 		await search.fill('CF339A');
-		await library.getByText('No problems match your search.').waitFor();
-		assert.equal(await library.getByRole('link').count(), 0);
+		await library.getByText('No problems match your filters.').waitFor();
+		assert.equal(await library.locator('a[href^="/practice/"]').count(), 0);
+		await library.getByRole('button', { name: 'Clear filters', exact: true }).click();
+		await page.waitForURL(new URL(bankPage, app.origin).href);
+		await codingLink(library, 'next-ticket').waitFor();
+		assert.equal(await search.inputValue(), '');
 	} finally {
 		await context.close();
 	}
 });
 
-test('the bank filters difficulty for coding and text problems on a phone', async (t) => {
+test('the bank combines question, topic and difficulty filters for coding and text problems on a phone', async (t) => {
 	const app = await startAskFixture(t);
 	const { page, visit, context } = await app.session('exercise-difficulty', { width: 390, height: 844 });
 	try {
-		await visit('/curriculum?topic=scan-input#exercises');
+		await visit(bankPage);
 		await page.waitForFunction(() => {
 			const heading = document.querySelector('#bank-heading');
 			const navigation = document.querySelector('nav[aria-label="Main navigation"]');
@@ -90,11 +114,13 @@ test('the bank filters difficulty for coding and text problems on a phone', asyn
 		const library = page.getByRole('region', { name: 'Problem bank' });
 		const search = library.getByRole('searchbox');
 		const difficulty = library.getByRole('combobox', { name: 'Difficulty' });
+		const topic = library.getByRole('combobox', { name: 'Topic' });
+		const track = library.getByRole('combobox', { name: 'BIO question' });
 		assert.deepEqual((await difficulty.locator('option').allTextContents()).map((option) => option.trim()),
 			['Any difficulty', 'Easy', 'Medium', 'Hard']);
 
 		await search.fill('Next ticket');
-		const ticket = library.locator('a[href="/practice/next-ticket"]');
+		const ticket = codingLink(library, 'next-ticket');
 		await ticket.getByText('Easy', { exact: true }).waitFor();
 		await difficulty.selectOption({ label: 'Hard' });
 		await page.waitForURL(/difficulty=Hard/);
@@ -104,24 +130,39 @@ test('the bank filters difficulty for coding and text problems on a phone', asyn
 
 		await search.fill('Word Rank');
 		await difficulty.selectOption({ label: 'Hard' });
-		await library.locator('a[href="/practice/word-rank"]').getByText('Hard', { exact: true }).waitFor();
+		await codingLink(library, 'word-rank').getByText('Hard', { exact: true }).waitFor();
 
 		await difficulty.selectOption({ label: 'Any difficulty' });
 		await search.fill('Tray Transfers');
-		const tray = library.locator('a[href="/practice/tray-transfers"]');
+		const tray = codingLink(library, 'tray-transfers');
 		await tray.getByText('Tray Transfers', { exact: true }).waitFor();
-		await library.getByRole('combobox', { name: 'Skill' }).selectOption('scan-input');
-		await library.getByText('No problems match your search.').waitFor();
-		await library.getByRole('combobox', { name: 'Skill' }).selectOption('shortest-routes');
+		await topic.selectOption('scan-input');
+		await library.getByText('No problems match your filters.').waitFor();
+		await topic.selectOption('shortest-routes');
+		await tray.waitFor();
+		await track.selectOption('3');
+		await page.waitForURL((url) => url.searchParams.get('track') === '3' && url.searchParams.get('skill') === 'shortest-routes');
+		await tray.waitFor();
+		await track.selectOption('1');
+		await page.waitForURL((url) => url.searchParams.get('track') === '1');
+		await tray.waitFor({ state: 'hidden' });
+		assert.equal(await topic.inputValue(), '', 'a question change clears an incompatible topic');
+		await topic.selectOption('shortest-routes');
+		await page.waitForURL((url) => url.searchParams.get('skill') === 'shortest-routes' && !url.searchParams.has('track'));
 		await tray.waitFor();
 
+		await track.selectOption('1');
+		await page.waitForURL((url) => url.searchParams.get('track') === '1');
+		await topic.selectOption('scan-input');
 		await library.getByRole('button', { name: 'Text problems', exact: true }).click();
 		await search.fill('Trace the current and best run');
 		const written = library.locator('a[href^="/text/foundation-run-trace"]');
 		await written.getByText('Easy', { exact: true }).waitFor();
-		assert.equal(await library.getByRole('combobox', { name: 'Skill' }).count(), 0);
+		assert.equal(await topic.inputValue(), 'scan-input');
+		assert.equal(await track.inputValue(), '1');
+		assert.equal(await library.getByRole('combobox', { name: 'Status' }).count(), 0);
 		await difficulty.selectOption({ label: 'Hard' });
-		await library.getByText('No problems match your search.').waitFor();
+		await library.getByText('No problems match your filters.').waitFor();
 		await difficulty.selectOption({ label: 'Easy' });
 		await written.waitFor();
 		assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'bank fits a phone');

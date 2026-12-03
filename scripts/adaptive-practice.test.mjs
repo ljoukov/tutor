@@ -162,11 +162,12 @@ test('the default clean path reaches each track and its first Stretch within nin
 	}
 });
 
-test('solving a bank problem without a skill placement still sets an appropriate difficulty floor', () => {
+test('solving an archive problem counts as topic practice and sets an appropriate difficulty floor', () => {
 	const advanced = attempt('jump-corridor');
 	const progress = records(advanced);
 	assert.equal(adaptiveExercise(advanced.questionId), undefined);
-	assert.ok(summarizeSkills(progress, now).every(({ status }) => status === 'unseen'));
+	assert.equal(skill(progress, 'shortest-routes').status, 'ready');
+	assert.ok(summarizeSkills(progress, now).filter(({ id }) => id !== 'shortest-routes').every(({ status }) => status === 'unseen'));
 	const options = practiceOptions(progress, advanced, now);
 	assert.ok(options.length);
 	assert.ok(options.every(({ skillId }) => skillById(skillId).track === 3));

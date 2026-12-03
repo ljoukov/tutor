@@ -12,7 +12,7 @@ The problem timer shows active time. Open it to see sessions and short interrupt
 
 Ask saves conversations to the signed-in account. Each exercise and written question has its own history. Other pages share a general conversation. Asking about a failed run attaches that run's code and result. New starts a separate thread, and History reopens earlier threads.
 
-In Curriculum, **Paper practice** opens the archive at `/curriculum/papers`. Each year has a separate three-hour sitting at `/curriculum/papers/sit/[year]`. A sitting saves the three programs and the written answers, locks Ask, and freezes answers on hand-in or expiry. After the sitting, students can check each submitted text answer with GPT-6.2 Sol at medium reasoning effort. They enter their official marks separately using the mark scheme.
+**Explore** has a topic index and a filterable problem bank. More problems in Progress opens the bank on that topic. **Paper practice** opens the archive at `/curriculum/papers`. Each year has a separate three-hour sitting at `/curriculum/papers/sit/[year]`. A sitting saves the three programs and the written answers, locks Ask, and freezes answers on hand-in or expiry. After the sitting, students can check each submitted text answer with GPT-6.2 Sol at medium reasoning effort. They enter their official marks separately using the mark scheme.
 
 The first accepted submission for each exercise earns 1 XP. Two new solves on a local date qualify the day for the streak. The third earns 1 bonus XP. A Monday–Sunday week qualifies when it contains a qualifying day.
 

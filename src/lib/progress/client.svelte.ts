@@ -52,6 +52,7 @@ export function createProgress() {
 	let remote = $state.raw<ProgressMap>({});
 	let pending = $state.raw<PracticeAttempt[]>([]);
 	let syncStatus = $state<SyncStatus>('local');
+	let progressReady = $state(false);
 	let now = $state.raw(new Date());
 	let celebration = $state.raw<SolveCelebration | null>(null);
 	let lastSubmission = $state.raw<PracticeAttempt | null>(null);
@@ -141,6 +142,7 @@ export function createProgress() {
 			const { progress: saved } = await response.json() as { progress: ProgressMap };
 			if (signal.aborted) return;
 			updateCache(saved);
+			progressReady = true;
 
 			for (const attempt of pending) {
 				if (signal.aborted) return;
@@ -170,6 +172,7 @@ export function createProgress() {
 			if (!signal.aborted) syncStatus = 'offline';
 		} finally {
 			current.busy = false;
+			if (!signal.aborted) progressReady = true;
 			if (!signal.aborted && current.syncAgain) {
 				current.syncAgain = false;
 				void sync();
@@ -179,9 +182,12 @@ export function createProgress() {
 
 	function restore() {
 		try {
-			remote = JSON.parse(localStorage.getItem(scope.cacheKey) ?? '{}') as ProgressMap;
+			const cached = localStorage.getItem(scope.cacheKey);
+			remote = JSON.parse(cached ?? '{}') as ProgressMap;
+			progressReady = cached !== null || scope.accountId === null;
 		} catch {
 			remote = {};
+			progressReady = scope.accountId === null;
 		}
 		pending = browserQueue(scope.queuePrefix);
 		void sync();
@@ -196,6 +202,7 @@ export function createProgress() {
 		celebration = null;
 		lastSubmission = null;
 		syncStatus = 'local';
+		progressReady = false;
 		if (started) { recommendations.setAccount(accountId); restore(); }
 	}
 
@@ -252,6 +259,7 @@ export function createProgress() {
 	return {
 		get now() { return now; },
 		get progress() { return progress; },
+		get progressReady() { return progressReady; },
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },
 		refreshRecommendation: recommendations.refresh,
