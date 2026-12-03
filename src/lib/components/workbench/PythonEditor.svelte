@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { EditorView, basicSetup } from 'codemirror';
+  import { indentUnit } from '@codemirror/language';
   import { python } from '@codemirror/lang-python';
   import { oneDark } from '@codemirror/theme-one-dark';
 
@@ -28,6 +29,7 @@
       extensions: [
         basicSetup,
         python(),
+        indentUnit.of('    '),
         oneDark,
         theme,
         EditorView.contentAttributes.of({ 'aria-label': 'Python editor', spellcheck: 'false' }),

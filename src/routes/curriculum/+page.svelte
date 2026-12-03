@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { goto } from '$app/navigation';
   import { findQuestion, studyDays, drills, questions, units } from '#lib/curriculum/index.ts';
   import CurriculumGrid from '#lib/components/CurriculumGrid.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
@@ -14,11 +13,6 @@
   const availableDrills = $derived(drills.filter((drill) =>
     `${drill.title} ${drill.topic} ${drill.difficulty}`.toLowerCase().includes(search.trim().toLowerCase())));
 
-  function selectDay(day: number) {
-    const url = new URL(page.url.href);
-    url.searchParams.set('day', String(day));
-    void goto(url, { shallow: true, reset: false });
-  }
 </script>
 
 <svelte:head><title>Curriculum · BIO Tutor</title></svelte:head>
@@ -28,9 +22,9 @@
   <p class="page-lede">A {studyDays.length}-day plan for BIO Round 1, built from past papers.</p>
   {#if current}
     <div class="curriculum">
-      <aside class="day-picker">
+      <aside class="day-picker" data-sveltekit-reset="false">
         <h2>Study days</h2>
-        <CurriculumGrid days={studyDays} selectedDay={current.day} onSelect={selectDay} />
+        <CurriculumGrid days={studyDays} selectedDay={current.day} />
       </aside>
       <section class="day" aria-labelledby="day-heading">
         <p class="eyebrow">Day {current.day} · {current.phase}</p>
