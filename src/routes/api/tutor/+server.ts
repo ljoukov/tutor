@@ -2,13 +2,20 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { coach, tutorConfigured } from '#lib/server/tutor.js';
 import { tutorAccessStatus } from '#lib/server/tutor-access.js';
+import { sitePages } from '#lib/tutor/protocol.js';
 import type { TutorAccessProblem, TutorError, TutorResponse, TutorStatus } from '#lib/tutor/protocol.js';
 import type { RequestHandler } from './$types';
 
 const maxBodyBytes = 64 * 1024;
+const count = z.number().int().min(0).max(10_000);
 const requestSchema = z.object({
 	action: z.enum(['hint', 'ask']),
-	questionId: z.string().trim().min(1).max(180),
+	questionId: z.string().trim().min(1).max(180).optional(),
+	page: z.enum(sitePages).optional(),
+	topic: z.string().trim().max(100).optional(),
+	year: z.number().int().min(2007).max(2100).optional(),
+	activity: z.object({ todaySolved: count, dailyStreak: count, weeklyStreak: count, points: count, bonusPoints: count }).optional(),
+	solved: z.array(z.string().min(1).max(180)).max(200).optional(),
 	text: z.string().trim().max(2000).optional(),
 	code: z.string().max(12_000).optional(),
 	runOutput: z.string().max(5000).optional(),
@@ -17,7 +24,8 @@ const requestSchema = z.object({
 		role: z.enum(['user', 'assistant']),
 		text: z.string().trim().min(1).max(2000)
 	})).max(8).optional()
-}).refine((value) => value.action !== 'ask' || Boolean(value.text));
+}).refine((value) => Boolean(value.questionId) !== Boolean(value.page))
+  .refine((value) => value.action === 'ask' ? Boolean(value.text) : Boolean(value.questionId));
 
 const privateHeaders = { 'cache-control': 'private, no-store' };
 
@@ -62,7 +70,7 @@ export const GET: RequestHandler = (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { request, url } = event;
 	if (request.headers.get('origin') !== url.origin) {
-		return problem('Open the exercise and try again.', 403);
+		return problem('Open BIO and try again.', 403);
 	}
 	if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
 		return problem('Expected a JSON request.', 415);
@@ -71,6 +79,10 @@ export const POST: RequestHandler = async (event) => {
 	const status = statusFor(event);
 	if (status === 'sign-in-required') return problem('Sign in to ask a question.', 401, status);
 	if (status === 'unconfigured') return problem('Questions are unavailable right now.', 503, status);
+	const expectedAccount = request.headers.get('x-ask-account');
+	if (expectedAccount && expectedAccount !== (event.locals.user?.id ?? 'guest')) {
+		return problem('Your account changed. Refresh this page.', 409);
+	}
 
 	const parsed = requestSchema.safeParse(await readJson(request));
 	if (!parsed.success) return problem('Check your message and try again.', 400);

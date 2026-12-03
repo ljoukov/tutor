@@ -1,187 +1,273 @@
 <script lang="ts">
-  import { page } from '$app/state';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { BookOpen, Check, CodeXml, RotateCcw, Terminal } from '@lucide/svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AttemptResult } from '#lib/progress/model.ts';
+  import { medalArtwork } from '#lib/components/AwardMedal.svelte';
+  import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { getAsk } from '#lib/tutor/context.svelte.ts';
+  import SolveCelebration from '#lib/components/SolveCelebration.svelte';
   import ExerciseDescription from './ExerciseDescription.svelte';
   import PythonEditor from './PythonEditor.svelte';
   import RunResults from './RunResults.svelte';
-  import TutorPanel from './TutorPanel.svelte';
+  import TestCases from './TestCases.svelte';
+  import PaneDivider from './PaneDivider.svelte';
+  import ProblemNavigation from './ProblemNavigation.svelte';
+  import { getWorkspaceCommands } from './commands.svelte.ts';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
 
   type Action = 'run' | 'submit';
+  type MobilePane = 'problem' | 'code' | 'results';
   let { question, draftKey, onAttempt }: {
     question: PracticeQuestion;
     draftKey: string;
     onAttempt?: (result: AttemptResult) => void;
   } = $props();
   const id = $props.id();
+  const ask = getAsk();
+  const practice = getProgress();
+  const commands = getWorkspaceCommands();
+  const runner = new PythonRunner();
 
   let code = $state<string | undefined>();
   let editorCode = $derived(code ?? question.starterCode);
-
-  const runner = new PythonRunner();
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
   let action = $state<Action>('run');
-  let panel = $state<'tests' | 'ask'>(untrack(() => {
-    const requested = page.url.searchParams.get('panel');
-    return requested === 'ask' || requested === 'tutor' ? 'ask' : 'tests';
-  }));
   let progress = $state<PythonProgress | null>(null);
   let error = $state('');
+  let stopped = $state(false);
   let lastRunCode = $state<string | null>(null);
   let stale = $derived(lastRunCode !== null && lastRunCode !== editorCode);
-  let output = $derived(tutorOutput(results, stale));
   let submitCases = $derived([
     ...question.examples,
     ...question.tests.filter((test) => !question.examples.some((example) => example.input === test.input && example.output === test.output))
   ]);
 
-  onMount(() => {
-    try {
-      code = localStorage.getItem(draftKey) ?? undefined;
-    } catch {
-      // Local storage is optional for the editor.
-    }
-  });
+  let mobilePane = $state<MobilePane>('problem');
+  let descriptionWidth = $state(44);
+  let editorHeight = $state(59);
+  let confirmingReset = $state(false);
+  let resetButton = $state<HTMLButtonElement>();
+  let cancelButton = $state<HTMLButtonElement>();
+  let consoleTab = $state<'cases' | 'result'>('cases');
+  let custom = $state(false);
+  let customInput = $state('');
+  let customExpected = $state('');
+  let ranCustom = $state(false);
+  let canRun = $derived(!progress && !!editorCode.trim() && (custom || !!question.examples.length));
+  let canSubmit = $derived(!progress && !!editorCode.trim() && !!question.tests.length);
+  const panes = [
+    { key: 'problem', label: 'Problem', Icon: BookOpen }, { key: 'code', label: 'Code', Icon: CodeXml },
+    { key: 'results', label: 'Tests', Icon: Terminal }
+  ] as const;
 
-  onDestroy(() => {
-    runVersion += 1;
-    runner.dispose();
+  onMount(() => {
+    try { code = localStorage.getItem(draftKey) ?? undefined; } catch { /* A draft can also live in memory. */ }
   });
+  onDestroy(() => { runVersion++; runner.dispose(); });
+
+  $effect(() => commands.attach(() => ({
+    questionId: question.id, busy: !!progress, canRun, canSubmit,
+    run: () => progress ? stop() : void run('run'), submit: () => void run('submit')
+  })));
+  $effect(() => ask.attachExercise(() => ({
+    questionId: question.id, title: question.title, code: editorCode, runOutput: lastOutput()
+  })));
 
   function setCode(next: string) {
     code = next;
-    try {
-      localStorage.setItem(draftKey, next);
-    } catch {
-      // Keep editing even if local storage is unavailable.
+    try { localStorage.setItem(draftKey, next); } catch { /* Keep editing when storage is unavailable. */ }
+  }
+  function caseLabel(index: number) {
+    return ranCustom ? 'Custom case' : `${action === 'run' ? 'Example' : 'Case'} ${index + 1}`;
+  }
+  function excerpt(text: string, limit: number) {
+    if (text.length <= limit) return text;
+    const half = Math.floor(limit / 2);
+    return text.slice(0, half) + '\n…\n' + text.slice(-half);
+  }
+  function caseText(index: number) {
+    const result = results[index];
+    return [`${caseLabel(index)}: ${result.status}`, `Input:\n${excerpt(result.input, 950)}`,
+      `Expected:\n${excerpt(result.expected, 950)}`, `Output:\n${excerpt(result.stdout, 950)}`,
+      excerpt(result.stderr, 1700)].filter(Boolean).join('\n');
+  }
+  function lastOutput() {
+    if (error) return error;
+    if (!results.length) return '';
+    const index = results.findIndex((result) => result.status !== 'passed');
+    const status = index < 0 ? `${results.length} test cases passed.` : caseText(index);
+    return stale ? `The code has changed since this run.\n${status}` : status;
+  }
+  function askAboutResult(index: number, label: string) {
+    ask.aboutRun({
+      label: index < 0 ? 'Python could not start' : `${caseLabel(index)} · ${label}`,
+      runOutput: index < 0 ? error : caseText(index), code: lastRunCode ?? editorCode
+    });
+  }
+  async function startReset() {
+    confirmingReset = true;
+    await tick();
+    cancelButton?.focus();
+  }
+  async function finishReset(confirmed: boolean) {
+    confirmingReset = false;
+    if (confirmed) {
+      setCode(question.starterCode);
+      lastRunCode = null; results = []; error = ''; consoleTab = 'cases';
+      await tick();
+      document.getElementById(`${id}-code`)?.querySelector<HTMLElement>('.cm-content')?.focus();
+    } else {
+      await tick();
+      resetButton?.focus();
     }
   }
-
-  function tutorOutput(runs: PythonCaseResult[], earlierRevision: boolean): string {
-    if (!runs.length) return '';
-    const index = runs.findIndex((item) => item.status !== 'passed');
-    if (index === -1) return `${runs.length} test cases passed.${earlierRevision ? ' The editor has since changed.' : ''}`;
-    const item = runs[index];
-    return [
-      earlierRevision ? 'These results are from an earlier editor revision.' : '',
-      `Test case ${index + 1}: ${item.status}`,
-      `Input:\n${item.input.slice(0, 450)}`,
-      `Expected:\n${item.expected.slice(0, 450)}`,
-      `Output:\n${item.stdout.slice(0, 450)}`,
-      item.stderr.slice(0, 500)
-    ].filter(Boolean).join('\n');
-  }
-
-  function reset() {
-    setCode(question.starterCode);
-    lastRunCode = null;
-    results = [];
-    error = '';
-  }
-
   function stop() {
-    runVersion += 1;
+    runVersion++;
     runner.cancel();
     progress = null;
+    stopped = true;
     error = 'Run stopped.';
   }
-
-  async function run(nextAction: Action) {
-    const cases = nextAction === 'run' ? question.examples : submitCases;
-    if (progress || !editorCode.trim() || !cases.length) return;
-
+  async function run(next: Action) {
+    if (next === 'submit' ? !canSubmit : !canRun) return;
     const version = ++runVersion;
     const submittedCode = editorCode;
-    action = nextAction;
-    panel = 'tests';
+    if (next === 'submit' && !practice.progress[question.id]?.solved) {
+      const count = practice.activity.todaySolved;
+      new Image().src = medalArtwork[count === 2 ? 'bonus' : count === 1 ? 'streak' : 'solve'];
+    }
+    ranCustom = next === 'run' && custom;
+    const cases = next === 'submit' ? submitCases : ranCustom ? [{ input: customInput, output: customExpected }] : question.examples;
+    action = next;
     error = '';
+    stopped = false;
     results = [];
+    lastRunCode = submittedCode;
+    mobilePane = 'results';
+    consoleTab = 'result';
+    confirmingReset = false;
     progress = { phase: 'loading', done: 0, total: cases.length };
-
     try {
-      const finished = await runner.run(submittedCode, cases, (update) => { progress = update; });
+      const finished = await runner.run(submittedCode, cases, (update) => { if (version === runVersion) progress = update; });
       if (version !== runVersion) return;
-
       results = finished;
-      lastRunCode = submittedCode;
-      if (nextAction === 'submit') {
+      if (next === 'submit') {
         const passedCases = finished.filter((item) => item.status === 'passed').length;
         onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length });
       }
     } catch (cause) {
-      if (version !== runVersion) return;
-      error = cause instanceof Error ? cause.message : 'Python could not start. Try again.';
+      if (version === runVersion) error = cause instanceof Error ? cause.message : 'Python could not start. Try again.';
     } finally {
       if (version === runVersion) progress = null;
     }
   }
-
-  let tabs = $state<HTMLButtonElement[]>([]);
-  function moveTab(event: KeyboardEvent) {
-    const index = panel === 'tests' ? 0 : 1;
-    let next: number;
-    switch (event.key) {
-      case 'ArrowLeft':
-      case 'ArrowRight': next = 1 - index; break;
-      case 'Home': next = 0; break;
-      case 'End': next = 1; break;
-      default: return;
-    }
+  function editorShortcut(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
     event.preventDefault();
-    panel = next ? 'ask' : 'tests';
-    tabs[next]?.focus();
+    event.stopPropagation();
+    void run(event.shiftKey ? 'submit' : 'run');
   }
 </script>
 
-<div class="workbench">
-  <ExerciseDescription {question} />
+<div class="workbench" data-pane={mobilePane} style:--description-width={`${descriptionWidth}%`} style:--editor-height={`${editorHeight}%`}>
+  <div class="mobile-nav">
+    <div class="mobile-panes" role="group" aria-label="Workspace view">
+      {#each panes as { key, label, Icon } (key)}
+        <button type="button" aria-pressed={mobilePane === key} aria-controls={`${id}-${key}`} onclick={() => mobilePane = key}>
+          <Icon size={15} aria-hidden="true"/>{label}
+        </button>
+      {/each}
+    </div>
+    <ProblemNavigation compact />
+  </div>
+  <div class="problem surface" id={`${id}-problem`}>
+    <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
+    <ExerciseDescription {question} />
+  </div>
+  <PaneDivider orientation="vertical" label="Problem width" firstPanel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
   <section class="editor" aria-label="Python workspace">
-    <header class="editor-header">
-      <span class="file">main.py</span>
-      <div class="actions">
-        <button type="button" class="reset" title="Reset code" onclick={reset} disabled={progress !== null || editorCode === question.starterCode}>Reset</button>
-        <button type="button" class="run" onclick={() => progress ? stop() : run('run')} disabled={!progress && (!editorCode.trim() || !question.examples.length)}>{progress ? 'Stop' : 'Run'}</button>
-        <button type="button" class="submit" onclick={() => run('submit')} disabled={progress !== null || !editorCode.trim() || !question.tests.length}>Submit</button>
+    <div class="code-pane surface" id={`${id}-code`}>
+      <header class="pane-bar">
+        <span class="section-name"><CodeXml size={17} aria-hidden="true" />Code</span>
+        <span class="shortcut-hint" id={`${id}-shortcuts`}><span class="sr-only">Tab indents and Shift+Tab outdents. </span><kbd>Esc</kbd> then <kbd>Tab</kbd> to leave</span>
+        <div class="editor-tools">
+          {#if confirmingReset}
+            <span>Reset code?</span><button type="button" bind:this={cancelButton} onclick={() => finishReset(false)}>Cancel</button>
+            <button type="button" onclick={() => finishReset(true)}>Reset</button>
+          {:else}
+            <span>Python 3</span>
+            <button type="button" class="icon-button" aria-label="Reset code" title="Reset code" bind:this={resetButton}
+              onclick={startReset} disabled={!!progress || editorCode === question.starterCode}><RotateCcw size={15} aria-hidden="true" /></button>
+          {/if}
+        </div>
+      </header>
+      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} />
+    </div>
+    <PaneDivider orientation="horizontal" label="Code height" firstPanel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
+    <section class="console surface" id={`${id}-results`} aria-label="Test cases and results">
+      <div class="console-bar" role="group" aria-label="Test view">
+        <button type="button" aria-pressed={consoleTab === 'cases'} onclick={() => consoleTab = 'cases'}><Check size={15} aria-hidden="true" />Test cases</button>
+        <button type="button" aria-pressed={consoleTab === 'result'} disabled={!lastRunCode && !error} onclick={() => consoleTab = 'result'}><Terminal size={15} aria-hidden="true" />Test result</button>
       </div>
-    </header>
-
-    <PythonEditor code={editorCode} onChange={setCode} />
-
-    <div class="tabs" role="tablist" aria-label="Workspace panels">
-      <button type="button" role="tab" id={`${id}-tests`} aria-controls={`${id}-tests-panel`} aria-selected={panel === 'tests'} tabindex={panel === 'tests' ? 0 : -1} onclick={() => panel = 'tests'} onkeydown={moveTab} bind:this={tabs[0]}>Test cases</button>
-      <button type="button" role="tab" id={`${id}-ask`} aria-controls={`${id}-ask-panel`} aria-selected={panel === 'ask'} tabindex={panel === 'ask' ? 0 : -1} onclick={() => panel = 'ask'} onkeydown={moveTab} bind:this={tabs[1]}>Ask</button>
-    </div>
-    <div role="tabpanel" id={`${id}-tests-panel`} aria-labelledby={`${id}-tests`} tabindex="0" hidden={panel !== 'tests'}>
-      <RunResults {results} {progress} {action} {error} {stale} />
-    </div>
-    <div role="tabpanel" id={`${id}-ask-panel`} aria-labelledby={`${id}-ask`} hidden={panel !== 'ask'}>
-      <TutorPanel questionId={question.id} code={editorCode} runOutput={output} active={panel === 'ask'} />
-    </div>
+      <div class="console-scroll">
+        {#if consoleTab === 'result'}
+          {#if action === 'submit' && results.length && results.every((item) => item.status === 'passed') && !stale && !progress}
+            <SolveCelebration />
+          {/if}
+          <RunResults {results} {progress} {action} {error} {stale} {stopped} {ranCustom} onAsk={askAboutResult} />
+        {:else}
+          <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />
+        {/if}
+      </div>
+    </section>
   </section>
 </div>
 
 <style>
-  .workbench { display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr); gap: 1.15rem; align-items: start; }
-  .editor { min-inline-size: 0; color: var(--editor-ink); background: var(--editor-panel); border: 1px solid var(--editor-line); border-radius: .72rem; overflow: hidden; }
-  .editor-header { display: flex; align-items: center; justify-content: space-between; min-block-size: 3.5rem; gap: .55rem; padding: .5rem .72rem .5rem 1rem; border-block-end: 1px solid var(--editor-line); background: var(--editor-toolbar); }
-  .file { color: var(--editor-muted); font: 500 .81rem / 1.2 var(--mono, monospace); }
-  .actions, .tabs { display: flex; align-items: center; gap: .42rem; }
-  button { font: inherit; white-space: nowrap; }
-  .actions button { border: 1px solid var(--editor-line); border-radius: .35rem; color: var(--editor-ink); background: transparent; padding: .38rem .64rem; font-size: .81rem; cursor: pointer; }
-  .actions button:hover:not(:disabled) { background: var(--editor-active); }
-  .actions button:disabled { cursor: default; opacity: .5; }
-  .actions .run { min-inline-size: 3.4rem; }
-  .actions .submit { color: var(--editor-on-success); background: var(--editor-success); border-color: var(--editor-success); font-weight: 700; }
-  .actions .submit:hover:not(:disabled) { background: var(--editor-success-hover); }
-  .actions .reset { padding-inline: .4rem; border-color: transparent; color: var(--editor-muted); }
-  .tabs { gap: .25rem; padding-inline: .6rem; border-block: 1px solid var(--editor-line); background: var(--editor-toolbar); }
-  .tabs button { border: 0; border-block-end: 2px solid transparent; border-radius: 0; color: var(--editor-muted); background: transparent; cursor: pointer; padding: .6rem .55rem .45rem; font-size: .86rem; }
-  .tabs button[aria-selected='true'] { color: var(--editor-ink); border-block-end-color: var(--editor-focus); }
-  button:focus-visible { outline: 2px solid var(--editor-focus); outline-offset: 2px; }
-  @media (max-width: 840px) { .workbench { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 360px) { .editor-header { padding-inline: .45rem; } .actions { gap: .24rem; } }
+  .workbench { height: 100%; display: grid; grid-template-columns: var(--description-width) .45rem minmax(0, 1fr); }
+  .surface { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--editor-line); border-radius: .47rem; background: var(--editor-panel); }
+  .problem, .code-pane, .console { display: flex; flex-direction: column; }
+  .editor { display: grid; grid-template-rows: var(--editor-height) .45rem minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .pane-bar, .console-bar { display: flex; flex: none; align-items: center; min-height: 2.45rem; background: var(--editor-toolbar); border-bottom: 1px solid var(--editor-line); }
+  .pane-bar { padding-inline: .8rem .45rem; justify-content: space-between; }
+  .section-name, .console-bar button { display: inline-flex; align-items: center; gap: .43rem; font-size: .88rem; font-weight: 640; }
+  .pane-bar.section-name { display: flex; justify-content: flex-start; }
+  .shortcut-hint { flex: 1; margin-inline: .6rem; opacity: 0; font-size: .76rem; color: var(--editor-muted); }
+  .shortcut-hint kbd { font: inherit; font-weight: 600; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .code-pane:has(:global(.code-area:focus-within)) .shortcut-hint { opacity: 1; }
+  .editor-tools { display: flex; align-items: center; gap: .4rem; color: var(--editor-muted); font-size: .78rem; }
+  button { border: 0; background: transparent; color: var(--editor-muted); }
+  button:hover:not(:disabled) { color: var(--editor-ink); background: var(--editor-active); }
+  button:disabled { opacity: .45; cursor: default; }
+  .editor-tools button { border-radius: .3rem; padding: .35rem .4rem; }
+  .editor-tools .icon-button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+  .console-bar { gap: .2rem; padding-inline: .3rem; }
+  .console-bar button, .mobile-panes button { min-height: 2.4rem; border-block: 2px solid transparent; padding: 0 .55rem; }
+  .console-bar button[aria-pressed=true], .mobile-panes button[aria-pressed=true] { color: var(--editor-ink); border-bottom-color: var(--editor-focus); }
+  .console-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--editor-line) transparent; }
+  .mobile-nav { display: none; }
+  @media (any-pointer: coarse) {
+    .console-bar button, .editor-tools button, .editor-tools .icon-button { min-height: 44px; min-width: 44px; }
+  }
+  @container workspace (max-width: 740px) {
+    .workbench { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .mobile-nav { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .15rem; padding-inline: .2rem; border-bottom: 1px solid var(--editor-line); background: var(--editor-toolbar); }
+    .mobile-panes { display: flex; }
+    .mobile-panes button { min-height: 44px; min-width: 44px; display: flex; align-items: center; gap: .32rem; font-weight: 650; font-size: .82rem; }
+    .surface { border: 0; border-radius: 0; }
+    .problem .pane-bar, .workbench[data-pane=problem] .editor, .workbench:not([data-pane=problem]) .problem { display: none; }
+    .editor { display: flex; flex-direction: column; }
+    .code-pane, .console { flex: 1; }
+    .workbench[data-pane=code] .console, .workbench[data-pane=results] .code-pane { display: none; }
+    .editor .pane-bar .section-name { display: none; }
+    .editor .pane-bar { justify-content: flex-end; }
+  }
+  @container workspace (max-width: 355px) {
+    .mobile-panes button { padding-inline: .42rem; }
+    .mobile-panes button :global(svg) { display: none; }
+  }
 </style>

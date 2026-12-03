@@ -1,178 +1,205 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
-  import { resolve } from '$app/paths';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { page } from '$app/state';
-  import type { TutorError, TutorMessage, TutorPracticeRequest, TutorResponse, TutorStatus } from '#lib/tutor/protocol.ts';
+  import { resolve } from '$app/paths';
+  import { ArrowUp, CornerDownRight, Lightbulb, Terminal } from '@lucide/svelte';
+  import type { Conversation, RunContext } from '#lib/tutor/context.svelte.ts';
+  import type { TutorError, TutorPracticeRequest, TutorResponse, TutorStatus } from '#lib/tutor/protocol.ts';
 
-  let { questionId, code, runOutput, active }: { questionId: string; code: string; runOutput: string; active: boolean } = $props();
-  const signInHref = $derived.by(() => {
-    const url = new URL(page.url.href);
-    url.searchParams.set('panel', 'ask');
-    const query = new URLSearchParams({ returnTo: url.pathname + url.search });
-    return `${resolve('/auth/start')}?${query}`;
-  });
+  let { active, thread, snapshot, run, isExercise, suggestion, signInHref, prepareSignIn }: {
+    active: boolean;
+    thread: Conversation;
+    snapshot: () => Partial<TutorPracticeRequest>;
+    run: RunContext | null;
+    isExercise: boolean;
+    suggestion: string;
+    signInHref: string;
+    prepareSignIn: () => void;
+  } = $props();
 
-  let message = $state('');
-  let lastHint = $state('');
-  let messages = $state<TutorMessage[]>([]);
-  let activity = $state<'hint' | 'ask' | null>(null);
-  let error = $state('');
+  type Turn = Conversation['turns'][number];
+  let pending = $state(false);
   let availability = $state<TutorStatus['status'] | 'idle' | 'loading' | 'error'>('idle');
   let transcript = $state<HTMLDivElement>();
-  let signInLink = $state<HTMLAnchorElement>();
-  let controller: AbortController | undefined;
+  let composer = $state<HTMLTextAreaElement>();
+  let signIn = $state<HTMLAnchorElement>();
+  let inflight: { turn: Turn; controller: AbortController } | undefined;
   let statusController: AbortController | undefined;
+  let handledRun: RunContext | null = null;
+  let headers = $derived({ 'x-ask-account': page.data.user?.id ?? 'guest' });
+  const hasHint = $derived(thread.turns.some((turn) => turn.request.action === 'hint' && turn.status === 'answered'));
 
-  onMount(() => () => {
-    controller?.abort();
-    statusController?.abort();
-  });
+  function interrupt() {
+    if (!inflight) return;
+    inflight.controller.abort();
+    inflight.turn.status = 'failed';
+    inflight.turn.error = 'Request interrupted.';
+    inflight = undefined;
+    pending = false;
+  }
+  onDestroy(() => { interrupt(); statusController?.abort(); });
 
   $effect(() => {
     if (active && availability === 'idle') void checkAvailability();
+    const selected = run;
+    if (active && selected && availability === 'ready' && selected !== handledRun) {
+      handledRun = selected;
+      untrack(() => {
+        const text = `Help me debug this run (${selected.label}).`;
+        const last = thread.turns.at(-1)?.request;
+        if (last?.text === text && last.code === selected.code && last.runOutput === selected.runOutput) return;
+        interrupt();
+        start('ask', text, false, selected.label);
+      });
+    }
   });
 
   async function checkAvailability() {
-    statusController = new AbortController();
+    statusController?.abort();
+    const current = new AbortController();
+    statusController = current;
     availability = 'loading';
     try {
-      const response = await fetch(resolve('/api/tutor'), { signal: statusController.signal });
-      if (!response.ok) throw new Error('Tutor status request failed.');
+      const response = await fetch(resolve('/api/tutor'), { headers, signal: current.signal });
+      if (!response.ok) throw new Error();
       const { status }: TutorStatus = await response.json();
-      availability = status;
-    } catch (cause) {
-      if (!(cause instanceof Error && cause.name === 'AbortError')) availability = 'error';
+      if (!current.signal.aborted) availability = status;
+    } catch {
+      if (!current.signal.aborted) availability = 'error';
     }
-  }
-
-  async function send(request: TutorPracticeRequest) {
-    controller = new AbortController();
-    const response = await fetch(resolve('/api/tutor'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: controller.signal
-    });
-    const body: TutorResponse | TutorError = await response.json();
-    return body;
   }
 
   async function scrollToLatest() {
     await tick();
-    if (transcript) transcript.scrollTop = transcript.scrollHeight;
+    transcript?.scrollTo({ top: transcript.scrollHeight });
   }
 
-  async function ask(request: TutorPracticeRequest) {
-    activity = request.action;
-    error = '';
-    void scrollToLatest();
+  function start(action: 'ask' | 'hint', text?: string, fromComposer = false, caseLabel?: string) {
+    if (availability !== 'ready' || pending || (action === 'ask' && !text?.trim())) return;
+    const answered = thread.turns.filter((turn) => turn.status === 'answered');
+    const lastHint = answered.findLast((turn) => turn.request.action === 'hint');
+    const request: TutorPracticeRequest = {
+      ...snapshot(), action, text, previousHint: lastHint?.reply.slice(0,500),
+      history: answered.flatMap((turn) => [
+        ...(turn.request.text ? [{ role: 'user' as const, text: turn.request.text }] : []),
+        { role: 'assistant' as const, text: turn.reply }
+      ]).slice(-8).map(({ role, text }) => ({ role, text: text.slice(0,2000) }))
+    };
+    if (fromComposer) {
+      thread.draft = '';
+      composer?.focus({ preventScroll: true });
+    }
+    void deliver(thread.append(request, caseLabel));
+  }
 
+  async function deliver(turn: Turn) {
+    if (availability !== 'ready' || pending) return;
+    const current = new AbortController();
+    inflight = { turn, controller: current };
+    pending = true;
+    turn.status = 'pending';
+    turn.error = '';
+    void scrollToLatest();
     try {
-      const body = await send(request);
+      const response = await fetch(resolve('/api/tutor'), {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(turn.request), signal: current.signal
+      });
+      const body: TutorResponse | TutorError = await response.json();
+      if (current.signal.aborted) return;
       if ('message' in body) {
+        turn.status = 'failed';
+        turn.error = body.message;
         if (body.access) {
           availability = body.access;
-          if (body.access === 'sign-in-required') {
-            await tick();
-            signInLink?.focus();
-          }
-        } else {
-          error = body.message;
+          if (body.access === 'sign-in-required' && active) { await tick(); signIn?.focus(); }
         }
-        return;
+      } else {
+        turn.reply = body.text;
+        turn.status = 'answered';
       }
-
-      if (request.action === 'ask' && request.text) {
-        messages = [...messages, { role: 'user', text: request.text }];
-        if (message.trim() === request.text) message = '';
-      }
-      if (body.kind === 'hint') lastHint = body.text;
-      messages = [...messages, { role: 'assistant', text: body.text }];
-    } catch (cause) {
-      if (!(cause instanceof Error && cause.name === 'AbortError')) error = 'Could not reply. Try again.';
+    } catch {
+      if (!current.signal.aborted) { turn.status = 'failed'; turn.error = 'Could not reply.'; }
     } finally {
-      activity = null;
-      void scrollToLatest();
+      if (inflight?.controller === current) { inflight = undefined; pending = false; void scrollToLatest(); }
     }
   }
 
-  function start(action: 'hint' | 'ask', text?: string) {
-    if (activity || availability !== 'ready') return;
-    const request = {
-      action,
-      questionId,
-      code: code.slice(0, 12_000),
-      runOutput: runOutput.slice(0, 2_000),
-      history: messages.slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 2000) }))
-    };
-    if (action === 'hint') {
-      void ask({ ...request, action, previousHint: lastHint.slice(0, 500) || undefined });
-    } else if (text?.trim()) {
-      void ask({ ...request, action, text: text.trim() });
-    }
+  function composerKey(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) start('ask',thread.draft.trim(),true);
   }
 
 </script>
 
 <div class="questions">
+  {#if run && availability !== 'ready'}<div class="attached"><Terminal size={15} aria-hidden="true" /><span>{run.label}</span></div>{/if}
   {#if availability !== 'ready'}
     <div class="availability">
       {#if availability === 'sign-in-required'}
-        <a class="send" href={signInHref} data-sveltekit-reload data-sveltekit-preload-data="false" bind:this={signInLink}>Sign in with Google</a>
+        <a class="login" href={signInHref} onclick={prepareSignIn} data-sveltekit-reload data-sveltekit-preload-data="false" bind:this={signIn}>Sign in with Google</a>
       {:else if availability === 'idle' || availability === 'loading'}
         <p role="status">Connecting…</p>
       {:else if availability === 'error'}
-        <p role="status">Could not connect.</p>
-        <button type="button" onclick={checkAvailability}>Try again</button>
-      {:else}
-        <p role="status">Unavailable right now.</p>
-      {/if}
+        <p role="status">Could not connect.</p><button type="button" onclick={checkAvailability}>Try again</button>
+      {:else}<p role="status">Unavailable right now.</p>{/if}
     </div>
   {:else}
     <div class="transcript" role="log" aria-label="Conversation" bind:this={transcript}>
-      {#each messages as item, index (index)}
-        <p class="message" class:student={item.role === 'user'}>
-          <span class="sr-only">{item.role === 'user' ? 'You' : 'Reply'}: </span>{item.text}
-        </p>
-      {/each}
-      {#if !messages.length && !activity && !error}
-        <div class="suggestions">
-          <button type="button" onclick={() => start('ask', 'Where should I start?')}>Where should I start?</button>
-          {#if runOutput}<button type="button" onclick={() => start('ask', 'Can you help me debug this run?')}>Help me debug</button>{/if}
-        </div>
+      {#if !thread.turns.length && !run}
+        <button class="suggestion" type="button" onclick={() => start('ask',suggestion)}><CornerDownRight size={14} aria-hidden="true" />{suggestion}</button>
       {/if}
-      {#if activity}<p class="notice" role="status">Thinking…</p>{/if}
-      {#if error}<p class="error" role="status">{error}</p>{/if}
+      {#each thread.turns as turn (turn.id)}
+        {#if turn.caseLabel}
+          <p class="attached in-thread"><Terminal size={15} aria-hidden="true" />{turn.caseLabel}</p>
+        {:else if turn.request.text}
+          <p class="message student"><span class="sr-only">You: </span>{turn.request.text}</p>
+        {/if}
+        {#if turn.status === 'answered'}
+          <p class="message"><span class="sr-only">Reply: </span>{turn.reply}</p>
+        {:else if turn.status === 'pending'}
+          <p class="notice" role="status">Thinking…</p>
+        {:else}
+          <div class="error"><p role="status">{turn.error}</p><button type="button" disabled={pending} onclick={() => deliver(turn)}>Retry</button></div>
+        {/if}
+      {/each}
     </div>
-    <form class="composer" onsubmit={(event) => { event.preventDefault(); start('ask', message); }}>
-      <input aria-label="Ask a question" placeholder="Ask a question" bind:value={message} maxlength="2000" />
-      <button type="button" class="hint" onclick={() => start('hint')} disabled={activity !== null}>{lastHint ? 'Another hint' : 'Get a hint'}</button>
-      <button type="submit" class="send" disabled={activity !== null || !message.trim()}>Send</button>
+    <form class="composer" onsubmit={(e) => { e.preventDefault(); start('ask',thread.draft.trim(),true); }}>
+      {#if isExercise}
+        <button type="button" class="hint" onclick={() => start('hint')} disabled={pending}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>
+      {/if}
+      <div class="field">
+        <textarea rows="1" aria-label="Ask a question" placeholder="Ask a question…" bind:this={composer} bind:value={thread.draft} maxlength="2000" onkeydown={composerKey}></textarea>
+        <button type="submit" class="send" aria-label="Send" disabled={pending || !thread.draft.trim()}><ArrowUp size={18} aria-hidden="true" /></button>
+      </div>
     </form>
   {/if}
 </div>
 
 <style>
-  .questions { display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 14.5rem; }
-  .transcript { min-block-size: 0; overflow: auto; padding: .85rem .85rem 0; scrollbar-color: var(--editor-line) transparent; }
-  .message { width: fit-content; max-inline-size: min(92%, 55ch); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .7rem; padding: .6rem .75rem; border-radius: .42rem; background: var(--editor-active); font-size: .91rem; line-height: 1.5; }
-  .message.student { margin-inline-start: auto; background: var(--editor-student); }
+  .questions { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .attached { display: flex; gap: .4rem; align-items: center; color: var(--editor-error); background: var(--editor-error-bg); font: 500 .76rem/1.4 var(--mono); padding: .52rem .95rem; }
+  .in-thread { width: fit-content; max-width: 100%; margin: 0 0 .72rem; padding: .35rem .55rem; border-radius: .35rem; }
+  .transcript { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: .8rem .85rem; scrollbar-color: var(--line) transparent; }
+  .message { width: fit-content; max-width: 94%; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .72rem; font-size: .91rem; line-height: 1.48; }
+  .message.student { margin-inline-start: auto; padding: .45rem .65rem; border-radius: .6rem .6rem .15rem .6rem; background: var(--sage-soft); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .suggestions { display: flex; flex-wrap: wrap; gap: .38rem; }
-  .suggestions button { color: var(--editor-muted); }
-  .notice, .error { font-size: .86rem; margin: 0 0 .75rem; }
-  .notice { color: var(--editor-muted); }
-  .error { color: var(--editor-error); }
-  .composer { display: flex; gap: .4rem; flex-wrap: wrap; padding: .7rem .8rem; border-block-start: 1px solid var(--editor-line); }
-  .availability { padding: .85rem; }
-  .availability p { margin: 0 0 .6rem; color: var(--editor-muted); font-size: .92rem; }
-  .availability a { display: inline-block; text-decoration: none; }
-  input { flex: 1 1 8rem; min-inline-size: 0; border: 1px solid var(--editor-line); border-radius: .34rem; background: var(--editor-bg); color: var(--editor-ink); padding: .37rem .6rem; font: inherit; font-size: 1rem; }
-  input::placeholder { color: var(--editor-muted); }
-  button, :where(.availability) a { border: 1px solid var(--editor-line); border-radius: .35rem; color: var(--editor-ink); background: transparent; padding: .38rem .6rem; font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap; }
-  button:hover:not(:disabled) { background: var(--editor-active); }
-  button:disabled { cursor: default; opacity: .56; }
-  .send { color: var(--editor-on-success); background: var(--editor-success); border-color: var(--editor-success); font-weight: 650; }
-  .send:hover:not(:disabled) { background: var(--editor-success-hover); }
-  .hint { min-inline-size: 5.8rem; }
+  .notice, .error, .availability { font-size: .88rem; color: var(--muted); }
+  .error { display: flex; align-items: center; justify-content: flex-start; gap: .5rem; margin-block-end: .72rem; color: var(--editor-error); }
+  .availability { padding: .9rem; }
+  button, .login { display: inline-flex; gap: .4rem; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: .38rem; min-height: 35px; padding: .4rem .65rem; color: var(--ink); background: var(--panel); font: inherit; font-size: .82rem; cursor: pointer; }
+  .suggestion { text-align: left; color: var(--muted); }
+  button:hover:not(:disabled) { background: var(--hover); }
+  .login { background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 640; }
+  .composer { display: grid; justify-items: start; gap: .45rem; padding: .68rem .8rem .75rem; border-top: 1px solid var(--line); }
+  .hint { border: 0; color: var(--sage); padding: 0 .2rem; min-height: 30px; }
+  .field { width: 100%; display: flex; align-items: center; gap: .2rem; padding: .22rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+  .field:focus-within { border-color: var(--link); }
+  textarea { resize: none; field-sizing: content; flex: 1; width: 0; min-height: 35px; max-height: 8rem; line-height: 1.4; border: 0; background: transparent; padding: .35rem .4rem; color: var(--ink); font: inherit; font-size: 1rem; }
+  textarea:focus-visible { outline: 0; }
+  textarea::placeholder { color: var(--muted); }
+  .send { width: 34px; height: 34px; border: 0; background: var(--sage-soft); color: var(--sage); }
+  button:disabled { cursor: default; opacity: .5; }
+  @media (any-pointer: coarse) { button, .hint, .send, .login { min-height: 44px; } .send { width: 44px; } }
 </style>

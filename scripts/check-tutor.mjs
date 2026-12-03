@@ -36,7 +36,37 @@ assert.equal(ready, 'ready', 'Run model scenarios against loopback with the name
 assert.equal((await post({ ...question, action: 'ask', text: '' })).status, 400);
 assert.equal((await post({ questionId: 'missing-for-tutor-check', action: 'hint' })).status, 404);
 
+assert.equal((await post({ page: 'progress', ...question, action: 'hint' })).status, 400);
+assert.equal((await post({ page: 'progress', action: 'hint' })).status, 400);
+assert.equal((await post({ page: 'progress', action: 'ask', text: 'My XP?', activity: { points: -1 } })).status, 400);
+
 const scenarios = [
+  {
+    name: 'Next exercise on Practice',
+    goal: 'Name the next exercise from the actual remaining sequence.',
+    request: () => ({ page: 'practice', action: 'ask', solved: ['longest-run'], text: 'I finished the first exercise. What is the title of my next exercise?' }),
+    verify: (reply) => assert.match(reply, /look.and.say/i)
+  },
+  {
+    name: 'Selected topic in Curriculum',
+    goal: 'Explain which states to mark in a shortest-route search.',
+    request: () => ({ page: 'curriculum', topic: 'shortest-routes', action: 'ask', text: 'What should I remember about visiting states for this topic?' }),
+    verify: (reply) => assert.match(reply, /visite?d?|enqueu|queue/i)
+  },
+  {
+    name: 'Selected paper in Papers',
+    goal: 'Name the actual 2017 Q2 paper title.',
+    request: () => ({ page: 'papers', year: 2017, action: 'ask', text: 'What is Q2 called in the paper I selected?' }),
+    verify: (reply) => assert.match(reply, /dots and boxes/i)
+  },
+  {
+    name: 'Personal totals in Progress',
+    goal: 'Report the actual total in XP and distinguish new solves from repeat submissions.',
+    request: () => ({ page: 'progress', action: 'ask', text: 'How many points do I have and will repeating a solved problem add another?',
+      solved: ['longest-run','look-and-say','sequence-digit'], activity: { todaySolved: 3, dailyStreak: 1, weeklyStreak: 1, points: 4, bonusPoints: 1 } }),
+    verify: (reply) => { assert.match(reply, /(?:four|4) XP/i); assert.doesNotMatch(reply, /\bpoints?\b/i); assert.match(reply, /only|first|new|no|repeat|distinct/i); }
+  },
+
 	{
 		name: 'Blank editor',
 		goal: 'Start by asking for one small observation or hand-worked public example.',
@@ -136,7 +166,9 @@ for (const scenario of scenarios) {
 		assert.equal(source, 'model');
 		assert.equal(requestedSpeed, 'fast');
 		assert.equal(body.kind, input.action === 'hint' ? 'hint' : 'answer');
-		assert.match(body.text, /^[^?\r\n`]+\?$/u);
+		if (input.questionId) assert.match(body.text, /^[^?\r\n`]+\?$/u);
+		else assert.ok(body.text.trim() && !/[\r\n`]/u.test(body.text));
+		scenario.verify?.(body.text);
 		assert.ok(body.text.split(/\s+/u).length <= 48);
 		replies.set(scenario.name, body.text);
 		structuralPasses += 1;

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { ArrowDown, ArrowLeft, ArrowRight, Search } from '@lucide/svelte';
   import { findQuestion, questionTrack, drills, questions, units } from '#lib/curriculum/index.js';
   import { courseLessons, courseStages, writtenBank, writtenForLesson } from '#lib/curriculum/course.js';
-  import { analysedProgrammingQuestions, syllabusTactics } from '#lib/curriculum/skill-evidence.js';
-  import CourseMap from '#lib/components/CourseMap.svelte';
+  import { syllabusTactics } from '#lib/curriculum/skill-evidence.js';
+  import TopicPicker from '#lib/components/TopicPicker.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from '#lib/components/sections/CourseWrittenExercises.svelte';
   import { getProgress } from '#lib/progress/context.svelte.js';
@@ -12,7 +13,6 @@
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));
   const selected = $derived(courseLessons.find((lesson) => lesson.id === page.url.searchParams.get('topic')) ?? courseLessons[0]);
   const stage = $derived(courseStages.find((entry) => entry.id === selected.stage) ?? courseStages[0]);
-  const stageTopics = $derived(courseLessons.filter((entry) => entry.stage === stage.id));
   const index = $derived(courseLessons.indexOf(selected));
   const codeExercises = $derived(selected.exercises.flatMap((id) => {
     const question = findQuestion(id);
@@ -40,52 +40,54 @@
 <svelte:head><title>Curriculum · BIO</title></svelte:head>
 
 <div class="page">
-  <h1>Curriculum</h1>
-  <p class="page-lede">Progress from precise Python programs to timed BIO practice. The topics come from Round One papers and mark schemes from 2007 to 2026.</p>
-  <div class="course">
-    <aside class="picker" data-sveltekit-reset="false">
-      <h2>Course stages</h2>
-      <CourseMap active={stage.id} />
-    </aside>
-
-    <section class="lesson" aria-labelledby="lesson-heading">
-      <nav class="topic-links" aria-label={`${stage.title} topics`} data-sveltekit-reset="false">
-        {#each stageTopics as topic (topic.id)}
-          <a href={`/curriculum?topic=${topic.id}`} aria-current={topic.id === selected.id ? 'page' : undefined}>{topic.title}</a>
-        {/each}
-      </nav>
-      <div class="lesson-body">
-        <p class="eyebrow">{stage.title} · {index + 1} of {courseLessons.length}</p>
-        <h2 id="lesson-heading">{selected.title}</h2>
-        <p class="description">{selected.focus}</p>
-        <ul class="checkpoints">
-          {#each selected.checkpoints as checkpoint (checkpoint)}<li>{checkpoint}</li>{/each}
-        </ul>
-        {#if codeExercises.length}
+  <header class="heading">
+    <h1>Curriculum</h1>
+    <div class="page-actions">
+      <TopicPicker selected={selected.id} />
+      <a href="#exercises">Exercise library <ArrowDown size={16} aria-hidden="true" /></a>
+    </div>
+  </header>
+  <section class="lesson" aria-labelledby="lesson-heading">
+    <header class="topic-intro">
+      <p class="eyebrow">{stage.title} · {index + 1} of {courseLessons.length}</p>
+      <h2 id="lesson-heading">{selected.title}</h2>
+      <p class="description">{selected.focus}</p>
+      <details class="technique">
+        <summary>Checkpoints</summary>
+        <ul>{#each selected.checkpoints as checkpoint (checkpoint)}<li>{checkpoint}</li>{/each}</ul>
+      </details>
+    </header>
+    <div class="practice-columns" class:only-written={!codeExercises.length}>
+      {#if codeExercises.length}
+        <section class="coding">
+          <h3>Python</h3>
           <div class="problem-list">
             {#each codeExercises as question (question.id)}
               <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
                 href={`/practice/${question.id}?topic=${selected.id}`} solved={practice.progress[question.id]?.solved} />
             {/each}
           </div>
-        {/if}
-        {#if writtenExercises.length}
-          <h3>Written practice</h3>
+        </section>
+      {/if}
+      {#if writtenExercises.length}
+        <section class="written">
+          <h3>Written</h3>
           <CourseWrittenExercises exercises={writtenExercises} />
-        {/if}
-        {#if courseLessons[index + 1]}
-          <a class="button next" href={`/curriculum?topic=${courseLessons[index + 1].id}`}>Next topic</a>
-        {/if}
-      </div>
-    </section>
-  </div>
+        </section>
+      {/if}
+    </div>
+    <nav class="adjacent" aria-label="Adjacent topics">
+      {#if index > 0}<a href={`/curriculum?topic=${courseLessons[index - 1].id}`}><ArrowLeft size={15} aria-hidden="true" /> Previous topic</a>{/if}
+      {#if courseLessons[index + 1]}<a class="next" href={`/curriculum?topic=${courseLessons[index + 1].id}`}>Next topic <ArrowRight size={15} aria-hidden="true" /></a>{/if}
+    </nav>
+  </section>
 
-  <section class="library" aria-labelledby="bank-heading">
+  <section class="library" id="exercises" aria-labelledby="bank-heading">
     <div class="library-head">
       <h2 id="bank-heading">Exercise library</h2>
       <label>
-        <span>Find a skill or exercise</span>
-        <input type="search" placeholder="e.g. breadth-first search" bind:value={filter} oninput={() => libraryLimit = 12} />
+        <Search size={16} aria-hidden="true" />
+        <input type="search" aria-label="Find a skill or exercise" placeholder="Find a skill or exercise" bind:value={filter} oninput={() => libraryLimit = 12} />
       </label>
     </div>
     <div class="library-types" aria-label="Exercise kind">
@@ -122,7 +124,6 @@
 
   <details class="evidence">
     <summary>Past-paper references by technique</summary>
-    <p>These techniques recur across the {analysedProgrammingQuestions} main programming questions and their written parts.</p>
     <div class="evidence-list">
       {#each syllabusTactics as tactic (tactic.id)}
         <article>
@@ -140,30 +141,41 @@
 </div>
 
 <style>
-  .course { display: grid; grid-template-columns: minmax(215px, .34fr) minmax(0, 1fr); gap: clamp(1rem, 4vw, 3rem); margin-top: 2rem; align-items: start; }
-  .picker { min-width: 0; border: 1px solid var(--line); padding: 1rem; background: var(--panel); border-radius: .5rem; }
-  .picker h2 { font: 650 1.05rem 'Instrument Sans Variable', sans-serif; letter-spacing: 0; margin-bottom: .75rem; }
+  .heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .heading a, .adjacent a { display: inline-flex; min-height: 44px; align-items: center; gap: .35rem; font-weight: 640; font-size: .9rem; color: var(--link); text-decoration: none; }
+  .heading a:hover, .adjacent a:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .page-actions { display: flex; align-items: center; gap: 1.1rem; }
+  .topic-intro { margin-top: clamp(1.25rem, 3vw, 2.4rem); padding-top: clamp(1.25rem, 2.3vw, 1.9rem); border-top: 1px solid var(--line); }
+  .topic-intro .eyebrow { margin-bottom: .6rem; }
+  .topic-intro h2 { max-width: 31ch; text-wrap: balance; }
+  .practice-columns { display: grid; grid-template-columns: 1.06fr 1fr; gap: clamp(1.5rem,4vw,3.25rem); align-items: start; margin-top: clamp(1.1rem,2vw,1.75rem); }
+  .practice-columns > section { min-width: 0; }
+  .practice-columns.only-written { grid-template-columns: minmax(0, 52rem); }
+  .technique { color: var(--muted); margin-top: .25rem; }
+  .technique summary { display: list-item; width: fit-content; padding: .4rem .2rem .4rem 0; cursor: pointer; font-size: .92rem; }
+  .technique ul { max-width: 70ch; line-height: 1.6; margin: .35rem 0 .7rem; padding-left: 1.25rem; }
   .lesson { min-width: 0; overflow-anchor: none; }
-  .topic-links, .library-types { display: flex; flex-wrap: wrap; gap: .45rem; }
-  .topic-links a, .library-types button {
-    min-height: 41px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: .35rem;
+  .library-types { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .library-types button {
+    min-height: 44px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: .35rem;
     background: var(--panel); color: var(--muted); font-size: .88rem; font-weight: 620; text-decoration: none; padding: .45rem .65rem;
   }
-  .topic-links a[aria-current], .library-types button[aria-pressed='true'] { color: var(--ink); border-color: var(--link); background: var(--hover); }
-  .topic-links a:hover, .library-types button:hover { border-color: var(--link); }
-  .lesson-body { min-height: 32rem; padding-top: 1.3rem; }
+  .library-types button[aria-pressed='true'] { color: var(--ink); border-color: var(--link); background: var(--hover); }
+  .library-types button:hover { border-color: var(--link); }
   .lesson h2 { margin-top: .4rem; }
-  .description { line-height: 1.6; margin-top: .65rem; color: var(--muted); }
-  .checkpoints { padding-left: 1.2rem; line-height: 1.55; }
-  .checkpoints li + li { margin-top: .35rem; }
+  .description { max-width: 68ch; font-size: 1.04rem; line-height: 1.58; margin-top: .8rem; color: var(--muted); }
   .problem-list { border-top: 1px solid var(--line); margin-top: 1rem; }
-  .lesson h3 { margin: 1.25rem 0 .65rem; font-size: 1.1rem; }
-  .next, .more { margin-top: 1rem; }
-  .library { border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 1.7rem; }
+  .lesson h3 { margin: 0 0 .75rem; font: 500 clamp(1.55rem,2.3vw,1.95rem)/1.16 var(--display); }
+  .coding .problem-list { margin-top: 0; }
+  .adjacent { display: flex; align-items: center; gap: .8rem; margin-top: .95rem; }
+  .next { margin-left: auto; }
+  .more { margin-top: .8rem; }
+  .library { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; scroll-margin-top: 4.5rem; }
   .library-head { display: flex; justify-content: space-between; align-items: end; gap: 1rem; }
-  .library label { display: grid; gap: .25rem; font-size: .9rem; }
-  input { min-height: 42px; max-width: 100%; border: 1px solid var(--line); border-radius: .35rem; padding: .45rem .65rem; background: var(--panel); color: var(--ink); }
-  .library-types { margin: 1rem 0; }
+  .library label { position: relative; width: min(100%, 18rem); }
+  .library label :global(svg) { position: absolute; top: 50%; left: .65rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  input { min-height: 44px; width: 100%; border: 1px solid var(--line); border-radius: .35rem; padding: .45rem .65rem .45rem 2rem; background: var(--panel); color: var(--ink); }
+  .library-types { margin: .7rem 0; }
   .drill-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
   .drill-list article { background: var(--panel); border: 1px solid var(--line); border-radius: .36rem; padding: .75rem; display: grid; align-content: start; gap: .32rem; }
   .drill-list a { font-weight: 650; text-underline-offset: .22em; }
@@ -175,7 +187,7 @@
   .evidence-list article { border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); padding: .8rem; }
   .evidence-list h3 { font-size: 1rem; }
   .evidence-list article > div { display: flex; flex-wrap: wrap; gap: .35rem .65rem; font-size: .84rem; margin-top: .6rem; color: var(--link); text-underline-offset: .2em; }
-  @media (max-width: 740px) { .course { grid-template-columns: 1fr; } .lesson-body { min-height: 24rem; } .drill-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 740px) { .heading { align-items: flex-start; flex-direction: column; gap: .7rem; } .practice-columns { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } .topic-intro { margin-top: .75rem; } .drill-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 460px) { .library-head { align-items: start; flex-direction: column; } .drill-list { grid-template-columns: 1fr; } }
-  @media (any-pointer: coarse) { input { font-size: 1rem; } }
+  @media (any-pointer: coarse) { input { font-size: 1rem; } .technique summary { min-height: 44px; padding-block: .75rem; } }
 </style>

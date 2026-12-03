@@ -1,10 +1,31 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { Search } from '@lucide/svelte';
 	import PapersEntry from '#lib/components/sections/PapersEntry.svelte';
 	import { papers } from '#lib/curriculum/papers.js';
+	import type { PageProps } from './$types';
 
+	let { data }: PageProps = $props();
 	const newestFirst = [...papers].sort((a, b) => b.year - a.year);
-	const oldest = newestFirst.at(-1)?.year;
-	const newest = newestFirst[0]?.year;
+	let search = $state('');
+	const words = $derived(search.toLowerCase().trim().split(/\s+/).filter(Boolean));
+	const visible = $derived(newestFirst.map((paper) => ({
+		...paper,
+		questions: paper.questions.filter(({ title, skill, number, showTitle }) => {
+			const text = [paper.year, `Q${number}`, showTitle === false ? '' : title, skill].join(' ').toLowerCase();
+			return words.every((word) => text.includes(word));
+		})
+	})).filter((paper) => paper.questions.length));
+
+	async function jump(select: HTMLSelectElement) {
+		const year = select.value;
+		if (!year) return;
+		search = '';
+		select.value = '';
+		await tick();
+		await goto(`#paper-${year}`);
+	}
 </script>
 
 <svelte:head>
@@ -14,71 +35,46 @@
 
 <div class="page paper-archive">
 	<header>
-		<h1>Past papers</h1>
-		<p class="intro">Official Round One question papers and mark schemes, {oldest}–{newest}.</p>
-
-		<nav class="year-index" aria-label="Jump to paper year">
-			{#each newestFirst as paper (paper.year)}
-				<a href={`#paper-${paper.year}`}>{paper.year}</a>
-			{/each}
-		</nav>
+		<div>
+			<h1>Past papers</h1>
+			<p>Round One · {newestFirst.at(-1)?.year}–{newestFirst[0]?.year}</p>
+		</div>
+		<div class="tools">
+			<label>
+				<Search size={16} aria-hidden="true" />
+				<input type="search" aria-label="Find a paper" placeholder="Year, question or technique" bind:value={search} />
+			</label>
+			<select aria-label="Jump to year" onchange={(e) => jump(e.currentTarget)}>
+				<option value="">Jump to year</option>
+				{#each newestFirst as paper (paper.year)}<option value={paper.year}>{paper.year}</option>{/each}
+			</select>
+		</div>
 	</header>
 
-	<div class="papers">
-		{#each newestFirst as paper (paper.year)}
-			<PapersEntry {paper} />
-		{/each}
-	</div>
+	{#if visible.length}
+		<div class="papers">
+			{#each visible as paper (paper.year)}
+				<PapersEntry {paper} related={data.related} />
+			{/each}
+		</div>
+	{:else}
+		<div class="empty"><p role="status">No matching papers.</p><button class="button" onclick={() => search = ''}>Clear search</button></div>
+	{/if}
 </div>
 
 <style>
-	.paper-archive {
-		color: var(--ink);
+	header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .85rem 1.2rem; padding-block-end: 1rem; }
+	header p { color: var(--muted); margin-top: .42rem; font-size: .94rem; }
+	.tools { display: flex; gap: .45rem; max-width: 100%; }
+	.tools label { position: relative; min-width: 0; }
+	.tools label :global(svg) { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+	input, select { min-height: 44px; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); color: var(--ink); font: inherit; font-size: .9rem; }
+	input { width: 16rem; max-width: 100%; padding-inline-start: 2.1rem; }
+	select { max-width: 100%; }
+	.papers { border-block-start: 1px solid var(--line); }
+	.empty { display: flex; align-items: center; gap: 1rem; border-top: 1px solid var(--line); padding-block: 1rem; }
+	@media (max-width: 420px) {
+		.tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
 	}
-
-	header {
-		padding-block-end: 1.5rem;
-	}
-
-	h1 {
-		margin: 0;
-		font: 510 clamp(3rem, 6.75vw, 5.4rem)/0.94 var(--display);
-		letter-spacing: -0.052em;
-	}
-
-	.intro {
-		margin: 0.75rem 0 1.5rem;
-		color: var(--muted);
-		font-size: clamp(1rem, 2vw, 1.15rem);
-	}
-
-	.year-index {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(3.55rem, 1fr));
-		gap: 0.35rem;
-		max-width: 47rem;
-	}
-
-	.year-index a {
-		display: grid;
-		min-height: 2.75rem;
-		place-content: center;
-		padding: 0.25rem;
-		color: var(--ink);
-		font: 500 0.86rem/1 var(--mono);
-		text-decoration: none;
-		border: 1px solid var(--line);
-		border-radius: 0.375rem;
-		background: var(--panel);
-	}
-
-	.year-index a:hover {
-		border-color: var(--accent);
-		background: var(--hover);
-	}
-
-	.papers {
-		margin-block-end: 3rem;
-		border-block-start: 1px solid var(--line);
-	}
+	@media (any-pointer: coarse) { input, select { font-size: 1rem; } }
 </style>

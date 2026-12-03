@@ -6,7 +6,7 @@ import {
 	GCP_PROJECT_NUMBER, GCP_SERVICE_ACCOUNT_EMAIL, GCP_WORKLOAD_IDENTITY_POOL_ID,
 	GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID
 } from '$app/env/private';
-import { addAttempt, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
+import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
 
 let firestore: Firestore | undefined;
 
@@ -67,8 +67,38 @@ function learnerDocument(db: Firestore, learnerId: string) {
 }
 
 export async function readProgress(learnerId: string): Promise<ProgressMap> {
-	const snapshot = await learnerDocument(getFirestore(), learnerId).collection('questions').get();
-	return Object.fromEntries(snapshot.docs.map((doc) => [doc.id, doc.data() as QuestionProgress]));
+	const db = getFirestore();
+	const learner = learnerDocument(db, learnerId);
+	const snapshot = await learner.collection('questions').get();
+	const progress: ProgressMap = Object.fromEntries(snapshot.docs.map((doc) => [doc.id, doc.data() as QuestionProgress]));
+	// Older summaries kept the first perfect result received by the server, which can
+	// differ from the earliest submission when a device has an offline queue.
+	const legacy = snapshot.docs.filter((doc) => progress[doc.id].solved && !progress[doc.id].firstSolved);
+	if (!legacy.length) return progress;
+	const recovered = await db.runTransaction(async (tx) => {
+		const records = await tx.getAll(...legacy.map((doc) => doc.ref));
+		const updates: ProgressMap = Object.fromEntries(records.filter((doc) => doc.exists)
+			.map((doc) => [doc.id, doc.data() as QuestionProgress]));
+		const missing = records.filter((doc) => updates[doc.id]?.solved && !updates[doc.id].firstSolved);
+		if (!missing.length) return updates;
+		const accepted = await tx.get(learner.collection('attempts').where('passed', '==', true));
+		const firsts = new Map<string, PracticeAttempt>();
+		for (const event of accepted.docs) {
+			const attempt = event.data() as PracticeAttempt;
+			const first = earliestSolve(firsts.get(attempt.questionId), attempt);
+			if (first) firsts.set(attempt.questionId, first);
+		}
+		for (const doc of missing) {
+			const record = updates[doc.id];
+			const firstSolved = earliestSolve(record.best, record.latest, firsts.get(doc.id));
+			if (firstSolved) {
+				updates[doc.id] = { ...record, firstSolved };
+				tx.update(doc.ref, { firstSolved });
+			}
+		}
+		return updates;
+	});
+	return { ...progress, ...recovered };
 }
 
 export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promise<QuestionProgress> {
@@ -78,12 +108,18 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promi
 	const event = learner.collection('attempts').doc(attempt.attemptId);
 	return db.runTransaction(async (transaction) => {
 		const [saved, record] = await transaction.getAll(event, summary);
-		const previous = record.data() as QuestionProgress | undefined;
+		let previous = record.data() as QuestionProgress | undefined;
 		if (saved.exists) {
 			if (!previous || saved.get('questionId') !== attempt.questionId) {
 				throw new Error('Inconsistent practice attempt.');
 			}
 			return previous;
+		}
+		if (previous?.solved && !previous.firstSolved) {
+			const history = await transaction.get(learner.collection('attempts').where('questionId', '==', attempt.questionId));
+			let firstSolved = earliestSolve(previous.best, previous.latest);
+			for (const doc of history.docs) firstSolved = earliestSolve(firstSolved, doc.data() as PracticeAttempt);
+			if (firstSolved) previous = { ...previous, firstSolved };
 		}
 		const next = addAttempt(previous, attempt);
 		transaction.create(event, attempt);

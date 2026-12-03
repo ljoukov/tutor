@@ -12,6 +12,8 @@
   ] as const;
 
   let preference = $state<Theme>('system');
+  let menu: HTMLDetailsElement;
+  let trigger: HTMLElement;
 
   function showTheme(value: string | undefined | null) {
     preference = value === 'light' || value === 'dark' ? value : 'system';
@@ -28,6 +30,11 @@
     }
   }
 
+  function closeMenu() {
+    menu.open = false;
+    trigger.focus();
+  }
+
   onMount(() => {
     showTheme(document.documentElement.dataset.theme);
     function sync(event: StorageEvent) {
@@ -38,8 +45,11 @@
   });
 </script>
 
-<details>
-  <summary aria-label="Appearance" title="Appearance">
+<svelte:window onpointerdown={(event) => { if (menu?.open && !event.composedPath().includes(menu)) menu.open = false; }}
+  onkeydown={(event) => { if (event.key === 'Escape' && menu?.open) closeMenu(); }} />
+
+<details bind:this={menu}>
+  <summary bind:this={trigger} aria-label="Appearance" title="Appearance">
     {#if preference === 'light'}<Sun size={17} aria-hidden="true" />
     {:else if preference === 'dark'}<Moon size={17} aria-hidden="true" />
     {:else}<Monitor size={17} aria-hidden="true" />{/if}
@@ -78,4 +88,5 @@
   }
   label:hover, label:has(input:checked) { background: var(--hover); }
   label:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
+  @media (any-pointer: coarse) { summary { width: 44px; height: 44px; } label { min-height: 44px; } }
 </style>

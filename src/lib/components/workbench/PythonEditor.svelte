@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { EditorView, basicSetup } from 'codemirror';
+  import { basicSetup } from 'codemirror';
+  import { EditorView, keymap } from '@codemirror/view';
+  import { EditorState } from '@codemirror/state';
+  import { indentWithTab, isolateHistory } from '@codemirror/commands';
   import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
   import { python } from '@codemirror/lang-python';
   import { tags } from '@lezer/highlight';
 
-  let { code, onChange }: { code: string; onChange: (code: string) => void } = $props();
+  let { code, shortcutsId, onChange, onShortcut }: { code: string; shortcutsId: string; onChange: (code: string) => void; onShortcut: (event: KeyboardEvent) => void } = $props();
   let mount: HTMLDivElement;
   let view = $state.raw<EditorView>();
 
@@ -42,12 +45,24 @@
       doc: code,
       parent: mount,
       extensions: [
+        EditorView.domEventHandlers({
+          keydown(event, editor) {
+            // Escape can also collapse a selection or close completions; keep its next Tab available for navigation.
+            if (event.key === 'Escape') editor.setTabFocusMode(2000);
+            onShortcut(event);
+            return event.defaultPrevented;
+          }
+        }),
+        keymap.of([indentWithTab]),
+        EditorState.transactionExtender.of((change) =>
+          change.isUserEvent('input.indent') || change.isUserEvent('delete.dedent')
+            ? { annotations: isolateHistory.of('full') } : null),
         basicSetup,
         python(),
         indentUnit.of('    '),
         syntaxHighlighting(highlights),
         theme,
-        EditorView.contentAttributes.of({ 'aria-label': 'Python editor', spellcheck: 'false' }),
+        EditorView.contentAttributes.of({ 'aria-label': 'Python editor', 'aria-describedby': shortcutsId, spellcheck: 'false' }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           const next = update.state.doc.toString();
@@ -72,7 +87,7 @@
 </div>
 
 <style>
-  .code-area { block-size: clamp(16rem, 37vh, 27rem); position: relative; min-inline-size: 0; background: var(--editor-bg); font-size: .88rem; }
+  .code-area { flex: 1; min-block-size: 0; position: relative; min-inline-size: 0; background: var(--editor-bg); font-size: .93rem; }
   @media (any-pointer: coarse) { .code-area { font-size: 1rem; } }
   .code-area:focus-within { box-shadow: inset 0 0 0 1px var(--editor-line); }
   .mount { block-size: 100%; }

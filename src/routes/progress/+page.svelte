@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ChevronRight, CloudCheck, NotebookText } from '@lucide/svelte';
+	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
 	import { questions, questionTrack } from '#lib/curriculum/index.js';
 	import { bioTracks, units } from '#lib/curriculum/units.js';
@@ -45,24 +46,19 @@
 <div class="page progress-page">
 	<header class="page-heading">
 		<h1>Progress</h1>
-		<span class="sync" role="status">
-			{#if practice.syncStatus === 'synced'}<CloudCheck size={16} aria-hidden="true" />{:else}<NotebookText size={16} aria-hidden="true" />{/if}
-			{statusCopy[practice.syncStatus]}
-		</span>
+		{#if page.data.authConfigured && (!page.data.user || practice.syncStatus === 'locked')}
+			<a class="sync sign-in" data-sveltekit-reload data-sveltekit-preload-data="false" href="/auth/start?returnTo=%2Fprogress">Sign in to sync progress</a>
+		{:else}
+			<span class="sync" role="status">
+				{#if practice.syncStatus === 'synced'}<CloudCheck size={16} aria-hidden="true" />{:else}<NotebookText size={16} aria-hidden="true" />{/if}
+				{statusCopy[practice.syncStatus]}
+			</span>
+		{/if}
 	</header>
-	{#if page.data.authConfigured && (!page.data.user || practice.syncStatus === 'locked')}
-		<div class="sync-action">
-			<a class="button" data-sveltekit-reload data-sveltekit-preload-data="false" href="/auth/start?returnTo=%2Fprogress">Sign in to sync progress</a>
-		</div>
-	{/if}
 
-	<section class="overview" aria-label="Practice totals">
-		<dl>
-			<div><dt>Solved</dt><dd>{solved}<span> / {questions.length}</span></dd></div>
-			<div><dt>Attempted</dt><dd>{attempted.length}</dd></div>
-			<div><dt>Submissions</dt><dd>{submissions}</dd></div>
-		</dl>
-	</section>
+	<div class="overview">
+		<PracticeActivity totals={{ solved, available: questions.length, attempted: attempted.length, submissions }} />
+	</div>
 
 	<section class="tracks" aria-labelledby="tracks-title">
 		<h2 id="tracks-title">By question type</h2>
@@ -94,7 +90,7 @@
 			</ul>
 		{:else}
 			<div class="empty">
-				<p>Your submitted exercises will appear here.</p>
+				<p>No submissions yet.</p>
 				<a href={resolve('/')}>Find a problem</a>
 			</div>
 		{/if}
@@ -108,15 +104,9 @@
 	h1 { font-size: clamp(3.1rem, 7vw, 5.6rem); letter-spacing: -0.045em; }
 	h2 { font-size: clamp(1.85rem, 3.6vw, 2.65rem); margin-bottom: 0.85rem; letter-spacing: -0.035em; }
 	.sync { display: inline-flex; color: var(--muted); align-items: center; gap: 0.45rem; font-size: 0.88rem; }
-	.sync-action { display: flex; justify-content: flex-end; margin: 0 0 1rem; }
-	.overview { border: 1px solid var(--hero-line); border-radius: 0.65rem; background: var(--hero); color: var(--hero-ink); }
-	dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	dl div { padding: clamp(0.9rem, 3vw, 2.1rem); }
-	dl div + div { border-left: 1px solid var(--hero-line); }
-	dt { font-size: clamp(0.75rem, 2vw, 0.95rem); }
-	dd { margin: 0.5rem 0 0; line-height: 0.95; color: var(--hero-ink); font: 500 clamp(2.2rem, 6vw, 4rem)/1 var(--display); }
-	dd span { color: var(--hero-muted); font-size: 0.55em; }
-	.tracks, .recent { margin-top: clamp(2.2rem, 5vw, 3.7rem); }
+	.sign-in { min-height: 44px; color: var(--link); text-underline-offset: .2em; }
+	.overview { padding: clamp(1rem, 2.4vw, 1.8rem); border: 1px solid var(--hero-line); border-radius: 0.65rem; background: var(--hero); color: var(--hero-ink); }
+	.tracks, .recent { margin-top: clamp(1.8rem, 4vw, 2.8rem); }
 	.tracks { border-bottom: 1px solid var(--line); }
 	.recent ul { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
 	.recent li a {
@@ -137,4 +127,8 @@
 	.empty { border: 1px dashed var(--line); border-radius: 0.65rem; padding: 1.2rem; display: flex; gap: 0.45rem 1.25rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
 	.empty p { margin: 0; color: var(--muted); }
 	.empty a { color: var(--link); font-weight: 700; text-underline-offset: 0.22em; }
+	@media (max-width: 690px) {
+		.recent li a { grid-template-columns: minmax(0, 1fr) auto auto; }
+		.recent time { display: none; }
+	}
 </style>

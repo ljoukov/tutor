@@ -1,4 +1,5 @@
 import { resolve } from '$app/paths';
+import { calculateActivity, localDay, solveCelebration, type SolveCelebration } from './activity';
 import {
 	addAttempt, progressAccountHeader, type AttemptResult, type PracticeAttempt, type ProgressMap,
 	type QuestionProgress
@@ -50,6 +51,8 @@ export function createProgress() {
 	let remote = $state.raw<ProgressMap>({});
 	let pending = $state.raw<PracticeAttempt[]>([]);
 	let syncStatus = $state<SyncStatus>('local');
+	let today = $state(localDay(new Date()));
+	let celebration = $state.raw<SolveCelebration | null>(null);
 	let scope = storageScope(null);
 	let started = false;
 
@@ -61,6 +64,37 @@ export function createProgress() {
 		}
 		return combined;
 	});
+	const activity = $derived(calculateActivity(progress, today));
+
+	function mergeSaved(saved: ProgressMap) {
+		const next = { ...remote };
+		for (const [questionId, record] of Object.entries(saved)) {
+			// Firestore attempt totals increase on every distinct event. A slower tab or
+			// older GET must not replace an already acknowledged solve with stale data.
+			if (!next[questionId] || record.attempts >= next[questionId].attempts) next[questionId] = record;
+		}
+		remote = next;
+	}
+
+	function mergeQueue(queued: PracticeAttempt[]) {
+		const known = new Set(pending.map((attempt) => attempt.attemptId));
+		const incoming = queued.filter((attempt) => !known.has(attempt.attemptId));
+		if (incoming.length) pending = [...pending, ...incoming];
+	}
+
+	function storageChanged(event: StorageEvent) {
+		if (event.storageArea !== localStorage || !event.key) return;
+		try {
+			if (event.key === scope.cacheKey && event.newValue) {
+				mergeSaved(JSON.parse(event.newValue));
+			} else if (event.key.startsWith(scope.queuePrefix)) {
+				if (event.newValue) mergeQueue([JSON.parse(event.newValue)]);
+				else pending = pending.filter((attempt) => scope.queuePrefix + attempt.attemptId !== event.key);
+			}
+		} catch {
+			// Ignore malformed browser records.
+		}
+	}
 
 	async function sync() {
 		const current = scope;
@@ -89,8 +123,8 @@ export function createProgress() {
 		}
 
 		function updateCache(next: ProgressMap) {
-			remote = next;
-			store(current.cacheKey, next);
+			mergeSaved(next);
+			store(current.cacheKey, remote);
 		}
 
 		current.busy = true;
@@ -154,6 +188,7 @@ export function createProgress() {
 		scope = storageScope(accountId);
 		remote = {};
 		pending = [];
+		celebration = null;
 		syncStatus = 'local';
 		if (started) restore();
 	}
@@ -161,26 +196,58 @@ export function createProgress() {
 	function start() {
 		started = true;
 		restore();
-		window.addEventListener('focus', sync);
+		let midnightTimer: number;
+		function updateDay() {
+			window.clearTimeout(midnightTimer);
+			const now = new Date();
+			today = localDay(now);
+			const next = new Date(now);
+			next.setHours(24, 0, 0, 0);
+			midnightTimer = window.setTimeout(updateDay, next.getTime() - now.getTime());
+		}
+		function onFocus() {
+			updateDay();
+			void sync();
+		}
+		updateDay();
+		window.addEventListener('focus', onFocus);
 		window.addEventListener('online', sync);
+		window.addEventListener('storage', storageChanged);
 		return () => {
 			started = false;
 			scope.cancel.abort();
 			scope = storageScope(scope.accountId);
-			window.removeEventListener('focus', sync);
+			window.clearTimeout(midnightTimer);
+			window.removeEventListener('focus', onFocus);
 			window.removeEventListener('online', sync);
+			window.removeEventListener('storage', storageChanged);
 		};
 	}
 
 	function recordAttempt(questionId: string, result: AttemptResult) {
-		const attempt = { ...result, questionId, attemptId: crypto.randomUUID(), recordedAt: new Date().toISOString() };
+		const now = new Date();
+		today = localDay(now);
+		mergeQueue(browserQueue(scope.queuePrefix));
+		const firstSolve = syncStatus !== 'locked' && result.passed && !progress[questionId]?.solved;
+		const attempt = {
+			...result, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
+			utcOffsetMinutes: -now.getTimezoneOffset()
+		};
 		pending = [...pending, attempt];
 		store(`${scope.queuePrefix}${attempt.attemptId}`, attempt);
+		const reward = firstSolve ? solveCelebration(attempt.attemptId, questionId, activity) : null;
+		celebration = reward;
 		void sync();
+		return reward;
 	}
 
 	return {
 		get progress() { return progress; },
+		get activity() { return activity; },
+		get celebration() { return celebration; },
+		dismissCelebration(id: string) {
+			if (celebration?.id === id) celebration = null;
+		},
 		get syncStatus() { return syncStatus; },
 		start,
 		setAccount,

@@ -9,7 +9,7 @@
 </script>
 
 <script lang="ts">
-	import { ChevronDown, PencilLine } from '@lucide/svelte';
+	import { ChevronDown } from '@lucide/svelte';
 	import WrittenPractice from './WrittenPractice.svelte';
 
 	let { exercises }: { exercises: CourseWrittenExercise[] } = $props();
@@ -21,7 +21,6 @@
 			<li>
 				<details>
 					<summary>
-						<PencilLine size={16} aria-hidden="true" />
 						<span>{skill}</span>
 						<span class="chevron"><ChevronDown size={16} aria-hidden="true" /></span>
 					</summary>
@@ -44,18 +43,19 @@
 {/if}
 
 <style>
-	.exercises { list-style: none; display: grid; gap: .5rem; margin: 0; padding: 0; }
-	details { border: 1px solid var(--line); border-radius: .45rem; background: var(--panel); }
+	.exercises { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--line); }
+	details { border-block-end: 1px solid var(--line); }
 	summary {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: .6rem;
-		min-height: 44px;
-		padding: .62rem .75rem;
+		min-height: 60px;
+		padding: .85rem .45rem;
 		border-radius: .35rem;
-		font-size: .94rem;
-		font-weight: 650;
+		font-size: 1rem;
+		line-height: 1.42;
+		font-weight: 550;
 		cursor: pointer;
 		list-style: none;
 	}

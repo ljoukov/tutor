@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { ClipboardCheck, FileText } from '@lucide/svelte';
+	import { ChevronRight, ClipboardCheck, FileText } from '@lucide/svelte';
 	import { paperReference } from '#lib/curriculum/papers.js';
 	import type { OfficialPaper } from '#lib/curriculum/types.js';
 
-	let { paper }: { paper: OfficialPaper } = $props();
+	let { paper, related }: { paper: OfficialPaper; related: Record<string, { id: string; title: string }> } = $props();
 </script>
 
 <article id={`paper-${paper.year}`} aria-labelledby={`paper-title-${paper.year}`}>
@@ -23,6 +23,7 @@
 
 	<ol aria-label={`${paper.year} questions`} role="list">
 		{#each paper.questions as question (question.number)}
+			{@const exercise = related[`${paper.year}-${question.number}`]}
 			<li data-track={question.number}>
 				<a
 					class="question"
@@ -35,6 +36,9 @@
 					<span>{question.showTitle === false ? question.skill : question.title}</span>
 				</a>
 				{#if question.showTitle !== false}<p>{question.skill}</p>{/if}
+				{#if exercise}
+					<a class="practice" href={`/practice/${exercise.id}`} aria-label={`Practise this technique with ${exercise.title}`}>Practise <ChevronRight size={14} aria-hidden="true" /></a>
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -44,9 +48,9 @@
 	article {
 		scroll-margin-top: 5.5rem;
 		display: grid;
-		grid-template-columns: 10rem minmax(0, 1fr);
-		gap: 1.5rem 2rem;
-		padding: 1.65rem 0;
+		grid-template-columns: 8rem minmax(0, 1fr);
+		gap: 1rem;
+		padding: .9rem 0;
 		border-block-end: 1px solid var(--line);
 	}
 
@@ -58,7 +62,7 @@
 	}
 
 	h2 {
-		font: 520 clamp(2.4rem, 3.4vw, 3.4rem)/0.95 var(--display);
+		font: 520 clamp(2rem, 2.8vw, 2.65rem)/1 var(--display);
 		letter-spacing: -0.045em;
 		margin: 0 0 0.65rem;
 	}
@@ -84,16 +88,19 @@
 	ol {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.75rem;
+		gap: 0.48rem;
 		list-style: none;
 		padding: 0;
 		margin: 0;
 	}
 
 	li {
-		padding: 1rem;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		padding: .68rem .8rem 0;
 		border: 1px solid var(--line);
-		border-radius: 0.625rem;
+		border-radius: .45rem;
 		background: var(--panel);
 	}
 
@@ -113,6 +120,10 @@
 	.question:hover {
 		text-decoration: underline;
 	}
+
+	.practice { display: inline-flex; gap: .18rem; align-items: center; min-height: 36px; margin-top: auto; color: var(--link); font-size: .85rem; font-weight: 630; text-decoration: none; }
+	.practice:hover { text-decoration: underline; }
+	@media (any-pointer: coarse) { .practice, .documents a, .question { min-height: 44px; } }
 
 	li[data-track='1'] { --track-ink: var(--blue); }
 	li[data-track='2'] { --track-ink: var(--sage); }
@@ -158,18 +169,19 @@
 		}
 
 		li {
-			padding: 0.75rem 0.85rem;
+			padding: .32rem .7rem;
 		}
 
 		.question {
 			flex-direction: row;
-			align-items: baseline;
+			align-items: center;
 			gap: 0.75rem;
 		}
 
 		li p {
 			padding-inline-start: 1.8rem;
-			margin-top: 0.25rem;
+			margin-top: 0;
 		}
+		.practice { margin-inline-start: 1.8rem; }
 	}
 </style>

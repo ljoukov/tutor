@@ -1,6 +1,7 @@
 import { generateJson } from '@ljoukov/llm';
 import { z } from 'zod';
 import { LLM_AUTH_API_KEY, LLM_AUTH_URL, TUTOR_MODEL } from '$app/env/private';
+import { siteContext, siteInstructions } from './ask-site';
 import { findQuestion } from '#lib/curriculum/index.js';
 import type { TutorPracticeRequest } from '#lib/tutor/protocol.js';
 
@@ -9,7 +10,7 @@ const output = z.object({ text: z.string() });
 
 const instructions = `You are a British Informatics Olympiad (BIO1) coach for a student writing Python. Help the student do the thinking. Stay within this exercise and adjacent programming concepts.
 
-Write one concrete question about one teaching step, ideally under 30 words, with exactly one question mark at the end. Leave separate follow-up questions for another turn. You may lead with a brief observation about their attempt. Use a single plain-text paragraph with no Markdown. Name an existing expression or Python keyword where useful. Skip greetings, praise, and headings. Ask the question directly without using the words "learn", "study", "plan", "tutor", or their inflections.
+Write one concrete question about one teaching step, ideally under 30 words, with exactly one question mark at the end. Leave separate follow-up questions for another turn. You may lead with a brief observation about their attempt. Use a single plain-text paragraph with no Markdown. Name an existing expression or Python keyword where useful. Refer to the print statement or a line number in words rather than quoting an entire Python call. Skip greetings, praise, and headings. Ask the question directly without using the words "learn", "study", "plan", "tutor", or their inflections.
 
 - With a blank or unchanged starter editor, ask for a first observation, a hand-worked small example, or the information the input provides. Do not jump to an algorithm.
 - With a wrong result, point to the relevant sample and one part of their actual code. Ask them to trace that part or compare its behavior with the rules. Do not state what edit to make.
@@ -28,9 +29,9 @@ export function tutorConfigured() {
 	return Boolean(LLM_AUTH_URL && LLM_AUTH_API_KEY && activeModel());
 }
 
-function acceptableReply(text: string) {
-	return text.endsWith('?')
-		&& text.split('?').length === 2
+function acceptableReply(text: string, exercise: boolean) {
+	return text.length > 0
+		&& (!exercise || (text.endsWith('?') && text.split('?').length === 2))
 		&& text.split(/\s+/u).length <= 48
 		&& !/[\r\n`]/u.test(text)
 		&& !/\b(?:learn(?:s|ed|t|ing|ers?)?|stud(?:y(?:ing)?|ies|ied)|plan(?:s|ned|ning|ners?)?|tutor(?:s|ed|ing|ials?)?)\b/iu.test(text)
@@ -39,11 +40,19 @@ function acceptableReply(text: string) {
 }
 
 function fallbackQuestion(request: TutorPracticeRequest) {
+	const run = request.runOutput ?? '';
+	const label = /^(Example \d+|Case \d+|Custom case):/mu.exec(run)?.[1];
 	if (/\b(?:SyntaxError|IndentationError|TabError)\b/u.test(request.runOutput ?? '')) {
 		return 'What does Python expect immediately before the location marked in the error?';
 	}
-	if (request.runOutput) {
-		return 'On the smallest failing input, where do the values first differ from what you expect?';
+	if (label) {
+		return `When you trace the input for ${label}, which line first gives a value that differs from the expected result?`;
+	}
+	if (run.includes('test cases passed.')) {
+		return 'Which input at the edge of the allowed range would you try next?';
+	}
+	if (run) {
+		return 'On the failing input, which line first gives a value that differs from what you expect?';
 	}
 	if (request.previousHint || request.text) {
 		return 'What would your current idea do on the smallest valid input you can write down?';
@@ -52,9 +61,9 @@ function fallbackQuestion(request: TutorPracticeRequest) {
 }
 
 export async function coach(request: TutorPracticeRequest, signal: AbortSignal) {
-	const question = findQuestion(request.questionId);
+	const question = request.questionId ? findQuestion(request.questionId) : undefined;
 	const model = activeModel();
-	if (!question || !model) return null;
+	if ((!question && !request.page) || !model) return null;
 
 	const { value, result } = await generateJson({
 		provider: 'openai',
@@ -65,22 +74,23 @@ export async function coach(request: TutorPracticeRequest, signal: AbortSignal) 
 		telemetry: false,
 		schema: output,
 		openAiSchemaName: 'bio_coach_question',
-		instructions,
+		instructions: question ? instructions : siteInstructions,
 		signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
 		input: JSON.stringify({
-			exercise: {
+			site: request.page ? siteContext(request) : undefined,
+			exercise: question ? {
 				title: question.title,
 				skill: question.skill,
 				prompt: question.prompt,
 				publicExamples: question.examples,
 				hintDirection: question.hints
-			},
+			} : undefined,
 			student: {
 				action: request.action,
 				lastHint: request.previousHint,
 				history: request.history,
 				message: request.text,
-				python: request.code === question.starterCode ? '' : request.code,
+				python: question && request.code !== question.starterCode ? request.code : undefined,
 				runnerResult: request.runOutput
 			}
 		})
@@ -88,10 +98,10 @@ export async function coach(request: TutorPracticeRequest, signal: AbortSignal) 
 
 	// The transcript renders plain text. Retain the identifier inside an inline code span.
 	const text = value.text.trim().replace(/(?<!`)`([^`\r\n]{1,100})`(?!`)/gu, '$1');
-	const accepted = acceptableReply(text);
+	const accepted = acceptableReply(text, Boolean(question));
 	return {
 		kind: request.action === 'hint' ? 'hint' as const : 'answer' as const,
-		text: accepted ? text : fallbackQuestion(request),
+		text: accepted ? text : question ? fallbackQuestion(request) : 'Which part of BIO practice would you like help with?',
 		model,
 		modelVersion: result.modelVersion,
 		requestedSpeed: result.requestedSpeed ?? 'fast',

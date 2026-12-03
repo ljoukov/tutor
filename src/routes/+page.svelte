@@ -1,18 +1,34 @@
 <script lang="ts">
   import { BookOpen, ChevronRight, CircleCheck } from '@lucide/svelte';
   import { findQuestion, questionTrack, questions, papers } from '#lib/curriculum/index.ts';
-  import { courseLessons, courseStages } from '#lib/curriculum/course.js';
+  import { courseStages } from '#lib/curriculum/course.js';
+  import { practiceSequence } from '#lib/curriculum/sequence.js';
   import CourseMap from '#lib/components/CourseMap.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   const practice = getProgress();
-  const firstLesson = courseLessons[0];
   const solved = $derived(questions.filter((question) => practice.progress[question.id]?.solved).length);
-  const nextLesson = $derived(courseLessons.find((lesson) =>
-    lesson.exercises.some((id) => findQuestion(id) && !practice.progress[id]?.solved)) ?? firstLesson);
-  const nextExercise = $derived(nextLesson.exercises.find((id) => findQuestion(id) && !practice.progress[id]?.solved) ?? firstLesson.exercises[0]);
-  const stage = $derived(courseStages.find((entry) => entry.id === nextLesson.stage) ?? courseStages[0]);
+  const upcoming = $derived(practiceSequence.filter(({ question }) => !practice.progress[question.id]?.solved).slice(0, 3));
+  const next = $derived(upcoming[0]);
+  const lesson = $derived(next?.lesson);
+  const stage = $derived(courseStages.find((entry) => entry.id === lesson?.stage));
+  const currentExercises = $derived(lesson ? lesson.exercises.flatMap((id) => {
+    const question = findQuestion(id);
+    return question ? [{ question, href: `/practice/${id}?topic=${lesson.id}` }] : [];
+  }) : next ? upcoming : practiceSequence.slice(-3));
+  const upcomingTopics = $derived.by(() => {
+    const groups = new Map<string, typeof upcoming>();
+    for (const entry of upcoming) {
+      if (currentExercises.some(({ question }) => question.id === entry.question.id)) continue;
+      const title = entry.lesson?.title ?? 'More practice';
+      const group = groups.get(title) ?? [];
+      group.push(entry);
+      groups.set(title, group);
+    }
+    return groups;
+  });
+  const years = papers.map((paper) => paper.year);
 </script>
 
 <svelte:head><title>BIO</title></svelte:head>
@@ -22,32 +38,43 @@
     <div class="hero-copy">
       <p class="eyebrow">British Informatics Olympiad · Round 1</p>
       <h1 id="page-title">BIO practice</h1>
-      {#if nextExercise}
-        <a class="button start" href={`/practice/${nextExercise}?topic=${nextLesson.id}`}>{solved ? 'Continue practice' : 'Start practice'}</a>
+      {#if next}
+        <a class="button start" href={next.href}>{solved ? 'Continue practice' : 'Start practice'}</a>
+      {:else}
+        <a class="button start" href="/curriculum#exercises">Revisit exercises</a>
       {/if}
     </div>
     <div class="hero-curriculum">
-      <CourseMap active={stage.id} darkBackdrop />
+      <CourseMap active={stage?.id ?? ''} darkBackdrop />
     </div>
+    <details class="mobile-stages">
+      <summary>Course stages</summary>
+      <CourseMap active={stage?.id ?? ''} darkBackdrop />
+    </details>
   </section>
 
   <div class="dashboard-content">
     <section class="practice" aria-labelledby="topic-heading">
       <div class="section-head">
         <div>
-          <p class="eyebrow">{stage.title}</p>
-          <h2 id="topic-heading">{nextLesson.title}</h2>
+          <p class="eyebrow">{stage?.title ?? 'Exercise library'}</p>
+          <h2 id="topic-heading">{lesson?.title ?? (next ? 'More practice' : 'Revisit exercises')}</h2>
         </div>
       </div>
       <div class="problem-list">
-        {#each nextLesson.exercises as id (id)}
-          {@const question = findQuestion(id)}
-          {#if question}
-            <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
-              href={`/practice/${id}?topic=${nextLesson.id}`} solved={practice.progress[id]?.solved} />
-          {/if}
+        {#each currentExercises as { question, href } (question.id)}
+          <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
+            {href} solved={practice.progress[question.id]?.solved} />
         {/each}
       </div>
+      {#each upcomingTopics as [title, entries] (title)}
+        <h3 class="next-topic">{title}</h3>
+        <div class="problem-list">
+          {#each entries as { question, href } (question.id)}
+            <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)} {href} />
+          {/each}
+        </div>
+      {/each}
     </section>
 
     <aside class="overview" aria-labelledby="practice-summary">
@@ -57,10 +84,11 @@
       </div>
       <div class="score"><strong>{solved}</strong><span> / {questions.length} solved</span></div>
       <progress value={solved} max={Math.max(1, questions.length)} aria-label="Practice problems solved"></progress>
+      <p class="daily-note">{practice.activity.todaySolved >= 2 ? `${practice.activity.todaySolved} solved today` : `${practice.activity.todaySolved} of 2 solved today`}</p>
       <a class="quick-link" href="/progress">View progress <ChevronRight size={16} aria-hidden="true" /></a>
       <a class="archive-link" href="/papers">
         <BookOpen size={20} aria-hidden="true" />
-        <span><strong>Past papers</strong><small>{papers[0] && papers.at(-1) ? `${Math.min(...papers.map((paper) => paper.year))}–${Math.max(...papers.map((paper) => paper.year))}` : ''}</small></span>
+        <span><strong>Past papers</strong><small>{Math.min(...years)}–{Math.max(...years)}</small></span>
         <ChevronRight size={16} class="archive-chevron" aria-hidden="true" />
       </a>
     </aside>
@@ -94,5 +122,12 @@
   .archive-link:hover strong { text-decoration: underline; }
   .archive-link small { display: block; color: var(--muted); margin-top: .14rem; }
   .archive-link :global(.archive-chevron) { margin-left: auto; }
-  @media (max-width: 760px) { .intro, .dashboard-content { grid-template-columns: 1fr; } .intro { gap: 1.25rem; } .hero-curriculum { max-width: 440px; } }
+  .next-topic { font: 520 clamp(1.55rem, 2.8vw, 2rem)/1.12 var(--display); margin: 1.6rem 0 .6rem; }
+  .daily-note { margin-top: .7rem; color: var(--muted); font-size: .94rem; line-height: 1.45; }
+  .mobile-stages { display: none; }
+  @media (max-width: 760px) { .intro, .dashboard-content { grid-template-columns: 1fr; } .intro { gap: 1.25rem; } .hero-curriculum { display: none; }
+    .mobile-stages { display: block; color: var(--hero-ink); border-top: 1px solid var(--hero-line); }
+    .mobile-stages summary { padding-top: .6rem; min-height: 44px; cursor: pointer; font-weight: 600; }
+    .overview { grid-row: 1; }
+    .dashboard-content { margin-top: 1.25rem; } }
 </style>

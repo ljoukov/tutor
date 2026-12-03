@@ -72,13 +72,13 @@ export const coverage2007To2010: ExamQuestionCoverage[] = [
 	] },
 	{ year: 2008, track: 3, parts: [
 		code(24, 'Run BFS over permutations with legal shelf moves. Include the sorted state and positions that require a long shortest path.', 'shelf-cycle-distance', ['lc:773']),
-		written('b', 3, 'Compare exactly-k reachable states against states whose shortest distance is k.',
+		written('b', 3, 'Exactly k moves and shortest paths',
 			'From ABCD, a step swaps positions 1–2 or swaps positions 3–4. What strings can appear after exactly two steps? Which has shortest distance two?',
 			'ABCD and BADC. Only BADC has shortest distance two; applying the same swap twice returns to ABCD.', 'shelf-cycle-distance'),
-		written('c', 4, 'Prove a maximum shortest distance and supply a starting configuration attaining it.',
+		written('c', 4, 'The maximum shortest path',
 			'With arbitrary adjacent swaps on four distinct tokens, what is the largest minimum distance to ABCD? Give a witness.',
 			'Six, from DCBA. Every pair starts inverted, and an adjacent swap changes the inversion count by exactly one. Swapping any inverted adjacent pair can finish in six steps.', 'shelf-cycle-distance'),
-		written('d', 4, 'Use relabeling to transfer a shortest-distance bound to any target ordering.',
+		written('d', 4, 'Shortest paths after relabelling',
 			'Suppose allowed moves depend only on positions. Explain how to reduce an arbitrary target ordering of four tokens to the target ABCD.',
 			'Relabel the first token of the target A, the second B, and so on, and apply the same renaming to the start. Every position-based path survives the renaming with the same length in both directions.', 'shelf-cycle-distance')
 	] },
