@@ -130,20 +130,19 @@ const questionPages: Record<number, [number, number, number]> = {
 
 const tracks = [1, 2, 3] as const;
 
-const historicalFileNames: Record<number, [exam: string, marks: string]> = {
-	2007: ['bio07exam.pdf', 'bio07marks.pdf'],
-	2010: ['bio-10-exam.pdf', 'bio-10-marks.pdf'],
-	2011: ['bio2011-Round1-Exam.pdf', 'bio2011-Round1-Marks.pdf']
+const historicalFileNames: Record<number, string> = {
+	2007: 'bio07exam.pdf',
+	2010: 'bio-10-exam.pdf',
+	2011: 'bio2011-Round1-Exam.pdf'
 };
 
 export const papers: OfficialPaper[] = topics.map(([year, items]) => {
 	const base = `https://www.olympiad.org.uk/papers/${year}/bio/`;
 	const stem = `bio${String(year % 100).padStart(2, '0')}`;
-	const [exam, marks] = historicalFileNames[year] ?? [`${stem}-exam.pdf`, `${stem}-marks.pdf`];
+	const exam = historicalFileNames[year] ?? `${stem}-exam.pdf`;
 	return {
 		year,
 		url: `${base}${exam}`,
-		answerUrl: `${base}${marks}`,
 		questions: tracks.map((number) => {
 			const [title, skill, showTitle] = items[number - 1];
 			return { number, title, skill, showTitle };
@@ -162,7 +161,6 @@ export function paperReference(year: number, question?: string): PaperReference 
 		year,
 		label: question ? [`${year} ${question}`, title].filter(Boolean).join(' · ') : `${year} Round One`,
 		url: page ? `${paper.url}#page=${page}` : paper.url,
-		answerUrl: paper.answerUrl,
 		question
 	};
 }

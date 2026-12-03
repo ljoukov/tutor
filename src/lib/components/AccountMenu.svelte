@@ -3,6 +3,7 @@
   import LogOut from '@lucide/svelte/icons/log-out';
   import type { Snippet } from 'svelte';
   import type { Learner } from '#lib/auth/types.js';
+  import ThemeControl from './ThemeControl.svelte';
 
   let { user, children }: { user: Learner; children?: Snippet } = $props();
   const titleId = $props.id();
@@ -13,8 +14,10 @@
   let trigger: HTMLElement;
   let confirmation: HTMLDialogElement;
   let cancel: HTMLButtonElement;
+  let appearance: ReturnType<typeof ThemeControl>;
 
   function closeMenu() {
+    appearance?.collapse();
     if (menu) menu.open = false;
   }
   function confirmLogout() {
@@ -28,10 +31,10 @@
 <svelte:window onpointerdown={(event) => {
   if (menu?.open && !event.composedPath().includes(menu)) closeMenu();
 }} onkeydown={(event) => {
-  if (event.key === 'Escape' && menu?.open) { closeMenu(); trigger.focus(); }
+  if (event.key === 'Escape' && menu?.open && !appearance.collapse(true)) { closeMenu(); trigger.focus(); }
 }} />
 
-<details bind:this={menu} onfocusout={(event) => {
+<details bind:this={menu} ontoggle={() => { if (!menu.open) appearance?.collapse(); }} onfocusout={(event) => {
   if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) closeMenu();
 }}>
   <summary bind:this={trigger} aria-label={'Account for ' + user.name} title="Account">
@@ -39,7 +42,10 @@
   </summary>
   <div class="drop">
     <div class="identity"><strong>{user.name}</strong><span>{user.email}</span></div>
-    {#if children}<div class="extras">{@render children()}</div>{/if}
+    <div class="extras">
+      <ThemeControl bind:this={appearance} />
+      {@render children?.()}
+    </div>
     <button type="button" class="logout" onclick={confirmLogout}><LogOut size={16} aria-hidden="true" />Log out</button>
   </div>
 </details>
@@ -58,7 +64,7 @@
   summary::-webkit-details-marker { display: none; }
   .avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: .77rem; font-weight: 680; line-height: 1; }
   summary:hover .avatar, details[open] .avatar { outline: 1px solid var(--link); outline-offset: 2px; }
-  .drop { position: absolute; inset: calc(100% + .2rem) 0 auto auto; z-index: 12; width: min(16.5rem, calc(100vw - 1.6rem)); padding: .35rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+  .drop { position: absolute; inset: calc(100% + .2rem) 0 auto auto; z-index: 12; width: min(16.5rem, calc(100vw - 1.6rem)); max-height: calc(100dvh - 5rem); overflow-y: auto; padding: .35rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
   .identity { display: grid; gap: .2rem; padding: .55rem .6rem .7rem; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
   .identity strong { font-size: .95rem; font-weight: 650; }
   .identity span, p { color: var(--muted); font-size: .85rem; }

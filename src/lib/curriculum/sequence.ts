@@ -1,4 +1,4 @@
-import { courseLessons } from './course';
+import { courseLessons } from './topics';
 import { findQuestion, questions } from './index';
 
 const orderedIds = new Set([...courseLessons.flatMap((lesson) => lesson.exercises), ...questions.map((question) => question.id)]);

@@ -60,16 +60,13 @@
       <TopicPicker selected={selected.id} />
       <a href="#exercises">Exercise library <ArrowDown size={16} aria-hidden="true" /></a>
     </div>
+    <a class="paper-link" href="/curriculum/papers">Paper practice <ArrowRight size={16} aria-hidden="true" /></a>
   </header>
   <section class="lesson" aria-labelledby="lesson-heading">
     <header class="topic-intro">
       <p class="eyebrow">{stage.title} · {index + 1} of {courseLessons.length}</p>
       <h2 id="lesson-heading">{selected.title}</h2>
       <p class="description">{selected.focus}</p>
-      <details class="technique">
-        <summary>Checkpoints</summary>
-        <ul>{#each selected.checkpoints as checkpoint (checkpoint)}<li>{checkpoint}</li>{/each}</ul>
-      </details>
     </header>
     {#key selected.id}{#if walkthroughs[selected.id]}<WorkedExample example={walkthroughs[selected.id]} ready={libraryReady} />{/if}{/key}
     <div class="practice-columns" class:only-written={!exerciseGroups.length}>
@@ -157,7 +154,8 @@
 </div>
 
 <style>
-  .heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .heading { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: .5rem 1.1rem; }
+  .paper-link { min-height: 44px; justify-self: end; }
   .heading a, .adjacent a { display: inline-flex; min-height: 44px; align-items: center; gap: .35rem; font-weight: 640; font-size: .9rem; color: var(--link); text-decoration: none; }
   .heading a:hover, .adjacent a:hover { text-decoration: underline; text-underline-offset: .2em; }
   .page-actions { display: flex; align-items: center; gap: 1.1rem; }
@@ -167,9 +165,6 @@
   .practice-columns { display: grid; grid-template-columns: 1.06fr 1fr; gap: clamp(1.5rem,4vw,3.25rem); align-items: start; margin-top: clamp(1.1rem,2vw,1.75rem); }
   .practice-columns > section { min-width: 0; }
   .practice-columns.only-written { grid-template-columns: minmax(0, 52rem); }
-  .technique { color: var(--muted); margin-top: .25rem; }
-  .technique summary { display: list-item; width: fit-content; padding: .4rem .2rem .4rem 0; cursor: pointer; font-size: .92rem; }
-  .technique ul { max-width: 70ch; line-height: 1.6; margin: .35rem 0 .7rem; padding-left: 1.25rem; }
   .lesson { min-width: 0; overflow-anchor: none; }
   .library-types { display: flex; flex-wrap: wrap; gap: .35rem; }
   .library-types button {
@@ -205,7 +200,7 @@
   .evidence-list article { border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); padding: .8rem; }
   .evidence-list h3 { font-size: 1rem; }
   .evidence-list article > div { display: flex; flex-wrap: wrap; gap: .35rem .65rem; font-size: .84rem; margin-top: .6rem; color: var(--link); text-underline-offset: .2em; }
-  @media (max-width: 740px) { .heading { align-items: flex-start; flex-direction: column; gap: .7rem; } .practice-columns { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } .topic-intro { margin-top: .75rem; } }
+  @media (max-width: 740px) { .heading { grid-template-columns: minmax(0,1fr) auto; gap: .5rem; } .paper-link { grid-area: 1/2; } .page-actions { grid-column: 1/-1; } .practice-columns { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } .topic-intro { margin-top: .75rem; } }
   @media (max-width: 460px) { .library-head { align-items: start; flex-direction: column; } .original { padding-inline: .25rem; } }
-  @media (any-pointer: coarse) { input { font-size: 1rem; } .technique summary { min-height: 44px; padding-block: .75rem; } }
+  @media (any-pointer: coarse) { input { font-size: 1rem; } }
 </style>

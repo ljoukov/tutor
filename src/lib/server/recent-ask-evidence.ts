@@ -4,11 +4,11 @@ import { getFirestore, learnerDocument } from './firestore.js';
 
 const initialThread = '00000000-0000-4000-8000-000000000000';
 
-export async function recentAskEvidence(account: string, questionId: string): Promise<RecommendationConversation[]> {
+export async function recentAskEvidence(account: string, currentScope: string): Promise<RecommendationConversation[]> {
 	const learner = learnerDocument(getFirestore(), account);
 	const index = await learner.collection('askActivity').doc('recent').get();
 	const activity = (index.get('scopes') ?? []) as { scope: string; threadId: string }[];
-	const scopes = [...new Set(['exercise/' + questionId, 'general', ...activity.map((entry) => entry.scope)])].slice(0, 6);
+	const scopes = [...new Set([currentScope, 'general', ...activity.map((entry) => entry.scope)])].slice(0, 6);
 	const conversations = await Promise.all(scopes.map(async (scope) => {
 		const ref = learner.collection('askScopes').doc(Buffer.from(scope).toString('base64url'));
 		const recentThread = activity.find((entry) => entry.scope === scope)?.threadId;

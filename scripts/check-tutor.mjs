@@ -53,6 +53,7 @@ const scenarios = [
   },
   {
     name: 'Official written paper part',
+    source: 'paper',
     goal: 'Reference the official part and its marking facts without answering a different practice question.',
     request: () => ({ writtenId: 'paper-2022-q1b', action: 'ask',
       text: 'Do I need to list every possible example? How many marks is this part worth?' }),
@@ -155,9 +156,9 @@ async function checkModel(coach) {
 			assert.ok(result, 'Unsupported model or exercise');
 			const elapsedMs = Math.round(performance.now() - start);
 			console.log(JSON.stringify({ case: scenario.name, goal: scenario.goal, elapsedMs, ...result }));
-			assert.equal(result.model, expectedModel);
-			assert.equal(result.source, 'model');
-			assert.equal(result.requestedSpeed, 'fast');
+			assert.equal(result.model, scenario.source === 'paper' ? 'paper' : expectedModel);
+			assert.equal(result.source, scenario.source ?? 'model');
+			assert.equal(result.requestedSpeed, scenario.source === 'paper' ? 'none' : 'fast');
 			assert.equal(result.kind, input.action === 'hint' ? 'hint' : 'answer');
 			if (input.questionId) assert.match(result.text, /^[^?\r\n`]+\?$/u);
 			else assert.ok(result.text.trim() && !/[\r\n`]/u.test(result.text));

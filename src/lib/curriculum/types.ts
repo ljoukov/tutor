@@ -11,7 +11,6 @@ export interface PaperReference {
 export interface OfficialPaper {
 	year: number;
 	url: string;
-	answerUrl: string;
 	questions: { number: Track; title: string; skill: string; showTitle?: false }[];
 }
 

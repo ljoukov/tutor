@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Moon from '@lucide/svelte/icons/moon';
   import Sun from '@lucide/svelte/icons/sun';
@@ -33,9 +34,11 @@
     }
   }
 
-  function closeMenu() {
+  export function collapse(restoreFocus = false) {
+    if (!menu?.open) return false;
     menu.open = false;
-    trigger.focus();
+    if (restoreFocus) trigger.focus();
+    return true;
   }
 
   onMount(() => {
@@ -48,14 +51,16 @@
   });
 </script>
 
-<svelte:window onpointerdown={(event) => { if (menu?.open && !event.composedPath().includes(menu)) menu.open = false; }}
-  onkeydown={(event) => { if (event.key === 'Escape' && menu?.open) closeMenu(); }} />
-
-<details bind:this={menu}>
-  <summary bind:this={trigger} aria-label="Appearance" title="Appearance">
+<details bind:this={menu} onfocusout={(event) => {
+  if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) collapse();
+}}>
+  <summary bind:this={trigger} aria-label="Appearance">
     {#if preference === 'light'}<Sun size={17} aria-hidden="true" />
     {:else if preference === 'dark'}<Moon size={17} aria-hidden="true" />
     {:else}<Monitor size={17} aria-hidden="true" />{/if}
+    <span>Appearance</span>
+    <span class="current">{choices.find((choice) => choice.value === preference)?.label}</span>
+    <ChevronDown size={13} aria-hidden="true" class="chevron" />
   </summary>
   <fieldset>
     <legend>Appearance</legend>
@@ -71,19 +76,16 @@
 </details>
 
 <style>
-  details { position: relative; flex-shrink: 0; }
   summary {
-    display: grid; place-items: center; list-style: none; cursor: pointer;
-    width: 37px; height: 37px; border: 1px solid var(--line); border-radius: .45rem;
-    color: var(--muted); background: var(--panel);
+    display: flex; align-items: center; gap: .5rem; list-style: none; cursor: pointer;
+    min-height: 38px; border-radius: .3rem; padding: .4rem .6rem;
+    color: var(--ink); font-size: .9rem; font-weight: 600;
   }
   summary::-webkit-details-marker { display: none; }
-  summary:hover, details[open] summary { background: var(--hover); color: var(--ink); }
-  fieldset {
-    position: absolute; inset: calc(100% + .42rem) 0 auto auto; z-index: 6;
-    margin: 0; padding: .35rem; min-width: 9.6rem; border: 1px solid var(--line); border-radius: .42rem;
-    background: var(--panel); box-shadow: var(--shadow);
-  }
+  summary:hover { background: var(--hover); }
+  .current { margin-inline-start: auto; font-size: .82rem; font-weight: 500; color: var(--muted); }
+  details[open] :global(.chevron) { transform: rotate(180deg); }
+  fieldset { margin: 0 0 .2rem .9rem; padding: 0 0 0 .4rem; min-width: 0; border: 0; border-inline-start: 1px solid var(--line); }
   legend, input { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; }
   label {
     display: grid; grid-template-columns: auto minmax(0, 1fr) 1rem; align-items: center; gap: .5rem;
@@ -91,5 +93,5 @@
   }
   label:hover, label:has(input:checked) { background: var(--hover); }
   label:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
-  @media (any-pointer: coarse) { summary { width: 44px; height: 44px; } label { min-height: 44px; } }
+  @media (any-pointer: coarse) { summary, label { min-height: 44px; } }
 </style>

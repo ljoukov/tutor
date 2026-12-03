@@ -1,5 +1,6 @@
 import type { PracticeAttempt } from '#lib/progress/model.js';
-import type { RecommendationEvidence } from '#lib/progress/recommendation.js';
+import { recommendationScope, type RecommendationEvidence } from '#lib/progress/recommendation.js';
+import type { TextCompletion } from '#lib/progress/text-completion.js';
 import { readProgress } from './progress-store.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { recommendationActivity } from './recommendation-activity.js';
@@ -14,15 +15,17 @@ export async function processRecommendationJob(key: string, revision: string, an
 	const trace = revision.slice(0, 8);
 	try {
 		const learner = learnerDocument(getFirestore(), state.account);
-		const [progress, recent, conversations, current, activity] = await Promise.all([
+		const [progress, recent, recentText, conversations, current, activity] = await Promise.all([
 			readProgress(state.account),
 			learner.collection('attempts').orderBy('recordedAt', 'desc').limit(20).get(),
-			recentAskEvidence(state.account, state.attempt.questionId),
+			learner.collection('textCompletions').orderBy('recordedAt', 'desc').limit(6).get(),
+			recentAskEvidence(state.account, recommendationScope(state.attempt)),
 			recommendationDocument(getFirestore(), key).get(),
 			recommendationActivity(state.account, state.attempt.utcOffsetMinutes)
 		]);
 		const evidence: RecommendationEvidence = {
 			attempt: state.attempt, progress, recentAttempts: recent.docs.map((d) => d.data() as PracticeAttempt),
+			recentText: recentText.docs.map((doc) => doc.data() as TextCompletion),
 			conversations, activity, previous: current.get('recommendation')
 		};
 		let result;
@@ -34,6 +37,7 @@ export async function processRecommendationJob(key: string, revision: string, an
 		}
 		const committed = await saveRecommendationResult(key, revision, lease, {
 			...result, basedOnAttemptId: state.attempt.attemptId, questionId: result.picks[0] ?? null,
+			...('kind' in state.attempt && { basedOnTextAt: state.attempt.recordedAt }),
 			reason: result.rationale, updatedAt: new Date().toISOString()
 		});
 		if (committed) console.info('BIO recommendation completed', { trace, source: result.source, picks: result.picks.length, conversations: conversations.length });

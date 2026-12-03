@@ -1,8 +1,9 @@
 import { error } from '@sveltejs/kit';
-import { courseLessons, writtenForLesson } from '#lib/curriculum/course.js';
-import { findQuestion, paperCoverage } from '#lib/curriculum/index.js';
+import { courseLessons, writtenForLesson } from '#lib/curriculum/course.server.js';
+import { findQuestion } from '#lib/curriculum/index.js';
+import { paperCoverage } from '#lib/curriculum/coverage/index.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
-import { selectedWritten } from '#lib/server/selected-written.js';
+import { selectedWritten, studentTextProblem } from '#lib/server/selected-written.js';
 import { writtenPaperYear } from '#lib/tutor/written-location.js';
 import type { PageServerLoad } from './$types';
 
@@ -21,7 +22,7 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
   const curriculum = '/curriculum' + (topic ? '?topic=' + topic.id : '');
   const textBack = coding
     ? { href: '/practice/' + coding.id + (topic?.exercises.includes(coding.id) ? '?topic=' + topic.id : ''), label: coding.title }
-    : fromPapers ? { href: '/papers' + (paper ? '#paper-' + paper[1] : ''), label: paper ? paper[1] + ' paper' : 'Paper practice' }
+    : fromPapers ? { href: '/curriculum/papers' + (paper ? '#paper-' + paper[1] : ''), label: paper ? paper[1] + ' paper' : 'Paper practice' }
     : { href: curriculum, label: topic?.title ?? 'Curriculum' };
 
   const lesson = topic ?? courseLessons.find((item) => writtenForLesson(item).some((exercise) => exercise.id === subject.id));
@@ -40,7 +41,7 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
   if (topic) query.set('topic', topic.id);
   const link = (item: { id: string; title: string } | undefined) => item
     ? { href: '/text/' + encodeURIComponent(item.id) + '?' + query, label: item.title } : null;
-  return { writtenSubject: subject, textContext, textBack,
+  return { writtenSubject: studentTextProblem(subject), textContext, textBack,
     textPrevious: index > 0 ? link(siblings[index - 1]) : null,
     textNext: index >= 0 ? link(siblings[index + 1]) : null,
     relatedHref: subject.relatedId ? '/text/' + encodeURIComponent(subject.relatedId) + '?' + query : null };

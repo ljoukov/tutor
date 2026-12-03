@@ -2,15 +2,22 @@ import type { RequestHandler } from './$types';
 import { clearLearner } from '#lib/server/auth/session.js';
 import { authError, authRedirect } from '#lib/server/auth/response.js';
 import { supervisorMode } from '#lib/server/supervisor-access.js';
+import { reminderCookie } from '#lib/focus/push-policy.ts';
 import { clearSupervisor } from '#lib/server/auth/supervisor.js';
 
-export const POST: RequestHandler = async ({ cookies, request, url }) => {
+export const POST: RequestHandler = async ({ cookies, request, url, locals }) => {
 	if (request.headers.get('origin') !== url.origin) return authError('Use the Log out button.', 403);
 	if (supervisorMode) {
 		clearSupervisor(cookies);
 		return authRedirect('/supervisor/sign-in');
 	}
+	const device = cookies.get(reminderCookie(url));
+	if (device && /^[a-f\d]{64}$/.test(device) && locals.user) {
+		const { cancelReminder } = await import('#lib/server/practice-reminders.js');
+		await cancelReminder(device, locals.user.id, Date.now(), true).catch(() => {});
+	}
 	clearLearner(cookies, url);
+	cookies.delete(reminderCookie(url), { path: '/', secure: url.protocol === 'https:' });
 	cookies.delete('tutor_session', { path: '/', secure: url.protocol === 'https:' });
 	return authRedirect('/signed-out');
 };

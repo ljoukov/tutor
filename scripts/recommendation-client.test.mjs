@@ -39,6 +39,16 @@ test('an all-solved account can receive a deliberate review', () => {
   assert.equal(chooseNextExercise(progress, { ...review, questionId: last.questionId }, last).question.id, last.questionId);
 });
 
+test('a text reflection can guide the home choice even before the first coding submission', () => {
+  const match = { questionId:'fewest-corridors', reason:'Count the first layer.', basedOnAttemptId:'text-receipt', basedOnTextAt:'2026-12-03T12:00:00.000Z' };
+  const previous = record('tray-transfers', false);
+  const progress = { 'tray-transfers': previous };
+  assert.equal(chooseNextExercise({}, match).question.id, match.questionId);
+  assert.equal(chooseNextExercise(progress, match).question.id, match.questionId);
+  assert.notEqual(chooseNextExercise(progress, match, previous.latest).question.id, match.questionId);
+  assert.notEqual(chooseNextExercise(progress, { ...match, basedOnTextAt:'2026-12-02T10:00:00.000Z' }).question.id, match.questionId);
+});
+
 test('guest sessions make no requests and stale account replies cannot replace the active response', async (t) => {
   const requests = [];
   t.mock.method(globalThis, 'fetch', (_url, options) => new Promise((resolve) => requests.push({ options, resolve })));
@@ -73,8 +83,9 @@ test('polls a pending recommendation and publishes the result for the acknowledg
     queue.shift()(Response.json({ recommendation: null, pending: false }));
     await settle();
     store.refresh('accepted');
-    queue.shift()(Response.json({ recommendation: null, pending: true }));
+    queue.shift()(Response.json({ recommendation: { basedOnAttemptId:'earlier', questionId:'next-ticket', reason:'Read one value.' }, pending:true }));
     await settle();
+    assert.equal(store.current,null);
     t.mock.timers.tick(901);
     assert.equal(queue.length, 1);
     const result = { basedOnAttemptId: 'accepted', questionId:'two-baskets', reason:'Read two inputs together.' };

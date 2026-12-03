@@ -2,9 +2,7 @@
   import { onMount, tick } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import BookOpen from '@lucide/svelte/icons/book-open';
-  import Check from '@lucide/svelte/icons/check';
   import CodeXml from '@lucide/svelte/icons/code-xml';
   import PenLine from '@lucide/svelte/icons/pen-line';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
@@ -12,6 +10,7 @@
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import type { PageData } from '../../../routes/text/[id]/$types';
   import TextPrompt from './TextPrompt.svelte';
+  import TextCompletionControls from './TextCompletionControls.svelte';
   import PythonScratchpad from './PythonScratchpad.svelte';
 
   let { data, storageKey }: { data: PageData; storageKey: string } = $props();
@@ -29,20 +28,26 @@
   let values = $state({ answer:'', code:'', input:'' });
   let ready = $state(false);
   let canSave = $state(true);
-  let checked = $state(false);
+  let hasAnswerDraft = false;
+  let completedAnswer = $state('');
   let answer = $state<HTMLTextAreaElement>();
-  let marking = $state<HTMLElement>();
   const subject = $derived(data.writtenSubject);
   const keys = $derived({ answer:storageKey, code:storageKey + ':scratch', input:storageKey + ':stdin' });
 
   onMount(() => {
     try {
       for (const field of ['answer','code','input'] as const) values[field] = localStorage.getItem(keys[field]) ?? '';
+      hasAnswerDraft = localStorage.getItem(keys.answer) !== null;
     } catch { canSave = false; }
     ready = true;
     const sync = (event: StorageEvent) => {
       for (const field of ['answer','code','input'] as const) {
-        if (event.key === keys[field]) values[field] = event.newValue ?? '';
+        if (event.key !== keys[field]) continue;
+        if (field === 'answer') {
+          hasAnswerDraft = event.newValue !== null;
+          if (!hasAnswerDraft) continue;
+        }
+        values[field] = event.newValue ?? '';
       }
     };
     window.addEventListener('storage', sync);
@@ -52,20 +57,32 @@
 
   function update(field: Field, value: string) {
     if (!ready) return;
-    if (field === 'answer') noteAnswerEdit(values.answer, value);
+    if (field === 'answer') {
+      noteAnswerEdit(values.answer, value);
+      hasAnswerDraft = true;
+    }
     values[field] = value;
     try {
-      if (value) localStorage.setItem(keys[field], value);
+      if (value || field === 'answer') localStorage.setItem(keys[field], value);
       else localStorage.removeItem(keys[field]);
       canSave = true;
     } catch { canSave = false; }
+  }
+  function restoreCompleted(text: string) {
+    completedAnswer = text;
+    if (hasAnswerDraft && values.answer.trim() !== text) return;
+    values.answer = text;
+    hasAnswerDraft = false;
+    try {
+      const draft = localStorage.getItem(keys.answer);
+      if (draft?.trim() === text) localStorage.removeItem(keys.answer);
+    } catch { /* The remote answer remains available. */ }
   }
   function select(id: Pane) {
     pane = id;
     if (id === 'python') scratchOpened = true;
   }
   async function writeAnswer() { select('answer'); await tick(); answer?.focus(); }
-  async function check() { checked = !checked; if (checked) { await tick(); marking?.focus(); } }
 </script>
 
 <div class="text-frame" data-pane={pane}>
@@ -85,16 +102,10 @@
       <div class="scroll">
         <div class="answer-pane" hidden={pane === 'python'}>
           <label for="text-answer">Your answer</label>
-          <textarea id="text-answer" data-answer-editor bind:this={answer} readonly={!ready} aria-describedby="text-prompt" value={values.answer} oninput={(event) => update('answer',event.currentTarget.value)}></textarea>
-          <div class="answer-actions">
-            <button class="check" type="button" disabled={!checked && !values.answer.trim()} aria-expanded={checked} aria-controls={checked ? 'text-check' : undefined} onclick={check}><Check size={16} aria-hidden="true" />{checked ? 'Hide marking notes' : 'Check answer'}</button>
-            {#if values.answer}<span class="save">{canSave ? 'Saved on this device' : 'Couldn’t save on this device'}</span>{/if}
-          </div>
-          {#if checked}
-            <section class="marking" id="text-check" bind:this={marking} tabindex="-1" aria-label="Marking notes">
-              <h2>Marking notes</h2><p>{subject.answer}</p>
-              {#if subject.markScheme}<a target="_blank" rel="noreferrer" href={subject.markScheme}>Official mark scheme <ArrowUpRight size={14} aria-hidden="true" /></a>{/if}
-            </section>
+          <textarea id="text-answer" data-answer-editor bind:this={answer} readonly={!ready} maxlength="32000" aria-describedby="text-prompt" value={values.answer} oninput={(event) => update('answer',event.currentTarget.value)}></textarea>
+          {#if ready && data.user && !lock.active}
+            <TextCompletionControls account={data.user.id} questionId={subject.id} answer={values.answer} {storageKey} onrestore={restoreCompleted} onrevise={writeAnswer}
+              draftStatus={values.answer && values.answer.trim() !== completedAnswer ? (canSave ? 'Draft saved on this device' : 'Couldn’t save on this device') : ''} />
           {/if}
           {#if data.textPrevious || data.textNext}
             <nav class="siblings" aria-label="More text problems">
@@ -132,16 +143,9 @@
   textarea { margin-top:.55rem; width:100%; min-height:clamp(11rem,32dvh,23rem); resize:vertical; border:1px solid var(--editor-line); border-radius:.35rem;
     padding:.75rem; color:var(--editor-ink); background:var(--editor-bg); font:inherit; font-size:1rem; line-height:1.55; }
   textarea:focus-visible { outline:2px solid var(--editor-focus); outline-offset:1px; }
-  .answer-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .8rem; margin-top:.65rem; }
-  .check { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--editor-success); border-radius:.35rem; color:var(--editor-on-success); background:var(--editor-success);
-    min-height:36px; padding:.35rem .65rem; font:inherit; font-weight:650; font-size:.87rem; }
-  .check:disabled { opacity:.6; cursor:default; }
   .save { font-size:.79rem; color:var(--editor-muted); }
-  .marking { margin-top:1rem; padding:.8rem .95rem; border-left:2px solid var(--editor-pass); background:var(--editor-student); }
-  .marking h2 { font-family:inherit; font-size:1rem; font-weight:650; line-height:1.4; letter-spacing:normal; }
-  .marking p { margin:.4rem 0; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .marking a,.siblings a { color:var(--editor-function); display:inline-flex; gap:.28rem; align-items:center; min-height:36px; font-size:.85rem; font-weight:610; text-decoration:none; }
-  .marking a:hover,.siblings a:hover { text-decoration:underline; }
+  .siblings a { color:var(--editor-function); display:inline-flex; gap:.28rem; align-items:center; min-height:36px; font-size:.85rem; font-weight:610; text-decoration:none; }
+  .siblings a:hover { text-decoration:underline; }
   .siblings { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.35rem 1rem; border-top:1px solid var(--editor-line); margin-top:1.2rem; padding-top:.25rem; }
   .siblings .next { margin-inline-start:auto; }
   .scratch { padding:.65rem; }
@@ -153,6 +157,7 @@
     .desktop-tabs,.pane-head { display:none; }
     [data-pane='question'] .work, [data-pane='answer'] .question, [data-pane='python'] .question { display:none; }
     .scratch { padding:.38rem; }
+    textarea { min-height:clamp(9rem,22dvh,12rem); }
   }
-  @media (any-pointer:coarse) { .check,nav button,.siblings a,.marking a { min-height:44px; } }
+  @media (any-pointer:coarse) { nav button,.siblings a { min-height:44px; } }
 </style>

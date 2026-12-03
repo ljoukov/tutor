@@ -144,7 +144,7 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       await ready(one);
       await step(one, 6);
       closeTo(await seconds(one), 6);
-      await one.goto('/papers?written=paper-2022-q1b');
+      await one.goto('/curriculum/papers?written=paper-2022-q1b');
       await ready(one);
       await step(one, 4);
       closeTo(await seconds(one), 10);
@@ -175,7 +175,7 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       }));
       await page.getByRole('heading', { name: 'Next ticket', exact: true }).tap();
       assert.equal(await detail.isVisible(), false);
-      await page.goto('/papers/sit/2026');
+      await page.goto('/curriculum/papers/sit/2026');
       await page.getByRole('button', { name: 'Start paper' }).click();
       await page.getByRole('timer').waitFor();
       assert.equal(await timer(page).count(), 0);

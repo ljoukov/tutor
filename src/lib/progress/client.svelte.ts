@@ -254,6 +254,7 @@ export function createProgress() {
 		get progress() { return progress; },
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },
+		refreshRecommendation: recommendations.refresh,
 		get lastSubmission() { return lastSubmission; },
 		get celebration() { return celebration; },
 		dismissCelebration(id: string) {

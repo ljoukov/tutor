@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
 // Real sessions and rendered pages on loopback. Only the model and database transports are fixtures.
-export async function startAskFixture(t, { localFirestore = false } = {}) {
+export async function startAskFixture(t, { localFirestore = false, liveGrading = false } = {}) {
   const secret = randomUUID();
   if (localFirestore) {
     assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? '', /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/);
@@ -16,7 +16,11 @@ export async function startAskFixture(t, { localFirestore = false } = {}) {
     process.env.GCP_WORKLOAD_IDENTITY_POOL_ID = '';
   }
   process.env.GCP_PROJECT_ID = localFirestore ? 'demo-bio-threads' : '';
-  process.env.LLM_AUTH_API_KEY = '';
+  if (liveGrading) {
+    assert.ok(localFirestore && process.env.LLM_AUTH_API_KEY, 'Live grading needs the local emulator and a scoped LLM Auth key.');
+  } else {
+    process.env.LLM_AUTH_API_KEY = '';
+  }
   process.env.FIREBASE_AUTH_API_KEY = 'browser-test';
   process.env.AUTH_SESSION_SECRET = secret;
   const cacheDir = await mkdtemp(join(tmpdir(), 'bio-ask-vite-'));

@@ -69,7 +69,7 @@
       {#if written}
         {#key owner + '/' + sittingId + '/' + written.id}
           <PaperWritten part={written} questionNumber={selected.number} rules={selected.rules} diagram={selected.diagram}
-            answer={answers[written.id] ?? ''} {readonly}
+            answer={answers[written.id] ?? ''} {readonly} {sittingId} account={page.data.user?.id ?? null}
             storageKey={`bio:paper:scratch:${owner}:${sittingId}:${written.id}`}
             onchange={(value) => { if (written) onchange(written.id,value); }} />
         {/key}

@@ -5,10 +5,8 @@
   import ChartNoAxesColumnIncreasing from '@lucide/svelte/icons/chart-no-axes-column-increasing';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CodeXml from '@lucide/svelte/icons/code-xml';
-  import Files from '@lucide/svelte/icons/files';
   import ListOrdered from '@lucide/svelte/icons/list-ordered';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
-  import ThemeControl from '#lib/components/ThemeControl.svelte';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
   import HeaderProgress from '#lib/components/HeaderProgress.svelte';
   import ProblemTime from '#lib/components/ProblemTime.svelte';
@@ -22,7 +20,7 @@
   const ask = getAsk();
   const paperLock = getPaperLock();
   const practiceId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : null);
-  const inSitting = $derived(!!paperLock.active && page.url.pathname === `/papers/sit/${paperLock.active.year}`);
+  const inSitting = $derived(!!paperLock.active && page.url.pathname === `/curriculum/papers/sit/${paperLock.active.year}`);
   const written = $derived(page.data.writtenSubject);
   const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
   const workspace = $derived(!!(practiceId || textBack));
@@ -31,7 +29,6 @@
   const links = [
     { href: '/', text: 'Practice', Icon: CodeXml },
     { href: '/curriculum', text: 'Curriculum', Icon: ListOrdered },
-    { href: '/papers', text: 'Paper practice', Icon: Files },
     { href: '/progress', text: 'Progress', Icon: ChartNoAxesColumnIncreasing }
   ];
 
@@ -66,9 +63,6 @@
           </nav>
           <div class="menu-progress"><HeaderProgress /></div>
           {#if !paperLock.active}<div class="practice-actions"><FocusMenu /></div>{/if}
-          <div class="menu-appearance">
-            <div class="appearance"><span>Appearance</span><ThemeControl /></div>
-          </div>
         </div>
       </details>
       {#if practiceId}<PracticeToolbar questionId={practiceId} />
@@ -91,21 +85,18 @@
         <ProblemTime account={user.id} resource={timedResource} />
       {/if}
       {#if paperLock.active}
-        {#if page.url.pathname !== `/papers/sit/${paperLock.active.year}`}
-          <a class="ask" href={`/papers/sit/${paperLock.active.year}`}>Resume paper</a>
+        {#if page.url.pathname !== `/curriculum/papers/sit/${paperLock.active.year}`}
+          <a class="ask" href={`/curriculum/papers/sit/${paperLock.active.year}`}>Resume paper</a>
         {/if}
       {:else}
       <button type="button" class="ask" aria-label="Ask" aria-expanded={ask.open} aria-controls="bio-ask" onclick={() => ask.open ? ask.hide() : ask.show()}>
         <MessageCircle size={16} strokeWidth={1.8} aria-hidden="true" /><span>Ask</span>
       </button>
       {/if}
-      <div class="utilities">
-        <div class="bar-theme"><ThemeControl /></div>
-        <AccountMenu {user}>
-          {#if !paperLock.active && !workspace}<FocusMenu />{/if}
-          <a href="/progress#activity-privacy" class="menu-link">Activity privacy</a>
-        </AccountMenu>
-      </div>
+      <AccountMenu {user}>
+        {#if !paperLock.active && !workspace}<FocusMenu />{/if}
+        <a href="/progress#activity-privacy" class="menu-link">Activity privacy</a>
+      </AccountMenu>
     </div>
   </div>
 </header>
@@ -130,7 +121,7 @@
   .primary a { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .94rem; font-weight: 620; text-decoration: none; padding: 0 .7rem; border-block: 2px solid transparent; }
   .primary a:hover { color: var(--ink); background: var(--hover); }
   .primary a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
-  .controls, .utilities { display: flex; align-items: center; gap: .75rem; }
+  .controls { display: flex; align-items: center; gap: .75rem; }
   .controls { margin-inline-start: auto; }
   .menu-progress { display: none; }
   .ask, summary { display: inline-flex; min-height: 40px; align-items: center; gap: .38rem; color: inherit; font-size: .86rem; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -141,10 +132,8 @@
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .dropdown { position: absolute; inset-block-start: 100%; z-index: 9; min-width: 11rem; padding: .35rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .45rem; box-shadow: var(--shadow); }
-  .dropdown a, .appearance, .menu-link { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
+  .dropdown a, .menu-link { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
   .dropdown a:hover, .menu-link:hover { background: var(--hover); }
-  .appearance { justify-content: space-between; }
-  .menu-appearance { display: none; }
   .practice-actions { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.25rem; }
   @media (max-width: 1000px) {
     .bar { display: grid; grid-template-columns: minmax(0,1fr) auto; width: calc(100% - 1.4rem); height: auto; gap: .18rem .4rem; padding-top: .33rem; }
@@ -152,8 +141,6 @@
     .primary a { min-height: 39px; padding-inline: .18rem; gap: .28rem; font-size: .83rem; }
     .controls { grid-column: 2; grid-row: 1; gap: .4rem; }
     .workspace .bar { display: flex; padding-top: 0; }
-    .workspace .bar-theme { display: none; }
-    .menu-appearance { display: block; margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--line); }
   }
   @media (max-width: 500px) {
     .workspace .bar-progress, .written .bar-progress { display: none; }
@@ -165,7 +152,7 @@
     .workspace .logo { width: 24px; height: 26px; }
     .workspace .ask { padding-inline: .28rem; gap: .2rem; font-size: .8rem; }
   }
-  @media (max-width: 400px) { .primary a :global(svg) { display: none; } .controls, .utilities { gap: .3rem; } }
+  @media (max-width: 400px) { .primary a :global(svg) { display: none; } .controls { gap: .3rem; } }
   @media (max-width: 360px) {
     .workspace button.ask { min-width: 44px; justify-content: center; }
     .workspace button.ask span { display: none; }

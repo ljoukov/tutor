@@ -1,6 +1,6 @@
-import { foundationChecks, writtenBank, writtenForLesson, type CourseWrittenExercise } from './course';
+import { foundationChecks, writtenBank, writtenForLesson, type CourseWrittenExercise } from './course.server';
 import { courseLessons } from './topics';
-import { originalFollowups } from './text-context/original';
+import { originalFollowups } from './text-context/original.server';
 import { writtenPaperYear } from '../tutor/written-location';
 
 interface TextIndexRow { id: string; title: string; prompt: string; detail?: string }

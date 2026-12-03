@@ -1,7 +1,6 @@
 <script lang="ts">
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
-  import ThemeControl from '#lib/components/ThemeControl.svelte';
   import type { LayoutProps } from './$types';
   let { data, children }: LayoutProps = $props();
 </script>
@@ -12,7 +11,6 @@
   <div class="shell">
     <a class="brand" href="/supervisor" aria-label="BIO supervisor home"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
     <div class="controls">
-      <ThemeControl />
       {#if data.user}<AccountMenu user={data.user} />{/if}
     </div>
   </div>

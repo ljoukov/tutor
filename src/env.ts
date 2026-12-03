@@ -3,6 +3,9 @@ import { defineEnvVars } from '@sveltejs/kit/env';
 const optional = { schema: (value: string | undefined) => value?.trim() || undefined };
 
 export const variables = defineEnvVars({
+	WEB_PUSH_PRIVATE_KEY: optional,
+	WEB_PUSH_PUBLIC_KEY: optional,
+	WEB_PUSH_SUBJECT: optional,
 	SUPERVISOR_APP: optional,
 	SUPERVISOR_EMAILS: optional,
 	LLM_AUTH_URL: optional,

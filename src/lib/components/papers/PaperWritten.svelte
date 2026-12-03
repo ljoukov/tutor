@@ -5,11 +5,14 @@
   import QuestionRules from '#lib/components/text/QuestionRules.svelte';
   import PartContext from '#lib/components/text/PartContext.svelte';
   import { parseLocal, writeLocal, type PaperQuestion } from '#lib/papers/sitting.js';
+  import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import PaperFeedback from './PaperFeedback.svelte';
 
-  let { part, questionNumber, rules, diagram, answer, readonly, onchange, storageKey }: {
+  let { part, questionNumber, rules, diagram, answer, readonly, onchange, storageKey, sittingId, account }: {
     part: PaperQuestion['parts'][number]; questionNumber: number; answer: string; readonly: boolean;
-    rules?: string; diagram?: string; onchange: (value: string) => void; storageKey: string;
+    rules?: string; diagram?: string; onchange: (value: string) => void; storageKey: string; sittingId: string; account: string | null;
   } = $props();
+  const lock = getPaperLock();
   const id = $props.id();
   let pane = $state<'answer'|'scratch'>('answer');
   let code = $state('');
@@ -54,6 +57,9 @@
         <div class="submitted" role="group" aria-label={'Submitted answer for question ' + questionNumber + '(' + part.part + ')'}>
           {answer.trim() || 'No answer submitted.'}
         </div>
+        {#if account && answer.trim() && !lock.active}
+          <PaperFeedback {account} {sittingId} part={part.id} />
+        {/if}
       {:else}
         <label for={id + '-answer'}>Your answer</label>
         <textarea id={id + '-answer'} data-answer-editor aria-label={'Q' + questionNumber + '(' + part.part + ')'}

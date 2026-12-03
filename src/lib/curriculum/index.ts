@@ -14,7 +14,6 @@ import { representationQuestions } from './representation-questions';
 import { units } from './units';
 import type { PracticeQuestion, Track } from './types';
 
-export { getPaperCoverage, paperCoverage } from './coverage';
 export { drills, findExternalDrill } from './coverage/related-drills';
 export { paperReference, papers } from './papers';
 export { studyDays } from './plan';

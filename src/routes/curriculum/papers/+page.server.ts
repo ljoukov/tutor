@@ -1,4 +1,5 @@
-import { findQuestion, paperCoverage } from '#lib/curriculum/index.js';
+import { findQuestion } from '#lib/curriculum/index.js';
+import { paperCoverage } from '#lib/curriculum/coverage/index.js';
 import { redirectLegacyText } from '#lib/server/legacy-text.js';
 import type { PageServerLoad } from './$types';
 

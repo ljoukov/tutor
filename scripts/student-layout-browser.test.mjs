@@ -47,12 +47,33 @@ test('student entry, first day, text workspace and clock across viewport sizes a
           await visit('/');
           await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
           assert.equal(await page.getByRole('link',{name:/with Google/i}).count(),0);
+          const destinations = page.getByRole('navigation', {name:'Practice destinations'});
+          assert.deepEqual(await destinations.getByRole('link').evaluateAll((links) => links.map((link) => link.pathname)),
+            ['/curriculum', '/curriculum/papers', '/progress']);
+          assert.match(await page.getByRole('figure').getByRole('link').getAttribute('href'), /#worked-example$/);
+          assert.equal(await page.getByText('Checkpoints', {exact:true}).count(), 0);
           await layout('home');
           const dismiss = page.getByRole('button',{name:'Dismiss activity notice'});
           if (await dismiss.isVisible()) await dismiss.click();
           await visit('/text/paper-2022-q1b');
           await page.getByRole('heading',{level:1}).waitFor();
           await layout('text');
+          if (viewport.width < 600 && colorScheme === 'light') {
+            const gestures = await page.evaluate(() => {
+              const question = document.querySelector('main');
+              return ['gesturestart', 'gesturechange', 'touchstart'].map((type) =>
+                question.dispatchEvent(new Event(type, { bubbles: true, cancelable: true })));
+            });
+            assert.deepEqual(gestures, [false, false, true], 'only the multi-touch gestures are cancelled');
+            const cdp = await context.newCDPSession(page);
+            try {
+              const originalScale = await page.evaluate(() => visualViewport.scale);
+              await cdp.send('Input.synthesizePinchGesture', {
+                x: viewport.width / 2, y: viewport.height / 2, scaleFactor: 1.75, gestureSourceType: 'touch'
+              });
+              assert.equal(await page.evaluate(() => visualViewport.scale), originalScale);
+            } finally { await cdp.detach(); }
+          }
           const timer = page.getByLabel('Time on this problem',{exact:true});
           await timer.click();
           const detail = page.getByText('Interruptions',{exact:true});

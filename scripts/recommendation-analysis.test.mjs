@@ -57,6 +57,41 @@ test('rejects unknown, duplicate or completed picks and preserves the course fal
   await assert.rejects(analyzePractice(evidence, async () => { throw new Error('Connection interrupted'); }), /Connection interrupted/);
 });
 
+test('a text completion carries its grade, answer and relevant Ask while legacy self-assessments stay distinct', async () => {
+  const text = { kind: 'text', questionId: 'foundation-run-trace', attemptId: 'private-text-receipt',
+    answer: 'I kept the maximum when the letter changed.', grade: { verdict: 'partial', feedback: 'Which letters have you traced?' }, recordedAt: current.recordedAt };
+  const history = { ...text, questionId: 'foundation-group-trace', attemptId: 'private-previous-receipt',
+    answer: 'The final DD group still needs to be emitted.', grade: undefined, assessment: 'matched' };
+  const written = { scope: 'written/' + text.questionId, turns: [{ question: 'Can both counters reset?', reply: 'Trace the first B.' }] };
+  const sample = { ...evidence, attempt: text, recentText: [text, history], conversations: [...evidence.conversations, written] };
+  const suggestion = await analyzePractice(sample, async (request) => {
+    const input = JSON.parse(request.input);
+    assert.match(request.instructions, /grader verdict/);
+    assert.equal(input.current.title, 'Trace the current and best run');
+    assert.equal(input.current.skill, input.current.title);
+    assert.match(input.current.prompt, /AABCCC/);
+    assert.deepEqual(input.current.relatedExercises, ['longest-run']);
+    assert.equal(input.current.writtenAnswer, text.answer);
+    assert.equal(input.current.graderVerdict, 'partial');
+    assert.equal('selfAssessment' in input.current, false);
+    assert.equal('passed' in input.current || 'cases' in input.current, false);
+    assert.equal(input.conversations[0].scope, written.scope);
+    assert.deepEqual(input.recentText.map((entry) => entry.id), [history.questionId]);
+    assert.doesNotMatch(request.input, /private-text-receipt|private-previous-receipt/);
+    return { value: { picks: ['look-and-say'], focus: 'Counters', rationale: 'Track consecutive groups.' } };
+  });
+  assert.equal(suggestion.source, 'model');
+  assert.equal(fallbackRecommendation({ ...sample, progress: {} }).picks[0], 'longest-run');
+  await analyzePractice({ ...evidence, recentText: [history] }, async (request) => {
+    const input = JSON.parse(request.input);
+    assert.equal(input.current.id, current.questionId);
+    assert.equal(input.recentText[0].writtenAnswer, history.answer);
+    assert.equal(input.recentText[0].selfAssessment, 'matched');
+    assert.equal('graderVerdict' in input.recentText[0], false);
+    return { value: { picks: ['look-and-say'], focus: 'Counters', rationale: 'Track consecutive groups.' } };
+  });
+});
+
 test('distinguishes repeated Python errors from incorrect outputs without passing idle or away records', async () => {
   const item = {questionId:current.questionId, submissions:{'wrong-answer':1}, activeSeconds:187,
     awaySeconds:999999, eventText:'private raw activity'};

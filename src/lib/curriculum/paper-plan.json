@@ -75,9 +75,9 @@
     {"title": "2025 Q3 · Full mock", "description": "Read the written parts even if 3(a) stalls. Save working code and written answers at the bell.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-exam.pdf"}
   ],
   [
-    {"title": "2025 Q1 · Mark & repair", "description": "Mark the saved program and written parts first. Fix one failed test case; add a similar one.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-marks.pdf"},
-    {"title": "2025 Q2 · Mark & repair", "description": "Score the original. Compare a short board trace and fix the first rule that diverges.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-marks.pdf"},
-    {"title": "2025 Q3 · Mark & repair", "description": "Score the original. Use one small official test or written part to isolate a mistake and retry.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-marks.pdf"}
+    {"title": "2025 Q1 · Mark & repair", "description": "Mark the saved program and written parts first. Fix one failed test case; add a similar one.", "url": "/curriculum/papers/sit/2025/scheme"},
+    {"title": "2025 Q2 · Mark & repair", "description": "Score the original. Compare a short board trace and fix the first rule that diverges.", "url": "/curriculum/papers/sit/2025/scheme"},
+    {"title": "2025 Q3 · Mark & repair", "description": "Score the original. Use one small official test or written part to isolate a mistake and retry.", "url": "/curriculum/papers/sit/2025/scheme"}
   ],
   [
     {"title": "2023 1(c) · Zeckendorf Representation", "description": "Count legal triples of Fibonacci indices instead of scanning every integer up to the bound.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=2"},
@@ -95,8 +95,8 @@
     {"title": "2026 Q3 · Full mock", "description": "Read the written parts even if 3(a) stalls. Save working code and written answers at the bell.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf"}
   ],
   [
-    {"title": "2026 Q1 · Mark & repair", "description": "Mark the saved work. Recode one lost boundary case without notes, then rerun the official test.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf"},
-    {"title": "2026 Q2 · Mark & repair", "description": "Mark the saved work. Trace the first missed operation and check your fix on a fresh input.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf"},
-    {"title": "2026 Q3 · Mark & repair", "description": "Mark the saved work. Fix a small coding case or redo one written part; write a fallback plan.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf"}
+    {"title": "2026 Q1 · Mark & repair", "description": "Mark the saved work. Recode one lost boundary case without notes, then rerun the official test.", "url": "/curriculum/papers/sit/2026/scheme"},
+    {"title": "2026 Q2 · Mark & repair", "description": "Mark the saved work. Trace the first missed operation and check your fix on a fresh input.", "url": "/curriculum/papers/sit/2026/scheme"},
+    {"title": "2026 Q3 · Mark & repair", "description": "Mark the saved work. Fix a small coding case or redo one written part; write a fallback plan.", "url": "/curriculum/papers/sit/2026/scheme"}
   ]
 ]

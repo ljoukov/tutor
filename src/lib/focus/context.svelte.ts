@@ -3,7 +3,7 @@ import { localDay } from '#lib/progress/activity.js';
 import { noteStudyEvent, setPracticeBreak } from '#lib/activity/events.js';
 import { sessionGapMs as manualBreakMaxMs } from '#lib/activity/attention.ts';
 import { PracticeAbsence, practiceSessionGapMs, readPreference, reminderDelay, reminderCooldown, writePreference } from './absence';
-import { closeReminder, reminderPermission, reminderSupport, requestReminders, showReminder } from './notifications';
+import { closeReminder, connectReminders, disconnectReminders, prepareReminders, rememberDeparture, reminderRequest, reminderPermission, reminderSupport, requestReminders, showReminder } from './notifications';
 
 export type ReturnReason = 'reference' | 'thinking' | 'break' | 'other';
 
@@ -19,6 +19,10 @@ class Focus {
   requesting = $state(false);
   settingError = $state('');
   private owner = '';
+  private account: string | null = null;
+  private pushReady = false;
+  private awayId?: string;
+  private scheduled = false;
   private tab = '';
   private session = new PracticeAbsence(0);
   private expectedUntil = 0;
@@ -33,15 +37,23 @@ class Focus {
     this.support = reminderSupport();
     this.permission = reminderPermission();
     this.settings = true;
+    if (this.support === 'available' && !this.enabled && this.permission !== 'denied' && !this.requesting) {
+      this.requesting = true;
+      void prepareReminders().finally(() => { this.requesting = false; });
+    }
   }
 
   async toggleReminder() {
     if (this.requesting) return;
     if (this.enabled) {
       this.enabled = false;
+      this.pushReady = false;
+      this.requesting = true;
+      const disconnect = this.account ? disconnectReminders(this.account) : Promise.resolve();
       writePreference(this.key('reminders'), null);
       this.cancelAlarm();
       void closeReminder().catch(() => {});
+      await disconnect.finally(() => { this.requesting = false; });
       return;
     }
     if (this.support !== 'available') return;
@@ -53,7 +65,10 @@ class Focus {
       if (owner !== this.owner) return;
       this.permission = permission;
       this.enabled = permission === 'granted';
-      if (this.enabled) writePreference(this.key('reminders'), '1');
+      if (this.enabled) {
+        writePreference(this.key('reminders'), '1');
+        await this.connect();
+      }
     } catch {
       if (owner === this.owner) this.settingError = 'Reminders could not be enabled. Try again when connected.';
     } finally { this.requesting = false; }
@@ -64,6 +79,10 @@ class Focus {
     writePreference(this.key('break'), paused ? String(Date.now()) : null);
     setPracticeBreak(paused);
     this.dismiss();
+    if (paused && this.enabled) {
+      rememberDeparture(null);
+      if (!this.awayId && this.account && this.pushReady) void reminderRequest(this.account, 'return');
+    }
     this.cancelAlarm();
     if (this.enabled) void closeReminder().catch(() => {});
     this.session = new PracticeAbsence(Date.now());
@@ -80,12 +99,29 @@ class Focus {
     this.reasons = false;
   }
 
+  private async connect() {
+    const account = this.account;
+    if (!account || !this.enabled) return;
+    const valid = () => account === this.account && this.enabled;
+    const supported = await connectReminders(account, valid);
+    if (valid()) {
+      this.pushReady = supported;
+      if (supported && !document.hidden && document.hasFocus()) void reminderRequest(account, 'return');
+    }
+  }
+
   private cancelAlarm() {
+    if (this.awayId) rememberDeparture(null);
+    if (this.awayId && this.account && this.pushReady) void reminderRequest(this.account, 'return');
+    this.awayId = undefined;
+    this.scheduled = false;
     window.clearTimeout(this.alarm); this.alarm = undefined;
     window.clearTimeout(this.expiry); this.expiry = undefined;
   }
 
   bind(account: string | null) {
+    this.account = account;
+    this.pushReady = false;
     this.owner = encodeURIComponent(account ?? 'guest');
     this.tab = crypto.randomUUID();
     const refreshPrefs = () => {
@@ -94,6 +130,7 @@ class Focus {
       this.paused = start > 0 && Date.now() - start < manualBreakMaxMs;
     };
     refreshPrefs();
+    if (this.enabled) void this.connect();
     const awake = () => {
       if (this.enabled && document.visibilityState === 'visible' && document.hasFocus()) writePreference(this.key('visible'), JSON.stringify([this.tab, Date.now()]));
     };
@@ -106,9 +143,19 @@ class Focus {
       away = true;
       clearPresence();
       if (!this.active || this.paused || this.settings) return;
-      this.session.leave(Date.now(), Date.now() < this.expectedUntil);
+      const eligible = this.session.leave(Date.now(), Date.now() < this.expectedUntil);
       this.cancelAlarm();
-      if (this.enabled) {
+      if (eligible && this.enabled) {
+        const visible = JSON.parse(readPreference(this.key('visible')) ?? 'null') as [string, number] | null;
+        if (visible && visible[0] !== this.tab && Date.now() - visible[1] < 90_000) return;
+        const id = crypto.randomUUID();
+        this.awayId = id;
+        rememberDeparture(id);
+        if (this.pushReady && account) {
+          void reminderRequest(account, 'away', { id, offset: -new Date().getTimezoneOffset(), path: location.pathname }).then(supported => {
+            if (this.awayId === id) this.scheduled = supported;
+          });
+        }
         this.alarm = window.setTimeout(() => { void this.remind(); }, reminderDelay);
         this.expiry = window.setTimeout(() => { void closeReminder().catch(() => {}); }, practiceSessionGapMs);
       }
@@ -117,6 +164,7 @@ class Focus {
       if (document.hidden || !document.hasFocus()) return;
       awake();
       if (!away) return;
+      if (!this.awayId && this.pushReady && account) void reminderRequest(account, 'return');
       away = false;
       this.cancelAlarm();
       if (this.enabled) void closeReminder().catch(() => {});
@@ -140,7 +188,13 @@ class Focus {
     const editing = (event: Event) => {
       if (this.active && !this.paused && event.target instanceof Element && event.target.closest('main')) this.session.engaged();
     };
-    const storage = () => { refreshPrefs(); if (!this.enabled || this.paused) this.cancelAlarm(); };
+    const storage = () => {
+      const hadReminders = this.enabled;
+      refreshPrefs();
+      if (!this.enabled || this.paused) this.cancelAlarm();
+      if (!this.enabled) this.pushReady = false;
+      if (!hadReminders && this.enabled) void this.connect();
+    };
     awake();
     const heartbeat = window.setInterval(awake, 30_000);
     window.addEventListener('blur', leave);
@@ -158,6 +212,8 @@ class Focus {
       document.removeEventListener('click', resource, true);
       document.removeEventListener('input', editing, true);
       this.settings = false;
+      this.account = null;
+      this.pushReady = false;
     };
   }
 
@@ -172,15 +228,22 @@ class Focus {
 
   private async remind() {
     const now = Date.now();
-    if (!this.enabled || this.paused || (!document.hidden && document.hasFocus()) || !this.active || !this.session.canRemind(now)) return;
+    const id = this.awayId;
+    if (!id || this.scheduled || !this.enabled || this.paused || (!document.hidden && document.hasFocus()) || !this.active || !this.session.canRemind(now)) return;
     const send = async () => {
       const visible = JSON.parse(readPreference(this.key('visible')) ?? 'null') as [string,number] | null;
       if (visible && visible[0] !== this.tab && now - visible[1] < 90_000) return;
+      if (this.pushReady) {
+        try {
+          const state = await fetch('/api/reminders?notice=' + id, {cache:'no-store', signal:AbortSignal.timeout(2500)});
+          if (state.ok && (await state.json()).active === true) return;
+        } catch { /* The local timer can still work offline. */ }
+      }
       const dates = JSON.parse(readPreference(this.key('sent')) ?? '[]') as number[];
       const today = dates.filter((value) => localDay(new Date(value)) === localDay(new Date(now)));
       if (today.length >= 2 || dates.some((value) => now - value < reminderCooldown)) return;
       writePreference(this.key('sent'), JSON.stringify([...today, now]));
-      await showReminder();
+      await showReminder(id);
     };
     try {
       if (navigator.locks) {

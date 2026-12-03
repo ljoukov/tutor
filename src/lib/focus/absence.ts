@@ -18,10 +18,11 @@ export class PracticeAbsence {
   engaged() { this.ready = true; }
 
   leave(now: number, expected: boolean) {
-    if (this.hiddenAt !== null) return;
-    if (expected) { this.ready = false; this.visibleSince = now; return; }
+    if (this.hiddenAt !== null) return false;
+    if (expected) { this.ready = false; this.visibleSince = now; return false; }
     this.ready ||= now - this.visibleSince >= 20_000;
     if (this.ready) this.hiddenAt = now;
+    return this.ready;
   }
 
   canRemind(now: number) {

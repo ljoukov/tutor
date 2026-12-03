@@ -9,7 +9,7 @@ export function writtenPaperYear(id: string | null) {
 
 export function writtenLocation(current: Pick<URL, 'href'>, id: string, openAsk = false) {
 	const url = new URL(current.href);
-	const papers = url.pathname === '/papers';
+	const papers = url.pathname === '/curriculum/papers';
 	const query = new URLSearchParams({ from: papers ? 'papers' : 'curriculum' });
 	if (papers && writtenPaperYear(id)) query.set('year', String(writtenPaperYear(id)));
 	if (!papers && url.searchParams.get('topic')) query.set('topic', url.searchParams.get('topic')!);

@@ -68,10 +68,10 @@
 </script>
 
 <div class="paper-shell" class:working={!!sitting && !sitting.finishedAt}>
-	{#if !sitting || sitting.finishedAt}<a class="back" href={`/papers#paper-${year}`}><ArrowLeft size={16} />Papers</a>{/if}
+	{#if !sitting || sitting.finishedAt}<a class="back" href={`/curriculum/papers#paper-${year}`}><ArrowLeft size={16} />Papers</a>{/if}
 	<header class:timed={sitting && !sitting.finishedAt}>
 		<div class="paper-title">
-			{#if sitting && !sitting.finishedAt}<a class="back" href={`/papers#paper-${year}`} aria-label="Back to papers"><ArrowLeft size={18} /></a>{/if}
+			{#if sitting && !sitting.finishedAt}<a class="back" href={`/curriculum/papers#paper-${year}`} aria-label="Back to papers"><ArrowLeft size={18} /></a>{/if}
 			<div>{#if !sitting || sitting.finishedAt}<p class="eyebrow">Round One</p>{/if}<h1>{year} paper</h1></div>
 		</div>
 		{#if sitting && !sitting.finishedAt}
@@ -97,7 +97,7 @@
 			<p class="facts">3 questions <span>·</span> 3 hours <span>·</span> {maximum} marks</p>
 			<p>The timer runs until you hand in or the three hours are up. You can use Python and the question paper during the sitting. Ask and marking open after hand-in.</p>
 			{#if lock.active && lock.active.year !== year}
-				<a class="primary" href={`/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper</a>
+				<a class="primary" href={`/curriculum/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper</a>
 			{:else}<button class="primary" disabled={session.busy} onclick={start}>{session.busy ? 'Starting…' : 'Start paper'}</button>{/if}
 			<a class="source" href={paperUrl} target="_blank" rel="noopener noreferrer">Question paper <ArrowUpRight size={15} /></a>
 		</div>
@@ -122,7 +122,7 @@
 			<section class="review" aria-labelledby="mark-heading">
 				<div class="review-top">
 					<div><p class="eyebrow">{sitting.finishedAt >= sitting.deadline ? 'Time is up' : 'Handed in'}</p><h2 id="mark-heading">Mark your paper</h2></div>
-					<a class="source" href={`/papers/sit/${year}/scheme`} target="_blank" rel="noopener noreferrer">Official mark scheme <ArrowUpRight size={15} /></a>
+					<a class="source" href={`/curriculum/papers/sit/${year}/scheme?attempt=${sitting.id}`} target="_blank" rel="noopener noreferrer">Official mark scheme <ArrowUpRight size={15} /></a>
 				</div>
 				<p>Check your programs and written answers against the scheme. Enter the marks you award each part.</p>
 				<div class="mark-groups">

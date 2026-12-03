@@ -36,7 +36,7 @@
   });
   $effect(() => {
     const id = subject;
-    const active = !!id && !paper.active && !page.url.pathname.startsWith('/papers/sit/');
+    const active = !!id && !paper.active && !page.url.pathname.startsWith('/curriculum/papers/sit/');
     untrack(() => focus.enter(active));
   });
   afterNavigate(() => {
@@ -80,7 +80,7 @@
       {/if}
     </aside>
   {/if}
-  {#if page.url.pathname !== '/' && !paper.active && !page.url.pathname.startsWith('/papers/sit/')}
+  {#if page.url.pathname !== '/' && !paper.active && !page.url.pathname.startsWith('/curriculum/papers/sit/')}
     <div class="greeting">{#key account + page.url.pathname}<DailyWelcome {goal}/>{/key}</div>
   {/if}
   {#if showNotice}

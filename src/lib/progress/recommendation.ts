@@ -1,4 +1,9 @@
 import type { PracticeAttempt, ProgressMap } from './model';
+import type { RecommendationAttempt, TextCompletion } from './text-completion';
+
+export function recommendationScope(attempt: RecommendationAttempt) {
+  return ('kind' in attempt ? 'written/' : 'exercise/') + attempt.questionId;
+}
 
 export interface PracticeRecommendation {
   picks: string[];
@@ -20,9 +25,10 @@ export interface RecommendationConversation {
 
 /** All fields come from the submitting account's saved records. */
 export interface RecommendationEvidence {
-  attempt: PracticeAttempt;
+  attempt: RecommendationAttempt;
   progress: ProgressMap;
   recentAttempts: PracticeAttempt[];
+  recentText?: TextCompletion[];
   conversations: RecommendationConversation[];
   activity?: { questionId: string; runs: Record<string, number>; submissions: Record<string, number>; activeSeconds: number }[];
   previous?: PracticeRecommendation;

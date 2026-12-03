@@ -34,8 +34,8 @@
   let mounted = $state(false);
   const account = $derived(page.data.user?.id ?? null);
   const questionId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
-  const siteRoutes: Partial<Record<string, SitePage>> = { '/curriculum':'curriculum', '/papers':'papers', '/progress':'progress' };
-  const sitePage = $derived(page.url.pathname.startsWith('/papers/') ? 'papers' : siteRoutes[page.url.pathname] ?? 'practice');
+  const siteRoutes: Partial<Record<string, SitePage>> = { '/curriculum':'curriculum', '/curriculum/papers':'papers', '/progress':'progress' };
+  const sitePage = $derived(page.url.pathname.startsWith('/curriculum/papers/') ? 'papers' : siteRoutes[page.url.pathname] ?? 'practice');
   const selectedTopic = $derived(sitePage === 'curriculum' ? courseLessons.find((item) => item.id === page.url.searchParams.get('topic')) ?? courseLessons[0] : undefined);
   const yearParam = $derived(sitePage === 'papers' ? page.params.year ?? page.url.hash.match(/^#paper-(\d{4})$/)?.[1] : undefined);
   const paperYear = $derived(yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : undefined);

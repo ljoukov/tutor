@@ -5,7 +5,7 @@ import { findWrittenSubject, type WrittenSubject } from './written';
 import { earlyContext } from './text-context/early';
 import { middleContext } from './text-context/middle';
 import { recentContext } from './text-context/recent';
-import { originalFollowups } from './text-context/original';
+import { originalFollowups } from './text-context/original.server';
 
 const rules = { ...earlyContext, ...middleContext, ...recentContext };
 

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { FieldValue, type Firestore } from '@google-cloud/firestore';
+import { FieldValue, type Firestore, type Transaction, type DocumentReference } from '@google-cloud/firestore';
 import type { PracticeAttempt } from '#lib/progress/model.js';
+import type { RecommendationAttempt } from '#lib/progress/text-completion.js';
 import type { PracticeRecommendation } from '#lib/progress/recommendation.js';
 import { getFirestore } from './firestore.js';
 
@@ -8,12 +9,13 @@ export interface SavedRecommendation extends PracticeRecommendation {
 	questionId: string | null;
 	reason: string;
 	basedOnAttemptId: string;
+	basedOnTextAt?: string;
 	updatedAt: string;
 }
 
 export interface RecommendationState {
 	revision: string;
-	latest: PracticeAttempt;
+	latest: RecommendationAttempt;
 	pending: boolean;
 	recommendation?: SavedRecommendation;
 }
@@ -22,7 +24,7 @@ interface AnalysisJob {
 	account: string;
 	key: string;
 	revision: string;
-	attempt: PracticeAttempt;
+	attempt: RecommendationAttempt;
 	pending: boolean;
 	recoverAfter?: number;
 	workLease?: string | null;
@@ -39,6 +41,31 @@ export function recommendationDocument(db: Firestore, key: string) {
 
 export function analysisJobDocument(db: Firestore, key: string, revision: string) {
 	return recommendationDocument(db, key).collection('jobs').doc(revision);
+}
+
+/** Atomically add the submission's outbox item alongside its progress receipt. */
+export async function enqueuePracticeAnalysis(
+	tx: Transaction, learner: DocumentReference, account: string, submitted: RecommendationAttempt
+) {
+	const db = learner.firestore;
+	const key = recommendationJobKey(account);
+	const current = recommendationDocument(db, key);
+	const header = (await tx.get(current)).data() as RecommendationState | undefined;
+	const latest = header?.latest ?? (await tx.get(learner.collection('attempts')
+		.orderBy('recordedAt', 'desc').limit(1))).docs[0]?.data() as PracticeAttempt | undefined;
+	const newer = !latest || submitted.recordedAt > latest.recordedAt ||
+		(submitted.recordedAt === latest.recordedAt && submitted.attemptId >= latest.attemptId);
+	const createJob = (item: RecommendationAttempt) => tx.create(analysisJobDocument(db, key, item.attemptId), {
+		account, key, revision: item.attemptId, attempt: item, pending: true,
+		recoverAfter: 0, workLease: null, workUntil: 0, dispatchLease: null, failures: 0
+	});
+	createJob(submitted);
+	if (newer || !header) {
+		const anchor = newer ? submitted : latest!;
+		tx.set(current, { revision: anchor.attemptId, latest: anchor, pending: true }, { mergeFields: ['revision', 'latest', 'pending'] });
+		// Upgrade old coding accounts when the first newly received item is older offline work.
+		if (!newer) createJob(anchor);
+	}
 }
 
 export async function readRecommendationState(account: string) {

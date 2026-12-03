@@ -1,10 +1,10 @@
-import { foundationChecks, writtenBank } from './course';
+import { foundationChecks, writtenBank } from './course.server';
 import { paperCoverage } from './coverage';
 import { paperReference } from './papers';
-import { early } from './official-written/early';
-import { middle } from './official-written/middle';
-import { recent } from './official-written/recent';
-import { originalFollowups } from './text-context/original';
+import { early } from './official-written/early.server';
+import { middle } from './official-written/middle.server';
+import { recent } from './official-written/recent.server';
+import { originalFollowups } from './text-context/original.server';
 
 export interface WrittenSubject {
 	id: string;
@@ -14,7 +14,6 @@ export interface WrittenSubject {
 	prompt: string;
 	answer: string;
 	source: string;
-	markScheme?: string;
 	marks?: number;
 	relatedId?: string;
 	relatedLabel?: string;
@@ -34,7 +33,7 @@ for (const { year, track, parts } of paperCoverage) {
 		const ref = paperReference(year, label);
 		const id = 'paper-' + practiceId;
 		official.set(id, {
-			id, kind: 'paper', title: ref.label, skill: part.skill, source: ref.url, markScheme: ref.answerUrl,
+			id, kind: 'paper', title: ref.label, skill: part.skill, source: ref.url,
 			marks: part.marks, prompt: summary[0], answer: summary[1],
 			relatedId: practice.has(practiceId) ? practiceId : undefined,
 			relatedLabel: practice.has(practiceId) ? 'Related text problem' : undefined

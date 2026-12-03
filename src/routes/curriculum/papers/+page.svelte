@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Search from '@lucide/svelte/icons/search';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import PapersEntry from '#lib/components/sections/PapersEntry.svelte';
@@ -37,6 +38,7 @@
 </svelte:head>
 
 <div class="page paper-archive">
+	<a class="back" href="/curriculum"><ArrowLeft size={16} aria-hidden="true" /> Curriculum</a>
 	<header>
 		<div>
 			<h1>Paper practice</h1>
@@ -54,7 +56,7 @@
 		</div>
 	</header>
 	{#if lock.active}
-		<p class="resume"><a class="button" href={`/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper <ArrowRight size={16} aria-hidden="true" /></a></p>
+		<p class="resume"><a class="button" href={`/curriculum/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper <ArrowRight size={16} aria-hidden="true" /></a></p>
 	{/if}
 
 	{#if visible.length}
@@ -69,6 +71,8 @@
 </div>
 
 <style>
+	.back { display:inline-flex; align-items:center; gap:.4rem; min-height:44px; margin-bottom:.15rem; color:var(--link); font-size:.9rem; text-decoration:none; }
+	.back:hover { text-decoration:underline; }
 	header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .85rem 1.2rem; padding-block-end: 1rem; }
 	header p { color: var(--muted); margin-top: .42rem; font-size: .94rem; }
 	.resume { margin-bottom: .75rem; }

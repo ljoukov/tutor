@@ -6,19 +6,25 @@ Python practice for Round 1 of the British Informatics Olympiad. The curriculum 
 
 Choose **Continue with Google** to enter. Any Google account can practise. Each exercise starts with a blank Python editor. Python runs in a browser worker. Drafts stay on the device, scoped to the account and exercise, and submissions sync to Firestore.
 
-Text problems open in a dedicated workspace with an answer editor, Python scratchpad and Ask. A related coding problem links directly to its follow-up. The problem timer shows active time. Open it to see sessions and short interruptions. A return after at least ten minutes begins a new session.
+Text problems open in a dedicated workspace with an answer editor, Python scratchpad and Ask. A related coding problem links directly to its follow-up. **Check answer** submits the response to GPT-6.2 Sol at medium reasoning effort. A correct answer gets a confirmation. A partial or incorrect answer gets one question to guide the next attempt. Firestore keeps the submitted answer and feedback on the signed-in account. Reopening the same answer reuses its grade. Coding XP comes from passing the automated cases.
+
+The problem timer shows active time. Open it to see sessions and short interruptions. A return after at least ten minutes begins a new session. The account menu includes **Appearance** with System, Light and Dark options.
 
 Ask saves conversations to the signed-in account. Each exercise and written question has its own history. Other pages share a general conversation. Asking about a failed run attaches that run's code and result. New starts a separate thread, and History reopens earlier threads.
 
-Paper practice offers a separate three-hour sitting for each year. A sitting saves the three programs and the written answers, locks Ask, and freezes answers on hand-in or expiry. The official mark scheme is available for self-marking afterwards.
+In Curriculum, **Paper practice** opens the archive at `/curriculum/papers`. Each year has a separate three-hour sitting at `/curriculum/papers/sit/[year]`. A sitting saves the three programs and the written answers, locks Ask, and freezes answers on hand-in or expiry. After the sitting, students can check each submitted text answer with GPT-6.2 Sol at medium reasoning effort. They enter their official marks separately using the mark scheme.
 
 The first accepted submission for each exercise earns 1 XP. Two new solves on a local date qualify the day for the streak. The third earns 1 bonus XP. A Monday–Sunday week qualifies when it contains a qualifying day.
 
 ## Activity and recommendations
 
-The student site records signed-in practice activity, including time on screen, editor changes, run and submission outcomes, time in Ask, and interruptions. Students can record a reason when they return or skip the question. Optional reminders use browser notifications. The supervisor report reads counts and durations. Quiet time with the editor open is an estimate of thinking time. Activity records exclude source code, chat text, individual keystrokes and other sites visited.
+The student site records signed-in practice activity, including time on screen, editor changes, run and submission outcomes, time in Ask, and interruptions. Students can record a reason when they return or skip the question. The supervisor report distinguishes typing from other time spent in the workspace. Activity records exclude source code, chat text, individual keystrokes and other sites visited.
 
-Each signed-in submission schedules a Vercel Workflow. It uses recent attempts, Ask conversations and recorded activity to select a suitable exercise with GPT-6.2 Sol at xhigh reasoning effort. Jobs and results are stored per attempt. The interface can show an immediate curriculum-based suggestion while the analysis runs.
+Students can enable reminders in the practice menu. An unplanned absence from an engaged problem schedules a Web Push after three minutes. Returning to BIO, taking a break or turning reminders off cancels it. A Vercel Workflow sleeps while the app is in the background. Firestore holds the device subscription and departure, and limits reminders to two per local day with at least thirty minutes between them. The scheduler drops absences older than ten minutes. The push provider has thirty seconds to deliver a result after dispatch. On iPhone and iPad, install BIO on the Home Screen first. A browser notification timer provides a fallback when server push is unavailable.
+
+Only the student Vercel project needs `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, and a VAPID contact URI in `WEB_PUSH_SUBJECT`. Keep the production keypair stable across deploys. The authenticated subscription endpoint returns the public key.
+
+Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and verdicts, Ask conversations, and recorded activity to select an exercise with GPT-6.2 Sol at xhigh reasoning effort. Jobs and results are stored per attempt. The interface can show an immediate curriculum-based suggestion while the analysis runs.
 
 ## Develop
 
@@ -32,6 +38,8 @@ npm run build
 ```
 
 Run `npm test` with Chrome installed. The suite runs one test file at a time. To include the database and cross-device scenarios, set `FIRESTORE_EMULATOR_HOST` to a running loopback Firestore emulator. The live model comparison is enabled separately with `BIO_LIVE_RECOMMENDATION=1` and the LLM Auth settings.
+
+Run `node scripts/check-text-grading.mjs` with the scoped LLM Auth credentials to exercise the grader and written Ask against the real subscription. Set `BIO_LIVE_TEXT_GRADING=1` with the loopback emulator and credentials to include real submissions through the browser UI in the test suite.
 
 SvelteKit routes live in `src/routes`. Shared UI, curriculum, Python runner and server integrations live in `src/lib`. The background job entry point is in `src/workflows`. Test scripts in `scripts` cover scoring, the browser editor, Ask, paper sittings, recommendations, activity and supervisor access. Firestore integration tests use the official emulator.
 

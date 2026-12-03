@@ -1,6 +1,5 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Timer from '@lucide/svelte/icons/timer';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
@@ -21,7 +20,7 @@
 		<h2 id={`paper-title-${paper.year}`}>{paper.year}</h2>
 		<div class="documents">
 			{#if !lock.active || sitting}
-				<a class="sit" href={`/papers/sit/${paper.year}`} aria-label={`${sitting ? 'Resume' : 'Start'} ${paper.year} timed paper`}>
+				<a class="sit" href={`/curriculum/papers/sit/${paper.year}`} aria-label={`${sitting ? 'Resume' : 'Start'} ${paper.year} timed paper`}>
 					<Timer size={16} aria-hidden="true" /> {sitting ? 'Resume paper' : 'Start paper'}
 				</a>
 			{/if}
@@ -29,10 +28,6 @@
 				<FileText size={16} aria-hidden="true" />
 				Question paper
 			</a>
-			{#if !sitting}<a href={`/papers/sit/${paper.year}/scheme`} target="_blank" rel="noopener noreferrer" aria-label={`${paper.year} mark scheme (PDF, opens in a new tab)`}>
-				<ClipboardCheck size={16} aria-hidden="true" />
-				Mark scheme
-			</a>{/if}
 		</div>
 	</div>
 

@@ -12,9 +12,9 @@ export function returnPath(value: string | null, origin: string) {
 export function learnerReturnTo(value: string | null, origin: string) {
 	const target = returnPath(value, origin);
 	const { pathname } = new URL(target, origin);
-	const learnerPage = ['/', '/curriculum', '/progress', '/papers'].includes(pathname)
+	const learnerPage = ['/', '/curriculum', '/progress', '/curriculum/papers'].includes(pathname)
 		|| /^\/(?:practice|text)\/[\w-]+\/?$/.test(pathname)
-		|| /^\/papers\/sit\/\d{4}\/?$/.test(pathname);
+		|| /^\/curriculum\/papers\/sit\/\d{4}(?:\/scheme)?\/?$/.test(pathname);
 	return learnerPage ? target : '/';
 }
 

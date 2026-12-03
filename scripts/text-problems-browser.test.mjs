@@ -42,15 +42,15 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
   await t.test('legacy links retain their source, and coding follow-ups return to the originating exercise', async () => {
     const {page, visit, context} = await app.session('text-navigation', {width:390,height:844});
     try {
-      await visit('/papers?written=' + partB + '#paper-2022');
+      await visit('/curriculum/papers?written=' + partB + '#paper-2022');
       await follow(page, '/text/' + partB);
       await page.getByRole('button', {name:'Write an answer'}).click();
       await answer(page).waitFor();
       await page.getByRole('button', {name:'Question', exact:true}).click();
       const paperBack = page.getByRole('link').filter({hasText:/2022 paper/i});
-      assert.equal(await paperBack.getAttribute('href'), '/papers#paper-2022');
+      assert.equal(await paperBack.getAttribute('href'), '/curriculum/papers#paper-2022');
       await paperBack.click();
-      await follow(page, '/papers');
+      await follow(page, '/curriculum/papers');
       assert.equal(new URL(page.url()).hash, '#paper-2022');
 
       await visit('/curriculum?topic=scan-input&written=' + partB);
@@ -148,7 +148,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
     const account = 'text-exam-' + randomUUID();
     const {page, visit, context} = await app.session(account);
     try {
-      await visit('/papers/sit/2022');
+      await visit('/curriculum/papers/sit/2022');
       await page.getByRole('button', {name:'Start paper'}).click();
       await page.getByRole('timer').waitFor();
       const elsewhere = await context.newPage();
@@ -159,7 +159,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
       const headers = {'x-ask-account':account};
       assert.equal((await context.request.get('/api/ask/threads?scope=written/paper-2023-q1b', {headers})).status(),423);
       await elsewhere.goto('/text/' + partB);
-      await follow(elsewhere,'/papers/sit/2022');
+      await follow(elsewhere,'/curriculum/papers/sit/2022');
       await elsewhere.getByRole('timer').waitFor();
       assert.equal(await elsewhere.getByRole('link', {name:'Official mark scheme'}).count(),0);
     } finally { await context.close(); }

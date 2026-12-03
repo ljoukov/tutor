@@ -223,7 +223,7 @@ test('saved Ask conversations', async (t) => {
   await t.test('each official written part opens its own restorable conversation', async () => {
     const { page, visit, reload } = await app.session('jo');
     const chat = ask(page);
-    await visit('/papers#paper-2022');
+    await visit('/curriculum/papers#paper-2022');
     const question = page.locator('#paper-2022 li').filter({has:page.getByRole('link',{name:/^Q1 /})}).first();
     await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(b)',includeHidden:true})}).locator('summary').click();
     await question.getByRole('link', {name:'Open 2022 Q1(b)'}).click();
@@ -268,7 +268,7 @@ test('saved Ask conversations', async (t) => {
     assert.equal(await page.getByRole('textbox', {name:'Your answer'}).inputValue(), written);
     await chat.close();
     const partC = question.getByRole('link', {name:'Open 2022 Q1(c)'});
-    await visit('/papers#paper-2022');
+    await visit('/curriculum/papers#paper-2022');
     if (!(await partC.isVisible())) {
       await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(c)',includeHidden:true})}).locator('summary').click();
     }

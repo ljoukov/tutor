@@ -1,4 +1,4 @@
-import { courseLessons, courseStages } from '#lib/curriculum/course.ts';
+import { courseLessons, courseStages } from '#lib/curriculum/topics.ts';
 import { practiceSequence } from '#lib/curriculum/sequence.js';
 import { findQuestion, papers, questions } from '#lib/curriculum/index.ts';
 import type { TutorPracticeRequest } from '#lib/tutor/protocol.ts';
@@ -28,8 +28,8 @@ export function siteContext(request: TutorPracticeRequest) {
     currentPage: request.page,
     sections: {
       Practice: 'Resume the next Python exercise.',
-      Curriculum: 'Topics arranged by difficulty, written exercises, and a searchable Python, LeetCode and Codeforces exercise library.',
-      'Paper practice': `Official question papers and mark schemes, ${papers[0].year}–${papers.at(-1)?.year}. Choose a year, question and written part, or take the three-hour paper with Ask closed until you finish.`,
+      Curriculum: 'Topics arranged by difficulty, text problems, a searchable Python, LeetCode and Codeforces exercise library, and Paper practice.',
+      'Paper practice': `Open Curriculum and choose Paper practice for the ${papers[0].year}–${papers.at(-1)?.year} question papers. Choose a year, question and written part, or take the three-hour paper with Ask closed until you finish. Its official mark scheme opens once you hand in or the sitting expires.`,
       Progress: 'Day streak, week streak, XP, submissions and results by question type.'
     },
     conversations: 'Ask saves messages to the signed-in account. Each Python or written problem has separate conversations. Other pages share one general history. New starts a conversation, History reopens one, and closing the panel keeps it. An unsent draft stays on this device.',

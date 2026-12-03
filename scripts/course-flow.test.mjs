@@ -8,7 +8,7 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   const load = (file) => vite.ssrLoadModule('/src/lib/' + file + '.ts');
   const [{ courseLessons }, { questions, findQuestion }, { practiceSequence }, { siteContext },
     { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, ...modules] = await Promise.all([
-    load('curriculum/course'), load('curriculum/index'), load('curriculum/sequence'), load('server/ask-site'),
+    load('curriculum/topics'), load('curriculum/index'), load('curriculum/sequence'), load('server/ask-site'),
     load('server/paper-questions'), load('curriculum/written'), load('curriculum/platform-steps'), ...['foundation','simulation','search','counting'].map((name) => load('curriculum/' + name + '-steps'))
   ]);
   const ids = questions.map(({ id }) => id);
@@ -79,7 +79,7 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
       for (const p of q.parts) {
         const subject = findWrittenSubject('paper-' + year + '-' + p.id);
         assert.equal(p.prompt,subject?.prompt,year + ' ' + p.id);
-        assert.ok(subject?.answer && subject.markScheme,year + ' ' + p.id);
+        assert.ok(subject?.answer,year + ' ' + p.id);
         assert.ok(textProblemContext(subject)?.rules,year + ' ' + p.id + ' needs its own rules');
         assert.ok(!Object.hasOwn(p, 'answer') && !Object.hasOwn(p, 'markScheme'));
         assert.equal(p.marks,subject.marks);

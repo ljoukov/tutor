@@ -93,6 +93,52 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
     } finally { await context.close(); }
   });
 
+  await t.test('phone profile appearance follows the system, persists overrides and restores keyboard focus', async () => {
+    const { context, page, visit, reload } = await app.session('appearance', { width: 320, height: 700 });
+    try {
+      const account = page.getByLabel('Account for appearance', { exact: true });
+      const appearance = page.locator('summary[aria-label="Appearance"]');
+      const radio = (name) => page.getByRole('radio', { name, exact: true });
+      const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+      await page.emulateMedia({ colorScheme: 'light' });
+      await visit('/progress');
+      assert.equal(await appearance.count(), 1);
+      assert.equal(await appearance.isVisible(), false);
+      const light = await background();
+      await account.click();
+      await appearance.click();
+      assert.equal(await radio('System').isChecked(), true);
+      const bounds = await appearance.locator('..').boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+      await radio('System').focus();
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await radio('Light').isChecked(), true);
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await radio('Dark').isChecked(), true);
+      const dark = await background();
+      assert.notEqual(dark, light);
+      await page.keyboard.press('Escape');
+      assert.equal(await radio('Dark').isVisible(), false);
+      assert.equal(await appearance.evaluate((element) => element === document.activeElement), true);
+      await page.keyboard.press('Escape');
+      assert.equal(await appearance.isVisible(), false);
+      assert.equal(await account.evaluate((element) => element === document.activeElement), true);
+      await reload();
+      assert.equal(await background(), dark);
+      await account.click();
+      await appearance.click();
+      assert.equal(await radio('Dark').isChecked(), true);
+      await appearance.locator('..').getByText('System', { exact: true }).click();
+      assert.equal(await background(), light);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      assert.equal(await background(), dark);
+      await page.touchscreen.tap(5, 640);
+      assert.equal(await appearance.isVisible(), false);
+      await account.click();
+      assert.equal(await radio('System').isVisible(), false);
+    } finally { await context.close(); }
+  });
+
   await t.test('a verified new account gets its original deep link; signing out closes both browser tabs', async () => {
     const { state, flow } = await begin(destination);
     const response = await get('/auth/continue?' + new URLSearchParams({ state, code: 'test' }), flow);
@@ -139,9 +185,10 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
     assert.equal(new URL(other.url()).searchParams.get('returnTo'), '/progress');
     await first.getByRole('link', { name: 'Continue', exact: true }).click();
     await first.getByRole('link', { name: 'Continue with Google' }).waitFor();
-    await first.goBack();
-    await first.goBack();
-    await first.getByRole('link', { name: /Continue/ }).waitFor();
+    await first.evaluate(() => history.back());
+    await first.getByRole('heading', { name: /see you later/i }).waitFor();
+    await first.evaluate(() => history.back());
+    await first.getByRole('link', { name: 'Continue with Google' }).waitFor();
     assert.equal(await first.getByRole('navigation', { name: 'Main navigation' }).count(), 0);
   });
 });

@@ -2,14 +2,14 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { Walkthrough } from '#lib/curriculum/walkthroughs.js';
-  let { example, ready }: { example: Walkthrough; ready: boolean } = $props();
+  let { example, ready = false, previewHref }: { example: Walkthrough; ready?: boolean; previewHref?: string } = $props();
   let step = $state(0);
 </script>
 
-<figure>
+<figure id="worked-example" class:preview={!!previewHref}>
   <figcaption>
     <span>Worked example</span>
-    <strong>{example.title}</strong>
+    <strong>{#if previewHref}<a href={previewHref}>{example.title} <ChevronRight size={16} aria-hidden="true" /></a>{:else}{example.title}{/if}</strong>
     <p>{example.rule}</p>
   </figcaption>
   <ol aria-label="Worked steps">
@@ -17,19 +17,24 @@
       <li class:current={index === step}>
         <span class="label">{label}</span>
         <code>{state}</code>
-        <p>{explanation}</p>
+        {#if !previewHref}<p>{explanation}</p>{/if}
       </li>
     {/each}
   </ol>
-  <div class="step-controls">
+  {#if !previewHref}<div class="step-controls">
     <button type="button" aria-label="Previous step" disabled={!ready || step === 0} onclick={() => step--}><ChevronLeft size={17} aria-hidden="true" /></button>
     <span aria-live="polite">Step {step + 1} of {example.frames.length}<span class="sr-only"> · {example.frames[step][0]}</span></span>
     <button type="button" disabled={!ready || step === example.frames.length - 1} onclick={() => step++}>Next step <ChevronRight size={16} aria-hidden="true" /></button>
-  </div>
+  </div>{/if}
 </figure>
 
 <style>
   figure { min-width: 0; padding: .85rem 1rem 1rem; margin: .52rem 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: .48rem; }
+  figure { scroll-margin-top: 5rem; }
+  figure.preview { margin-top: 1.75rem; padding: 1.1rem 1.25rem; }
+  figcaption a { color: inherit; text-decoration: none; }
+  figcaption a:hover { text-decoration: underline; text-underline-offset: .18em; }
+  figcaption a :global(svg) { vertical-align: middle; color: var(--muted); }
   figcaption > span { display: block; color: var(--link); font-size: .76rem; font-weight: 650; }
   figcaption strong { display: block; font-size: 1.12rem; margin-top: .22rem; letter-spacing: -.016em; }
   figcaption p { margin-top: .32rem; font-size: .91rem; line-height: 1.45; }

@@ -5,6 +5,7 @@ export interface NextProblemRecommendation {
   questionId: string;
   reason: string;
   basedOnAttemptId: string;
+  basedOnTextAt?: string;
 }
 interface RecommendationResponse {
   recommendation: NextProblemRecommendation | null;
@@ -48,7 +49,8 @@ export function createRecommendations() {
         if (!response.ok) throw new Error();
         const { recommendation, pending }: RecommendationResponse = await response.json();
         if (active.signal.aborted) return;
-        current = recommendation;
+        // A pending revision still carries the previous result until its worker finishes.
+        current = pending ? null : recommendation;
         again = pending || Boolean(attemptId && recommendation?.basedOnAttemptId !== attemptId);
       } catch {
         again = Boolean(attemptId);

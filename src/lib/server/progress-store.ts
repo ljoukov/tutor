@@ -1,6 +1,6 @@
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
 import { getFirestore, learnerDocument } from './firestore.js';
-import { analysisJobDocument, recommendationDocument, recommendationJobKey, type RecommendationState } from './recommendation-store.js';
+import { analysisJobDocument, enqueuePracticeAnalysis, recommendationJobKey } from './recommendation-store.js';
 export { isFirestoreConfigured as isProgressConfigured } from './firestore.js';
 
 export async function readProgress(learnerId: string): Promise<ProgressMap> {
@@ -45,10 +45,8 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promi
 	const event = learner.collection('attempts').doc(attempt.attemptId);
 	return db.runTransaction(async (transaction) => {
 		const key = recommendationJobKey(learnerId);
-		const current = recommendationDocument(db, key);
 		const job = analysisJobDocument(db, key, attempt.attemptId);
-		const [saved, record, header, queued] = await transaction.getAll(event, summary, current, job);
-		const state = header.data() as RecommendationState | undefined;
+		const [saved, record, queued] = await transaction.getAll(event, summary, job);
 		let previous = record.data() as QuestionProgress | undefined;
 		if (saved.exists) {
 			if (!previous || saved.get('questionId') !== attempt.questionId) {
@@ -62,24 +60,8 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promi
 			for (const doc of history.docs) firstSolved = earliestSolve(firstSolved, doc.data() as PracticeAttempt);
 			if (firstSolved) previous = { ...previous, firstSolved };
 		}
-		// Each distinct attempt gets its own durable work item. Only the newest
-		// recorded attempt is allowed to publish the account's visible recommendation.
 		const submitted = saved.exists ? saved.data() as PracticeAttempt : attempt;
-		const latest = state?.latest ?? (await transaction.get(learner.collection('attempts')
-			.orderBy('recordedAt', 'desc').limit(1))).docs[0]?.data() as PracticeAttempt | undefined;
-		const newer = !latest || submitted.recordedAt > latest.recordedAt ||
-			(submitted.recordedAt === latest.recordedAt && submitted.attemptId >= latest.attemptId);
-		const newJob = (item: PracticeAttempt) => ({
-			account: learnerId, key, revision: item.attemptId, attempt: item, pending: true,
-			recoverAfter: 0, workLease: null, workUntil: 0, dispatchLease: null, failures: 0
-		});
-		transaction.create(job, newJob(submitted));
-		if (newer || !state) {
-			const anchor = newer ? submitted : latest!;
-			transaction.set(current, { revision: anchor.attemptId, latest: anchor, pending: true }, { merge: true });
-			// Upgrade a legacy account when its first newly received item is old offline history.
-			if (!newer) transaction.create(analysisJobDocument(db, key, anchor.attemptId), newJob(anchor));
-		}
+		await enqueuePracticeAnalysis(transaction, learner, learnerId, submitted);
 		if (saved.exists) return previous!;
 		const next = addAttempt(previous, submitted);
 		transaction.create(event, submitted);

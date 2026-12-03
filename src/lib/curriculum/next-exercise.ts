@@ -10,7 +10,10 @@ export function chooseNextExercise(
     b.recordedAt.localeCompare(a.recordedAt) || b.attemptId.localeCompare(a.attemptId))[0];
   const solved = new Set(records.filter((record) => record.solved).map((record) => record.latest.questionId));
   const allSolved = practiceSequence.every(({ question }) => solved.has(question.id));
-  const suggested = recommendation && prior?.attemptId === recommendation.basedOnAttemptId
+  const textDate = recommendation?.basedOnTextAt;
+  const latestText = !submitted && textDate && (!prior || textDate > prior.recordedAt ||
+    (textDate === prior.recordedAt && recommendation!.basedOnAttemptId >= prior.attemptId));
+  const suggested = recommendation && (latestText || prior?.attemptId === recommendation.basedOnAttemptId)
     ? practiceSequence.find(({ question }) => question.id === recommendation.questionId &&
       (allSolved || (!solved.has(question.id) && question.id !== submitted?.questionId)))
     : undefined;

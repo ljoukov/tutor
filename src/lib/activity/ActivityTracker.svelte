@@ -12,7 +12,7 @@
     if (data.year) return 'paper-' + data.year;
     switch (page.route.id) {
       case '/curriculum': return 'curriculum';
-      case '/papers': return 'papers';
+      case '/curriculum/papers': return 'papers';
       case '/progress': return 'progress';
       default: return 'home';
     }

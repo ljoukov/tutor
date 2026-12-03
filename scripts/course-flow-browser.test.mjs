@@ -16,10 +16,18 @@ const pickPart = (page, q, p) => page.getByRole('button', { name: 'Q' + q + '(' 
 const responseBox = (page, q, p = 'b') => page.getByRole('textbox', { name: 'Q' + q + '(' + p + ')', exact: true });
 
 async function startPaper(page, year) {
-  await page.goto('/papers');
+  await page.goto('/curriculum');
+  const navigation = page.getByRole('navigation', { name:'Main navigation' });
+  assert.equal(await navigation.getByRole('link', { name:'Paper practice' }).count(), 0);
+  await page.getByRole('main').getByRole('link', { name:'Paper practice', exact:true }).click();
+  await page.getByRole('heading', { name:'Paper practice', exact:true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/curriculum/papers');
+  assert.equal(await navigation.getByRole('link', { name:'Curriculum' }).getAttribute('aria-current'), 'page');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('link', { name: 'Start ' + year + ' timed paper' }).click();
   await page.getByRole('button', { name: 'Start paper' }).click();
   await editor(page).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/curriculum/papers/sit/' + year);
   assert.match(await page.getByRole('timer').innerText(), /(?:03:00:00|02:59:\d\d)/);
   await askButton(page).waitFor({ state: 'hidden' });
   assert.equal(await page.getByRole('link', { name: /mark scheme/i }).count(), 0);
@@ -138,14 +146,28 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
         assert.equal(await responseBox(page, q).inputValue(), 'answer for question ' + q);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.equal(await page.getByRole('button', {name:'Check answer', exact:true}).count(), 0);
+      let graded = false;
+      const feedback = {verdict:'partial', feedback:'Which step supports your conclusion?'};
+      await context.route('**/api/papers/feedback*', async route => {
+        if (route.request().method() === 'POST') {
+          assert.deepEqual(route.request().postDataJSON(), {id, part:'q3b'});
+          graded = true;
+        }
+        await route.fulfill({json:{grade:graded ? feedback : null}});
+      });
       await handIn(page);
       await askButton(home).waitFor();
+      await page.getByRole('button', {name:'Check answer',exact:true}).click();
+      await page.getByText(feedback.feedback,{exact:true}).waitFor();
+      assert.equal(await mark(page).inputValue(), '');
       await mark(page).fill('2');
       await mark(page).press('Tab');
       await page.getByText('2 / 100', { exact: true }).waitFor();
       await page.reload();
       await mark(page).waitFor();
       assert.equal(await mark(page).inputValue(), '2');
+      await page.getByText('Partly correct',{exact:true}).waitFor();
       await page.getByRole('group', { name: 'Submitted answer for question 3(b)' }).getByText('answer for question 3').waitFor();
       await page.getByRole('button', { name: 'Start another sitting' }).click();
       await editor(page).waitFor();
@@ -208,7 +230,10 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       assert.equal(await answer.isVisible(), false);
       assert.equal(await editor(scratch).innerText(), scratchCode);
       assert.equal(await scratch.getByLabel('Standard input').inputValue(), '7');
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const overflow = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth,
+        outside: [...document.querySelectorAll('body *')].filter((node) => node.getBoundingClientRect().right > innerWidth + 1)
+          .slice(0, 12).map((node) => node.tagName + '.' + node.className) }));
+      assert.ok(overflow.width <= overflow.viewport, JSON.stringify(overflow));
       await pickPart(page, 1, 'a');
       await editor(page).waitFor();
       assert.equal(await editor(page).innerText(), submitted);
@@ -294,7 +319,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       const { sitting } = await timedOut.json();
       assert.equal(sitting.finishedAt, deadline);
       assert.equal(sitting.answers.q1b, undefined);
-      await page.goto('/papers/sit/2025?attempt=' + nextId);
+      await page.goto('/curriculum/papers/sit/2025?attempt=' + nextId);
       await page.getByText('Time is up', { exact: true }).waitFor();
       assert.equal(await editor(page).count(), 0);
     } finally { await Promise.all([context.close(), otherDevice.close()]); }
