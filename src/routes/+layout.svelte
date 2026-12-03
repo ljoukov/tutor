@@ -7,19 +7,23 @@
   import { onMount } from 'svelte';
   import AppHeader from '#lib/components/AppHeader.svelte';
   import { provideProgress } from '#lib/progress/context.svelte.ts';
+  import type { LayoutProps } from './$types';
 
-  let { children } = $props();
+  let { children, data }: LayoutProps = $props();
   const practice = provideProgress();
-  onMount(practice.start);
+  onMount(() => {
+    practice.setAccount(data.user?.id ?? null);
+    return practice.start();
+  });
+  $effect(() => practice.setAccount(data.user?.id ?? null));
 </script>
 
 <svelte:head>
   <meta name="description" content="Practise Python for Round One of the British Informatics Olympiad." />
-  <meta name="theme-color" content="#f5f5ed" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 </svelte:head>
 
-<AppHeader />
+<AppHeader user={data.user} authConfigured={data.authConfigured} />
 <main id="main-content" tabindex="-1">
   {@render children()}
 </main>

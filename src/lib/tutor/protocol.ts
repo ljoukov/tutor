@@ -1,4 +1,4 @@
-export type TutorAction = 'hint' | 'ask' | 'unlock';
+export type TutorAction = 'hint' | 'ask';
 
 export interface TutorMessage {
 	role: 'user' | 'assistant';
@@ -6,7 +6,7 @@ export interface TutorMessage {
 }
 
 export interface TutorPracticeRequest {
-	action: 'hint' | 'ask';
+	action: TutorAction;
 	questionId: string;
 	text?: string;
 	code?: string;
@@ -15,14 +15,14 @@ export interface TutorPracticeRequest {
 	history?: TutorMessage[];
 }
 
-export type TutorRequest = TutorPracticeRequest | { action: 'unlock'; code: string };
-
-export type TutorResponse = { kind: 'hint' | 'answer'; text: string } | { kind: 'unlocked' };
+export type TutorResponse = { kind: 'hint' | 'answer'; text: string };
+export type TutorAccessProblem = 'sign-in-required' | 'unconfigured';
 
 export interface TutorStatus {
-	status: 'ready' | 'locked' | 'unconfigured';
+	status: 'ready' | TutorAccessProblem;
 }
 
 export interface TutorError {
 	message: string;
+	access?: TutorAccessProblem;
 }

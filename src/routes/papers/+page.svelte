@@ -73,8 +73,8 @@
 	}
 
 	.year-index a:hover {
-		border-color: var(--leaf);
-		background: var(--lime);
+		border-color: var(--accent);
+		background: var(--hover);
 	}
 
 	.papers {

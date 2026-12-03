@@ -1,27 +1,72 @@
 :root {
+  color-scheme: light dark;
   font-family: 'Instrument Sans Variable', sans-serif;
   --display: 'Newsreader Variable', Georgia, serif;
   --mono: 'IBM Plex Mono', monospace;
-  --paper: #f5f5ed;
-  --panel: #fcfcf7;
-  --ink: #1a2821;
-  --muted: #536159;
-  --line: #d9dfd2;
-  --forest: #1c3529;
-  --leaf: #396446;
-  --lime: #d9ed9e;
+  --paper: light-dark(#f5f1eb, #11171c);
+  --panel: light-dark(#fffdf9, #192129);
+  --ink: light-dark(#242b30, #e1ded3);
+  --muted: light-dark(#506069, #9aa9b1);
+  --line: light-dark(#d5cec5, #33414b);
+  --hover: light-dark(#f0e8de, #232e37);
+  --soft: light-dark(#ebe3d8, #25323c);
+  --accent: light-dark(#e6b395, #e5b394);
+  --on-accent: #28201c;
+  --accent-hover: light-dark(#e2a683, #f1c3a6);
+  --link: light-dark(#82482e, #eab89b);
+  --blue: light-dark(#285968, #a4c7d7);
+  --blue-soft: light-dark(#e3edf0, #283d46);
+  --sage: light-dark(#416742, #a9c8a3);
+  --sage-soft: light-dark(#e6ede1, #293a34);
+  --amber: light-dark(#785224, #e7b987);
+  --amber-soft: light-dark(#f2e5d2, #3b3027);
+  --hero: light-dark(#eee5db, #151d25);
+  --hero-ink: var(--ink);
+  --hero-muted: var(--muted);
+  --hero-line: var(--line);
+  --hero-panel: light-dark(#f8f2e9, #192129);
+  --hero-grid: light-dark(#ece4d9, #212c35);
+  --hero-grid-line: light-dark(#d9cbbd, #34424e);
+  --hero-grid-ink: var(--ink);
+  --progress-track: light-dark(#e4dbd0, #34404a);
+  --shadow: 0 .5rem 1.25rem light-dark(#402b1b20, #0006);
+  --workspace: light-dark(#f0f0ef, #222220);
+  --editor-bg: light-dark(#ffffff, #222220);
+  --editor-panel: light-dark(#ffffff, #2a2a27);
+  --editor-toolbar: light-dark(#f7f7f7, #2f302b);
+  --editor-active: light-dark(#edf3f7, #34352f);
+  --editor-line: light-dark(#d9d9d8, #48483e);
+  --editor-ink: light-dark(#222326, #ded9c9);
+  --editor-muted: light-dark(#575c60, #aaa89b);
+  --editor-comment: light-dark(#565e63, #a7a598);
+  --editor-keyword: light-dark(#1748a0, #c4b7d8);
+  --editor-function: light-dark(#265f94, #a7cad8);
+  --editor-number: light-dark(#79511d, #e4c895);
+  --editor-string: light-dark(#306541, #b5c99a);
+  --editor-focus: light-dark(#2a66aa, #b2cda2);
+  --editor-success: light-dark(#dcebdd, #a9c9a4);
+  --editor-success-hover: light-dark(#cde2ce, #bcd8b5);
+  --editor-on-success: #253e2b;
+  --editor-pass: light-dark(#256641, #a9c9a4);
+  --editor-error: light-dark(#9a3e37, #edb7a6);
+  --editor-error-bg: light-dark(#fbefee, #40312c);
+  --editor-selection: light-dark(#dbeafe, #42483c);
+  --editor-student: light-dark(#e6f1e9, #363c32);
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
+main:has(.practice-frame) { background: var(--workspace); min-height: calc(100dvh - 69px); }
 button, input, select, textarea { font: inherit; }
 button, select { cursor: pointer; }
 a { color: inherit; }
 a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 2px solid #588345; outline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
 h1, h2, h3, p { margin: 0; }
 h1, h2 { font-family: var(--display); font-weight: 520; }
 h1 { font-size: clamp(2.7rem, 6vw, 5rem); line-height: .97; letter-spacing: -.045em; }
@@ -34,9 +79,9 @@ h2 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1; letter-spacing: -.035em;
   min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink); border-radius: .42rem; font-weight: 650; text-decoration: none;
 }
-.button:hover { background: #edf0e4; border-color: #adbba8; }
-.button.primary { background: var(--forest); border-color: var(--forest); color: white; }
-.button.primary:hover { background: var(--leaf); }
+.button:hover { background: var(--hover); border-color: var(--link); }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .skip-link { position: fixed; top: .75rem; left: 1rem; z-index: 40; transform: translateY(-160%); }
 .skip-link:focus { transform: translateY(0); }
 @media (prefers-reduced-motion: reduce) {

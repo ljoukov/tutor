@@ -23,7 +23,7 @@
 
 	<ol aria-label={`${paper.year} questions`} role="list">
 		{#each paper.questions as question (question.number)}
-			<li>
+			<li data-track={question.number}>
 				<a
 					class="question"
 					href={paperReference(paper.year, `Q${question.number}`).url}
@@ -52,7 +52,7 @@
 
 	article:target .paper-year h2 {
 		text-decoration: underline;
-		text-decoration-color: var(--leaf);
+		text-decoration-color: var(--accent);
 		text-decoration-thickness: 2px;
 		text-underline-offset: 0.2em;
 	}
@@ -75,7 +75,7 @@
 		align-items: center;
 		gap: 0.38rem;
 		min-height: 2.125rem;
-		color: var(--leaf);
+		color: var(--link);
 		font-size: 0.875rem;
 		font-weight: 650;
 		text-underline-offset: 0.2em;
@@ -114,8 +114,12 @@
 		text-decoration: underline;
 	}
 
+	li[data-track='1'] { --track-ink: var(--blue); }
+	li[data-track='2'] { --track-ink: var(--sage); }
+	li[data-track='3'] { --track-ink: var(--amber); }
+
 	.question-number {
-		color: var(--leaf);
+		color: var(--track-ink, var(--ink));
 		font: 500 0.81rem/1.2 var(--mono);
 		letter-spacing: 0.02em;
 	}

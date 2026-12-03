@@ -73,30 +73,31 @@
 
 <style>
   .dashboard { padding-top: clamp(1rem, 3.7vw, 2.75rem); }
-  .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 35%); gap: clamp(1.8rem, 7vw, 7rem); align-items: center; padding: clamp(1.4rem, 5vw, 3.65rem); background: var(--forest); color: #fafbf1; border-radius: .65rem; }
-  .intro .eyebrow { color: #ccdfaf; margin-bottom: 1.15rem; }
+  .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 35%); gap: clamp(1.8rem, 7vw, 7rem); align-items: center; padding: clamp(1.4rem, 5vw, 3.65rem); background: var(--hero); color: var(--hero-ink); border: 1px solid var(--hero-line); border-radius: .65rem; }
+  .intro .eyebrow { display: flex; align-items: center; gap: .65rem; color: var(--hero-muted); margin-bottom: 1.15rem; }
+  .intro .eyebrow::before { content: ''; flex: 0 0 1.25rem; height: 1px; background: var(--accent); }
   .intro h1 { font-size: clamp(3rem, 7.7vw, 6.2rem); }
-  .subtitle { max-width: 37ch; color: #e1ebd8; line-height: 1.55; margin-top: .9rem; font-size: 1.08rem; }
+  .subtitle { max-width: 37ch; color: var(--hero-muted); line-height: 1.55; margin-top: .9rem; font-size: 1.08rem; }
   .hero-actions { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; margin-top: 1.5rem; }
-  .start { background: var(--lime); color: #203327; border-color: transparent; }
-  .start:hover { background: #eef5c7; border-color: transparent; }
-  .plan-link { display: inline-flex; align-items: center; gap: .25rem; font-size: .91rem; color: white; text-decoration-thickness: 1px; text-underline-offset: .25em; }
-  .hero-curriculum { --grid-ink: #e0ead9; --grid-line: #56715c; --grid-base: #294737; padding: clamp(.85rem, 2vw, 1.35rem); border: 1px solid #597261; border-radius: .48rem; background: #233f30; }
-  .grid-header { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .8rem; color: #e7eddc; font-weight: 620; }
+  .start { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .start:hover { background: var(--accent-hover); border-color: transparent; }
+  .plan-link { display: inline-flex; align-items: center; gap: .25rem; font-size: .91rem; color: var(--hero-ink); text-decoration-thickness: 1px; text-underline-offset: .25em; }
+  .hero-curriculum { --grid-ink: var(--hero-grid-ink); --grid-line: var(--hero-grid-line); --grid-base: var(--hero-grid); padding: clamp(.85rem, 2vw, 1.35rem); border: 1px solid var(--hero-line); border-radius: .48rem; background: var(--hero-panel); }
+  .grid-header { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .8rem; color: var(--hero-ink); font-weight: 620; }
   .dashboard-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(236px, .39fr); gap: clamp(1.5rem, 4vw, 3rem); margin-top: clamp(1.8rem, 4vw, 3.4rem); }
   .section-head { display: flex; justify-content: space-between; gap: 1rem; align-items: end; margin-bottom: .8rem; }
   .section-head .eyebrow { margin-bottom: .35rem; }
   .problem-list { border-top: 1px solid var(--line); }
   .overview { align-self: start; background: var(--panel); border: 1px solid var(--line); border-radius: .55rem; padding: 1.15rem; }
-  .summary-heading { display: flex; align-items: center; gap: .5rem; color: var(--leaf); }
+  .summary-heading { display: flex; align-items: center; gap: .5rem; color: var(--sage); }
   .summary-heading h2 { color: var(--ink); font: 650 1rem 'Instrument Sans Variable', sans-serif; letter-spacing: normal; }
   .score { margin: .6rem 0 .25rem; display: flex; gap: .2rem; align-items: baseline; }
   .score strong { font: 520 3rem/1 var(--display); }
   .score span { color: var(--muted); font-size: .92rem; }
-  progress { display: block; width: 100%; height: .48rem; border: 0; border-radius: 2rem; background: #e7ebdf; accent-color: var(--leaf); }
-  progress::-webkit-progress-bar { background: #e7ebdf; border-radius: 2rem; }
-  progress::-webkit-progress-value { background: var(--leaf); border-radius: 2rem; }
-  .quick-link { display: flex; align-items: center; gap: .35rem; color: var(--leaf); margin-top: .85rem; font-size: .92rem; text-underline-offset: .22em; }
+  progress { display: block; width: 100%; height: .48rem; border: 0; border-radius: 2rem; background: var(--progress-track); accent-color: var(--sage); }
+  progress::-webkit-progress-bar { background: var(--progress-track); border-radius: 2rem; }
+  progress::-webkit-progress-value { background: var(--sage); border-radius: 2rem; }
+  .quick-link { display: flex; align-items: center; gap: .35rem; color: var(--link); margin-top: .85rem; font-size: .92rem; text-underline-offset: .22em; }
   .archive-link { display: flex; align-items: center; gap: .65rem; margin-top: 1.05rem; border-top: 1px solid var(--line); padding-top: .9rem; text-decoration: none; }
   .archive-link:hover strong { text-decoration: underline; }
   .archive-link small { display: block; color: var(--muted); margin-top: .14rem; }

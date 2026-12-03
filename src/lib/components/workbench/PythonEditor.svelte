@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { EditorView, basicSetup } from 'codemirror';
-  import { indentUnit } from '@codemirror/language';
+  import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
   import { python } from '@codemirror/lang-python';
-  import { oneDark } from '@codemirror/theme-one-dark';
+  import { tags } from '@lezer/highlight';
 
   let { code, onChange }: { code: string; onChange: (code: string) => void } = $props();
   let mount: HTMLDivElement;
@@ -13,14 +13,29 @@
     '&': { backgroundColor: 'var(--editor-bg)', color: 'var(--editor-ink)', height: '100%' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'var(--mono, monospace)', lineHeight: '1.65', overflow: 'auto' },
-    '.cm-content': { padding: '.75rem 0 1rem' },
+    '.cm-content': { padding: '.75rem 0 1rem', caretColor: 'var(--editor-focus)' },
     '.cm-line': { padding: '0 .85rem' },
     '.cm-gutters': { border: 'none', backgroundColor: 'var(--editor-bg)', color: 'var(--editor-muted)', minInlineSize: '2.7rem' },
     '.cm-gutterElement': { paddingInline: '.55rem' },
     '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--editor-active)' },
-    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--lime, #d9ed9e)' },
-    '.cm-matchingBracket': { backgroundColor: 'var(--editor-line)', outline: '1px solid var(--editor-muted)' }
-  }, { dark: true });
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--editor-focus)' },
+    '.cm-matchingBracket': { backgroundColor: 'var(--editor-line)', outline: '1px solid var(--editor-muted)' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
+    '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--editor-toolbar)', color: 'var(--editor-ink)', borderColor: 'var(--editor-line)' },
+    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--editor-selection)', color: 'var(--editor-ink)' },
+    '.cm-searchMatch, .cm-selectionMatch': { backgroundColor: 'var(--editor-selection)', outlineColor: 'var(--editor-focus)' },
+    '.cm-button, .cm-textfield': { color: 'var(--editor-ink)', background: 'var(--editor-panel)', borderColor: 'var(--editor-line)' },
+    '.cm-foldPlaceholder': { color: 'var(--editor-muted)', background: 'var(--editor-active)', borderColor: 'var(--editor-line)' }
+  });
+
+  const highlights = HighlightStyle.define([
+    { tag: [tags.keyword, tags.operatorKeyword], color: 'var(--editor-keyword)' },
+    { tag: [tags.function(tags.variableName), tags.standard(tags.name), tags.typeName], color: 'var(--editor-function)' },
+    { tag: [tags.number, tags.bool, tags.atom], color: 'var(--editor-number)' },
+    { tag: [tags.string, tags.escape], color: 'var(--editor-string)' },
+    { tag: [tags.comment, tags.meta], color: 'var(--editor-comment)' },
+    { tag: tags.invalid, color: 'var(--editor-error)' }
+  ]);
 
   onMount(() => {
     const editor = new EditorView({
@@ -30,7 +45,7 @@
         basicSetup,
         python(),
         indentUnit.of('    '),
-        oneDark,
+        syntaxHighlighting(highlights),
         theme,
         EditorView.contentAttributes.of({ 'aria-label': 'Python editor', spellcheck: 'false' }),
         EditorView.updateListener.of((update) => {

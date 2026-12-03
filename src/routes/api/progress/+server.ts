@@ -1,19 +1,21 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { findQuestion } from '#lib/curriculum/index.js';
-import type { PracticeAttempt } from '#lib/progress/model.js';
+import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.js';
 import { isProgressConfigured, readProgress, writeAttempt } from '#lib/server/progress-store.js';
-import { tutorAccessStatus } from '#lib/server/tutor-access.js';
 import type { RequestHandler } from './$types';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const noStore = { 'cache-control': 'private, no-store' };
 
-function denied(event: RequestEvent) {
-	const access = tutorAccessStatus(event);
-	if (access === 'unconfigured' || !isProgressConfigured()) {
-		return json({ error: 'unconfigured' }, { status: 503, headers: noStore });
+function identifyLearner({ locals, request }: RequestEvent): string | Response {
+	const learnerId = locals.user?.id;
+	if (!learnerId) return json({ error: 'signed_out' }, { status: 401, headers: noStore });
+	const expected = request.headers.get(progressAccountHeader);
+	if ((request.method === 'POST' || expected !== null) && expected !== learnerId) {
+		return json({ error: 'account_changed' }, { status: 409, headers: noStore });
 	}
-	if (access === 'locked') return json({ error: 'locked' }, { status: 401, headers: noStore });
+	if (!isProgressConfigured()) return json({ error: 'unconfigured' }, { status: 503, headers: noStore });
+	return learnerId;
 }
 
 function validAttempt(input: unknown): PracticeAttempt | undefined {
@@ -41,20 +43,20 @@ function storageError(error: unknown) {
 }
 
 export const GET: RequestHandler = async (event) => {
-	const rejection = denied(event);
-	if (rejection) return rejection;
+	const learner = identifyLearner(event);
+	if (learner instanceof Response) return learner;
 	try {
-		return json({ progress: await readProgress() }, { headers: noStore });
+		return json({ progress: await readProgress(learner) }, { headers: noStore });
 	} catch (error) {
 		return storageError(error);
 	}
 };
 
 export const POST: RequestHandler = async (event) => {
-	const rejection = denied(event);
-	if (rejection) return rejection;
 	const { request, url } = event;
 	if (request.headers.get('origin') !== url.origin) return json({ error: 'origin' }, { status: 403, headers: noStore });
+	const learner = identifyLearner(event);
+	if (learner instanceof Response) return learner;
 	if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
 		return json({ error: 'content_type' }, { status: 415, headers: noStore });
 	}
@@ -70,7 +72,7 @@ export const POST: RequestHandler = async (event) => {
 	}
 	if (!attempt) return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
 	try {
-		return json({ progress: await writeAttempt(attempt) }, { headers: noStore });
+		return json({ progress: await writeAttempt(learner, attempt) }, { headers: noStore });
 	} catch (error) {
 		return storageError(error);
 	}

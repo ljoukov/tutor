@@ -1,31 +1,34 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { coach, tutorConfigured } from '#lib/server/tutor.js';
-import { tutorAccessStatus, unlockTutor } from '#lib/server/tutor-access.js';
-import type { TutorError, TutorResponse, TutorStatus } from '#lib/tutor/protocol.js';
+import { tutorAccessStatus } from '#lib/server/tutor-access.js';
+import type { TutorAccessProblem, TutorError, TutorResponse, TutorStatus } from '#lib/tutor/protocol.js';
 import type { RequestHandler } from './$types';
 
 const maxBodyBytes = 64 * 1024;
-const requestSchema = z.union([
-	z.object({ action: z.literal('unlock'), code: z.string().min(1).max(160) }),
-	z.object({
-		action: z.enum(['hint', 'ask']),
-		questionId: z.string().trim().min(1).max(180),
-		text: z.string().trim().max(2000).optional(),
-		code: z.string().max(12_000).optional(),
-		runOutput: z.string().max(5000).optional(),
-		previousHint: z.string().max(500).optional(),
-		history: z.array(z.object({
-			role: z.enum(['user', 'assistant']),
-			text: z.string().trim().min(1).max(2000)
-		})).max(8).optional()
-	}).refine((value) => value.action !== 'ask' || Boolean(value.text))
-]);
+const requestSchema = z.object({
+	action: z.enum(['hint', 'ask']),
+	questionId: z.string().trim().min(1).max(180),
+	text: z.string().trim().max(2000).optional(),
+	code: z.string().max(12_000).optional(),
+	runOutput: z.string().max(5000).optional(),
+	previousHint: z.string().max(500).optional(),
+	history: z.array(z.object({
+		role: z.enum(['user', 'assistant']),
+		text: z.string().trim().min(1).max(2000)
+	})).max(8).optional()
+}).refine((value) => value.action !== 'ask' || Boolean(value.text));
 
-const privateHeaders = { 'cache-control': 'no-store' };
+const privateHeaders = { 'cache-control': 'private, no-store' };
 
-function problem(message: string, status: number) {
-	return json({ message } satisfies TutorError, { status, headers: privateHeaders });
+function problem(message: string, status: number, access?: TutorAccessProblem) {
+	return json({ message, access } satisfies TutorError, { status, headers: privateHeaders });
+}
+
+function statusFor(event: Parameters<RequestHandler>[0]): TutorStatus['status'] {
+	if (!tutorConfigured()) return 'unconfigured';
+	const access = tutorAccessStatus(event);
+	return access === 'authorized' ? 'ready' : access;
 }
 
 async function readJson(request: Request): Promise<unknown> {
@@ -52,8 +55,7 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 export const GET: RequestHandler = (event) => {
-	const access = tutorAccessStatus(event);
-	const status = access === 'authorized' ? (tutorConfigured() ? 'ready' : 'unconfigured') : access;
+	const status = statusFor(event);
 	return json({ status } satisfies TutorStatus, { headers: privateHeaders });
 };
 
@@ -66,20 +68,14 @@ export const POST: RequestHandler = async (event) => {
 		return problem('The tutor expects a JSON request.', 415);
 	}
 
-	const access = tutorAccessStatus(event);
-	if (access === 'unconfigured') return problem('Tutoring is unavailable.', 503);
+	const status = statusFor(event);
+	if (status === 'sign-in-required') return problem('Sign in to use the tutor.', 401, status);
+	if (status === 'unconfigured') return problem('Tutoring is unavailable.', 503, status);
 
 	const parsed = requestSchema.safeParse(await readJson(request));
 	if (!parsed.success) return problem('Check your message and try again.', 400);
 
 	const input = parsed.data;
-	if (input.action === 'unlock') {
-		if (!unlockTutor(event, input.code)) return problem('That access code did not match.', 401);
-		return json({ kind: 'unlocked' } satisfies TutorResponse, { headers: privateHeaders });
-	}
-	if (access !== 'authorized') return problem('Enter your tutor access code.', 401);
-	if (!tutorConfigured()) return problem('Tutoring is unavailable.', 503);
-
 	try {
 		const result = await coach(input, request.signal);
 		if (!result) return problem('That practice question was not found.', 404);

@@ -3,10 +3,8 @@ import { performance } from 'node:perf_hooks';
 
 const base = new URL(process.env.TUTOR_TEST_ORIGIN ?? 'http://127.0.0.1:5173');
 const expectedModel = process.env.TUTOR_TEST_EXPECT_MODEL ?? 'gpt-6-luna';
-const accessCode = process.env.TUTOR_ACCESS_CODE?.trim();
 const question = { questionId: 'adjacent-colours' };
 const route = new URL('/api/tutor', base);
-let cookie;
 
 if (base.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) {
 	throw new Error('Run this check against loopback or an HTTPS tutor deployment.');
@@ -18,8 +16,7 @@ function post(data, origin = base.origin) {
 		redirect: 'error',
 		headers: {
 			'content-type': 'application/json',
-			origin,
-			...(cookie ? { cookie } : {})
+			origin
 		},
 		body: JSON.stringify(data),
 		signal: AbortSignal.timeout(31_000)
@@ -29,20 +26,12 @@ function post(data, origin = base.origin) {
 const status = await fetch(route, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
 assert.equal(status.status, 200);
 const ready = (await status.json()).status;
-assert.notEqual(ready, 'unconfigured', 'Tutor needs the named subscription key and deployment settings.');
 
 assert.equal((await post({ ...question, action: 'hint' }, 'https://invalid.example')).status, 403);
-if (ready === 'locked') {
-	assert.ok(accessCode, 'Set TUTOR_ACCESS_CODE in the test process to exercise the private tutor.');
+if (ready === 'sign-in-required') {
 	assert.equal((await post({ ...question, action: 'hint' })).status, 401);
-	assert.equal((await post({ action: 'unlock', code: 'deliberately-incorrect-test-code' })).status, 401);
-	const unlock = await post({ action: 'unlock', code: accessCode });
-	assert.equal(unlock.status, 200, 'Tutor unlock failed');
-	const header = unlock.headers.get('set-cookie');
-	assert.match(header ?? '', /HttpOnly/i);
-	if (base.protocol === 'https:') assert.match(header ?? '', /Secure/i);
-	cookie = header.split(';', 1)[0];
 }
+assert.equal(ready, 'ready', 'Run model scenarios against loopback with the named subscription key and Google Auth unset. Hosted tutor calls require Google sign-in.');
 
 assert.equal((await post({ ...question, action: 'ask', text: '' })).status, 400);
 assert.equal((await post({ questionId: 'missing-for-tutor-check', action: 'hint' })).status, 404);

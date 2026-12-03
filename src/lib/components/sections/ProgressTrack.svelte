@@ -7,7 +7,7 @@
 	let solved = $derived(exercises.filter((exercise) => exercise.status === 'Solved').length);
 </script>
 
-<div class="track">
+<div class="track" data-track={number}>
 	<div class="track-copy">
 		<span class="number">Q{number}</span>
 		<h3>{title}</h3>
@@ -35,8 +35,11 @@
 		align-items: center;
 	}
 	.track-copy { display: flex; align-items: baseline; gap: 0.75rem; }
+	.track[data-track='1'] { --track-ink: var(--blue); --track-surface: var(--blue-soft); }
+	.track[data-track='2'] { --track-ink: var(--sage); --track-surface: var(--sage-soft); }
+	.track[data-track='3'] { --track-ink: var(--amber); --track-surface: var(--amber-soft); }
 	.number {
-		color: var(--leaf);
+		color: var(--track-ink, var(--ink));
 		font-family: var(--mono);
 		font-weight: 600;
 		font-size: 0.82rem;
@@ -64,8 +67,7 @@
 		border: 1px solid var(--line);
 		border-radius: 3px;
 	}
-	.exercise-markers li.solved { background: var(--leaf); border-color: var(--leaf); color: white; }
-	.exercise-markers li.attempted { background: var(--lime); border-color: var(--leaf); color: var(--forest); }
+	.exercise-markers li.solved, .exercise-markers li.attempted { background: var(--track-surface, var(--soft)); border-color: var(--track-ink, var(--line)); color: var(--track-ink, var(--ink)); }
 	.attempt-mark { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; }
 	@media (max-width: 42rem) {
 		.track { grid-template-columns: minmax(0, 1fr) auto; gap: 0.7rem; }

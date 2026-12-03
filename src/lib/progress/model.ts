@@ -18,6 +18,7 @@ export interface QuestionProgress {
 }
 
 export type ProgressMap = Record<string, QuestionProgress>;
+export const progressAccountHeader = 'x-bio-progress-account';
 
 export function addAttempt(previous: QuestionProgress | undefined, attempt: PracticeAttempt): QuestionProgress {
 	if (!previous) {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { ChevronRight, CloudCheck, NotebookText } from '@lucide/svelte';
-	import ProgressUnlock from '#lib/components/ProgressUnlock.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
 	import { questions } from '#lib/curriculum/index.js';
 	import { bioTracks, units } from '#lib/curriculum/units.js';
@@ -13,7 +13,7 @@
 	const formatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 	const statusCopy = {
 		local: 'Saved on this device',
-		locked: 'Saved on this device',
+		locked: 'Sign in to sync',
 		synced: 'Progress synced',
 		offline: 'Sync pending'
 	} as const;
@@ -50,7 +50,11 @@
 			{statusCopy[practice.syncStatus]}
 		</span>
 	</header>
-	{#if practice.syncStatus === 'locked'}<ProgressUnlock />{/if}
+	{#if page.data.authConfigured && (!page.data.user || practice.syncStatus === 'locked')}
+		<div class="sync-action">
+			<a class="button" data-sveltekit-reload data-sveltekit-preload-data="off" href="/auth/start?returnTo=%2Fprogress">Sign in to sync progress</a>
+		</div>
+	{/if}
 
 	<section class="overview" aria-label="Practice totals">
 		<dl>
@@ -104,13 +108,14 @@
 	h1 { font-size: clamp(3.1rem, 7vw, 5.6rem); letter-spacing: -0.045em; }
 	h2 { font-size: clamp(1.85rem, 3.6vw, 2.65rem); margin-bottom: 0.85rem; letter-spacing: -0.035em; }
 	.sync { display: inline-flex; color: var(--muted); align-items: center; gap: 0.45rem; font-size: 0.88rem; }
-	.overview { border-radius: 0.65rem; background: var(--forest); color: var(--paper); }
+	.sync-action { display: flex; justify-content: flex-end; margin: 0 0 1rem; }
+	.overview { border: 1px solid var(--hero-line); border-radius: 0.65rem; background: var(--hero); color: var(--hero-ink); }
 	dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	dl div { padding: clamp(0.9rem, 3vw, 2.1rem); }
-	dl div + div { border-left: 1px solid color-mix(in srgb, var(--paper) 23%, transparent); }
+	dl div + div { border-left: 1px solid var(--hero-line); }
 	dt { font-size: clamp(0.75rem, 2vw, 0.95rem); }
-	dd { margin: 0.5rem 0 0; line-height: 0.95; color: var(--lime); font: 500 clamp(2.2rem, 6vw, 4rem)/1 var(--display); }
-	dd span { color: var(--paper); font-size: 0.55em; }
+	dd { margin: 0.5rem 0 0; line-height: 0.95; color: var(--hero-ink); font: 500 clamp(2.2rem, 6vw, 4rem)/1 var(--display); }
+	dd span { color: var(--hero-muted); font-size: 0.55em; }
 	.tracks, .recent { margin-top: clamp(2.2rem, 5vw, 3.7rem); }
 	.tracks { border-bottom: 1px solid var(--line); }
 	.recent ul { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
@@ -124,12 +129,12 @@
 		color: inherit;
 		text-decoration: none;
 	}
-	.recent li a:hover { background: var(--panel); }
+	.recent li a:hover { background: var(--hover); }
 	.exercise-title, .exercise-case { display: grid; gap: 0.18rem; }
 	.exercise-title span, .exercise-case small, time { color: var(--muted); font-size: 0.85rem; }
 	.exercise-case span { font-size: 0.88rem; font-weight: 650; }
-	.exercise-case .solved { color: var(--leaf); }
+	.exercise-case .solved { color: var(--sage); }
 	.empty { border: 1px dashed var(--line); border-radius: 0.65rem; padding: 1.2rem; display: flex; gap: 0.45rem 1.25rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
 	.empty p { margin: 0; color: var(--muted); }
-	.empty a { color: var(--forest); font-weight: 700; text-underline-offset: 0.22em; }
+	.empty a { color: var(--link); font-weight: 700; text-underline-offset: 0.22em; }
 </style>

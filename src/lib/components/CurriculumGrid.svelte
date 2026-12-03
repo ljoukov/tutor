@@ -16,10 +16,11 @@
   .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45rem; }
   .grid > a {
     display: grid; place-items: center; min-height: 42px; border-radius: .27rem; padding: .4rem;
-    color: var(--grid-ink, var(--forest)); background: var(--grid-base, #ecf0e4); border: 1px solid var(--grid-line, #d9e1d2);
+    color: var(--grid-ink, var(--ink)); background: var(--grid-base, var(--soft)); border: 1px solid var(--grid-line, var(--line));
     line-height: 1; font-family: var(--mono); font-size: .78rem; text-decoration: none;
   }
   .grid > .mock { border-style: dashed; }
   .grid > .review { border-style: dotted; }
-  .grid > .selected, .grid > a:hover { background: var(--lime); color: #253124; border-color: #bacc89; }
+  .grid > a:hover { border-color: var(--accent); }
+  .grid > .selected { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 </style>

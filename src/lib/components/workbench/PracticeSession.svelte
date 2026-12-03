@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { page } from '$app/state';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AttemptResult } from '#lib/progress/model.ts';
   import ExerciseDescription from './ExerciseDescription.svelte';
@@ -9,18 +10,21 @@
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
 
   type Action = 'run' | 'submit';
-  let { question, onAttempt }: { question: PracticeQuestion; onAttempt?: (result: AttemptResult) => void } = $props();
+  let { question, draftKey, onAttempt }: {
+    question: PracticeQuestion;
+    draftKey: string;
+    onAttempt?: (result: AttemptResult) => void;
+  } = $props();
   const id = $props.id();
 
   let code = $state<string | undefined>();
   let editorCode = $derived(code ?? question.starterCode);
-  let draftKey = $derived(`bio-tutor:python-draft:${question.id}`);
 
   const runner = new PythonRunner();
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
   let action = $state<Action>('run');
-  let panel = $state<'tests' | 'tutor'>('tests');
+  let panel = $state<'tests' | 'tutor'>(untrack(() => page.url.searchParams.get('panel') === 'tutor' ? 'tutor' : 'tests'));
   let progress = $state<PythonProgress | null>(null);
   let error = $state('');
   let lastRunCode = $state<string | null>(null);
@@ -152,23 +156,15 @@
       <RunResults {results} {progress} {action} {error} {stale} />
     </div>
     <div role="tabpanel" id={`${id}-tutor-panel`} aria-labelledby={`${id}-tutor`} hidden={panel !== 'tutor'}>
-      <TutorPanel questionId={question.id} code={editorCode} runOutput={output} />
+      <TutorPanel questionId={question.id} code={editorCode} runOutput={output} active={panel === 'tutor'} />
     </div>
   </section>
 </div>
 
 <style>
   .workbench { display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr); gap: 1.15rem; align-items: start; }
-  .editor {
-    --editor-bg: #182421;
-    --editor-panel: #1f2e29;
-    --editor-active: #243731;
-    --editor-line: #3e524a;
-    --editor-ink: #edf3e9;
-    --editor-muted: #b4c6ba;
-    min-inline-size: 0; color: var(--editor-ink); background: var(--editor-panel); border: 1px solid var(--editor-line); border-radius: .72rem; overflow: hidden;
-  }
-  .editor-header { display: flex; align-items: center; justify-content: space-between; min-block-size: 3.5rem; gap: .55rem; padding: .5rem .72rem .5rem 1rem; border-block-end: 1px solid var(--editor-line); }
+  .editor { min-inline-size: 0; color: var(--editor-ink); background: var(--editor-panel); border: 1px solid var(--editor-line); border-radius: .72rem; overflow: hidden; }
+  .editor-header { display: flex; align-items: center; justify-content: space-between; min-block-size: 3.5rem; gap: .55rem; padding: .5rem .72rem .5rem 1rem; border-block-end: 1px solid var(--editor-line); background: var(--editor-toolbar); }
   .file { color: var(--editor-muted); font: 500 .81rem / 1.2 var(--mono, monospace); }
   .actions, .tabs { display: flex; align-items: center; gap: .42rem; }
   button { font: inherit; white-space: nowrap; }
@@ -176,13 +172,13 @@
   .actions button:hover:not(:disabled) { background: var(--editor-active); }
   .actions button:disabled { cursor: default; opacity: .5; }
   .actions .run { min-inline-size: 3.4rem; }
-  .actions .submit { color: #182421; background: var(--lime, #d9ed9e); border-color: var(--lime, #d9ed9e); font-weight: 700; }
-  .actions .submit:hover:not(:disabled) { background: #e6f5bc; }
+  .actions .submit { color: var(--editor-on-success); background: var(--editor-success); border-color: var(--editor-success); font-weight: 700; }
+  .actions .submit:hover:not(:disabled) { background: var(--editor-success-hover); }
   .actions .reset { padding-inline: .4rem; border-color: transparent; color: var(--editor-muted); }
-  .tabs { gap: .25rem; padding-inline: .6rem; border-block: 1px solid var(--editor-line); }
+  .tabs { gap: .25rem; padding-inline: .6rem; border-block: 1px solid var(--editor-line); background: var(--editor-toolbar); }
   .tabs button { border: 0; border-block-end: 2px solid transparent; border-radius: 0; color: var(--editor-muted); background: transparent; cursor: pointer; padding: .6rem .55rem .45rem; font-size: .86rem; }
-  .tabs button[aria-selected='true'] { color: var(--editor-ink); border-block-end-color: var(--lime, #d9ed9e); }
-  button:focus-visible { outline: 2px solid var(--lime, #d9ed9e); outline-offset: 2px; }
+  .tabs button[aria-selected='true'] { color: var(--editor-ink); border-block-end-color: var(--editor-focus); }
+  button:focus-visible { outline: 2px solid var(--editor-focus); outline-offset: 2px; }
   @media (max-width: 840px) { .workbench { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 360px) { .editor-header { padding-inline: .45rem; } .actions { gap: .24rem; } }
 </style>

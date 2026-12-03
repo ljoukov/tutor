@@ -13,16 +13,16 @@ npm run check
 npm run build
 ```
 
-The SvelteKit routes are in `src/routes`. Reusable UI, the curriculum, and the Python worker live in `src/lib`. Python executes in a browser worker. Submissions record the outcome locally, and the app syncs progress to Firestore when a learner unlocks a configured deployment. Python drafts stay in the browser.
+The SvelteKit routes are in `src/routes`. Reusable UI, the curriculum, and the Python worker live in `src/lib`. Python runs in a browser worker. Guest progress stays in the browser. Signed-in learners sync their own progress to Firestore. Python drafts stay in the browser, scoped to the learner and question.
 
 ## Production
 
-The app uses the Vercel Node adapter. Set production variables in Vercel using the names listed in `.env.example`. Use a named application key from LLM Auth, scoped to the ChatGPT subscription. Access to cloud progress and the tutor uses the same private learner code. Keep both secrets on the server.
+The app uses the Vercel Node adapter. Set production variables in Vercel using the names listed in `.env.example`. Enable Google in Firebase Authentication and authorize the app's domain. The server starts the redirect at `/auth/start`, exchanges the result with Firebase over REST at `/auth/continue`, and issues a signed HttpOnly session. The browser uses no Firebase SDK. Set `AUTH_SESSION_SECRET` to at least 32 random characters.
 
 The Firestore functions can use Vercel OIDC with a production-project identity and database-scoped permissions. Application Default Credentials can be used for local Firestore development. Use a separate Firestore database for this app.
 
-The default tutor uses GPT-6 Luna with ChatGPT subscription access and fast mode requested. The scenario script checks the public tutor endpoint with the actual question context and reports model, response, and latency.
+Signed-in Google users can ask the AI tutor. Use a server-only application key from LLM Auth scoped to the ChatGPT subscription. The scenario script uses real exercise context and reports the provider model, response, and latency. Run it against a loopback development server started with the LLM Auth settings and no Firebase credentials.
 
 ```sh
-node --env-file-if-exists=.env.local scripts/check-tutor.mjs
+node scripts/check-tutor.mjs
 ```

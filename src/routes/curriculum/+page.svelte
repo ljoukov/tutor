@@ -93,14 +93,14 @@
   .day h2 { margin-top: .4rem; }
   .day-description { line-height: 1.55; margin-top: .55rem; color: var(--muted); }
   .problem-list { border-top: 1px solid var(--line); margin-top: 1rem; }
-  .sources { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin-top: .85rem; font-size: .9rem; color: var(--leaf); text-underline-offset: .2em; }
+  .sources { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin-top: .85rem; font-size: .9rem; color: var(--link); text-underline-offset: .2em; }
   .drills { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1.7rem; }
   .drills-header { display: flex; justify-content: space-between; align-items: end; gap: 1rem; }
   .drills label { display: grid; gap: .25rem; font-size: .9rem; }
   input { min-height: 42px; border: 1px solid var(--line); border-radius: .35rem; padding: .45rem .65rem; background: var(--panel); color: var(--ink); }
   .drill-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0; }
   .drill-list a { background: var(--panel); border: 1px solid var(--line); border-radius: .36rem; padding: .7rem; display: grid; align-content: start; gap: .32rem; text-decoration: none; }
-  .drill-list a:hover { border-color: var(--leaf); }
+  .drill-list a:hover { border-color: var(--accent); background: var(--hover); }
   .drill-list span { color: var(--muted); font-size: .87rem; }
   @media (max-width: 690px) { .curriculum { grid-template-columns: 1fr; } .day { min-height: 20rem; } .drill-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 440px) { .drills-header { align-items: start; flex-direction: column; } .drill-list { grid-template-columns: 1fr; } }

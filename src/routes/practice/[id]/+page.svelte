@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import { page } from '$app/state';
   import StudyWorkbench from '#lib/components/workbench/StudyWorkbench.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import type { PageProps } from './$types';
@@ -26,16 +27,17 @@
       {/if}
     </nav>
   </div>
-  <StudyWorkbench question={data.question} onAttempt={(result) => practice.recordAttempt(data.question.id, result)} />
+  <StudyWorkbench question={data.question} accountId={page.data.user?.id ?? null}
+    onAttempt={(result) => practice.recordAttempt(data.question.id, result)} />
 </div>
 
 <style>
   .practice-frame { width: min(1500px, 100% - clamp(1.3rem, 4vw, 3.5rem)); margin: 0 auto; padding-bottom: 2rem; }
-  .toolbar { display: flex; justify-content: space-between; align-items: center; padding-block: .7rem; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; padding-block: .7rem; color: var(--editor-ink); }
   .back { display: flex; align-items: center; gap: .25rem; font-weight: 640; text-decoration: none; min-height: 40px; }
   .back:hover { text-decoration: underline; }
   nav { display: flex; gap: .4rem; }
-  nav :is(a, span) { display: grid; place-items: center; width: 42px; height: 40px; border: 1px solid var(--line); border-radius: .3rem; background: var(--panel); }
-  nav a:hover { border-color: var(--leaf); }
+  nav :is(a, span) { display: grid; place-items: center; width: 42px; height: 40px; border: 1px solid var(--editor-line); border-radius: .3rem; background: var(--editor-panel); }
+  nav a:hover { border-color: var(--editor-focus); }
   nav span { opacity: .4; }
 </style>

@@ -1,0 +1,18 @@
+const headers = { 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer' };
+
+export function returnPath(value: string | null, origin: string) {
+	if (!value || value.length > 512 || !value.startsWith('/') || value.startsWith('//') ||
+		/[\\\s\u0000-\u001f\u007f]/u.test(value)) return '/';
+	const target = new URL(value, origin);
+	if (target.origin !== origin || target.pathname.startsWith('//') ||
+		target.pathname === '/auth' || target.pathname.startsWith('/auth/')) return '/';
+	return target.pathname + target.search + target.hash;
+}
+
+export function authRedirect(location: string | URL) {
+	return new Response(null, { status: 303, headers: { ...headers, location: location.toString() } });
+}
+
+export function authError(message: string, status: number) {
+	return new Response(message, { status, headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' } });
+}

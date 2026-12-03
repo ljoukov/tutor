@@ -5,8 +5,9 @@ const optional = { schema: (value: string | undefined) => value?.trim() || undef
 export const variables = defineEnvVars({
 	LLM_AUTH_URL: optional,
 	LLM_AUTH_API_KEY: optional,
-	TUTOR_ACCESS_CODE: optional,
 	TUTOR_MODEL: optional,
+	FIREBASE_AUTH_API_KEY: optional,
+	AUTH_SESSION_SECRET: optional,
 	GCP_PROJECT_ID: optional,
 	FIRESTORE_DATABASE_ID: optional,
 	FIRESTORE_SERVICE_ACCOUNT_JSON: optional,

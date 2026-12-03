@@ -53,21 +53,27 @@ function getFirestore() {
 }
 
 export function isProgressConfigured() {
-	return Boolean(GCP_PROJECT_ID);
+	if (!GCP_PROJECT_ID) return false;
+	if (FIRESTORE_SERVICE_ACCOUNT_JSON || (!process.env.VERCEL && !GCP_WORKLOAD_IDENTITY_POOL_ID)) return true;
+	return Boolean(
+		GCP_PROJECT_NUMBER && GCP_SERVICE_ACCOUNT_EMAIL &&
+		GCP_WORKLOAD_IDENTITY_POOL_ID && GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID
+	);
 }
 
-function learnerDocument(db: Firestore) {
-	return db.collection('tutorLearners').doc('andrew');
+function learnerDocument(db: Firestore, learnerId: string) {
+	const documentId = `user-${Buffer.from(learnerId).toString('base64url')}`;
+	return db.collection('tutorLearners').doc(documentId);
 }
 
-export async function readProgress(): Promise<ProgressMap> {
-	const snapshot = await learnerDocument(getFirestore()).collection('questions').get();
+export async function readProgress(learnerId: string): Promise<ProgressMap> {
+	const snapshot = await learnerDocument(getFirestore(), learnerId).collection('questions').get();
 	return Object.fromEntries(snapshot.docs.map((doc) => [doc.id, doc.data() as QuestionProgress]));
 }
 
-export function writeAttempt(attempt: PracticeAttempt): Promise<QuestionProgress> {
+export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promise<QuestionProgress> {
 	const db = getFirestore();
-	const learner = learnerDocument(db);
+	const learner = learnerDocument(db, learnerId);
 	const summary = learner.collection('questions').doc(attempt.questionId);
 	const event = learner.collection('attempts').doc(attempt.attemptId);
 	return db.runTransaction(async (transaction) => {
