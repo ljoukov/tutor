@@ -3,6 +3,7 @@ import { clearLearner } from '#lib/server/auth/session.js';
 import { authError, authRedirect } from '#lib/server/auth/response.js';
 import { supervisorMode } from '#lib/server/supervisor-access.js';
 import { reminderCookie } from '#lib/focus/push-policy.ts';
+import { isReminderOrigin } from '#lib/server/reminder-store.ts';
 import { clearSupervisor } from '#lib/server/auth/supervisor.js';
 
 export const POST: RequestHandler = async ({ cookies, request, url, locals }) => {
@@ -12,9 +13,10 @@ export const POST: RequestHandler = async ({ cookies, request, url, locals }) =>
 		return authRedirect('/supervisor/sign-in');
 	}
 	const device = cookies.get(reminderCookie(url));
-	if (device && /^[a-f\d]{64}$/.test(device) && locals.user) {
+	const origin = url.origin;
+	if (device && /^[a-f\d]{64}$/.test(device) && locals.user && isReminderOrigin(origin)) {
 		const { cancelReminder } = await import('#lib/server/practice-reminders.js');
-		await cancelReminder(device, locals.user.id, Date.now(), true).catch(() => {});
+		await cancelReminder(device, locals.user.id, Date.now(), true, origin).catch(() => {});
 	}
 	clearLearner(cookies, url);
 	cookies.delete(reminderCookie(url), { path: '/', secure: url.protocol === 'https:' });

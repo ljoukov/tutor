@@ -26,8 +26,6 @@
   });
 </script>
 
-<svelte:head><link rel="icon" href="/favicon.svg" type="image/svg+xml" /></svelte:head>
-
 {#if data.learnerShell && data.user}
   <data.learnerShell {data} user={data.user} {children} />
 {:else}

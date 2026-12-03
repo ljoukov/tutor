@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import { generateVAPIDKeys, generateRequestDetails } from 'web-push';
 import { eligibleDelivery, validSubscription } from '../src/lib/focus/push-policy.ts';
-import { createReminderStore } from '../src/lib/server/reminder-store.ts';
+import { createReminderStore, isReminderOrigin, reminderDestination } from '../src/lib/server/reminder-store.ts';
 
 const minute = 60_000;
 function subscription() {
@@ -49,7 +49,7 @@ function fixture(fail) {
 		sends.push({notice,ttl});
 		if (fail) await fail();
 	}, () => now);
-	return { store, sends, get now() { return now; }, advance: n => now += n };
+	return { store, sends, rows, get now() { return now; }, advance: n => now += n };
 }
 
 test('durable job coalesces switches, waits three minutes after the last departure, and expires', async () => {
@@ -69,13 +69,48 @@ test('durable job coalesces switches, waits three minutes after the last departu
 	assert.equal(f.sends.length, 0);
 	f.advance(minute);
 	await s.deliverReminder(key,first.start);
-	assert.deepEqual(f.sends,[{notice:{id,expiresAt:f.now+7*minute,path:'/practice/next-ticket'}, ttl:30}]);
+	assert.deepEqual(f.sends,[{notice:{id,expiresAt:f.now+7*minute,path:'/practice/next-ticket',origin:'https://andrew.eviworld.com'}, ttl:30}]);
 	await s.deliverReminder(key,first.start);
 	assert.equal(f.sends.length,1);
 	assert.equal(await s.currentReminder(key,'alice',id), true);
 	assert.equal(await s.currentReminder(key,'bob',id), false);
 	f.advance(7*minute);
 	assert.equal(await s.currentReminder(key,'alice',id),false);
+});
+
+test('notifications use their registered site, and older registrations retain Andrew', async () => {
+	const andrew = 'https://andrew.eviworld.com';
+	const bio = 'https://bio.eviworld.com';
+	for (const [origin, other] of [[andrew, bio], [bio, andrew]]) {
+		const f = fixture(), s = f.store, sub = subscription();
+		const key = await s.registerReminder('alice', sub, origin);
+		if (origin === andrew) delete f.rows.get('bioPushDevices/' + key).origin;
+		await assert.rejects(s.registerReminder('alice', sub, other), /belongs to another site/);
+		const id = randomUUID(), path = '/practice/next-ticket';
+		assert.equal((await s.scheduleReminder(key, 'alice', id, f.now, 0, path, other)).supported, false);
+		const job = await s.scheduleReminder(key, 'alice', id, f.now, 0, path, origin);
+		await s.finishReminderAdmission(key, job.start, true);
+		assert.equal(await s.currentReminder(key, 'alice', id, other), false);
+		assert.equal(await s.currentReminder(key, 'alice', id, origin), true);
+		await s.cancelReminder(key, 'alice', f.now, true, other);
+		f.advance(3 * minute);
+		await s.deliverReminder(key, job.start);
+		assert.equal(f.sends.length, 1);
+		const notice = f.sends[0].notice;
+		assert.equal(reminderDestination(notice.origin, notice.path), origin + path);
+	}
+});
+
+test('reminder destinations cannot go to another site', () => {
+	const bio = 'https://bio.eviworld.com';
+	assert.equal(isReminderOrigin(bio), true);
+	for (const origin of [undefined, 'http://bio.eviworld.com', 'https://bio.eviworld.com.evil.test', 'https://andrew-supervisor.eviworld.com']) {
+		assert.equal(isReminderOrigin(origin), false);
+		assert.equal(reminderDestination(origin, '/text/example'), 'https://andrew.eviworld.com/text/example');
+	}
+	for (const path of ['https://andrew.eviworld.com/practice/example', '//evil.test', '/practice/..', '/\\evil.test']) {
+		assert.equal(reminderDestination(bio, path), bio + '/');
+	}
 });
 
 test('return, opt-out, account change and long breaks cancel a sleeping job', async () => {
@@ -175,19 +210,22 @@ test('Firestore serialises redelivery, account limits and a late return across d
 	const sends = [];
 	const s = createReminderStore(()=>db, async (_,payload)=>sends.push(payload), ()=>now);
 	const account = 'reminder-' + randomUUID();
-	const keys = await Promise.all([s.registerReminder(account,subscription()),s.registerReminder(account,subscription())]);
+	const sites = ['https://andrew.eviworld.com', 'https://bio.eviworld.com'];
+	const keys = await Promise.all(sites.map(origin=>s.registerReminder(account,subscription(),origin)));
 	const ids = keys.map(()=>randomUUID());
-	const jobs = await Promise.all(keys.map((key,i)=>s.scheduleReminder(key,account,ids[i],now,0)));
+	const jobs = await Promise.all(keys.map((key,i)=>s.scheduleReminder(key,account,ids[i],now,0,'/',sites[i])));
 	await Promise.all(jobs.map((job,i)=>s.finishReminderAdmission(keys[i],job.start,true)));
 	now += 3*minute;
 	await Promise.all(jobs.map((job,i)=>s.deliverReminder(keys[i],job.start)));
 	assert.equal(sends.length,1);
 	const i = ids.indexOf(sends[0].id);
-	assert.equal(await s.currentReminder(keys[i],account,ids[i]),true);
-	await s.cancelReminder(keys[i],account,now,false);
-	assert.equal(await s.currentReminder(keys[i],account,ids[i]),false);
+	assert.equal(sends[0].origin,sites[i]);
+	assert.equal(await s.currentReminder(keys[i],account,ids[i],sites[i]),true);
+	assert.equal(await s.currentReminder(keys[i],account,ids[i],sites[1-i]),false);
+	await s.cancelReminder(keys[i],account,now,false,sites[i]);
+	assert.equal(await s.currentReminder(keys[i],account,ids[i],sites[i]),false);
 	now += minute;
-	const delayed = await s.scheduleReminder(keys[i],account,randomUUID(),now-2*minute,0);
+	const delayed = await s.scheduleReminder(keys[i],account,randomUUID(),now-2*minute,0,'/',sites[i]);
 	assert.equal(delayed.start,undefined);
 });
 
