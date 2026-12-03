@@ -9,7 +9,10 @@
   import { python } from '@codemirror/lang-python';
   import { tags } from '@lezer/highlight';
 
-  let { code, shortcutsId, onChange, onShortcut }: { code: string; shortcutsId: string; onChange: (code: string) => void; onShortcut: (event: KeyboardEvent) => void } = $props();
+  let { code, shortcutsId, onChange, onShortcut, onPaste }: {
+    code: string; shortcutsId: string; onChange: (code: string) => void;
+    onShortcut: (event: KeyboardEvent) => void; onPaste?: () => void;
+  } = $props();
   let mount: HTMLDivElement;
   let view = $state.raw<EditorView>();
 
@@ -47,6 +50,7 @@
       parent: mount,
       extensions: [
         EditorView.domEventHandlers({
+          paste() { onPaste?.(); },
           keydown(event, editor) {
             // Escape can also collapse a selection or close completions; keep its next Tab available for navigation.
             if (event.key === 'Escape') editor.setTabFocusMode(2000);

@@ -34,7 +34,7 @@
   let mounted = $state(false);
   const account = $derived(page.data.user?.id ?? null);
   const questionId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
-  const siteRoutes: Partial<Record<string, SitePage>> = { '/curriculum':'curriculum', '/curriculum/papers':'papers', '/progress':'progress' };
+  const siteRoutes: Partial<Record<string, SitePage>> = { '/curriculum':'curriculum', '/curriculum/papers':'papers', '/progress':'progress', '/progress/history':'progress' };
   const sitePage = $derived(page.url.pathname.startsWith('/curriculum/papers/') ? 'papers' : siteRoutes[page.url.pathname] ?? 'practice');
   const selectedTopic = $derived(sitePage === 'curriculum' ? courseLessons.find((item) => item.id === page.url.searchParams.get('topic')) ?? courseLessons[0] : undefined);
   const yearParam = $derived(sitePage === 'papers' ? page.params.year ?? page.url.hash.match(/^#paper-(\d{4})$/)?.[1] : undefined);
@@ -65,10 +65,11 @@
     }
     const solved = Object.entries(practice.progress).filter(([,item]) => item.solved).map(([id]) => id);
     const { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } = practice.activity;
-    return { page: sitePage, nextQuestionId:pickNext?.(practice.progress, practice.recommendation)?.question.id, topic:selectedTopic?.id, year:paperYear, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
+    return { page: sitePage, nextQuestionId:pickNext?.(practice.progress, practice.recommendation, undefined, practice.now)?.question.id, topic:selectedTopic?.id, year:paperYear, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
   }
 
   function send(action: 'ask' | 'hint', text?: string, fromComposer = false) {
+    if (questionId && exercise?.questionId === questionId && (action === 'hint' || text?.trim())) exercise.onHelp?.();
     chat.send({ ...snapshot(), action, text }, fromComposer);
   }
 
@@ -127,6 +128,10 @@
       const current = chat;
       untrack(() => { void current.connect(); });
     } else { historyOpen = false; }
+  });
+  $effect(() => {
+    if (ask.open && questionId && exercise?.questionId === questionId &&
+      chat.thread.turns.some((turn) => turn.status === 'answered')) exercise.onHelp?.();
   });
 
   // General Ask uses the same recommendation as Home. Load the exercise bank only when relevant.

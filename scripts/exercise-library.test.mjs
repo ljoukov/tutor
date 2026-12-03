@@ -28,7 +28,7 @@ test('a platform task opens locally from both filters and keeps its original sou
 	const { page, visit, context } = await app.session('exercise-library', { width: 390, height: 844 });
 	try {
 		await visit('/curriculum#exercises');
-		const library = page.getByRole('region', { name: 'Exercise library' });
+		const library = page.getByRole('region', { name: 'Problem bank' });
 		const search = library.getByRole('searchbox');
 		await search.fill('CF 520B');
 		const local = library.getByRole('link', { name: /Two Buttons/ }).filter({ hasText: 'Two Buttons' });
@@ -63,8 +63,26 @@ test('a platform task opens locally from both filters and keeps its original sou
 		await visit('/curriculum#exercises');
 		await library.getByRole('button', { name: 'LeetCode & Codeforces' }).click();
 		await search.fill('CF339A');
-		await library.getByText('No exercises match your search.').waitFor();
+		await library.getByText('No problems match your search.').waitFor();
 		assert.equal(await library.getByRole('link').count(), 0);
+
+		await visit('/curriculum?topic=scan-input#exercises');
+		await search.fill('Tray Transfers');
+		const tray = library.getByRole('link', { name: /Tray Transfers/i });
+		await tray.waitFor();
+		await library.getByRole('combobox', { name: 'Skill' }).selectOption('scan-input');
+		await page.waitForURL(/skill=scan-input/);
+		await library.getByText('No problems match your search.').waitFor();
+		await library.getByRole('combobox', { name: 'Skill' }).selectOption('shortest-routes');
+		await page.waitForURL(/skill=shortest-routes/);
+		await tray.waitFor();
+		await library.getByRole('combobox', { name: 'Difficulty' }).selectOption('Core');
+		await page.waitForURL(/difficulty=Core/);
+		await library.getByText('No problems match your search.').waitFor();
+		await library.getByRole('combobox', { name: 'Difficulty' }).selectOption('Stretch');
+		await page.waitForURL(/difficulty=Stretch/);
+		await tray.waitFor();
+		assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'bank fits a phone');
 	} finally {
 		await context.close();
 	}

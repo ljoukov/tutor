@@ -24,7 +24,9 @@ Students can enable reminders in the practice menu. An unplanned absence from an
 
 Only the student Vercel project needs `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, and a VAPID contact URI in `WEB_PUSH_SUBJECT`. Keep the production keypair stable across deploys. The authenticated subscription endpoint returns the public key.
 
-Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and verdicts, Ask conversations, and recorded activity to select an exercise with GPT-6.2 Sol at xhigh reasoning effort. Jobs and results are stored per attempt. The interface can show an immediate curriculum-based suggestion while the analysis runs.
+The guided curriculum covers 15 skills. Practice can start with a quick check, suggest a worked example or a smaller problem when needed, and later offer mixed problems without naming their techniques. Progress records independent evidence when a student passes a focused check and a later, different-context check without in-workspace help. The bank can grow without adding a milestone or changing existing records. Timed paper marks and exercise history have their own views.
+
+Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and Ask conversations to rank the next suitable exercises with GPT-6.2 Sol at xhigh reasoning effort. The same evidence rules apply to the immediate suggestion and the background result. Assessment drafts are scoped to the account, exercise and check mode. Ask and pasted code mark a check as supported. The editor does not record clipboard contents for progress.
 
 ## Develop
 
@@ -44,6 +46,8 @@ Run `node scripts/check-text-grading.mjs` with the scoped LLM Auth credentials t
 SvelteKit routes live in `src/routes`. Shared UI, curriculum, Python runner and server integrations live in `src/lib`. The background job entry point is in `src/workflows`. Test scripts in `scripts` cover scoring, the browser editor, Ask, paper sittings, recommendations, activity and supervisor access. Firestore integration tests use the official emulator.
 
 ## Python grading cases
+
+The guided selections live in `src/lib/curriculum/skills.ts`. The original expansion problems and their grading cases live together under `src/lib/curriculum/bank/`.
 
 Each case supplies plain text on standard input and checks plain text on standard output. Submitted Python handles its own input parsing. The comparison accepts flexible spacing between values and preserves line breaks and ordering.
 

@@ -52,7 +52,7 @@ export function createProgress() {
 	let remote = $state.raw<ProgressMap>({});
 	let pending = $state.raw<PracticeAttempt[]>([]);
 	let syncStatus = $state<SyncStatus>('local');
-	let today = $state(localDay(new Date()));
+	let now = $state.raw(new Date());
 	let celebration = $state.raw<SolveCelebration | null>(null);
 	let lastSubmission = $state.raw<PracticeAttempt | null>(null);
 	let scope = storageScope(null);
@@ -67,9 +67,10 @@ export function createProgress() {
 		}
 		return combined;
 	});
-	const activity = $derived(calculateActivity(progress, today));
+	const activity = $derived(calculateActivity(progress, localDay(now)));
 
 	function mergeSaved(saved: ProgressMap) {
+		now = new Date();
 		const next = { ...remote };
 		for (const [questionId, record] of Object.entries(saved)) {
 			// Firestore attempt totals increase on every distinct event. A slower tab or
@@ -205,8 +206,7 @@ export function createProgress() {
 		let midnightTimer: number;
 		function updateDay() {
 			window.clearTimeout(midnightTimer);
-			const now = new Date();
-			today = localDay(now);
+			now = new Date();
 			const next = new Date(now);
 			next.setHours(24, 0, 0, 0);
 			midnightTimer = window.setTimeout(updateDay, next.getTime() - now.getTime());
@@ -233,8 +233,7 @@ export function createProgress() {
 	}
 
 	function recordAttempt(questionId: string, result: AttemptResult) {
-		const now = new Date();
-		today = localDay(now);
+		now = new Date();
 		mergeQueue(browserQueue(scope.queuePrefix));
 		const firstSolve = syncStatus !== 'locked' && result.passed && !progress[questionId]?.solved;
 		const attempt = {
@@ -251,6 +250,7 @@ export function createProgress() {
 	}
 
 	return {
+		get now() { return now; },
 		get progress() { return progress; },
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },

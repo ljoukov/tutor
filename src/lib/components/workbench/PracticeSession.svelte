@@ -7,7 +7,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { noteStudyEvent, runOutcome } from '#lib/activity/events.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
-  import type { AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
+  import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
@@ -26,9 +26,11 @@
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
-  let { question, draftKey, relatedText, onAttempt }: {
+  let { question, assessment, draftKey, practiceDraftKey, relatedText, onAttempt }: {
     question: PracticeQuestion;
+    assessment: AssessmentMode | null;
     draftKey: string;
+    practiceDraftKey: string;
     relatedText: TextProblemLink[];
     onAttempt?: (result: AttemptResult) => void;
   } = $props();
@@ -42,6 +44,9 @@
   const runner = new PythonRunner();
 
   let editorCode = $state('');
+  let assisted = $state(false);
+  let draftRestored = $state(false);
+  const helpKey = $derived(practiceDraftKey + ':help');
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
   let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
@@ -75,10 +80,21 @@
   ] as const;
 
   onMount(() => {
-    try { editorCode = localStorage.getItem(draftKey) ?? ''; } catch { /* A draft can also live in memory. */ }
+    try {
+      editorCode = localStorage.getItem(draftKey) ?? '';
+      assisted = !!assessment && (localStorage.getItem(helpKey) === 'used' || !!localStorage.getItem(practiceDraftKey)?.trim());
+    } catch { assisted = !!assessment; }
+    draftRestored = true;
+    const helpInAnotherTab = (event: StorageEvent) => {
+      if (event.key === helpKey && event.newValue === 'used') markAssisted();
+    };
     const stopOnExit = () => { if (progress) stop(); };
     window.addEventListener('pagehide', stopOnExit, true);
-    return () => window.removeEventListener('pagehide', stopOnExit, true);
+    window.addEventListener('storage', helpInAnotherTab);
+    return () => {
+      window.removeEventListener('pagehide', stopOnExit, true);
+      window.removeEventListener('storage', helpInAnotherTab);
+    };
   });
   onDestroy(() => { if (progress) noteStudyEvent(action, { outcome:'stopped' }); runVersion++; runner.dispose(); });
 
@@ -87,9 +103,18 @@
     run: () => progress ? stop() : void run('run'), submit: () => void run('submit')
   })));
   $effect(() => ask.attachExercise(() => ({
-    questionId: question.id, title: question.title, code: editorCode, runOutput: lastOutput()
+    questionId: question.id, title: question.title, code: editorCode, runOutput: lastOutput(), onHelp: markAssisted
   })));
+  $effect(() => {
+    const previous = practice.progress[question.id]?.latest;
+    if (draftRestored && assessment && previous && !previous.assessment) markAssisted();
+  });
 
+  function markAssisted() {
+    if (assisted) return;
+    assisted = true;
+    try { localStorage.setItem(helpKey, 'used'); } catch { /* The open check still records help. */ }
+  }
   function setCode(next: string) {
     editorCode = next;
     try { localStorage.setItem(draftKey, next); } catch { /* Keep editing when storage is unavailable. */ }
@@ -116,6 +141,7 @@
     return stale ? `The code has changed since this run.\n${status}` : status;
   }
   function askAboutResult(index: number, label: string) {
+    markAssisted();
     ask.aboutRun({
       label: index < 0 ? 'Python could not start' : `${caseLabel(index)} · ${label}`,
       runOutput: index < 0 ? error : caseText(index), code: lastRunCode ?? editorCode
@@ -150,6 +176,7 @@
     if (next === 'submit' ? !canSubmit : !canRun) return;
     const version = ++runVersion;
     const submittedCode = editorCode;
+    const submittedAssistance = assisted ? 'used' as const : 'none' as const;
     if (next === 'submit' && !practice.progress[question.id]?.solved) {
       const count = practice.activity.todaySolved;
       new Image().src = medalArtwork[count === 2 ? 'bonus' : count === 1 ? 'streak' : 'solve'];
@@ -173,7 +200,8 @@
       noteStudyEvent(next, { outcome: runOutcome(finished), cases: finished.length, failedCases: finished.filter((item) => item.status !== 'passed').length });
       if (next === 'submit') {
         const passedCases = finished.filter((item) => item.status === 'passed').length;
-        onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length });
+        onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length,
+          ...(assessment && { assessment: { mode: assessment, assistance: submittedAssistance } }) });
         submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
       }
     } catch (cause) {
@@ -206,7 +234,7 @@
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
-    <ExerciseDescription {question} relatedText={availableText} />
+    <ExerciseDescription {question} {assessment} {assisted} relatedText={availableText} />
   </div>
   <PaneDivider orientation="vertical" label="Problem width" firstPanel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
@@ -226,7 +254,7 @@
           {/if}
         </div>
       </header>
-      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} />
+      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} onPaste={markAssisted} />
     </div>
     <PaneDivider orientation="horizontal" label="Code height" firstPanel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
     <section class="console surface" id={`${id}-results`} aria-label="Test cases and results">

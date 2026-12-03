@@ -81,15 +81,22 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await page.getByRole('link', { name: 'Start practice' }).click();
       await page.getByRole('heading', { name: 'Next ticket' }).waitFor();
       assert.match(page.url(), /\/practice\/next-ticket/);
+      assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
       await Promise.all([
         page.waitForResponse((response) => new URL(response.url()).pathname === '/api/progress'),
         page.goto('/curriculum?topic=scan-input', { waitUntil: 'domcontentloaded' })
       ]);
       const example = page.getByRole('figure');
+      const lesson = page.getByRole('region', { name: 'Input, output and one pass' });
+      const check = lesson.getByRole('link', { name: 'Try the check' });
+      const checkTarget = new URL(await check.getAttribute('href'), origin);
+      assert.equal(checkTarget.pathname, '/practice/next-ticket');
+      assert.equal(checkTarget.searchParams.get('mode'), 'check');
+      assert.equal(await lesson.locator('.problem').count(), 2);
       await example.getByRole('button', { name: 'Next step' }).click();
       await example.getByText(/Step 2 of/).waitFor();
       await page.getByRole('button', { name: 'LeetCode & Codeforces' }).click();
-      const library = page.getByRole('region', { name: 'Exercise library' });
+      const library = page.getByRole('region', { name: 'Problem bank' });
       await library.getByRole('searchbox').fill('231A');
       const local = library.getByRole('link', { name: /Team/ }).filter({ hasNotText: 'Codeforces' });
       await local.click();

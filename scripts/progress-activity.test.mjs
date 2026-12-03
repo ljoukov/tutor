@@ -71,6 +71,20 @@ test('daily streak carries through an unfinished day and resets after a missed d
 	assert.equal(calculateActivity(progress, '2027-01-03').dailyStreak, 1);
 });
 
+test('only accepted unassisted checks retain independent evidence, including offline arrivals', () => {
+	const early = { ...attempt('ticket', '2026-11-30T14:00:00.000Z'), assessment: { mode: 'check', assistance: 'none' } };
+	const late = { ...attempt('ticket', '2026-12-01T14:00:00.000Z'), assessment: { mode: 'check', assistance: 'none' } };
+	const helped = { ...attempt('ticket', '2026-12-02T14:00:00.000Z'), assessment: { mode: 'check', assistance: 'used' } };
+	const ordinary = attempt('ticket', '2026-12-03T14:00:00.000Z');
+	const failed = { ...attempt('ticket', '2026-12-04T14:00:00.000Z', { passed: false }), assessment: early.assessment };
+	const practice = [helped, ordinary, failed].reduce(addAttempt, undefined);
+	assert.equal(practice.firstIndependent, undefined);
+	const record = [late, early].reduce(addAttempt, practice);
+	assert.deepEqual(record.firstIndependent, early);
+	assert.deepEqual(record.lastIndependent, late);
+	assert.equal(record.latest.attemptId, failed.attemptId);
+});
+
 test('week streak advances on qualifying days only and permits the current week to finish', () => {
 	const progress = {};
 	dayWith(progress, '2026-03-01', 2); // Sunday

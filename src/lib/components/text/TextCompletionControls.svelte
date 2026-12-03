@@ -4,6 +4,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import { resolve } from '$app/paths';
+  import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { progressAccountHeader } from '#lib/progress/model.js';
   import type { TextCompletion } from '#lib/progress/text-completion.js';
@@ -27,7 +28,8 @@
   let message = $state('');
   const isCurrent = $derived(completion !== null && completion.answer === answer.trim());
   const grade = $derived(completion?.grade);
-  const next = $derived(completion && practice.recommendation?.basedOnAttemptId === completion.attemptId ? practice.recommendation : null);
+  const next = $derived(completion && practice.recommendation?.basedOnAttemptId === completion.attemptId
+    ? chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now) : undefined);
   const endpoint = '/api/text-completions';
   const pendingKey = $derived(storageKey + ':pending-completion');
 
@@ -147,7 +149,7 @@
       </div>
     </div>
     {#if isCurrent && grade.verdict === 'correct'}
-      <a href={next ? resolve('/practice/[id]', { id: next.questionId }) : resolve('/')}>{next ? 'Next problem' : 'Continue practice'} <ArrowRight size={15} aria-hidden="true" /></a>
+      <a href={next?.href ?? resolve('/')}>{next ? 'Next problem' : 'Continue practice'} <ArrowRight size={15} aria-hidden="true" /></a>
     {:else if isCurrent}
       <button class="revise" type="button" onclick={onrevise}>Revise answer</button>
     {/if}

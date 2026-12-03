@@ -6,7 +6,6 @@
   import X from '@lucide/svelte/icons/x';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getFocus, type ReturnReason } from '#lib/focus/context.svelte.ts';
   import { readPreference, writePreference } from '#lib/focus/absence.ts';
   import DailyWelcome from './DailyWelcome.svelte';
@@ -22,8 +21,7 @@
       const previous = practice.progress[subject]?.latest;
       return previous && !previous.passed ? 'Try tracing the input from your last attempt.' : 'Try the first example by hand.';
     }
-    const next = chooseNextExercise(practice.progress, practice.recommendation);
-    return next ? 'Your next problem is ' + next.question.title + '.' : 'Choose a technique to revisit.';
+    return '';
   });
   let showNotice = $state(false);
   let settings = $state<HTMLDialogElement>();

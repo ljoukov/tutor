@@ -1,5 +1,6 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { findQuestion } from '#lib/curriculum/index.js';
+import { adaptiveExercise } from '#lib/curriculum/skills.js';
 import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.js';
 import { isProgressConfigured, readProgress, writeAttempt } from '#lib/server/progress-store.js';
 import { recommendationJobKey } from '#lib/server/recommendation-store.js';
@@ -22,13 +23,17 @@ function identifyLearner({ locals, request }: RequestEvent): string | Response {
 
 function validAttempt(input: unknown): PracticeAttempt | undefined {
 	if (input === null || typeof input !== 'object') return;
-	const { questionId, attemptId, passedCases, totalCases, recordedAt, utcOffsetMinutes } = input as Partial<PracticeAttempt>;
+	const { questionId, attemptId, passedCases, totalCases, recordedAt, utcOffsetMinutes, assessment } = input as Partial<PracticeAttempt>;
 	if (typeof questionId !== 'string' || !findQuestion(questionId)) return;
 	if (typeof attemptId !== 'string' || !uuid.test(attemptId)) return;
 	if (typeof totalCases !== 'number' || !Number.isInteger(totalCases) || totalCases < 1 || totalCases > 250) return;
 	if (typeof passedCases !== 'number' || !Number.isInteger(passedCases) || passedCases < 0 || passedCases > totalCases) return;
 	if (typeof recordedAt !== 'string' || !Number.isFinite(Date.parse(recordedAt))) return;
 	if (utcOffsetMinutes !== undefined && (typeof utcOffsetMinutes !== 'number' || !Number.isInteger(utcOffsetMinutes) || Math.abs(utcOffsetMinutes) > 840)) return;
+	if (assessment !== undefined && (!assessment || typeof assessment !== 'object' ||
+		(assessment.mode !== 'check' && assessment.mode !== 'transfer') ||
+		(assessment.assistance !== 'none' && assessment.assistance !== 'used') ||
+		adaptiveExercise(questionId)?.role !== assessment.mode)) return;
 	return {
 		questionId,
 		attemptId,
@@ -36,7 +41,8 @@ function validAttempt(input: unknown): PracticeAttempt | undefined {
 		passedCases,
 		totalCases,
 		recordedAt: new Date(Math.min(Date.parse(recordedAt), Date.now())).toISOString(),
-		...(utcOffsetMinutes !== undefined && { utcOffsetMinutes })
+		...(utcOffsetMinutes !== undefined && { utcOffsetMinutes }),
+		...(assessment && { assessment: { mode: assessment.mode, assistance: assessment.assistance } })
 	};
 }
 

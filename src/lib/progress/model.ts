@@ -1,7 +1,15 @@
+export type AssessmentMode = 'check' | 'transfer';
+
+export interface AssessmentAttempt {
+	mode: AssessmentMode;
+	assistance: 'none' | 'used';
+}
+
 export interface AttemptResult {
 	passed: boolean;
 	passedCases: number;
 	totalCases: number;
+	assessment?: AssessmentAttempt;
 }
 
 export interface PracticeAttempt extends AttemptResult {
@@ -18,6 +26,8 @@ export interface QuestionProgress {
 	best: PracticeAttempt;
 	latest: PracticeAttempt;
 	firstSolved?: PracticeAttempt;
+	firstIndependent?: PracticeAttempt;
+	lastIndependent?: PracticeAttempt;
 }
 
 export type ProgressMap = Record<string, QuestionProgress>;
@@ -34,10 +44,12 @@ export function earliestSolve(...attempts: (PracticeAttempt | undefined)[]): Pra
 }
 
 export function addAttempt(previous: QuestionProgress | undefined, attempt: PracticeAttempt): QuestionProgress {
+	const independent = attempt.passed && attempt.assessment?.assistance === 'none' ? attempt : undefined;
 	if (!previous) {
 		return {
 			attempts: 1, solved: attempt.passed, best: attempt, latest: attempt,
-			...(attempt.passed && { firstSolved: attempt })
+			...(attempt.passed && { firstSolved: attempt }),
+			...(independent && { firstIndependent: independent, lastIndependent: independent })
 		};
 	}
 	if (previous.latest.attemptId === attempt.attemptId || previous.best.attemptId === attempt.attemptId) {
@@ -45,11 +57,18 @@ export function addAttempt(previous: QuestionProgress | undefined, attempt: Prac
 	}
 	const improved = attempt.passedCases * previous.best.totalCases > previous.best.passedCases * attempt.totalCases;
 	const firstSolved = earliestSolve(previous.firstSolved, previous.best, previous.latest, attempt);
+	const firstIndependent = earliestSolve(previous.firstIndependent, independent);
+	const lastIndependent = independent && (!previous.lastIndependent ||
+		independent.recordedAt > previous.lastIndependent.recordedAt ||
+		(independent.recordedAt === previous.lastIndependent.recordedAt && independent.attemptId > previous.lastIndependent.attemptId))
+		? independent : previous.lastIndependent;
 	return {
 		attempts: previous.attempts + 1,
 		solved: previous.solved || attempt.passed,
 		best: improved ? attempt : previous.best,
 		latest: attempt.recordedAt >= previous.latest.recordedAt ? attempt : previous.latest,
-		...(firstSolved && { firstSolved })
+		...(firstSolved && { firstSolved }),
+		...(firstIndependent && { firstIndependent }),
+		...(lastIndependent && { lastIndependent })
 	};
 }

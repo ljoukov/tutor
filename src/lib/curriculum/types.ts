@@ -29,6 +29,12 @@ export interface PracticeExample {
 	explanation?: string;
 }
 
+export interface AdaptiveExercise {
+	skillId: string;
+	role: 'prerequisite' | 'check' | 'application' | 'transfer';
+	context: string;
+}
+
 export interface PracticeQuestion {
 	id: string;
 	unitId: string;
@@ -42,6 +48,7 @@ export interface PracticeQuestion {
 	sourceRefs: PaperReference[];
 	examples: PracticeExample[];
 	tests: { input: string; output: string }[];
+	adaptive?: AdaptiveExercise;
 	figure?: { kind: 'table'; caption: string; columns: string[]; rows: string[][] };
 }
 

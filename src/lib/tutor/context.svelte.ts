@@ -7,6 +7,7 @@ interface ExerciseContext {
   title: string;
   code: string;
   runOutput: string;
+  onHelp?: () => void;
 }
 
 interface WrittenContext {

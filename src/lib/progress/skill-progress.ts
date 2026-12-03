@@ -1,0 +1,89 @@
+import { adaptiveExercise, skills, type Skill } from '#lib/curriculum/skills.js';
+import type { PracticeAttempt, ProgressMap, QuestionProgress } from './model';
+
+export type SkillStatus = 'unseen' | 'practising' | 'ready' | 'independent';
+
+export interface SkillSummary {
+	id: string;
+	title: string;
+	track: Skill['track'];
+	status: SkillStatus;
+	dueAt?: string;
+}
+
+const dayMs = 86_400_000;
+
+/** First local midnight after the check, or a week after the latest transfer. */
+function reviewAt(attempt: PracticeAttempt, days: number) {
+	const offset = (attempt.utcOffsetMinutes ?? 0) * 60_000;
+	const day = Math.floor((Date.parse(attempt.recordedAt) + offset) / dayMs);
+	return (day + days) * dayMs - offset;
+}
+
+function independentAttempts(record: QuestionProgress) {
+	const attempts = [record.firstIndependent, record.lastIndependent, record.firstSolved, record.latest];
+	const distinct = new Map<string, PracticeAttempt>();
+	for (const attempt of attempts) {
+		if (attempt?.passed && attempt.assessment?.assistance === 'none') distinct.set(attempt.attemptId, attempt);
+	}
+	return distinct.values();
+}
+
+interface Evidence {
+	attempt: PracticeAttempt;
+	context: string;
+}
+
+export interface SkillEvidence {
+	attempted: boolean;
+	practised: boolean;
+	checks: Evidence[];
+	transfer?: Evidence;
+	dueAt?: number;
+}
+
+export function skillEvidence(progress: ProgressMap, now = new Date()) {
+	const groups = new Map<string, { attempted: boolean; practised: boolean; checks: Evidence[]; transfers: Evidence[] }>();
+	for (const [id, record] of Object.entries(progress)) {
+		const exercise = adaptiveExercise(id);
+		if (!exercise) continue;
+		let group = groups.get(exercise.skillId);
+		if (!group) {
+			group = { attempted: false, practised: false, checks: [], transfers: [] };
+			groups.set(exercise.skillId, group);
+		}
+		group.attempted = true;
+		group.practised ||= record.solved;
+		for (const attempt of independentAttempts(record)) {
+			const recordedAt = Date.parse(attempt.recordedAt);
+			if (attempt.questionId !== id || !Number.isFinite(recordedAt) || recordedAt > now.getTime()) continue;
+			const item = { attempt, context: exercise.context };
+			if (exercise.role === 'check' && attempt.assessment?.mode === 'check') group.checks.push(item);
+			if (exercise.role === 'transfer' && attempt.assessment?.mode === 'transfer') group.transfers.push(item);
+		}
+	}
+	const byTime = (a: Evidence, b: Evidence) => a.attempt.recordedAt.localeCompare(b.attempt.recordedAt);
+	const evidence = new Map<string, SkillEvidence>();
+	for (const [skill, group] of groups) {
+		const checks = group.checks.sort(byTime);
+		const transfer = group.transfers.filter((item) => checks.some(({ attempt, context }) =>
+			context !== item.context && reviewAt(attempt, 1) <= Date.parse(item.attempt.recordedAt)
+		)).sort(byTime).at(-1);
+		const dueAt = transfer ? reviewAt(transfer.attempt, 7) : checks[0] ? reviewAt(checks[0].attempt, 1) : undefined;
+		evidence.set(skill, { attempted: group.attempted, practised: group.practised, checks, transfer, dueAt });
+	}
+	return evidence;
+}
+
+export function summarizeSkills(progress: ProgressMap, now = new Date()): SkillSummary[] {
+	const evidence = skillEvidence(progress, now);
+	return skills.map(({ id, title, track }) => {
+		const state = evidence.get(id);
+		const status = state?.transfer ? 'independent' : state?.checks.length || state?.practised ? 'ready' : state?.attempted ? 'practising' : 'unseen';
+		return { id, title, track, status, ...(state?.dueAt !== undefined && { dueAt: new Date(state.dueAt).toISOString() }) };
+	});
+}
+
+export function eligibleTransfer(state: SkillEvidence | undefined, context: string, at: number) {
+	return state?.checks.some(({ attempt, context: checkedContext }) => checkedContext !== context && reviewAt(attempt, 1) <= at) ?? false;
+}

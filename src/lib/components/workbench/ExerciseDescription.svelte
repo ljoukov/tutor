@@ -2,27 +2,38 @@
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { smallerExercise } from '#lib/curriculum/sequence.js';
+  import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
+  import type { AssessmentMode } from '#lib/progress/model.ts';
   import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
-  let { question, relatedText }: { question: PracticeQuestion; relatedText: TextProblemLink[] } = $props();
+  let { question, relatedText, assessment = null, assisted = false }: {
+    question: PracticeQuestion; relatedText: TextProblemLink[]; assessment?: AssessmentMode | null; assisted?: boolean;
+  } = $props();
   const titleId = $props.id();
   const practice = getProgress();
-  const smaller = $derived(smallerExercise(question.id, new Set(Object.keys(practice.progress).filter((id) => practice.progress[id].solved))));
+  const placement = $derived(adaptiveExercise(question.id));
+  const solved = $derived(new Set(Object.keys(practice.progress).filter((id) => practice.progress[id].solved)));
+  const smaller = $derived(placement
+    ? exercisesForSkill(placement.skillId, 'prerequisite').find(({ id }) => id !== question.id && !solved.has(id))
+    : smallerExercise(question.id, solved));
 </script>
 
 <article aria-labelledby={titleId}>
   <header>
     <div class="metadata">
-      <span>{question.skill}</span>
-      <span>{question.difficulty}</span>
+      {#if assessment}<span>{assisted ? 'With help' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>
+      {:else}<span>{question.skill}</span><span>{question.difficulty}</span>{/if}
     </div>
     <h1 id={titleId}>{question.title}</h1>
   </header>
 
   <div class="prompt">{question.prompt}</div>
-  {#if smaller}
+  {#if (!assessment || assisted) && smaller}
     <a class="smaller" href={`/practice/${smaller.id}`}><CornerUpLeft size={15} aria-hidden="true" /><span>Try a smaller problem <strong>{smaller.title}</strong></span></a>
+  {/if}
+  {#if assessment && assisted && placement}
+    <a class="smaller" href={`/curriculum?topic=${placement.skillId}#worked-example`}>See a worked example</a>
   {/if}
 
   {#if question.figure?.kind === 'table'}

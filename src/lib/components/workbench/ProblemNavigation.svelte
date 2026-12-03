@@ -6,20 +6,21 @@
 
   let { compact = false }: { compact?: boolean } = $props();
   const lesson = $derived(page.data.lesson as { id: string; title: string } | null | undefined);
+  const assessment = $derived(Boolean(page.data.assessment));
   const query = $derived(lesson ? `?topic=${encodeURIComponent(lesson.id)}` : '');
 </script>
 
 <nav aria-label="Practice problems" class:compact>
-  <a class="back" href={`/curriculum${query}`} aria-label={lesson?.title ?? 'Curriculum'} title={lesson?.title ?? 'Curriculum'}>
-    <List size={17} aria-hidden="true" /><span>{lesson?.title ?? 'Curriculum'}</span>
+  <a class="back" href={assessment ? '/' : `/curriculum${query}`} aria-label={assessment ? 'Practice' : lesson?.title ?? 'Curriculum'} title={assessment ? 'Practice' : lesson?.title ?? 'Curriculum'}>
+    <List size={17} aria-hidden="true" /><span>{assessment ? 'Practice' : lesson?.title ?? 'Curriculum'}</span>
   </a>
-  {#each [{ href: page.data.previous, label: 'Previous problem', Icon: ChevronLeft }, { href: page.data.next, label: 'Next problem', Icon: ChevronRight }] as { href, label, Icon } (label)}
+  {#if !assessment}{#each [{ href: page.data.previous, label: 'Previous problem', Icon: ChevronLeft }, { href: page.data.next, label: 'Next problem', Icon: ChevronRight }] as { href, label, Icon } (label)}
     {#if href}
       <a class="step" {href} aria-label={label} title={label}><Icon size={18} aria-hidden="true" /></a>
     {:else}
       <span class="step unavailable" aria-hidden="true"><Icon size={18} /></span>
     {/if}
-  {/each}
+  {/each}{/if}
 </nav>
 
 <style>

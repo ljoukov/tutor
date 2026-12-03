@@ -1,140 +1,143 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import CloudCheck from '@lucide/svelte/icons/cloud-check';
-	import NotebookText from '@lucide/svelte/icons/notebook-text';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import History from '@lucide/svelte/icons/history';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
-	import { questions, questionTrack } from '#lib/curriculum/index.js';
-	import { bioTracks, units } from '#lib/curriculum/units.js';
+	import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
+	import { bioTracks } from '#lib/curriculum/units.js';
+	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
-	import type { QuestionProgress } from '#lib/progress/model.js';
+	import { summarizeSkills } from '#lib/progress/skill-progress.js';
+	import type { PageProps } from './$types';
 
+	let { data }: PageProps = $props();
 	const practice = getProgress();
-	const unitsById = new Map(units.map((unit) => [unit.id, unit]));
-	const formatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-	const statusCopy = {
-		local: 'Saved on this device',
-		locked: 'Session expired',
-		synced: 'Progress synced',
-		offline: 'Sync pending'
+	const paperLock = getPaperLock();
+	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+	const labels = {
+		check: 'Start check',
+		repair: 'Practise this step',
+		application: 'Open problem',
+		transfer: 'Try mixed practice'
 	} as const;
 
-	let entries = $derived(questions.map((question) => ({
-		question,
-		unit: unitsById.get(question.unitId),
-		record: practice.progress[question.id] as QuestionProgress | undefined
-	})));
-	let attempted = $derived(entries.flatMap((entry) => entry.record ? [{ ...entry, record: entry.record }] : []));
-	let solved = $derived(attempted.filter((entry) => entry.record.solved).length);
-	let submissions = $derived(attempted.reduce((count, entry) => count + entry.record.attempts, 0));
-	let tracks = $derived(bioTracks.map((track) => ({
-		...track,
-		exercises: entries.filter((entry) => questionTrack(entry.question) === track.number).map(({ question, record }) => ({
-			id: question.id,
-			title: question.title,
-			status: record?.solved ? 'Solved' as const : record ? 'In progress' as const : 'Untried' as const
-		}))
-	})));
-	let recent = $derived(attempted.toSorted((first, second) => second.record.latest.recordedAt.localeCompare(first.record.latest.recordedAt)));
+	const skills = $derived(summarizeSkills(practice.progress, practice.now));
+	const next = $derived(chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now));
+	const nextUp = $derived(paperLock.active
+		? {
+			title: `${paperLock.active.year} paper`,
+			label: 'Resume sitting',
+			href: paperHref(paperLock.active.year, paperLock.active.id)
+		}
+		: next
+			? { title: next.question.title, label: labels[next.kind], href: next.href }
+			: { title: 'Exercise library', label: 'Find a problem', href: resolve('/curriculum') + '#exercises' });
+
+	function paperHref(year: number, attempt: string) {
+		return resolve('/curriculum/papers/sit/[year]', { year: String(year) }) + '?' + new URLSearchParams({ attempt });
+	}
 </script>
 
 <svelte:head>
 	<title>Progress · BIO</title>
-	<meta name="description" content="Track your BIO Round One practice and see your latest Python submissions." />
+	<meta name="description" content="See your BIO Round One skills, next practice and timed-paper results." />
 </svelte:head>
 
 <div class="page progress-page">
 	<header class="page-heading">
 		<h1>Progress</h1>
-		{#if practice.syncStatus === 'locked'}
-			<a class="sync sign-in" data-sveltekit-reload data-sveltekit-preload-data="false" href="/welcome?returnTo=%2Fprogress">Continue with Google</a>
-		{:else}
-			<span class="sync" role="status">
-				{#if practice.syncStatus === 'synced'}<CloudCheck size={16} aria-hidden="true" />{:else}<NotebookText size={16} aria-hidden="true" />{/if}
-				{statusCopy[practice.syncStatus]}
-			</span>
-		{/if}
+		<a class="history" href={resolve('/progress/history')}><History size={17} aria-hidden="true" /> Exercise history</a>
 	</header>
 
-	<div class="overview">
-		<PracticeActivity totals={{ solved, available: questions.length, attempted: attempted.length, submissions }} />
-	</div>
+	{#if practice.syncStatus === 'locked'}
+		<a class="resume" data-sveltekit-reload data-sveltekit-preload-data="false" href={resolve('/welcome') + '?returnTo=%2Fprogress'}>Continue with Google</a>
+	{:else}
+		<section class="next" aria-labelledby="next-title">
+			<div>
+				<p>Next up</p>
+				<h2 id="next-title">{nextUp.title}</h2>
+			</div>
+			<a class="button open" href={nextUp.href}>{nextUp.label} <ArrowRight size={16} aria-hidden="true" /></a>
+		</section>
+	{/if}
+	{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
 
-	<section class="tracks" aria-labelledby="tracks-title">
-		<h2 id="tracks-title">By question type</h2>
-		{#each tracks as track (track.number)}
-			<ProgressTrack number={track.number} title={track.title} exercises={track.exercises} />
+	<section class="tracks" aria-label="Skills by question type">
+		{#each bioTracks as track (track.number)}
+			<ProgressTrack number={track.number} title={track.title} skills={skills.filter((skill) => skill.track === track.number)} />
 		{/each}
 	</section>
 
-	<section class="recent" aria-labelledby="recent-title">
-		<h2 id="recent-title">Recent practice</h2>
-		{#if recent.length}
-			<ul>
-				{#each recent as { question, unit, record } (question.id)}
-					<li>
-						<a href={resolve('/practice/[id]', { id: question.id })}>
-							<div class="exercise-title">
-								<span>{unit?.title ?? question.skill}</span>
-								<strong>{question.title}</strong>
-							</div>
-							<div class="exercise-case">
-								<span class:solved={record.solved}>{record.solved ? 'Solved' : 'In progress'}</span>
-								<small>{record.best.passedCases}/{record.best.totalCases} best</small>
-							</div>
-							<time datetime={record.latest.recordedAt}>{formatter.format(new Date(record.latest.recordedAt))}</time>
-							<ChevronRight size={18} aria-hidden="true" />
-						</a>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<div class="empty">
-				<p>No submissions yet.</p>
-				<a href={resolve('/')}>Find a problem</a>
+	<div class="secondary">
+		<section class="papers" aria-labelledby="paper-results-title">
+			<div class="section-heading">
+				<h2 id="paper-results-title">Timed papers</h2>
+				<a href={resolve('/curriculum/papers')}>Paper archive <ArrowRight size={15} aria-hidden="true" /></a>
 			</div>
-		{/if}
-	</section>
-	<section class="privacy" id="activity-privacy" aria-labelledby="activity-title">
-		<h2 id="activity-title">Activity privacy</h2>
+			{#if data.papers.length}
+				<ul>
+					{#each data.papers as paper (paper.id)}
+						<li>
+							<a href={paperHref(paper.year, paper.id)}>
+								<span><strong>{paper.year} paper</strong><time datetime={new Date(paper.endedAt).toISOString()}>{dates.format(paper.endedAt)}</time></span>
+								{#if paper.score === null}<span class="marking">Continue marking</span>
+								{:else}<span class="score">{paper.score}<small> / {paper.maximum}</small></span>{/if}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="empty">{data.paperResultsUnavailable ? 'Paper results are temporarily unavailable.' : 'Completed sittings appear here.'}</p>
+			{/if}
+		</section>
+
+		<section class="activity" aria-labelledby="streaks-title">
+			<h2 id="streaks-title">Streaks and XP</h2>
+			<PracticeActivity />
+		</section>
+	</div>
+
+	<details class="privacy" id="activity-privacy" open={page.url.hash === '#activity-privacy'}>
+		<summary>Activity privacy</summary>
 		<p>The two BIO supervisors can see your name, email, practice time, edit counts, test and submission results, Ask usage, and time away from BIO. Quiet time on a page is an estimate. A switch might mean checking a paper or taking a break. You can add a reason or skip it.</p>
 		<p>Your saved Ask conversations help with follow-up replies and exercise recommendations. Supervisors see when and where you used Ask in BIO. Reports exclude chat text, typed code and browsing destinations.</p>
-	</section>
+	</details>
 </div>
 
 <style>
-  .privacy { max-width:68ch; margin-block:2.5rem 1rem; scroll-margin-top:6rem; border-top:1px solid var(--line); padding-top:1.35rem; }
-  .privacy p { line-height:1.5; font-size:.9rem; color:var(--muted); margin:.55rem 0; }
-	.progress-page { padding-block: clamp(1.75rem, 4vw, 3.75rem); }
-	.page-heading { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: baseline; justify-content: space-between; margin-bottom: 1.3rem; }
-	h2 { margin-bottom: 0.85rem; }
-	.sync { display: inline-flex; color: var(--muted); align-items: center; gap: 0.45rem; font-size: 0.88rem; }
-	.sign-in { min-height: 44px; color: var(--link); text-underline-offset: .2em; }
-	.overview { padding: clamp(1rem, 2.4vw, 1.8rem); border: 1px solid var(--hero-line); border-radius: 0.65rem; background: var(--hero); color: var(--hero-ink); }
-	.tracks, .recent { margin-top: clamp(1.8rem, 4vw, 2.8rem); }
-	.tracks { border-bottom: 1px solid var(--line); }
-	.recent ul { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
-	.recent li a {
-		display: grid;
-		grid-template-columns: minmax(8rem, 1fr) minmax(5.5rem, 0.25fr) auto auto;
-		align-items: center;
-		gap: clamp(0.5rem, 2vw, 1.3rem);
-		border-top: 1px solid var(--line);
-		padding: 0.8rem 0.25rem;
-		color: inherit;
-		text-decoration: none;
-	}
-	.recent li a:hover { background: var(--hover); }
-	.exercise-title, .exercise-case { display: grid; gap: 0.18rem; }
-	.exercise-title span, .exercise-case small, time { color: var(--muted); font-size: 0.85rem; }
-	.exercise-case span { font-size: 0.88rem; font-weight: 650; }
-	.exercise-case .solved { color: var(--sage); }
-	.empty { border: 1px dashed var(--line); border-radius: 0.65rem; padding: 1.2rem; display: flex; gap: 0.45rem 1.25rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
-	.empty p { margin: 0; color: var(--muted); }
-	.empty a { color: var(--link); font-weight: 700; text-underline-offset: 0.22em; }
-	@media (max-width: 690px) {
-		.recent li a { grid-template-columns: minmax(0, 1fr) auto auto; }
-		.recent time { display: none; }
+	.progress-page { max-width: 77rem; padding-block: clamp(1.7rem, 4vw, 3.15rem) 3rem; }
+	.page-heading, .section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; }
+	.page-heading { margin-bottom: clamp(.9rem, 2vw, 1.45rem); }
+	.history, .section-heading a, .resume { display: inline-flex; min-height: 44px; align-items: center; gap: .43rem; color: var(--link); text-decoration: none; font-size: .89rem; font-weight: 590; }
+	a:hover { text-decoration: underline; text-underline-offset: .18em; }
+	.next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.35rem; padding: clamp(1rem, 2.6vw, 1.5rem); border: 1px solid var(--hero-line); border-radius: .57rem; background: var(--hero); }
+	.next p { color: var(--hero-muted); margin: 0 0 .28rem; font-size: .88rem; }
+	.next h2 { font-size: clamp(1.43rem, 1.1rem + 1.25vw, 2rem); overflow-wrap: anywhere; }
+	.open { flex: none; min-height: 44px; gap: .5rem; color: var(--on-accent); background: var(--accent); border-color: transparent; }
+	.open:hover { color: var(--on-accent); background: var(--accent-hover); border-color: transparent; text-decoration: none; }
+	.pending { color: var(--muted); font-size: .83rem; margin-top: .4rem; }
+	.tracks { margin-top: clamp(1.45rem, 4vw, 2.6rem); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem clamp(1rem, 3vw, 2.35rem); }
+	.secondary { margin-top: clamp(1.5rem, 4vw, 2.55rem); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem clamp(1rem, 3vw, 2rem); }
+	.papers, .activity { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; }
+	.activity h2 { margin: .28rem 0 .75rem; }
+	.secondary h2 { font-size: 1.45rem; }
+	.papers ul { list-style: none; padding: 0; margin: .15rem 0 0; }
+	.papers li { border-top: 1px solid var(--line); }
+	.papers li a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding: .43rem 0; color: inherit; text-decoration: none; }
+	.papers li a:hover strong { text-decoration: underline; text-underline-offset: .18em; }
+	.papers strong { font-size: .9rem; font-weight: 620; }
+	.papers time { display: block; color: var(--muted); font-size: .8rem; }
+	.score { white-space: nowrap; font: 560 1.46rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
+	.score small, .marking, .empty { color: var(--muted); line-height: 1.45; }
+	.score small { font-family: inherit; font-size: .82rem; font-weight: 500; }
+	.marking { font-size: .83rem; text-align: end; }
+	.empty { font-size: .9rem; padding: .58rem 0 .1rem; }
+	.privacy { max-width: 68ch; margin-top: 1.2rem; scroll-margin-top: 6rem; color: var(--muted); font-size: .88rem; }
+	.privacy summary { cursor: pointer; width: fit-content; min-height: 44px; padding-block: .75rem; }
+	.privacy p { line-height: 1.55; margin: .15rem 0 .6rem; }
+	@media (max-width: 49rem) {
+		.tracks, .secondary { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

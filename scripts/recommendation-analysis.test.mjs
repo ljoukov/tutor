@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let vite, analyzePractice, fallbackRecommendation;
+let vite, adaptiveExercise, analyzePractice, fallbackRecommendation;
 before(async () => {
   vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
   ({ analyzePractice, fallbackRecommendation } = await vite.ssrLoadModule('/src/lib/server/recommendation-analysis.ts'));
+  ({ adaptiveExercise } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts'));
 });
 after(async () => vite?.close());
 
@@ -41,6 +42,9 @@ test('selects only available exercises and sends bounded evidence without accoun
     const input = JSON.parse(request.input);
     assert.equal(input.conversations[0].turns[0].code, evidence.conversations[0].turns[0].code);
     assert.ok(JSON.stringify(input.conversations).length < 15_000);
+    assert.equal(input.skills.length, 15);
+    assert.ok(input.candidates.length <= 16);
+    assert.equal(input.candidates[0].purpose, 'repair');
     assert.ok(input.candidates.every(({id}) => !['adjacent-colours', 'longest-run'].includes(id)));
     return { value: { picks: [input.candidates[0].id], focus: 'Overlapping pairs', rationale: 'Trace consecutive pairs across one row.' } };
   });
@@ -63,7 +67,7 @@ test('a text completion carries its grade, answer and relevant Ask while legacy 
   const history = { ...text, questionId: 'foundation-group-trace', attemptId: 'private-previous-receipt',
     answer: 'The final DD group still needs to be emitted.', grade: undefined, assessment: 'matched' };
   const written = { scope: 'written/' + text.questionId, turns: [{ question: 'Can both counters reset?', reply: 'Trace the first B.' }] };
-  const sample = { ...evidence, attempt: text, recentText: [text, history], conversations: [...evidence.conversations, written] };
+  const sample = { ...evidence, progress: {}, attempt: text, recentText: [text, history], conversations: [...evidence.conversations, written] };
   const suggestion = await analyzePractice(sample, async (request) => {
     const input = JSON.parse(request.input);
     assert.match(request.instructions, /grader verdict/);
@@ -78,10 +82,10 @@ test('a text completion carries its grade, answer and relevant Ask while legacy 
     assert.equal(input.conversations[0].scope, written.scope);
     assert.deepEqual(input.recentText.map((entry) => entry.id), [history.questionId]);
     assert.doesNotMatch(request.input, /private-text-receipt|private-previous-receipt/);
-    return { value: { picks: ['look-and-say'], focus: 'Counters', rationale: 'Track consecutive groups.' } };
+    return { value: { picks: ['longest-run'], focus: 'Counters', rationale: 'Track consecutive groups.' } };
   });
   assert.equal(suggestion.source, 'model');
-  assert.equal(fallbackRecommendation({ ...sample, progress: {} }).picks[0], 'longest-run');
+  assert.equal(fallbackRecommendation(sample).picks[0], 'longest-run');
   await analyzePractice({ ...evidence, recentText: [history] }, async (request) => {
     const input = JSON.parse(request.input);
     assert.equal(input.current.id, current.questionId);
@@ -121,7 +125,9 @@ test('live subscription changes the next prerequisite when the discussion reveal
   const overlap = await analyzePractice(evidence, measured);
   assert.equal(overlap.source, 'model');
   assert.match(overlap.focus + ' ' + overlap.rationale, /adjacent|consecutive|pair|overlap/i);
-  assert.ok(['gaps-between-readings', 'stone-removals', 'last-two-digits'].includes(overlap.picks[0]), JSON.stringify(overlap));
+  const repair = adaptiveExercise(overlap.picks[0]);
+  assert.equal(repair?.skillId, 'simultaneous-updates', JSON.stringify(overlap));
+  assert.equal(repair.role, 'prerequisite');
 
   // Keep the complete submission record fixed; change only what the student discussed in Ask.
   const input = await analyzePractice({ ...evidence, conversations: [{scope: 'general', turns: [{

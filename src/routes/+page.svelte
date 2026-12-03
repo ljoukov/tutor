@@ -10,14 +10,21 @@
 
   const practice = getProgress();
   const paper = getPaperLock();
-  const next = $derived(chooseNextExercise(practice.progress, practice.recommendation));
+  const next = $derived(chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now));
   const practiced = $derived(!!practice.recommendation || Object.keys(practice.progress).length > 0);
-  const solved = $derived(Object.values(practice.progress).filter((record) => record.solved).length);
+  const preview = $derived(!paper.active && next && next.kind !== 'check' && next.kind !== 'transfer' && next.lesson
+    ? { example: walkthroughs[next.lesson.id], href: '/curriculum?topic=' + next.lesson.id + '#worked-example' }
+    : null);
   const primary = $derived(paper.active
     ? { heading: paper.active.year + ' paper', context: 'Timed sitting', label: 'Continue sitting', href: '/curriculum/papers/sit/' + paper.active.year }
-    : next ? { heading: next.question.title, context: next.lesson?.title ?? next.question.skill,
-      label: practiced ? 'Continue practice' : 'Start practice', href: next.href }
-    : { heading: 'Exercise library', context: '', label: 'Choose a problem', href: '/curriculum#exercises' });
+    : next ? {
+      heading: next.question.title,
+      context: next.kind === 'transfer' ? 'Mixed check' : next.kind === 'check' ? 'Quick check' : next.lesson?.title ?? '',
+      label: next.kind === 'repair' ? 'Try a smaller problem' : next.kind === 'transfer' ? 'Try the check'
+        : practiced ? 'Continue practice' : 'Start practice',
+      href: next.href
+    }
+    : { heading: 'Problem bank', context: '', label: 'Choose a problem', href: '/curriculum#exercises' });
 </script>
 
 <svelte:head><title>BIO practice</title></svelte:head>
@@ -34,9 +41,9 @@
     </div>
     <a class="button start" href={primary.href}>{primary.label}<ArrowRight size={17} aria-hidden="true" /></a>
   </section>
-  <HomeDestinations {solved}/>
-  {#if !paper.active && next?.lesson && walkthroughs[next.lesson.id]}
-    <WorkedExample example={walkthroughs[next.lesson.id]} previewHref={'/curriculum?topic=' + next.lesson.id + '#worked-example'} />
+  <HomeDestinations />
+  {#if preview?.example}
+    <WorkedExample example={preview.example} previewHref={preview.href} />
   {/if}
 </div>
 

@@ -1,15 +1,17 @@
 import { generateJson } from '@ljoukov/llm';
 import { z } from 'zod';
-import { practiceSequence, smallerExercise } from '#lib/curriculum/sequence.js';
+import { practiceOptions, relatedPracticeOptions } from '#lib/curriculum/next-exercise.js';
+import { practiceSequence } from '#lib/curriculum/sequence.js';
 import { courseStages } from '#lib/curriculum/topics.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import { recommendationScope, type PracticeRecommendation, type RecommendationEvidence } from '#lib/progress/recommendation.js';
+import { summarizeSkills } from '#lib/progress/skill-progress.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 
 const schema = z.object({ picks: z.array(z.string()), focus: z.string(), rationale: z.string() });
-const instructions = `Choose the next one to three BIO Round One Python exercises for this student. Return ordered IDs from the supplied candidates; the first is what they will open next. Candidates appear in the course's progression. Use the latest submission together with earlier outcomes and what the student actually said or did in relevant Ask conversations. A question about a technique is evidence of interest or a possible gap, not proof of weakness. A single accepted submission need not establish mastery. Prefer the easiest relevant prerequisite when the evidence warrants it. Increase challenge when there is evidence the student is ready; switch between skills when that is more useful. Keep progression gradual for a beginner. If all exercises are solved, use past difficulty to choose targeted review.
+const instructions = `Choose the next one to three BIO Round One Python exercises for this student. Return ordered IDs from the supplied candidates; the first is what they will open next. The candidate's purpose has already been checked against the skill evidence. A check isolates a skill. A repair addresses a specific sticking point with a smaller task. An application raises the challenge. A transfer asks the student to recognise the approach in a different setting on a later day. If choosing a transfer, describe it as a fresh problem and never name the technique in the rationale. Use only supported evidence from outcomes and relevant Ask conversations. Prefer a repair that directly isolates the observed difficulty, including an earlier prerequisite if a learner explicitly describes that gap. Otherwise choose the most suitable allowed challenge. A single accepted submission, old record or assisted solution is not proof of independent transfer.
 
 For a text problem, use the submitted reasoning, related coding exercises and any grader verdict as evidence for the next exercise. A partial or incorrect answer can reveal a useful prerequisite. Older submissions may contain only a self-assessment. Keep that separate from the grader verdict. Never award marks, infer correctness from submission, or treat one correct result as mastery.
 
@@ -29,39 +31,37 @@ function relatedExercises(textId: string) {
 }
 
 function candidates(evidence: RecommendationEvidence) {
-  const unsolved = course.filter(({ id }) => !evidence.progress[id]?.solved);
-  const pool = unsolved.length ? unsolved : course;
-  const next = pool.filter(({ id }) => id !== evidence.attempt.questionId);
-  return next.length ? next : pool;
+  const attempt = evidence.attempt;
+  const options = 'kind' in attempt
+    ? [...relatedPracticeOptions(evidence.progress, relatedExercises(attempt.questionId).map(({ id }) => id)), ...practiceOptions(evidence.progress)]
+    : practiceOptions(evidence.progress, attempt);
+  const unique = new Map<string, (typeof options)[number]>();
+  for (const option of options) {
+    if (!unique.has(option.question.id)) unique.set(option.question.id, option);
+    if (unique.size === 16) break;
+  }
+  return [...unique.values()].map(({ question, skillId, kind, reason }) => ({
+    ...catalog.get(question.id),
+    id: question.id, title: question.title, skill: question.skill, difficulty: question.difficulty, skillId, purpose: kind, reason
+  }));
 }
 
-export function fallbackRecommendation(evidence: RecommendationEvidence): PracticeRecommendation {
-  const pool = candidates(evidence);
-  const current = catalog.get(evidence.attempt.questionId);
-  if ('kind' in evidence.attempt) {
-    const related = relatedExercises(evidence.attempt.questionId);
-    const relatedIds = new Set(related.map(({ id }) => id));
-    const relatedTopics = new Set(related.map(({ topic }) => topic).filter(Boolean));
-    const priority = (entry: typeof course[number]) => relatedIds.has(entry.id) ? 0 : relatedTopics.has(entry.topic) ? 1 : 2;
-    pool.sort((a, b) => priority(a) - priority(b));
-  } else if (!evidence.attempt.passed && current) {
-    const solved = new Set(Object.keys(evidence.progress).filter((id) => evidence.progress[id].solved));
-    const smaller = smallerExercise(current.id, solved);
-    if (smaller) pool.sort((a, b) => Number(b.id === smaller.id) - Number(a.id === smaller.id));
-  } else if (pool.every(({ id }) => evidence.progress[id]?.solved)) {
-    pool.sort((a, b) => evidence.progress[b.id].attempts - evidence.progress[a.id].attempts);
-  }
+function fallbackFor(pool: ReturnType<typeof candidates>): PracticeRecommendation {
   const first = pool[0];
   if (!first) return { picks: [], focus: '', rationale: '', source: 'fallback' };
   return {
-    picks: pool.slice(0, 3).map(({ id }) => id), focus: first.skill,
-    rationale: first.topic ? `This exercise covers ${first.topic.toLowerCase()}.` : first.skill + '.',
+    picks: pool.slice(0, 3).map(({ id }) => id), focus: first.purpose === 'transfer' ? 'Independent check' : first.skill,
+    rationale: first.reason,
     source: 'fallback'
   };
 }
 
+export function fallbackRecommendation(evidence: RecommendationEvidence): PracticeRecommendation {
+  return fallbackFor(candidates(evidence));
+}
+
 function resultOf(attempt: PracticeAttempt) {
-  return { id: attempt.questionId, passed: attempt.passed, cases: [attempt.passedCases, attempt.totalCases] };
+  return { id: attempt.questionId, passed: attempt.passed, cases: [attempt.passedCases, attempt.totalCases], assessment: attempt.assessment };
 }
 
 function textResult(attempt: TextCompletion, current = false) {
@@ -114,10 +114,10 @@ function usableText(text: string, max: number) {
     && !/https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:learn(?:ing|ed)?|study(?:ing)?|plan(?:ning)?|tutor(?:ing)?)\b/iu.test(text);
 }
 
-/** Provider failures propagate to the durable retry. Invalid selections use the course order. */
+/** Provider failures propagate to the durable retry. Invalid selections use the same candidates as the learner. */
 export async function analyzePractice(evidence: RecommendationEvidence, generate = generateJson): Promise<PracticeRecommendation> {
   const pool = candidates(evidence);
-  if (!pool.length) return fallbackRecommendation(evidence);
+  if (!pool.length) return fallbackFor(pool);
   const progress = course.flatMap(({ id }) => {
     const record = evidence.progress[id];
     return record ? [{ id, attempts: record.attempts, solved: record.solved,
@@ -130,6 +130,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     input: JSON.stringify({
       current: 'kind' in evidence.attempt ? textResult(evidence.attempt, true)
         : { ...catalog.get(evidence.attempt.questionId), ...resultOf(evidence.attempt) },
+      skills: summarizeSkills(evidence.progress).map(({ id, status }) => ({ id, status })),
       progress, recentSubmissions: evidence.recentAttempts.filter((item) => catalog.has(item.questionId))
         .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 20).map(resultOf),
       recentText: evidence.recentText?.filter((item) => item.attemptId !== evidence.attempt.attemptId)
@@ -139,9 +140,11 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
       candidates: pool
     })
   });
-  const validIds = new Set(pool.map(({ id }) => id));
+  const allowed = new Map(pool.map((item) => [item.id, item]));
   const { picks, focus, rationale } = value;
-  if (!picks.length || picks.length > 3 || new Set(picks).size !== picks.length || !picks.every((id) => validIds.has(id)) ||
-    !usableText(focus.trim(), 100) || !usableText(rationale.trim(), 270)) return fallbackRecommendation(evidence);
+  if (!picks.length || picks.length > 3 || new Set(picks).size !== picks.length || !picks.every((id) => allowed.has(id)) ||
+    !usableText(focus.trim(), 100) || !usableText(rationale.trim(), 270)) return fallbackFor(pool);
+  const first = allowed.get(picks[0]);
+  if (first?.purpose === 'transfer') return { picks, focus: 'Independent check', rationale: first.reason, source: 'model' };
   return { picks, focus: focus.trim(), rationale: rationale.trim(), source: 'model' };
 }

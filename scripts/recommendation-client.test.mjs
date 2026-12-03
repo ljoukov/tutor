@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let server, chooseNextExercise, createRecommendations, practiceSequence;
+let server, chooseNextExercise, createRecommendations, practiceOptions, practiceSequence;
 before(async () => {
   server = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
-  ({ chooseNextExercise } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
+  ({ chooseNextExercise, practiceOptions } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
   ({ createRecommendations } = await server.ssrLoadModule('/src/lib/progress/recommendations.svelte.ts'));
   ({ practiceSequence } = await server.ssrLoadModule('/src/lib/curriculum/sequence.ts'));
 });
@@ -19,24 +19,25 @@ function record(questionId, passed, attemptId = questionId) {
 test('home and submit use the latest matching recommendation and reject obsolete or solved picks', () => {
   const failed = record('tray-transfers', false);
   const progress = { 'tray-transfers': failed, 'next-ticket': record('next-ticket', true) };
-  const match = { basedOnAttemptId: failed.latest.attemptId, questionId: 'fewest-corridors', reason: 'Trace the breadth-first queue one layer at a time.' };
+  const match = { basedOnAttemptId: failed.latest.attemptId, questionId: 'tray-neighbours', reason: 'List the states reachable in one move.' };
   for (const selected of [undefined, failed.latest]) {
     const next = chooseNextExercise(progress, match, selected);
     assert.equal(next.question.id, match.questionId);
     assert.equal(next.reason, match.reason);
-    assert.equal(chooseNextExercise(progress, { ...match, basedOnAttemptId: 'old' }, selected).question.id, 'tray-neighbours');
-    assert.equal(chooseNextExercise(progress, { ...match, questionId: 'next-ticket' }, selected).question.id, 'tray-neighbours');
+    assert.equal(next.kind, 'repair');
+    assert.equal(chooseNextExercise(progress, { ...match, basedOnAttemptId: 'old' }, selected).question.id, 'next-room-layer');
+    assert.equal(chooseNextExercise(progress, { ...match, questionId: 'next-ticket' }, selected).question.id, 'next-room-layer');
   }
   assert.equal(chooseNextExercise({}, null).question.id, 'next-ticket');
 });
 
-test('an all-solved account can receive a deliberate review', () => {
+test('an all-solved account can receive a deliberate review of another exercise', () => {
   const progress = Object.fromEntries(practiceSequence.map(({ question }) => [question.id, record(question.id, true)]));
   const last = Object.values(progress).toSorted((a,b) => b.latest.attemptId.localeCompare(a.latest.attemptId))[0].latest;
-  const target = practiceSequence.find(({ question }) => question.id !== last.questionId).question.id;
+  const target = practiceOptions(progress, last)[1].question.id;
   const review = { basedOnAttemptId: last.attemptId, questionId: target, reason: 'Revisit this boundary.' };
   assert.equal(chooseNextExercise(progress, review).question.id, target);
-  assert.equal(chooseNextExercise(progress, { ...review, questionId: last.questionId }, last).question.id, last.questionId);
+  assert.notEqual(chooseNextExercise(progress, { ...review, questionId: last.questionId }, last).question.id, last.questionId);
 });
 
 test('a text reflection can guide the home choice even before the first coding submission', () => {

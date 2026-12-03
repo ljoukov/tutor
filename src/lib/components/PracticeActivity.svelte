@@ -6,7 +6,6 @@
   import Trophy from '@lucide/svelte/icons/trophy';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
-  let { totals }: { totals?: { solved: number; available: number; attempted: number; submissions: number } } = $props();
   const practice = getProgress();
   const active = $derived(practice.activity);
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -17,19 +16,12 @@
     : `${active.todaySolved} solved today · bonus XP earned.`);
 </script>
 
-<section class="activity" class:detailed={!!totals} aria-label="Practice activity">
+<div class="activity">
   <dl class="counts" aria-label="Streaks and XP">
     <div><dt>Day streak</dt><dd><Flame size={17} aria-hidden="true" />{active.dailyStreak}</dd></div>
     <div><dt>Week streak</dt><dd><CalendarDays size={17} aria-hidden="true" />{active.weeklyStreak}</dd></div>
     <div><dt>Total XP</dt><dd><Trophy size={17} aria-hidden="true" />{active.points}</dd></div>
   </dl>
-  {#if totals}
-    <dl class="counts totals" aria-label="Practice totals">
-      <div><dt>Solved</dt><dd>{totals.solved}<small> / {totals.available}</small></dd></div>
-      <div><dt>Attempted</dt><dd>{totals.attempted}</dd></div>
-      <div><dt>Submissions</dt><dd>{totals.submissions}</dd></div>
-    </dl>
-  {/if}
   <ol class="week" aria-label="This week">
     {#each active.week as day, i (day.date)}
       {@const current = day.date === active.today}
@@ -43,24 +35,15 @@
       </li>
     {/each}
   </ol>
-  <div class="foot">
   <p class="goal">{goal}</p>
-  {#if totals}
-    <details>
-      <summary>How XP and streaks work</summary>
-      <p>Each first solve earns 1 XP. Two in a day earn a streak day. Your third solve earns 2 XP. One streak day keeps your Monday–Sunday week streak going.</p>
-    </details>
-  {/if}
-  </div>
-</section>
+  <details>
+    <summary>How XP and streaks work</summary>
+    <p>Each first solve earns 1 XP. Two in a day earn a streak day. Your third solve earns 2 XP. One streak day keeps your Monday–Sunday week streak going.</p>
+  </details>
+</div>
 
 <style>
   .activity { min-inline-size: 0; }
-  .detailed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .78rem clamp(.85rem, 2.2vw, 1.75rem); }
-  .detailed .totals > div:first-child { padding-inline-start: clamp(.45rem, 2vw, .9rem); border-inline-start: 1px solid var(--line); }
-  dd small { font-size: .8rem; color: var(--muted); font-weight: 500; letter-spacing: 0; }
-  .detailed .week, .detailed .foot { margin: 0; padding-top: .7rem; border-top: 1px solid var(--line); }
-  .detailed .goal { margin: 0; }
   .counts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .counts > div { display: flex; flex-direction: column-reverse; align-items: flex-start; gap: .3rem; padding-inline-start: clamp(.45rem, 2vw, .9rem); border-inline-start: 1px solid var(--line); }
   .counts > div:first-child { border: 0; padding-inline-start: 0; }
@@ -82,14 +65,6 @@
   details { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.48; }
   summary { cursor: pointer; width: fit-content; padding-block: .34rem; text-underline-offset: .2em; }
   summary:hover { text-decoration: underline; }
-  .detailed dd { font-size: clamp(2.45rem, 4vw, 3.6rem); }
-  .detailed dd small { font-family: 'Instrument Sans Variable', sans-serif; font-size: .92rem; }
-  @media (max-width: 690px) {
-    .detailed { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
-    .detailed .totals { border-top: 1px solid var(--line); padding-top: .65rem; }
-    .detailed .totals > div:first-child { padding: 0; border: 0; }
-    .detailed .foot { padding: 0; border: 0; }
-  }
   @media (any-pointer: coarse) { summary { min-height: 44px; padding-block: .8rem; } }
   .sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

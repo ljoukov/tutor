@@ -1,4 +1,5 @@
 import { questions, units } from './index';
+import { adaptiveExercise, skillById } from './skills';
 
 interface PlatformProblem {
 	platform: 'LeetCode' | 'Codeforces';
@@ -25,9 +26,11 @@ function searchText(title: string, topic: string, source?: PlatformProblem, extr
 const unitTitles = new Map(units.map((unit) => [unit.id, unit.title]));
 export const pythonLibrary = questions.map((question) => {
 	const source = question.sourceRefs.map((ref) => platformProblem(ref.url, /LeetCode\s+(\d+)/i.exec(ref.label)?.[1])).find(Boolean);
+	const skillId = adaptiveExercise(question.id)?.skillId;
+	const skillTitle = skillId && skillById(skillId)?.title;
 	return {
-		question, source,
-		search: searchText(question.title, question.skill, source, [question.difficulty, unitTitles.get(question.unitId)].join(' '))
+		question, source, skillId,
+		search: searchText(question.title, question.skill, source, [question.difficulty, unitTitles.get(question.unitId), skillTitle].join(' '))
 	};
 });
 

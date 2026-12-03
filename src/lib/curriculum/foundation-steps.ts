@@ -18,6 +18,14 @@ const stepsByTopic: Record<string, FoundationStep[]> = {
 			hints: ['What number comes immediately after the one you read?']
 		},
 		{
+			id: 'display-reading', title: 'Display reading', skill: 'Read and print a single integer',
+			prompt: 'A meter sends one reading per line. Read a single integer from −999 to 999. Its line may have leading zeroes. Print the same integer in decimal without leading zeroes.',
+			example: ['007', '7', 'The two zeroes only pad the reading.'],
+			tests: [['000', '0'], ['42', '42'], ['004', '4'], ['-031', '-31'], ['00999', '999'], ['-999', '-999']],
+			rubric: ['Reads the entire line as one integer', 'Retains the sign and prints the number without padding'],
+			hints: ['What does Python give you when you read one line? Convert it to a number before printing.']
+		},
+		{
 			id: 'two-baskets', title: 'Two baskets', skill: 'Read two integers from the same line',
 			prompt: 'One line gives two space-separated integers from 0 to 10,000: the number of apples in the green basket and in the blue basket. Print the total number of apples.',
 			example: ['13 8', '21', 'There are 13 apples in the first basket and 8 in the second, for 21 altogether.'],

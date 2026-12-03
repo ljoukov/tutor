@@ -50,7 +50,9 @@ test('student entry, first day, text workspace and clock across viewport sizes a
           const destinations = page.getByRole('navigation', {name:'Practice destinations'});
           assert.deepEqual(await destinations.getByRole('link').evaluateAll((links) => links.map((link) => link.pathname)),
             ['/curriculum', '/curriculum/papers', '/progress']);
-          assert.match(await page.getByRole('figure').getByRole('link').getAttribute('href'), /#worked-example$/);
+          const firstCheck = page.getByRole('link', { name: 'Start practice', exact: true });
+          assert.equal(new URL(await firstCheck.getAttribute('href'), app.origin).searchParams.get('mode'), 'check');
+          assert.equal(await page.getByRole('figure').count(), 0);
           assert.equal(await page.getByText('Checkpoints', {exact:true}).count(), 0);
           await layout('home');
           const dismiss = page.getByRole('button',{name:'Dismiss activity notice'});

@@ -13,6 +13,11 @@ import codeforcesGradingCases from './coverage/codeforces-grading-cases.json';
 import leetcodeGradingCases from './coverage/leetcode-grading-cases.json';
 import { training2022To2026 } from './coverage/recent-exercises';
 import { representationQuestions } from './representation-questions';
+import { q1Bank } from './bank/q1';
+import { q2StateBank } from './bank/q2-state';
+import { q2StructuresBank } from './bank/q2-structures';
+import { q3SearchBank } from './bank/q3-search';
+import { q3CombineBank } from './bank/q3-combine';
 import { units } from './units';
 import type { PaperReference, PracticeQuestion, Track } from './types';
 
@@ -42,7 +47,12 @@ export const questions = [
 	...training2011To2015,
 	...training2016To2021,
 	...training2022To2026,
-	...ipscPractice
+	...ipscPractice,
+	...q1Bank,
+	...q2StateBank,
+	...q2StructuresBank,
+	...q3SearchBank,
+	...q3CombineBank
 ].map((question) => {
 	const tests = supplementalTests[question.id];
 	if (!tests) return question;

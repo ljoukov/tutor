@@ -56,7 +56,8 @@ test('text workspaces grade revisions, recover retries and preserve private writ
           return route.fulfill({ status: pending ? 503 : 200, json: { completion: completed, ...(pending && { error: 'analysis_pending' }) } });
         });
         if (width === 390) await context.route('**/api/recommendations', route => route.fulfill({ json: {
-          recommendation: completed ? { questionId: 'look-and-say', basedOnAttemptId: completed.attemptId, reason: 'Trace the next group.' } : null,
+          recommendation: completed ? { questionId: 'next-ticket', basedOnAttemptId: completed.attemptId,
+            basedOnTextAt: completed.recordedAt, reason: 'Read one input value.' } : null,
           pending: false
         } }));
         await page.emulateMedia({ colorScheme });
@@ -124,7 +125,9 @@ test('text workspaces grade revisions, recover retries and preserve private writ
         if (delayed) {
           const next = page.getByRole('link', {name:'Next problem',exact:true});
           await next.waitFor();
-          assert.equal(await next.getAttribute('href'), '/practice/look-and-say');
+          const target = new URL(await next.getAttribute('href'), fixture.origin);
+          assert.equal(target.pathname, '/practice/next-ticket');
+          assert.equal(target.searchParams.get('mode'), 'check');
           assert.notEqual(completed.attemptId, posts.at(-1).attemptId);
         } else await page.getByRole('link', {name:'Continue practice'}).waitFor();
         await tabs.getByRole('button', {name:mobile ? 'Python' : 'Python scratchpad',exact:true}).click();

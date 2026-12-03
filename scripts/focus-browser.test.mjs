@@ -73,8 +73,10 @@ test('practice welcome, reminders, return, break, privacy and resumed session', 
       await checkin.getByRole('button',{name:'Resume practice'}).click();
       assert.deepEqual(await page.evaluate(()=>window.returnReasons),['thinking']);
       await visit('/progress#activity-privacy');
-      await page.getByRole('heading',{name:'Activity privacy'}).waitFor();
-      assert.match(await page.locator('#activity-privacy').innerText(),/chat text/);
+      const privacy = page.locator('#activity-privacy');
+      await privacy.getByText('Activity privacy', { exact: true }).waitFor();
+      assert.equal(await privacy.getAttribute('open'), '');
+      assert.match(await privacy.innerText(),/chat text/);
       await context.close();
     });
   }

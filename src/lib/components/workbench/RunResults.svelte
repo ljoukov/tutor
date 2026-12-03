@@ -87,10 +87,10 @@
         {#if !paperLock.active}<button class="ask" type="button" onclick={() => onAsk(index, labels[selected.status])}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this result</button>{/if}
       {/if}
     </div>
-    {#if action === 'submit' && passed === results.length && !stale}
+    {#if action === 'submit' && !stale && (submittedAttempt || passed === results.length)}
       <div class="continue">
         {#if submittedAttempt}<NextExercise attempt={submittedAttempt} />{/if}
-        <RelatedText items={relatedText} afterSolve />
+        {#if passed === results.length}<RelatedText items={relatedText} afterSolve />{/if}
       </div>
     {/if}
     {#if results.length > 6}
@@ -113,7 +113,6 @@
       {@render resultField('Expected', selected.expected)}
       {@render resultField('Output', selected.stdout)}
     </dl>
-    {#if submittedAttempt && passed !== results.length}<NextExercise attempt={submittedAttempt} />{/if}
   {/if}
 </div>
 

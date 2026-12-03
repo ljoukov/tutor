@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { createServer } from 'vite';
+
+let server, addAttempt, adaptiveExercise, exercisesForSkill, chooseExerciseForSkill, chooseNextExercise, summarizeSkills, questions;
+const now = new Date('2026-12-04T10:00:00.000Z');
+const firstDay = '2026-12-03T09:00:00.000Z';
+const secondDay = '2026-12-04T09:00:00.000Z';
+
+before(async () => {
+	server = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
+	({ addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts'));
+	({ adaptiveExercise, exercisesForSkill } = await server.ssrLoadModule('/src/lib/curriculum/skills.ts'));
+	({ chooseExerciseForSkill, chooseNextExercise } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
+	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
+	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
+});
+
+after(async () => server?.close());
+
+function attempt(questionId, { passed = true, mode, assistance = 'none', recordedAt = firstDay, utcOffsetMinutes = 0 } = {}) {
+	return { questionId, attemptId: questionId + recordedAt, passed, passedCases: passed ? 5 : 2, totalCases: 5,
+		recordedAt, utcOffsetMinutes, ...(mode && { assessment: { mode, assistance } }) };
+}
+
+function records(...attempts) {
+	const progress = {};
+	for (const item of attempts) progress[item.questionId] = addAttempt(progress[item.questionId], item);
+	return progress;
+}
+
+function skill(progress, id, asOf = now) {
+	return summarizeSkills(progress, asOf).find((entry) => entry.id === id);
+}
+
+test('a fresh check advances immediately, a struggle opens a worked example or a smaller problem', () => {
+	const start = chooseNextExercise({}, null, undefined, now);
+	assert.equal(start.question.id, 'next-ticket');
+	assert.equal(start.kind, 'check');
+	assert.match(start.href, /[?&]mode=check$/);
+
+	const pass = attempt(start.question.id, { mode: 'check' });
+	const next = chooseNextExercise(records(pass), null, pass, now);
+	assert.equal(next.kind, 'application');
+	assert.equal(next.skillId, start.skillId);
+	assert.notEqual(next.question.id, start.question.id);
+
+	const fail = attempt(start.question.id, { mode: 'check', passed: false });
+	const repair = chooseNextExercise(records(fail), null, fail, now);
+	assert.equal(repair.kind, 'repair');
+	assert.equal(repair.question.id, 'display-reading');
+	assert.equal(repair.workedExampleHref, '/curriculum?topic=scan-input#worked-example');
+	const smaller = attempt(repair.question.id, { recordedAt: secondDay });
+	const again = chooseNextExercise(records(fail, smaller), null, smaller, now);
+	assert.equal(again.kind, 'check');
+	assert.equal(again.skillId, start.skillId);
+	assert.notEqual(again.question.id, start.question.id);
+});
+
+test('successful attempts record confidence only after independent checks and a later transfer', () => {
+	const check = attempt('fewest-corridors', { mode: 'check' });
+	const transfer = (recordedAt, assistance = 'none') =>
+		attempt('bag-of-letters-route', { mode: 'transfer', recordedAt, assistance });
+	const progress = (recordedAt, assistance) => records(check, transfer(recordedAt, assistance));
+	assert.equal(skill(records(attempt('fewest-corridors')), 'shortest-routes').status, 'ready');
+	assert.equal(skill(progress('2026-12-03T23:58:00.000Z'), 'shortest-routes').status, 'ready');
+	assert.equal(skill(progress(secondDay, 'used'), 'shortest-routes').status, 'ready');
+	const completed = skill(progress(secondDay), 'shortest-routes');
+	assert.equal(completed.status, 'independent');
+	assert.equal(completed.dueAt, '2026-12-11T00:00:00.000Z');
+
+	const failedLater = attempt('bag-of-letters-route', { mode: 'transfer', passed: false, recordedAt: '2026-12-04T09:30:00.000Z' });
+	assert.equal(skill(records(check, transfer(secondDay), failedLater), 'shortest-routes').status, 'independent');
+	assert.equal(skill(records(transfer(secondDay)), 'shortest-routes').status, 'ready');
+	assert.equal(skill(records(attempt('fewest-corridors', { mode: 'check', assistance: 'used' }), transfer(secondDay)), 'shortest-routes').status, 'ready');
+});
+
+test('a later mixed check hides the intended skill and uses a different context', () => {
+	const check = attempt('fewest-corridors', { mode: 'check' });
+	const other = attempt('square-flooring', { recordedAt: secondDay });
+	const progress = records(check, other);
+	const next = chooseNextExercise(progress, null, other, now);
+	assert.equal(next.kind, 'transfer');
+	assert.equal(next.href, '/practice/' + next.question.id + '?mode=transfer');
+	assert.notEqual(adaptiveExercise(next.question.id).context, adaptiveExercise(check.questionId).context);
+	assert.doesNotMatch(next.reason, /shortest|breadth|queue|path/i);
+	assert.notEqual(chooseExerciseForSkill('shortest-routes', progress, now).kind, 'transfer');
+	const earlier = chooseNextExercise(records(check), null, check, new Date(firstDay));
+	assert.notEqual(earlier.kind, 'transfer');
+});
+
+test('a same-method later attempt in the original context is insufficient for transfer', () => {
+	const original = questions.find(({ id }) => id === 'fewest-corridors');
+	const duplicateId = 'corridor-variant';
+	questions.push({ ...original, id: duplicateId,
+		adaptive: { ...adaptiveExercise(original.id), role: 'transfer' } });
+	try {
+		const check = attempt(original.id, { mode: 'check' });
+		const transfer = attempt(duplicateId, { mode: 'transfer', recordedAt: secondDay });
+		assert.equal(skill(records(check, transfer), 'shortest-routes').status, 'ready');
+	} finally { questions.pop(); }
+});
+
+test('a later assisted check routes through a smaller task and back to a fresh check', () => {
+	const initial = attempt('fewest-corridors', { mode: 'check' });
+	const independent = attempt('bag-of-letters-route', { mode: 'transfer', recordedAt: secondDay });
+	const assisted = attempt('sealed-jugs', { mode: 'transfer', assistance: 'used', recordedAt: '2026-12-11T09:00:00.000Z' });
+	const reviewDay = new Date('2026-12-11T12:00:00.000Z');
+	const repair = chooseNextExercise(records(initial, independent, assisted), null, assisted, reviewDay);
+	assert.equal(repair.kind, 'repair');
+	assert.equal(repair.skillId, 'shortest-routes');
+	const smaller = attempt(repair.question.id, { recordedAt: '2026-12-11T10:00:00.000Z' });
+	const progress = records(initial, independent, assisted, smaller);
+	const next = chooseNextExercise(progress, null, smaller, reviewDay);
+	assert.equal(next.kind, 'check');
+	assert.equal(next.skillId, 'shortest-routes');
+	assert.notEqual(next.question.id, initial.questionId);
+	assert.equal(skill(progress, 'shortest-routes', reviewDay).status, 'independent');
+});
+
+test('after a smaller exercise, an exhausted focused pool can retry an unassisted failure', () => {
+	const skillId = 'shortest-routes';
+	const [first, ...others] = exercisesForSkill(skillId, 'check');
+	const failed = attempt(first.id, { mode: 'check', passed: false });
+	const helped = others.map(({ id }) => attempt(id, { mode: 'check', assistance: 'used', passed: false }));
+	const smaller = attempt('next-room-layer', { recordedAt: secondDay });
+	const progress = records(failed, ...helped, smaller);
+	for (const result of [chooseNextExercise(progress, null, smaller, now), chooseExerciseForSkill(skillId, progress, now)]) {
+		assert.equal(result.question.id, failed.questionId);
+		assert.equal(result.kind, 'check');
+		assert.match(result.reason, /again/);
+	}
+	const allHelped = records({ ...failed, assessment: { mode: 'check', assistance: 'used' } }, ...helped, smaller);
+	const application = chooseNextExercise(allHelped, null, smaller, now);
+	assert.equal(application.kind, 'application');
+	assert.equal(application.skillId, skillId);
+	assert.equal(chooseExerciseForSkill(skillId, allHelped, now).kind, 'application');
+});
+
+test('an exhausted transfer pool suggests practising the skill without labelling it a mixed check', () => {
+	const skillId = 'shortest-routes';
+	const check = attempt('fewest-corridors', { mode: 'check' });
+	const transfers = exercisesForSkill(skillId, 'transfer').map(({ id }) =>
+		attempt(id, { mode: 'transfer', passed: false, recordedAt: secondDay }));
+	const other = attempt('square-flooring', { recordedAt: secondDay });
+	const progress = records(check, ...transfers, other);
+	const review = chooseNextExercise(progress, null, other, now);
+	assert.equal(review.kind, 'application');
+	assert.equal(review.skillId, skillId);
+	assert.equal(adaptiveExercise(review.question.id).role, 'application');
+	assert.doesNotMatch(review.href, /[?&]mode=transfer/);
+	assert.equal(skill(progress, skillId).status, 'ready');
+
+	const practised = attempt(review.question.id, { recordedAt: '2026-12-04T09:30:00.000Z' });
+	const recentReview = chooseNextExercise(records(check, ...transfers, other, practised), null, other, now);
+	assert.notEqual(recentReview.skillId, skillId);
+});
+
+test('100 optional problems leave the skill summaries and first check unchanged', () => {
+	const progress = records(attempt('fewest-corridors', { mode: 'check' }));
+	const summaries = summarizeSkills(progress, now);
+	const originalLength = questions.length;
+	const template = questions[0];
+	try {
+		for (let index = 0; index < 100; index++) {
+			questions.push({ ...template, id: 'extra-input-' + index,
+				adaptive: { skillId: 'scan-input', role: 'check', context: 'extra-input-context-' + index } });
+		}
+		assert.deepEqual(summarizeSkills(progress, now), summaries);
+		assert.equal(summaries.length, 15);
+		assert.equal(chooseNextExercise({}, null, undefined, now).question.id, 'next-ticket');
+	} finally { questions.length = originalLength; }
+});
