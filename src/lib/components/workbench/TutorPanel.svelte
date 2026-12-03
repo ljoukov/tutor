@@ -119,7 +119,7 @@
     <div class="availability">
       {#if availability === 'sign-in-required'}
         <p>Sign in to ask the tutor a question.</p>
-        <a class="send" href={signInHref} data-sveltekit-reload data-sveltekit-preload-data="off" bind:this={signInLink}>Sign in with Google</a>
+        <a class="send" href={signInHref} data-sveltekit-reload data-sveltekit-preload-data="false" bind:this={signInLink}>Sign in with Google</a>
       {:else if availability === 'idle' || availability === 'loading'}
         <p role="status">Loading tutor…</p>
       {:else if availability === 'error'}

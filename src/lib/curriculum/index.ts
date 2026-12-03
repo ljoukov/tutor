@@ -7,6 +7,7 @@ import { ipscPractice } from './coverage/platform-drills.ipsc';
 import { training2022To2026 } from './coverage/recent-exercises';
 import { representationQuestions } from './representation-questions';
 import { units } from './units';
+import type { PracticeQuestion, Track } from './types';
 
 export { getPaperCoverage, paperCoverage } from './coverage';
 export { drills, findExternalDrill } from './coverage/related-drills';
@@ -34,4 +35,12 @@ export function findQuestion(id: string) {
 
 export function findUnit(id: string) {
 	return units.find((unit) => unit.id === id);
+}
+
+export function questionTrack(question: PracticeQuestion): Track | undefined {
+	for (const reference of question.sourceRefs) {
+		const associated = /^Q([123])/.exec(reference.question ?? '');
+		if (associated) return Number(associated[1]) as Track;
+	}
+	return findUnit(question.unitId)?.track;
 }

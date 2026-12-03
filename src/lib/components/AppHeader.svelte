@@ -52,10 +52,10 @@
           </div>
         </details>
       {:else if authConfigured}
-        <a class="signin" data-sveltekit-reload data-sveltekit-preload-data="off"
+        <a class="signin" aria-label="Sign in with Google" data-sveltekit-reload data-sveltekit-preload-data="false"
           href={`/auth/start?returnTo=${encodeURIComponent(returnTo)}`}>
           <LogIn size={16} aria-hidden="true" />
-          <span>Sign in with Google</span>
+          <span>Sign in<span class="google-label"> with Google</span></span>
         </a>
       {/if}
       <ThemeControl />
@@ -93,5 +93,11 @@
     nav a { padding: .65rem .18rem; gap: .28rem; font-size: .83rem; }
     .signin { font-size: .8rem; }
     .account-name { max-width: 6rem; }
+  }
+  @media (max-width: 360px) {
+    nav a :global(svg) { display: none; }
+    nav a { min-height: 44px; }
+    .google-label { display: none; }
+    .controls { gap: .5rem; }
   }
 </style>

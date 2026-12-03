@@ -1,13 +1,12 @@
 <script lang="ts">
   import { BookOpen, ChevronRight, CircleCheck, Layers3 } from '@lucide/svelte';
-  import { findQuestion, questions, papers, units } from '#lib/curriculum/index.ts';
+  import { findQuestion, questionTrack, questions, papers } from '#lib/curriculum/index.ts';
   import { courseLessons, courseStages } from '#lib/curriculum/course.js';
   import CourseMap from '#lib/components/CourseMap.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   const practice = getProgress();
-  const unitsById = new Map(units.map((unit) => [unit.id, unit]));
   const firstLesson = courseLessons[0];
   const solved = $derived(questions.filter((question) => practice.progress[question.id]?.solved).length);
   const nextLesson = $derived(courseLessons.find((lesson) =>
@@ -49,7 +48,7 @@
         {#each nextLesson.exercises as id (id)}
           {@const question = findQuestion(id)}
           {#if question}
-            <ProblemRow title={question.title} description={question.skill} track={unitsById.get(question.unitId)?.track}
+            <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
               href={`/practice/${id}?topic=${nextLesson.id}`} solved={practice.progress[id]?.solved} />
           {/if}
         {/each}

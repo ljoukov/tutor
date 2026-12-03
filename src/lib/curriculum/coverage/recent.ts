@@ -81,7 +81,7 @@ export const coverage2022To2026: ExamQuestionCoverage[] = [
 			'Place distinct counters A, B and C across three ordered stacks of capacity two. A move transfers a top counter to a different stack with spare capacity. How many states have exactly three legal moves?',
 			'36. The occupancy pattern must be a permutation of (2,1,0), giving six choices of stack sizes and six counter orders. Pattern (1,1,1) instead gives six moves.', ['tray-transfers']),
 		write('c', 5, 'Count unique states at exact move depths, allowing revisits',
-			'Stacks A B (bottom to top), empty, empty have capacity two each. A move transfers the top counter to a different nonfull stack. How many distinct configurations can occur after exactly two moves, and after exactly three?',
+			'Three stacks each have capacity two. The first contains counter A below counter B and the other two are empty. A move transfers the top counter to a different nonfull stack. How many distinct configurations can occur after exactly two moves, and after exactly three?',
 			'7 after two and 11 after three. At each depth take the union of legal successors of states at the previous depth; do not discard states that appeared at an earlier depth.', ['tray-transfers']),
 		write('d', 4, 'Infer capacities from a coefficient of a bounded count',
 			'Four labelled bins of positive capacities at most 5 contain six identical balls. The four capacities are given in nondecreasing order. There are exactly 20 allowed occupancy vectors. What are the capacities?',
@@ -131,7 +131,7 @@ export const coverage2022To2026: ExamQuestionCoverage[] = [
 			's = 2 or 4. An alternating grid beginning with red has red indices 0, 2 and 4.', ['ring-draft', 'safe-regions']),
 		write('d', 5, 'Try a modified move rule and recompute components after transfer',
 			'The grid rows are RRG / GR. / RGG. Red can vacate a red cell and recolour a neighbouring green cell red. Test moves ordered by source then destination in 1-based row-major order. Which first move leaves a separate red-only component?',
-			'Move from 2 to 3. The old cell 2 becomes empty. Cell 3 then has no occupied neighbour, so it forms a one-cell red-only component.', ['safe-transfer'])),
+			'Move from 2 to 3. The earlier candidate 1 to 4 leaves the occupied cells connected and mixed. Vacating 2 instead leaves the new red cell 3 isolated because cell 6 was already empty.', ['safe-transfer'])),
 	question(2025, 3,
 		code(25, 'Enumerate event schedules with rate changes and deduplicate exact differences between stopping times', ['clock-intervals', 'duet-scheduler'], ['lc:46']),
 		write('b', 2, 'Enumerate durations from a small event schedule',
@@ -147,7 +147,7 @@ export const coverage2022To2026: ExamQuestionCoverage[] = [
 			'HEB. The x coordinate is 111 in base three, and the coordinate measured down from the top is 21 = 210 in base three. Match the two trits at each level.', ['tile-address']),
 		write('c', 5, 'Count adjacent cells whose address letters do not overlap',
 			'Use the subdivision ABC / DEF / GHI, with two levels to form a 9×9 grid. How many cells have at least one edge-neighbour whose two-letter address uses no letter from theirs?',
-			'32. Adjacent addresses within one top-level subdivision share their first letter. Inspect only neighbours across the four subdivision lines, reject pairs with any shared letter, and count distinct endpoints.', ['tile-address'])),
+			'32. Adjacent addresses within one top-level subdivision share their first letter. Inspect only neighbours across the four subdivision lines, reject pairs with any shared letter, and count distinct endpoints. On a larger grid, only carries into the leading coordinate digit can change that first letter.', ['tile-address'])),
 	question(2026, 2,
 		code(25, 'Prepare duplicated decks by permutation, then trace stateful substitutions', ['shuffle-and-split', 'deck-translator']),
 		write('b', 2, 'Reverse stateful translation one letter at a time',
@@ -169,5 +169,5 @@ export const coverage2022To2026: ExamQuestionCoverage[] = [
 			'130. There are 36 valid two-digit integers. After accounting for these, count valid three-digit prefixes to select the 21st three-digit integer.', ['one-rise-numbers', 'single-drop-rank']),
 		write('d', 4, 'Count consecutive ranked numbers with a digit-distance condition',
 			oneRise + ' List all three-digit numbers with exactly one rise in increasing order. How many adjacent pairs differ in exactly two digit positions?',
-			'78. Generate valid numbers by extending sorted prefixes with digits in increasing order, remembering the previous digit and rise count; compare each output only with the previous output. For longer bounds, count prefix-boundary pairs separately.', ['one-rise-numbers', 'single-drop-rank']))
+			'78. Generate valid numbers in order and compare each output only with its predecessor. For longer bounds, let a prefix state return its first and last valid suffix and the number of qualifying pairs within it. Add those counts for nonempty child blocks, plus one check between the last suffix of each block and the first suffix of the next. Matching prefix digits never contribute to the difference.', ['one-rise-numbers', 'single-drop-rank']))
 ];

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { findQuestion, drills, questions, units } from '#lib/curriculum/index.js';
+  import { findQuestion, questionTrack, drills, questions, units } from '#lib/curriculum/index.js';
   import { courseLessons, courseStages, writtenBank, writtenForLesson } from '#lib/curriculum/course.js';
   import { analysedProgrammingQuestions, syllabusTactics } from '#lib/curriculum/skill-evidence.js';
   import CourseMap from '#lib/components/CourseMap.svelte';
@@ -64,7 +64,7 @@
         {#if codeExercises.length}
           <div class="problem-list">
             {#each codeExercises as question (question.id)}
-              <ProblemRow title={question.title} description={question.skill} track={unitsById.get(question.unitId)?.track}
+              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
                 href={`/practice/${question.id}?topic=${selected.id}`} solved={practice.progress[question.id]?.solved} />
             {/each}
           </div>
@@ -98,7 +98,7 @@
     {#if library === 'python'}
       <div class="problem-list">
         {#each codeBank.slice(0, libraryLimit) as question (question.id)}
-          <ProblemRow title={question.title} description={question.skill} track={unitsById.get(question.unitId)?.track}
+          <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
             href={`/practice/${question.id}`} solved={practice.progress[question.id]?.solved} />
         {/each}
       </div>

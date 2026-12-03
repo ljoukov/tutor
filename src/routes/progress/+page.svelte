@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ChevronRight, CloudCheck, NotebookText } from '@lucide/svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
-	import { questions } from '#lib/curriculum/index.js';
+	import { questions, questionTrack } from '#lib/curriculum/index.js';
 	import { bioTracks, units } from '#lib/curriculum/units.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
 	import type { QuestionProgress } from '#lib/progress/model.js';
@@ -28,7 +28,7 @@
 	let submissions = $derived(attempted.reduce((count, entry) => count + entry.record.attempts, 0));
 	let tracks = $derived(bioTracks.map((track) => ({
 		...track,
-		exercises: entries.filter((entry) => entry.unit?.track === track.number).map(({ question, record }) => ({
+		exercises: entries.filter((entry) => questionTrack(entry.question) === track.number).map(({ question, record }) => ({
 			id: question.id,
 			title: question.title,
 			status: record?.solved ? 'Solved' as const : record ? 'In progress' as const : 'Untried' as const
@@ -52,7 +52,7 @@
 	</header>
 	{#if page.data.authConfigured && (!page.data.user || practice.syncStatus === 'locked')}
 		<div class="sync-action">
-			<a class="button" data-sveltekit-reload data-sveltekit-preload-data="off" href="/auth/start?returnTo=%2Fprogress">Sign in to sync progress</a>
+			<a class="button" data-sveltekit-reload data-sveltekit-preload-data="false" href="/auth/start?returnTo=%2Fprogress">Sign in to sync progress</a>
 		</div>
 	{/if}
 
