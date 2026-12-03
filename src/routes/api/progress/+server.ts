@@ -1,0 +1,77 @@
+import { json, type RequestEvent } from '@sveltejs/kit';
+import { findQuestion } from '#lib/curriculum/index.js';
+import type { PracticeAttempt } from '#lib/progress/model.js';
+import { isProgressConfigured, readProgress, writeAttempt } from '#lib/server/progress-store.js';
+import { tutorAccessStatus } from '#lib/server/tutor-access.js';
+import type { RequestHandler } from './$types';
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const noStore = { 'cache-control': 'private, no-store' };
+
+function denied(event: RequestEvent) {
+	const access = tutorAccessStatus(event);
+	if (access === 'unconfigured' || !isProgressConfigured()) {
+		return json({ error: 'unconfigured' }, { status: 503, headers: noStore });
+	}
+	if (access === 'locked') return json({ error: 'locked' }, { status: 401, headers: noStore });
+}
+
+function validAttempt(input: unknown): PracticeAttempt | undefined {
+	if (input === null || typeof input !== 'object') return;
+	const { questionId, attemptId, passedCases, totalCases, recordedAt } = input as Partial<PracticeAttempt>;
+	if (typeof questionId !== 'string' || !findQuestion(questionId)) return;
+	if (typeof attemptId !== 'string' || !uuid.test(attemptId)) return;
+	if (typeof totalCases !== 'number' || !Number.isInteger(totalCases) || totalCases < 1 || totalCases > 250) return;
+	if (typeof passedCases !== 'number' || !Number.isInteger(passedCases) || passedCases < 0 || passedCases > totalCases) return;
+	if (typeof recordedAt !== 'string' || !Number.isFinite(Date.parse(recordedAt))) return;
+	return {
+		questionId,
+		attemptId,
+		passed: passedCases === totalCases,
+		passedCases,
+		totalCases,
+		recordedAt: new Date(Math.min(Date.parse(recordedAt), Date.now())).toISOString()
+	};
+}
+
+function storageError(error: unknown) {
+	const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+	console.error('Firestore progress operation failed', typeof code === 'number' ? code : 'unavailable');
+	return json({ error: 'unavailable' }, { status: 503, headers: noStore });
+}
+
+export const GET: RequestHandler = async (event) => {
+	const rejection = denied(event);
+	if (rejection) return rejection;
+	try {
+		return json({ progress: await readProgress() }, { headers: noStore });
+	} catch (error) {
+		return storageError(error);
+	}
+};
+
+export const POST: RequestHandler = async (event) => {
+	const rejection = denied(event);
+	if (rejection) return rejection;
+	const { request, url } = event;
+	if (request.headers.get('origin') !== url.origin) return json({ error: 'origin' }, { status: 403, headers: noStore });
+	if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
+		return json({ error: 'content_type' }, { status: 415, headers: noStore });
+	}
+	if (Number(request.headers.get('content-length')) > 2_048) {
+		return json({ error: 'invalid_attempt' }, { status: 413, headers: noStore });
+	}
+	let attempt: PracticeAttempt | undefined;
+	try {
+		const body = await request.text();
+		if (body.length <= 2_048) attempt = validAttempt(JSON.parse(body));
+	} catch {
+		return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
+	}
+	if (!attempt) return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
+	try {
+		return json({ progress: await writeAttempt(attempt) }, { headers: noStore });
+	} catch (error) {
+		return storageError(error);
+	}
+};

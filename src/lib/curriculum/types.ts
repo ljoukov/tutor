@@ -1,0 +1,80 @@
+export type Track = 1 | 2 | 3;
+
+export interface PaperReference {
+	label: string;
+	url: string;
+	question?: string;
+	answerUrl?: string;
+	year?: number;
+}
+
+export interface OfficialPaper {
+	year: number;
+	url: string;
+	answerUrl: string;
+	questions: { number: Track; title: string; skill: string }[];
+}
+
+export interface CurriculumUnit {
+	id: string;
+	track: Track;
+	title: string;
+	description: string;
+	objectives: string[];
+	sourceRefs: PaperReference[];
+}
+
+export interface PracticeExample {
+	input: string;
+	output: string;
+	explanation?: string;
+}
+
+export interface PracticeQuestion {
+	id: string;
+	unitId: string;
+	title: string;
+	prompt: string;
+	marks: number;
+	skill: string;
+	difficulty: 'Core' | 'Stretch';
+	hints: string[];
+	rubric: string[];
+	sourceRefs: PaperReference[];
+	examples: PracticeExample[];
+	starterCode: string;
+	tests: { input: string; output: string }[];
+	figure?: { kind: 'table'; caption: string; columns: string[]; rows: string[][] };
+}
+
+export interface StudyAssignment {
+	track: Track;
+	title: string;
+	description: string;
+	url: string;
+	questionId?: string;
+}
+
+export interface StudyDay {
+	day: number;
+	title: string;
+	phase: string;
+	kind: 'practice' | 'mock' | 'review';
+	description: string;
+	unitIds: string[];
+	questionIds: string[];
+	sourceRefs: PaperReference[];
+	tasks: string[];
+	assignments: StudyAssignment[];
+}
+
+export interface PracticeDrill {
+	id: number;
+	track: Track;
+	unitId: string;
+	topic: string;
+	title: string;
+	url: string;
+	difficulty: 'Easy' | 'Medium' | 'Hard';
+	check: string;
+}

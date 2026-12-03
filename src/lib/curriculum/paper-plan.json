@@ -1,0 +1,102 @@
+[
+  [
+    {"title": "CSES 1069 · Repetitions", "description": "Read one line, print one number. Test a single letter, all equal, and a longest run at the end.", "url": "https://cses.fi/problemset/task/1069/"},
+    {"title": "LC 657 · Robot Return to Origin", "description": "Make a four-move direction table. Trace a cancelling pair and a route that ends away from the origin.", "url": "https://leetcode.com/problems/robot-return-to-origin/"},
+    {"title": "LC 46 · Permutations", "description": "List the permutations of three values by hand, then code the search; check none repeat.", "url": "https://leetcode.com/problems/permutations/"}
+  ],
+  [
+    {"title": "2017 1(a) · Coloured Triangles", "description": "Reproduce the row reduction. Test length one, equal neighbours and two different colours.", "url": "https://www.olympiad.org.uk/papers/2017/bio/bio17-exam.pdf#page=2"},
+    {"title": "LC 1823 · Find the Winner of the Circular Game", "description": "Simulate removals with a list or queue. Check starting indices, wrap-around and the case k = 1.", "url": "https://leetcode.com/problems/find-the-winner-of-the-circular-game/"},
+    {"title": "CSES 1622 · Creating Strings", "description": "Generate in alphabetical order, with no duplicates. Check repeated letters and print the count first.", "url": "https://cses.fi/problemset/task/1622/"}
+  ],
+  [
+    {"title": "2024 1(a) · Integer Strings", "description": "Locate the digit using the actual bounds. Check one-based positions at a 9→10 or 99→100 jump.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=2"},
+    {"title": "2018 2(a) · Decoder Ring", "description": "Build the second dial, then encode. Trace a wrap and confirm the dial advances after each letter.", "url": "https://www.olympiad.org.uk/papers/2018/bio/bio18-exam.pdf#page=3"},
+    {"title": "2019 3(a,b) · Block-chain", "description": "List the three-block answers in (b); code (a) for up to 6 blocks. Try a prefix with no valid completion.", "url": "https://www.olympiad.org.uk/papers/2019/bio/bio19-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "2018 1(a) · Debt Repayment", "description": "Use integer cents. Test rounding up and the last payment when the balance is below the minimum.", "url": "https://www.olympiad.org.uk/papers/2018/bio/bio18-exam.pdf#page=2"},
+    {"title": "LC 874 · Walking Robot Simulation", "description": "Track position and facing separately. Walk one square at a time; test an obstacle partway through a move.", "url": "https://leetcode.com/problems/walking-robot-simulation/"},
+    {"title": "LC 733 · Flood Fill", "description": "Use a queue and mark cells when added. Test new colour equal to the starting colour.", "url": "https://leetcode.com/problems/flood-fill/"}
+  ],
+  [
+    {"title": "2022 1(a,b) · Decrypt", "description": "Invert the letter rule, check A/Z boundaries and length one, then write a candidate for (b).", "url": "https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf#page=2"},
+    {"title": "2019 2(a) · Trail", "description": "Trace turns, blocked retries and when tiles expire. Code the first few moves and compare the trace.", "url": "https://www.olympiad.org.uk/papers/2019/bio/bio19-exam.pdf#page=3"},
+    {"title": "LC 1091 · Shortest Path in Binary Matrix", "description": "Use BFS with distance. Check a blocked start and a one-cell grid; the path length counts cells.", "url": "https://leetcode.com/problems/shortest-path-in-binary-matrix/"}
+  ],
+  [
+    {"title": "2023 1(a,b) · Zeckendorf Representation", "description": "Start Fibonacci at 1, 2 as specified; check the sum and no consecutive terms. Use the list for (b).", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=2"},
+    {"title": "2019 2(a,b) · Trail", "description": "Finish (a), including a stop with no legal moves. Trace (b) or print a debug grid to check it.", "url": "https://www.olympiad.org.uk/papers/2019/bio/bio19-exam.pdf#page=3"},
+    {"title": "2023 3(a) · Dreaming Spires", "description": "Use all four stacks as the state. Check equal start/end and a one-move case before the full tests.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "LC 12 · Integer to Roman", "description": "Practice exact conversion for next day’s Q1. Test subtractive forms and combinations like 1994.", "url": "https://leetcode.com/problems/integer-to-roman/"},
+    {"title": "CSES 1192 · Counting Rooms", "description": "Parse a small grid and find its four-neighbour components. Scale up only after two small grids work.", "url": "https://cses.fi/problemset/task/1192/"},
+    {"title": "2023 3(b,c) · Dreaming Spires", "description": "Reuse your state generator. In (c), count states after exactly k moves, not all states seen by then.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "2020 1(a) · Roman Look-and-Say", "description": "Code one rewrite, then repeat it. Check that you count I and V after the final rewrite, not before.", "url": "https://www.olympiad.org.uk/papers/2020/bio/bio20-exam.pdf#page=2"},
+    {"title": "2020 2(a) · Alpha Complex", "description": "Build and print the map first. Trace the sample’s first two moves before writing the full walk.", "url": "https://www.olympiad.org.uk/papers/2020/bio/bio20-exam.pdf#page=3"},
+    {"title": "2018 3(a) · Serial Numbers", "description": "Try at most six digits. Generate only legal swaps; return the farthest BFS distance from the start.", "url": "https://www.olympiad.org.uk/papers/2018/bio/bio18-exam.pdf#page=4"}
+  ],
+  [
+    {"title": "2019 1(a) · Palindromic Numbers", "description": "Make a brute-force checker for inputs of up to five digits. Test a palindrome and an all-9s number.", "url": "https://www.olympiad.org.uk/papers/2019/bio/bio19-exam.pdf#page=2"},
+    {"title": "2020 2(a,b) · Alpha Complex", "description": "Finish the parity-based walk; check the two requested move counts. Try the inverse map in (b).", "url": "https://www.olympiad.org.uk/papers/2020/bio/bio20-exam.pdf#page=3"},
+    {"title": "2021 3(a) · Window Dressing", "description": "Use displays as states with Add, Swap and Rotate edges. Aim for up to six boxes first; then scale.", "url": "https://www.olympiad.org.uk/papers/2021/bio/bio21-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "2021 1(a) · Down Pat", "description": "Check the base case and all valid splits. Test the three requested YES/NO outputs for a tricky pair.", "url": "https://www.olympiad.org.uk/papers/2021/bio/bio21-exam.pdf#page=2"},
+    {"title": "LC 394 · Decode String", "description": "Decode nested brackets using a stack or recursion. Test two adjacent groups and a nested group.", "url": "https://leetcode.com/problems/decode-string/"},
+    {"title": "2017 3(a) · Mystery Parcel", "description": "Do p = 1 only (official subset). Count by weight and exact item count without counting reorderings.", "url": "https://www.olympiad.org.uk/papers/2017/bio/bio17-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "2019 1(a) · Palindromic Numbers", "description": "Finish the fast version for up to 20 digits. Cross-check Day 9 and test a carry across the middle.", "url": "https://www.olympiad.org.uk/papers/2019/bio/bio19-exam.pdf#page=2"},
+    {"title": "2024 2(a) · Parsing Lists", "description": "Handle single symbols and flat E/O combinations first. Trace evaluation at index 1 and check grouping.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=3"},
+    {"title": "LC 1415 · k-th Happy String", "description": "Generate valid strings in order for tiny n. Check the first and last ranks and a rank out of range.", "url": "https://leetcode.com/problems/the-k-th-lexicographical-string-of-all-happy-strings-of-length-n/"}
+  ],
+  [
+    {"title": "2024 1(b,c) · Integer Strings", "description": "Solve (b) and try the first query of (c). Check that the substring position is its first occurrence.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=2"},
+    {"title": "2024 2(a) · Parsing Lists", "description": "Handle T and brackets. Check the nested sample, then large indices without expanding the lists.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=3"},
+    {"title": "2020 3(a) · False Plan", "description": "Generate tiny plans in order and return the nth. Start with inputs giving at most 10,000 raw strings.", "url": "https://www.olympiad.org.uk/papers/2020/bio/bio20-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "CSES 1755 · Palindrome Reorder", "description": "Build any valid palindrome or report impossibility. Check letter counts rather than the sample order.", "url": "https://cses.fi/problemset/task/1755/"},
+    {"title": "2017 2(a) · Dots and Boxes", "description": "Model edges and boxes. Test a scripted edge that completes zero, one or two boxes; full game tomorrow.", "url": "https://www.olympiad.org.uk/papers/2017/bio/bio17-exam.pdf#page=3"},
+    {"title": "2020 3(a) · False Plan", "description": "Count completions by remaining length, last letter and run length. Compare against tiny lists before scaling.", "url": "https://www.olympiad.org.uk/papers/2020/bio/bio20-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "2017 1(b,c) · Coloured Triangles", "description": "Use a short exhaustive search for (b). If time, draw a diagram to justify the count needed in (c).", "url": "https://www.olympiad.org.uk/papers/2017/bio/bio17-exam.pdf#page=2"},
+    {"title": "2017 2(a) · Dots and Boxes", "description": "Finish the circular scan and repeat-turn rule. Test the sample and a move along the boundary.", "url": "https://www.olympiad.org.uk/papers/2017/bio/bio17-exam.pdf#page=3"},
+    {"title": "2024 3(a,b) · Word Game", "description": "For (a) start at score 12 or less; enumerate and rank. Try (b) without looking at the scheme.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=4"}
+  ],
+  [
+    {"title": "2025 Q1 · Full mock", "description": "Write 1(a) and bank written marks. All three questions share one 180-minute clock.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-exam.pdf"},
+    {"title": "2025 Q2 · Full mock", "description": "Attempt 2(a) and the written parts. Start by tracing a turn or data transformation.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-exam.pdf"},
+    {"title": "2025 Q3 · Full mock", "description": "Read the written parts even if 3(a) stalls. Save working code and written answers at the bell.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-exam.pdf"}
+  ],
+  [
+    {"title": "2025 Q1 · Mark & repair", "description": "Mark the saved program and written parts first. Fix one failed test case; add a similar one.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-marks.pdf"},
+    {"title": "2025 Q2 · Mark & repair", "description": "Score the original. Compare a short board trace and fix the first rule that diverges.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-marks.pdf"},
+    {"title": "2025 Q3 · Mark & repair", "description": "Score the original. Use one small official test or written part to isolate a mistake and retry.", "url": "https://www.olympiad.org.uk/papers/2025/bio/bio25-marks.pdf"}
+  ],
+  [
+    {"title": "2023 1(c) · Zeckendorf Representation", "description": "Count legal triples of Fibonacci indices instead of scanning every integer up to the bound.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=2"},
+    {"title": "2022 2(a) · Game of Drones", "description": "Only f = 0 (official subset). Verify that a shared edge is reflected in both neighbouring hexagons.", "url": "https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf#page=3"},
+    {"title": "2022 3(a,b) · Parking", "description": "Trace (b) first. Try (a) by enumeration for at most five cars; compare with the paper sample.", "url": "https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf#page=5"}
+  ],
+  [
+    {"title": "2016 1(a) · Promenade Fractions", "description": "Cold 25-minute attempt. Use exact fractions and check all-left and all-right paths.", "url": "https://www.olympiad.org.uk/papers/2016/bio/bio16-exam.pdf#page=2"},
+    {"title": "2023 2(a) · Pentominoes", "description": "Start with only F and I. Join by translation, reject overlap and count shapes only once.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=3"},
+    {"title": "2024 3(a,c) · Word Game", "description": "Rank by memoised counts for remaining score and last letter. Check Day 14’s tiny lists; try (c).", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=4"}
+  ],
+  [
+    {"title": "2026 Q1 · Full mock", "description": "Write 1(a) and bank written marks. All three questions share one 180-minute clock.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf"},
+    {"title": "2026 Q2 · Full mock", "description": "Attempt 2(a) and the written parts. Start by tracing a turn or data transformation.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf"},
+    {"title": "2026 Q3 · Full mock", "description": "Read the written parts even if 3(a) stalls. Save working code and written answers at the bell.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf"}
+  ],
+  [
+    {"title": "2026 Q1 · Mark & repair", "description": "Mark the saved work. Recode one lost boundary case without notes, then rerun the official test.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf"},
+    {"title": "2026 Q2 · Mark & repair", "description": "Mark the saved work. Trace the first missed operation and check your fix on a fresh input.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf"},
+    {"title": "2026 Q3 · Mark & repair", "description": "Mark the saved work. Fix a small coding case or redo one written part; write a fallback plan.", "url": "https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf"}
+  ]
+]

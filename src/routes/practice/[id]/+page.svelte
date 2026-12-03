@@ -1,0 +1,41 @@
+<script lang="ts">
+  import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import StudyWorkbench from '#lib/components/workbench/StudyWorkbench.svelte';
+  import { getProgress } from '#lib/progress/context.svelte.ts';
+  import type { PageProps } from './$types';
+
+  let { data }: PageProps = $props();
+  const practice = getProgress();
+</script>
+
+<svelte:head><title>{data.question.title} · BIO Tutor</title></svelte:head>
+
+<div class="practice-frame">
+  <div class="toolbar">
+    <a class="back" href="/curriculum"><ChevronLeft size={17} aria-hidden="true" /> Curriculum</a>
+    <nav aria-label="Practice problems">
+      {#if data.previous}
+        <a href={`/practice/${data.previous}`} aria-label="Previous problem"><ChevronLeft size={19} aria-hidden="true" /></a>
+      {:else}
+        <span aria-hidden="true"><ChevronLeft size={19} /></span>
+      {/if}
+      {#if data.next}
+        <a href={`/practice/${data.next}`} aria-label="Next problem"><ChevronRight size={19} aria-hidden="true" /></a>
+      {:else}
+        <span aria-hidden="true"><ChevronRight size={19} /></span>
+      {/if}
+    </nav>
+  </div>
+  <StudyWorkbench question={data.question} onAttempt={(result) => practice.recordAttempt(data.question.id, result)} />
+</div>
+
+<style>
+  .practice-frame { width: min(1500px, 100% - clamp(1.3rem, 4vw, 3.5rem)); margin: 0 auto; padding-bottom: 2rem; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; padding-block: .7rem; }
+  .back { display: flex; align-items: center; gap: .25rem; font-weight: 640; text-decoration: none; min-height: 40px; }
+  .back:hover { text-decoration: underline; }
+  nav { display: flex; gap: .4rem; }
+  nav :is(a, span) { display: grid; place-items: center; width: 42px; height: 40px; border: 1px solid var(--line); border-radius: .3rem; background: var(--panel); }
+  nav a:hover { border-color: var(--leaf); }
+  nav span { opacity: .4; }
+</style>
