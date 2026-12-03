@@ -11,6 +11,9 @@ const license4 = {
 	url: 'https://creativecommons.org/licenses/by-sa/4.0/'
 };
 
+const largestQueueSize = 100_000;
+const reverseQueueMoves = Array.from({ length: 8_000 }, (_, index) => largestQueueSize - index);
+
 export const ipscPractice: PracticeQuestion[] = [
 	{
 		id: 'ipsc-left-to-right-calculator',
@@ -81,7 +84,11 @@ export const ipscPractice: PracticeQuestion[] = [
 		],
 		tests: [
 			{ input: '2\n\n3 3\n3\n3\n3\n\n3 4\n2\n1\n3\n2', output: '2\n1' },
-			...fixtures.queue
+			...fixtures.queue,
+			{
+				input: ['1', `${largestQueueSize} ${reverseQueueMoves.length}`, ...reverseQueueMoves].join('\n'),
+				output: String(largestQueueSize - reverseQueueMoves.length)
+			}
 		]
 	}
 ];

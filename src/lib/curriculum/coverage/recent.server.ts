@@ -168,6 +168,6 @@ export const coverage2022To2026: ExamQuestionCoverage[] = [
 			oneRise + ' What is the 57th positive integer, in numerical order, with exactly one rise?',
 			'130. There are 36 valid two-digit integers. After accounting for these, count valid three-digit prefixes to select the 21st three-digit integer.', ['one-rise-numbers', 'single-drop-rank']),
 		write('d', 4, 'Count consecutive ranked numbers with a digit-distance condition',
-			oneRise + ' List all three-digit numbers with exactly one rise in increasing order. How many adjacent pairs differ in exactly two digit positions?',
+			oneRise + ' Consider the three-digit numbers with exactly one rise in increasing order. How many adjacent pairs in this order differ in exactly two digit positions?',
 			'78. Generate valid numbers in order and compare each output only with its predecessor. For longer bounds, let a prefix state return its first and last valid suffix and the number of qualifying pairs within it. Add those counts for nonempty child blocks, plus one check between the last suffix of each block and the first suffix of the next. Matching prefix digits never contribute to the difference.', ['one-rise-numbers', 'single-drop-rank']))
 ];

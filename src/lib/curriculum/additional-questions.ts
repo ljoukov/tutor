@@ -110,7 +110,8 @@ The first line gives the height and width, each between 1 and 80. The next lines
 			{ input: '2 2\nR#\n#B', output: '1 1' },
 			{ input: '2 3\nRBR\n###', output: '0 0' },
 			{ input: '3 3\n###\n###\n###', output: '0 0' },
-			{ input: '3 5\nRR#BB\n#B#B#\nR#R#B', output: '2 2' }
+			{ input: '3 5\nRR#BB\n#B#B#\nR#R#B', output: '2 2' },
+			{ input: '80 80\n' + Array(80).fill('R'.repeat(80)).join('\n'), output: '1 0' }
 		]
 	},
 	{
@@ -147,6 +148,7 @@ Print the fewest moves needed to reach the goal. Print -1 if the goal is unreach
 			{ input: 'AB - -\nA B -', output: '1' },
 			{ input: 'AB C -\nAB C -', output: '0' },
 			{ input: 'ABC - -\nCBA - -', output: '7' },
+			{ input: 'ACB - ED\nBCD A E', output: '8' },
 			{ input: 'ABC DEF GHI\nDEF ABC GHI', output: '-1' }
 		]
 	},
@@ -219,6 +221,7 @@ Read a single integer N, where 0 ≤ N ≤ 10^18. Print how many positive intege
 			{ input: '9', output: '0' },
 			{ input: '120', output: '54' },
 			{ input: '9999', output: '5631' },
+			{ input: '555555555555555555', output: '16768609941' },
 			{ input: '1000000000000000000', output: '33328661691' }
 		]
 	},

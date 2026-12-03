@@ -1,6 +1,8 @@
 import { paperReference } from './papers';
 import type { PaperReference, PracticeQuestion } from './types';
 
+const uniformImage = (colour: number) => Array(50).fill(Array(50).fill(colour).join(' ')).join('\n');
+
 interface PlatformStep extends Omit<PracticeQuestion, 'marks' | 'sourceRefs' | 'tests'> {
 	after: string;
 	source: PaperReference;
@@ -67,7 +69,8 @@ const entries: PlatformStep[] = [
 			['2 4\n7 7 7 7\n7 7 7 7\n1 3 7', '7 7 7 7\n7 7 7 7'],
 			['3 5\n1 1 1 1 1\n1 0 0 0 1\n1 1 1 1 1\n2 4 0', '0 0 0 0 0\n0 0 0 0 0\n0 0 0 0 0'],
 			['2 4\n8 1 1 8\n8 8 1 8\n1 2 0', '8 0 0 8\n8 8 0 8'],
-			['3 3\n1 1 1\n1 1 0\n1 0 1\n1 1 2', '2 2 2\n2 2 0\n2 0 1']
+			['3 3\n1 1 1\n1 1 0\n1 0 1\n1 1 2', '2 2 2\n2 2 0\n2 0 1'],
+			[`50 50\n${uniformImage(0)}\n0 0 65535`, uniformImage(65535)]
 		]
 	},
 	{

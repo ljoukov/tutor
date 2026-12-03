@@ -9,6 +9,8 @@ import { training2011To2015 } from './coverage/early-exercises';
 import { training2016To2021 } from './coverage/middle-exercises';
 import { training2007To2010 } from './coverage/old-exercises';
 import { ipscPractice } from './coverage/platform-drills.ipsc';
+import codeforcesGradingCases from './coverage/codeforces-grading-cases.json';
+import leetcodeGradingCases from './coverage/leetcode-grading-cases.json';
 import { training2022To2026 } from './coverage/recent-exercises';
 import { representationQuestions } from './representation-questions';
 import { units } from './units';
@@ -21,6 +23,11 @@ export { analysedProgrammingQuestions, getSkillEvidence, syllabusTactics } from 
 export { bioTracks, units } from './units';
 export type * from './coverage-types';
 export type * from './types';
+
+const supplementalTests: Record<string, PracticeQuestion['tests']> = {
+	...codeforcesGradingCases,
+	...leetcodeGradingCases
+};
 
 export const questions = [
 	...foundationSteps,
@@ -36,7 +43,14 @@ export const questions = [
 	...training2016To2021,
 	...training2022To2026,
 	...ipscPractice
-];
+].map((question) => {
+	const tests = supplementalTests[question.id];
+	if (!tests) return question;
+	const credit = Object.hasOwn(codeforcesGradingCases, question.id)
+		? { label: 'Test data · Open R1', url: '/licenses/codeforces-grading-cases.txt' }
+		: { label: 'Test data · NeuLab', url: '/licenses/leetcode-grading-cases.txt' };
+	return { ...question, tests: [...question.tests, ...tests], sourceRefs: [...question.sourceRefs, credit] };
+});
 
 export function findQuestion(id: string) {
 	return questions.find((question) => question.id === id);

@@ -132,7 +132,7 @@ export const coverage2007To2010: ExamQuestionCoverage[] = [
 		written('c', 4, 'Enumerate closed walks while preserving orientation and distinguish position from full state.',
 			'Roll a cube north, east, south, and west once each to return to its starting square. In how many of the 24 direction permutations does the top face change?',
 			'Eight. These go around the loop without any opposite consecutive pair, such as N,E,S,W. Each of the other 16 includes a cancelling pair and then its remaining pair also cancels.', 'labelled-cube-walk'),
-		written('d', 5, 'Prove eventual repetition from a finite complete state. The official scheme begins “Yes”, but its reasoning proves a loop is unavoidable.',
+		written('d', 5, 'Bound the state space of a cube walk.',
 			'Give an upper bound on complete states of Labelled cube walk on a 2×2 grid, then explain why a run cannot visit distinct states indefinitely.',
 			'4 × 24 × 4 × 4⁴ = 98,304 covers position, cube orientation, heading, and all cells. Eventually a full state repeats; deterministic updates then repeat its future.', 'labelled-cube-walk')
 	] },

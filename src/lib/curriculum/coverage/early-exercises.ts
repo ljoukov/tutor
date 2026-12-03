@@ -50,6 +50,7 @@ export const training2011To2015: PracticeQuestion[] = [
 			["8 20\nBB BD CE DE DF EG FF ZA", "6 DF\n6 DF\n6 DF"],
 			["7 99\nAC AD BB BC CC DF EF", "5 BC\n5 BC\n4 AD"],
 			["4 1\nAA BA CB CB", "2 BA\n2 BA\n2 BA"],
+			["4 2\nAA AB AB BA", "1 AA\n1 BA\n1 AB"],
 			["12 7\nCZ BX DX BY AX CY CY AX CZ BX BY AX", "5 BY\n3 CZ\n3 AX"]
 		]
 	}),
@@ -96,7 +97,13 @@ export const training2011To2015: PracticeQuestion[] = [
 			["1 4\nF\nL\n1 S\n1 S\n1 R\n1 S", "LRSL"],
 			["1 1\nM\nL\n1 S", "L"],
 			["4 6\nMMFF\nLRRL\n1 R\n3 S\n4 R\n3 S\n1 L\n4 S", "SRSLSL"],
-			["3 6\nFMF\nLRL\n1 L\n1 S\n2 R\n2 S\n3 S\n3 S", "SLSRLR"]
+			["3 6\nFMF\nLRL\n1 L\n1 S\n2 R\n2 S\n3 S\n3 S", "SLSRLR"],
+			["10 3\nMMMMMMMMMF\nLLLLLLLLLR\n10 S\n1 S\n10 S", "RLL"],
+			[
+				["20000 20000", "MF".repeat(10_000), "LR".repeat(10_000),
+					"19999 R\n19999 S\n20000 S\n20000 S\n".repeat(5_000).trimEnd()].join("\n"),
+				"SRRL".repeat(5_000)
+			]
 		]
 	}),
 	exercise({
@@ -157,6 +164,8 @@ export const training2011To2015: PracticeQuestion[] = [
 			["2 2\n00\n00", "3"],
 			["2 3\n100\n020", "0"],
 			["3 3\n001\n201\n111", "1"],
+			["5 7\n0012011\n0021021\n2102100\n1210212\n2120120", "3"],
+			["5 7\n1012011\n0021021\n2102100\n1210212\n2120120", "0"],
 			["6 7\n0000000\n0000000\n0000000\n0000000\n0000000\n0000000", "1"]
 		]
 	}),
@@ -187,6 +196,7 @@ export const training2011To2015: PracticeQuestion[] = [
 			["2 2\nES SW\nNE NW", "1 4"],
 			["2 3\n-- EW SW\n-- NE NW", "0 0"],
 			["2 5\nES SW -- ES SW\nNE NW -- NE NW", "2 4"],
+			["2 5\nES SW ES EW SW\nNE NW NE EW NW", "2 6"],
 			["2 3\nES EW SW\nNE EW NW", "1 6"],
 			["1 3\nEW EW EW", "0 0"],
 			["3 3\nES EW SW\nNS -- NS\nNE EW NW", "1 8"]

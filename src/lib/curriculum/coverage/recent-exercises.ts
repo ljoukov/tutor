@@ -46,7 +46,8 @@ export const training2022To2026: PracticeQuestion[] = [
 		examples: cases(['3 3\n###\n#.#\n###', '1 1'], ['3 5\n#####\n#.#.#\n#####', '2 2']),
 		tests: cases(
 			['4 5\n#####\n#...#\n#.#.#\n#####', '1 5'], ['3 3\n#.#\n#.#\n###', '0 0'],
-			['3 3\n###\n#.#\n##.', '1 1'], ['1 1\n.', '0 0'], ['2 2\n##\n##', '0 0']
+			['3 3\n###\n#.#\n##.', '1 1'], ['1 1\n.', '0 0'], ['2 2\n##\n##', '0 0'],
+			['70 70\n' + '#'.repeat(70) + '\n' + ('#' + '.'.repeat(68) + '#\n').repeat(68) + '#'.repeat(70), '1 4624']
 		)
 	},
 	{
@@ -61,7 +62,8 @@ export const training2022To2026: PracticeQuestion[] = [
 		tests: cases(
 			['4 8\n2 3 4 5', '49'], ['3 0\n4 5 6', '1'], ['3 7\n1 2 3', '0'],
 			['2 2\n0 2', '1'],
-			['40 1000\n' + Array(40).fill('1000').join(' '), '105874276643986989622292783355757895936331589882839167750835440592989216']
+			['40 1000\n' + Array(40).fill('1000').join(' '), '105874276643986989622292783355757895936331589882839167750835440592989216'],
+			['40 1000\n' + Array.from({ length: 40 }, (_, index) => 11 + index * 2).join(' '), '4253031023084273355500720914284591010919595388007036857059036882']
 		)
 	},
 	{
@@ -188,6 +190,7 @@ export const training2022To2026: PracticeQuestion[] = [
 		tests: cases(
 			['1 2\n##\n1 2\n##', '4'], ['2 2\n##\n#.\n1 2\n##', '8'],
 			['2 3\n###\n.#.\n2 2\n##\n#.', '21'], ['2 2\n##\n##\n2 2\n##\n##', '2'],
+			['2 3\n###\n#..\n2 3\n###\n#..', '64'],
 			['2 2\n##\n##\n1 1\n#', '1'], ['4 3\n##.\n.##\n..#\n..#\n3 3\n###\n#..\n#..', '71']
 		)
 	},
@@ -200,7 +203,12 @@ export const training2022To2026: PracticeQuestion[] = [
 		rubric: ['Recompute components after each board mutation', 'Use the correct key for components and both cells', 'Alternate turns and score only final monochromatic components'],
 		sourceRefs: [paperReference(2025, 'Q2(a)')],
 		examples: cases(['1 4\nRGRG', '1 0'], ['3 3\nRRG\nGR#\nRGG', '2 1']),
-		tests: cases(['1 1\n#', '0 0'], ['1 2\nRG', '1 0'], ['2 4\nRRG#\n#GRG', '1 1'], ['4 4\nRGG#\nR#GR\nGRG#\nRRGG', '1 4'], ['3 4\n#R#G\n#R#G\n#R#G', '1 1'])
+		tests: cases(
+			['1 1\n#', '0 0'], ['1 2\nRG', '1 0'], ['2 4\nRRG#\n#GRG', '1 1'],
+			['4 4\nRGG#\nR#GR\nGRG#\nRRGG', '1 4'], ['3 4\n#R#G\n#R#G\n#R#G', '1 1'],
+			['1 7\nRGRGRRG', '2 1'], ['1 7\nRRG#RGR', '3 1'],
+			['1 7\nRGRG#RG', '2 1'], ['1 7\nRRRG#RG', '2 1']
+		)
 	},
 	{
 		id: 'duet-scheduler', title: 'Duet scheduler',

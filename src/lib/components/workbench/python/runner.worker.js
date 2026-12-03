@@ -3,7 +3,8 @@
 const worker = /** @type {DedicatedWorkerGlobalScope} */ (/** @type {unknown} */ (globalThis));
 const send = worker.postMessage.bind(worker);
 const encoder = new TextEncoder();
-const maxOutputBytes = 16 * 1024;
+const maxOutputKiB = 64;
+const maxErrorKiB = 16;
 
 const runSubmission = `
 import sys
@@ -35,15 +36,16 @@ def run_submission(source):
 run_submission(submission_source)
 `;
 
-function captureOutput() {
-	const output = new Uint8Array(maxOutputBytes);
+/** @param {number} maxKiB */
+function captureOutput(maxKiB) {
+	const output = new Uint8Array(maxKiB * 1024);
 	let length = 0;
 	let truncated = false;
 
 	return {
 		/** @param {Uint8Array} buffer */
 		write(buffer) {
-			const captured = buffer.subarray(0, maxOutputBytes - length);
+			const captured = buffer.subarray(0, output.length - length);
 			output.set(captured, length);
 			length += captured.length;
 			truncated ||= captured.length < buffer.length;
@@ -76,8 +78,8 @@ async function start() {
 	}
 
 	worker.addEventListener('message', ({ data }) => {
-		const stdout = captureOutput();
-		const stderr = captureOutput();
+		const stdout = captureOutput(maxOutputKiB);
+		const stderr = captureOutput(maxErrorKiB);
 		const input = encoder.encode(data.input);
 		let inputOffset = 0;
 		python.setStdin({
@@ -102,12 +104,14 @@ async function start() {
 			stderr.write(encoder.encode('\nPython stopped unexpectedly.'));
 		}
 
-		const exceededLimit = stdout.exceededLimit || stderr.exceededLimit;
+		const limits = [];
+		if (stdout.exceededLimit) limits.push(`Output exceeded the ${maxOutputKiB} KiB limit.`);
+		if (stderr.exceededLimit) limits.push(`Error output exceeded the ${maxErrorKiB} KiB limit.`);
 		send({
 			type: 'result',
 			stdout: stdout.text(),
-			stderr: stderr.text() + (exceededLimit ? '\nOutput exceeded the 16 KiB limit.' : ''),
-			failed: failed || exceededLimit,
+			stderr: limits.length ? [stderr.text(), ...limits].filter(Boolean).join('\n') : stderr.text(),
+			failed: failed || limits.length > 0,
 			durationMs: Math.round(performance.now() - started),
 		});
 	}, { once: true });

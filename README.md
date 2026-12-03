@@ -43,6 +43,12 @@ Run `node scripts/check-text-grading.mjs` with the scoped LLM Auth credentials t
 
 SvelteKit routes live in `src/routes`. Shared UI, curriculum, Python runner and server integrations live in `src/lib`. The background job entry point is in `src/workflows`. Test scripts in `scripts` cover scoring, the browser editor, Ask, paper sittings, recommendations, activity and supervisor access. Firestore integration tests use the official emulator.
 
+## Python grading cases
+
+Each case supplies plain text on standard input and checks plain text on standard output. Submitted Python handles its own input parsing. The comparison accepts flexible spacing between values and preserves line breaks and ordering.
+
+The Codeforces and LeetCode supplements contain independently generated benchmark cases adapted to the exercises. The import scripts pin their source revisions. The browser runs a selected set alongside the exercises' boundary and performance cases. The accompanying licence notes identify the datasets and describe how to reproduce the offline checks.
+
 ## Deploy
 
 The two sites deploy from this repository to separate Vercel projects using Node.js 24. Both use server-side Firebase Authentication REST calls. `/auth/start` redirects to Google and `/auth/continue` completes sign-in. Each hostname must be authorized in Firebase and configured for the Google OAuth callback. Cookies are host-only.

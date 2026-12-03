@@ -157,6 +157,29 @@ const meshAndCascadeExercises: PracticeQuestion[] = [
 	}
 ];
 
+// Each pair of offsets makes a diamond with two shortest routes. Consecutive
+// diamonds are joined by one edge, with no other power-of-two differences.
+function corridorModulusInput() {
+	const powers = [
+		[12, 20, 19], [16, 13, 19], [15, 22, 10], [20, 8, 13], [13, 7, 6],
+		[14, 19, 21], [7, 15, 17], [14, 23, 10], [21, 19, 18], [20, 12, 5],
+		[21, 4, 6], [16, 4, 19], [14, 11, 24], [6, 10, 22], [11, 24, 8],
+		[21, 18, 6], [6, 14, 20], [19, 7, 13], [21, 14, 24], [22, 13, 18],
+		[6, 23, 16], [14, 22, 11], [13, 9, 10], [9, 5, 12], [19, 6, 23],
+		[8, 24, 5], [6, 21, 16], [20, 12, 24], [6, 14, 7], [12, 7, 11],
+	];
+	const rooms = [1];
+	let lastRoom = 1;
+	for (const [first, second, gap] of powers) {
+		const entry = lastRoom + 2 ** gap;
+		const left = 2 ** first;
+		const right = 2 ** second;
+		lastRoom = entry + left + right;
+		rooms.push(entry, entry + left, entry + right, lastRoom);
+	}
+	return `${rooms.length} 1 ${lastRoom}\n${rooms.sort((left, right) => left - right).join(' ')}`;
+}
+
 const archiveExercises: PracticeQuestion[] = [
 	{
 		id: "jump-corridor",
@@ -178,6 +201,8 @@ const archiveExercises: PracticeQuestion[] = [
 			{ input: "2 8 8\n7 8", output: "0 1" },
 			{ input: "5 1000000000 999999995\n1000000000 999999999 999999998 999999995 999999996", output: "2 2" },
 			{ input: "5 2 17\n2 3 5 9 17", output: "4 1" },
+			{ input: corridorModulusInput(), output: "90 73741817" },
+			{ input: "10001 1 1000000000\n" + Array.from({ length: 10_000 }, (_, index) => index + 1).join(" ") + " 1000000000", output: "-1 0" },
 		],
 	},
 	{
@@ -200,6 +225,7 @@ const archiveExercises: PracticeQuestion[] = [
 			{ input: "2 8 4 2\n2 4", output: "1" },
 			{ input: "1 3 2 1\n3", output: "0" },
 			{ input: "4 15 22 7\n1 2 3 4 5 7 8", output: "9543698" },
+			{ input: "6 50 100 12\n1 2 3 4 5 6 7 8 9 10 11 12", output: "22331369535541248753289293888" },
 		],
 	},
 	{
@@ -262,11 +288,14 @@ const archiveExercises: PracticeQuestion[] = [
 			{ input: "8 0 F", output: "0 0 N 0", explanation: "With a limit of zero, the initial position and heading remain unchanged." },
 		],
 		tests: [
+			{ input: "2 4 L", output: "0 0 N 4" },
+			{ input: "3 4 L", output: "1 -1 E 4" },
 			{ input: "5 12 FLR", output: "-4 8 N 12" },
 			{ input: "1 25 LRF", output: "-9 16 W 25" },
 			{ input: "20 30 L", output: "-3 -3 S 30" },
 			{ input: "2 100 LLRFFF", output: "-3 -1 W 100" },
 			{ input: "100 100 FLRLL", output: "1 0 W 17" },
+			{ input: "10000 100000 F", output: "0 100000 N 100000" },
 		],
 	},
 	{
@@ -286,6 +315,7 @@ const archiveExercises: PracticeQuestion[] = [
 		],
 		tests: [
 			{ input: "4 1 2", output: "0" },
+			{ input: "5 3 4 5", output: "0" },
 			{ input: "3 3 1 2", output: "1" },
 			{ input: "7 5 2", output: "5" },
 			{ input: "16 7 4 16", output: "440" },

@@ -14,7 +14,11 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Read one nonempty line and print one integer', 'Reset the current count when the letter changes', 'Handle a single-letter or all-equal input', 'Include a longest run that ends at the final letter'],
 		sourceRefs: [paperReference(2020, 'Q1(a)'), { label: 'CSES · Repetitions', url: 'https://cses.fi/problemset/task/1069/' }],
 		examples: [{ input: 'AABCCC', output: '3' }, { input: 'ABABA', output: '1' }],
-		tests: [{ input: 'Z', output: '1' }, { input: 'AAAAAA', output: '6' }, { input: 'ABCCDDDEEEE', output: '4' }, { input: 'XXYZZ', output: '2' }]
+		tests: [
+			{ input: 'Z', output: '1' }, { input: 'AAAAAA', output: '6' }, { input: 'ABCCDDDEEEE', output: '4' },
+			{ input: 'XXYZZ', output: '2' }, { input: 'BBA', output: '2' },
+			{ input: 'B'.repeat(80_000) + 'A'.repeat(20_000), output: '80000' }
+		]
 	},
 	{
 		id: 'adjacent-colours',
@@ -42,7 +46,11 @@ export const coreQuestions: PracticeQuestion[] = [
 		rubric: ['Read the starting number and a one-based position', 'Handle positions on both sides of a change in digit width', 'Compute a number and digit offset within a width block', 'Handle large positions without constructing the full sequence'],
 		sourceRefs: [paperReference(2024, 'Q1(a)')],
 		examples: [{ input: '98 6', output: '0', explanation: 'The stream starts 9899100, where the sixth digit is the first zero of 100.' }, { input: '1 11', output: '0' }],
-		tests: [{ input: '1 1', output: '1' }, { input: '9 2', output: '1' }, { input: '999 10', output: '0' }, { input: '1000000000000000 1000000000000000', output: '9' }]
+		tests: [
+			{ input: '1 1', output: '1' }, { input: '9 2', output: '1' }, { input: '999 10', output: '0' },
+			{ input: '1 192', output: '0' }, { input: '1 1000000000000000', output: '2' },
+			{ input: '1000000000000000 1000000000000000', output: '9' }
+		]
 	},
 	{
 		id: 'repayment-rounding',

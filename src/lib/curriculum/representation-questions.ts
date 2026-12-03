@@ -17,6 +17,7 @@ export const representationQuestions: PracticeQuestion[] = [
 		tests: [
 			{ input: '6', output: '7' },
 			{ input: '202', output: '212' },
+			{ input: '12000', output: '12021' },
 			{ input: '299997', output: '300003' },
 			{ input: '9'.repeat(100), output: `1${'0'.repeat(99)}1` }
 		]

@@ -1,0 +1,13 @@
+Selected grading cases for the BIO practice website
+
+Source: Hugging Face Open R1, CodeForces dataset
+https://huggingface.co/datasets/open-r1/codeforces/tree/fbe3f6e903ee854eec2e69e9d96d0306cde59baf
+
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+These are independently generated cases from the dataset's generated_tests
+files. BIO practice trims outer whitespace, checks the local input bounds
+and verifies expected answers. Way Too Long Words includes cases 1, 2, 4
+and 14 from problem 71/A. Team includes cases 1, 15 and 19 from problem
+231/A.

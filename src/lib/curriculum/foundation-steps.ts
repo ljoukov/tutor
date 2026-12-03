@@ -70,7 +70,12 @@ const stepsByTopic: Record<string, FoundationStep[]> = {
 			prompt: 'Cover an n-by-m rectangular floor using whole square tiles of side a. Lay the tiles in rows, with sides parallel to the sides of the floor. Overhang at the outside edges is allowed. Read n, m and a as three space-separated integers between 1 and one billion. Print the minimum number of tiles.',
 			example: ['7 13 4', '8', 'Two tile widths cover 7, and four tile widths cover 13. Two rows of four tiles cover the whole floor.'],
 			publishedSample: ['6 6 4', '4'],
-			tests: [['1 1 5', '1'], ['4 8 4', '2'], ['5 5 4', '4'], ['2 20 3', '7'], ['1000000000 1000000000 1', '1000000000000000000'], ['999999999 1000000000 999999999', '2']],
+			tests: [
+				['1 1 5', '1'], ['4 8 4', '2'], ['5 5 4', '4'], ['2 20 3', '7'],
+				['1000000000 1000000000 1', '1000000000000000000'],
+				['999999999 999999999 1', '999999998000000001'],
+				['999999999 1000000000 999999999', '2']
+			],
 			rubric: ['Covers both dimensions, including overhang', 'Multiplies the two tile counts using exact integers'],
 			hints: ['Count how many tiles it takes to reach the end of each side.', 'For a 5-by-5 floor and tiles of side 4, could three tiles cover all four corners?'],
 			source: { label: 'Codeforces 1A · Theatre Square', url: 'https://codeforces.com/problemset/problem/1/A' }

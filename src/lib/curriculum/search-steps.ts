@@ -48,7 +48,8 @@ const shortestRoutes: PracticeQuestion[] = [
 		tests: [
 			{ input: '2\n0\n1 0', output: 'NO' }, { input: '2\n1 1\n1 0', output: 'YES' },
 			{ input: '5\n2 1 3\n1 2\n1 1\n2 2 4\n0', output: 'YES' },
-			{ input: '4\n1 3\n1 2\n1 1\n1 0', output: 'NO' }, { input: '4\n1 3\n0\n1 1\n1 2', output: 'YES' }
+			{ input: '4\n1 3\n1 2\n1 1\n1 0', output: 'NO' }, { input: '4\n1 3\n0\n1 1\n1 2', output: 'YES' },
+			{ input: ['1000', ...Array.from({ length: 999 }, (_, room) => `1 ${room + 1}`), '0'].join('\n'), output: 'YES' }
 		],
 		hints: ['Begin with just room 0. Which room numbers can its keys add?', 'Keep a collection of opened rooms whose keys you still need to inspect.', 'Mark a room when you first add it. After inspecting every reachable room, compare your count with n.'],
 		rubric: ['Use keys from reachable rooms only.', 'Follow a key from its room to its destination.', 'Handle circular chains and multiple keys opening the same room.'],
@@ -153,6 +154,7 @@ const enumeration: PracticeQuestion[] = [
 		],
 		tests: [
 			{ input: '-10 10', output: 'EMPTY\n-10\n10\n-10 10' },
+			{ input: '10 2', output: 'EMPTY\n2\n10\n2 10' },
 			{ input: '-1 0 -1', output: 'EMPTY\n-1\n0\n-1 -1\n-1 0\n-1 -1 0' },
 			{ input: '3 1 2', output: 'EMPTY\n1\n2\n3\n1 2\n1 3\n2 3\n1 2 3' },
 			{ input: '2 1 2 1', output: 'EMPTY\n1\n2\n1 1\n1 2\n2 2\n1 1 2\n1 2 2\n1 1 2 2' },
@@ -210,7 +212,8 @@ const eventsAndConstraints: PracticeQuestion[] = [
 		tests: [
 			{ input: '00100', output: '-1' }, { input: '00', output: '0' }, { input: '11', output: '1' },
 			{ input: '1111', output: '2' }, { input: '1000001', output: '1' }, { input: '101101', output: '2' },
-			{ input: '0000000000', output: '0' }, { input: '110110110110110110', output: '6' }
+			{ input: '0000000000', output: '0' }, { input: '110110110110110110', output: '6' },
+			{ input: '10'.repeat(50_000), output: '50000' }
 		],
 		hints: ['Pressing the same lamp twice cancels out. Which two presses can affect the first lamp?', 'First decide whether to press the final lamp. With that choice fixed, is there any choice about pressing the first lamp?', 'Work clockwise and check the final lamp at the end. Try both initial decisions and keep the smaller valid count.'],
 		rubric: ['Consider both possibilities for the press at the seam.', 'Propagate the forced choices around the ring.', 'Check the final lamp and minimise over valid choices.'],

@@ -30,7 +30,8 @@ const startupTimeoutMs = 25_000;
 const executionTimeoutMs = 2_000;
 
 function normaliseOutput(output: string): string {
-	return output.replace(/\r\n/g, '\n').replace(/[\t ]+$/gm, '').replace(/\n+$/, '');
+	// Permit spacing between values while keeping line breaks and token order meaningful.
+	return output.replace(/\r\n/g, '\n').replace(/^[\t ]+|[\t ]+$/gm, '').replace(/[\t ]+/g, ' ').replace(/\n+$/, '');
 }
 
 export class PythonRunner {

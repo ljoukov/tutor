@@ -156,6 +156,7 @@ export const countingSteps: PracticeQuestion[] = [
 		tests: [
 			{ input: '0', output: '1' }, { input: '1', output: '1' }, { input: '0000', output: '1' },
 			{ input: '222', output: '14' }, { input: '499', output: '18' }, { input: '555', output: '27' },
+			{ input: '2' + '0'.repeat(38) + '4', output: '4052555153018976269' },
 			{ input: '9'.repeat(40), output: '12157665459056928801' }
 		]
 	},
@@ -209,6 +210,7 @@ export const countingSteps: PracticeQuestion[] = [
 			{ input: '0', output: '0' }, { input: '1', output: '1' }, { input: '10', output: '10' },
 			{ input: '11', output: '10' }, { input: '99', output: '90' }, { input: '100', output: '90' },
 			{ input: '121', output: '101' }, { input: '10000', output: '7380' },
+			{ input: '333333333333333333', output: '57675253378013550' },
 			{ input: '999999999999999999', output: '168856464709124010' }
 		]
 	}

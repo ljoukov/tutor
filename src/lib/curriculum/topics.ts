@@ -61,7 +61,7 @@ const applications: Omit<Lesson, 'steps'>[] = [
 		id: 'rules-and-ties', stage: 'simulation', title: 'Turns, ties and state changes',
 		focus: 'Translate a multi-step rule into separate state transitions with an explicit order.',
 		checkpoints: ['Name what is read and what changes within each turn.', 'Prepare a tie case and trace what happens if no legal move remains.'],
-		exercises: ['board-claims', 'maximum-slides', 'seeded-fleet'], written: /tie|turn order|state transition|ownership|orientation|legal move/i, track: 2
+		exercises: ['board-claims', 'maximum-slides', 'seeded-fleet', 'labelled-cube-walk'], written: /tie|turn order|state transition|ownership|orientation|legal move/i, track: 2
 	},
 	{
 		id: 'grid-rules', stage: 'simulation', title: 'Grid updates, regions and boundaries',
@@ -91,7 +91,7 @@ const applications: Omit<Lesson, 'steps'>[] = [
 		id: 'enumerate', stage: 'search', title: 'Enumeration and symmetry',
 		focus: 'Enumerate small cases systematically and choose a canonical representative when different paths produce the same answer.',
 		checkpoints: ['Count two different ways to reach the same candidate.', 'State a condition that proves a partial candidate cannot become valid.'],
-		exercises: ['equal-weight-kits', 'joined-tiles', 'bounded-packs'], written: /enumerat|symmetr|deduplic|prun|candidate|construct/i, track: 3
+		exercises: ['equal-weight-kits', 'joined-tiles', 'shape-assembly', 'bounded-packs'], written: /enumerat|symmetr|deduplic|prun|candidate|construct/i, track: 3
 	},
 	{
 		id: 'count', stage: 'search', title: 'Count without listing',
@@ -109,13 +109,13 @@ const applications: Omit<Lesson, 'steps'>[] = [
 		id: 'bounded-counts', stage: 'search', title: 'Bounded counts and digit DP',
 		focus: 'Count constrained sequences under a length or numeric bound without enumerating them.',
 		checkpoints: ['Track whether a chosen prefix still equals the bound.', 'Test leading zeros, equal bounds and the smallest prefix that frees later choices.'],
-		exercises: ['no-rising-triple', 'limited-run-rank', 'single-drop-rank'], written: /bound|digit|adjacent|count/i, track: 3
+		exercises: ['no-rising-triple', 'limited-run-rank', 'single-drop-rank'], written: /smallest valid number above|unrank numbers from transition counts|consecutive ranked numbers with a digit-distance/i, track: 3
 	},
 	{
 		id: 'event-and-constraints', stage: 'search', title: 'Event search and forced choices',
 		focus: 'Combine exact arithmetic and state search when time or modular constraints force the next step.',
 		checkpoints: ['Update all tied events before comparing states.', 'Reduce repeated operations to remainders and distinguish guessed values from forced values.'],
-		exercises: ['clock-intervals', 'tri-state-panel'], written: /clock|event|forced|modulo|eliminat|congruence/i, track: 3
+		exercises: ['clock-intervals', 'duet-scheduler', 'tri-state-panel'], written: /clock|event|forced|modulo|eliminat|congruence/i, track: 3
 	},
 	{
 		id: 'mixed-one', stage: 'exam', title: 'Mixed practice · Read, model, search',

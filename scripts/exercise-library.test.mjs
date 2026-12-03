@@ -58,6 +58,7 @@ test('a platform task opens locally from both filters and keeps its original sou
 		await search.fill('running sum of 1d array');
 		await runningSum.click();
 		await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).waitFor();
+		assert.equal(await page.getByRole('link', { name: 'Test data · NeuLab' }).getAttribute('href'), '/licenses/leetcode-grading-cases.txt');
 
 		await visit('/curriculum#exercises');
 		await library.getByRole('button', { name: 'LeetCode & Codeforces' }).click();

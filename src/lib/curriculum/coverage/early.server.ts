@@ -140,7 +140,7 @@ export const coverage2011To2015: ExamQuestionCoverage[] = [
 			'How many nonempty increasing codes can be built from seven distinct ordered symbols, with no reuse?',
 			'127. Choosing any subset determines its unique increasing order, so the count is 2⁷ − 1.'),
 		written('d', 5, 'Characterise consecutive complementary subsets, including length transitions.',
-			'List all nonempty increasing codes over A, B, C, D by length and then alphabetically. Which adjacent pairs use every symbol exactly once across the pair?',
+			'Order the nonempty increasing codes over A, B, C, D first by length, then alphabetically. Which adjacent pairs in this order use every symbol exactly once across the pair?',
 			'Only AD and BC. Transitions between lengths do not sum to four symbols here. Among the six two-symbol codes, AD and BC are consecutive and complementary.')
 	),
 	question(2015, 1,

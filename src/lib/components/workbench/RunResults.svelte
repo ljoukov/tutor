@@ -26,9 +26,46 @@
   let selection = $state<{ items: PythonCaseResult[]; index: number } | null>(null);
   const index = $derived(results === selection?.items ? selection.index : Math.max(0, results.findIndex((item) => item.status !== 'passed')));
   const selected = $derived(results[index]);
-  function select(index: number) { selection = { items: results, index }; }
+  type ResultField = 'Input' | 'Expected' | 'Output';
+  let expandedField = $state.raw<{ label: ResultField; result: PythonCaseResult }>();
+  const previewLength = 1600;
+
+  function select(index: number) {
+    selection = { items: results, index };
+    expandedField = undefined;
+  }
+
+  function preview(value: string) {
+    const first = value.slice(0, 1100).split('\n').slice(0, 18).join('\n');
+    const last = value.slice(-500).split('\n').slice(-6).join('\n');
+    return first + '\n…\n' + last;
+  }
+
+  function showField(label: ResultField) {
+    expandedField = selected && (expandedField?.label !== label || expandedField.result !== selected)
+      ? { label, result: selected }
+      : undefined;
+  }
+
   function caseName(index: number) { return ranCustom ? 'Custom case' : `${action === 'run' ? 'Example' : 'Case'} ${index + 1}`; }
 </script>
+
+{#snippet resultField(label: ResultField, value: string)}
+  {@const long = value.length > previewLength}
+  {@const expanded = expandedField?.label === label && expandedField.result === selected}
+  {@const fieldName = label === 'Expected' ? 'expected output' : label.toLowerCase()}
+  <div>
+    <dt>{label}</dt>
+    <dd>
+      <pre class:expanded>{long && !expanded ? preview(value) : value || '(empty)'}</pre>
+      {#if long}
+        <button class="expand-result" type="button" aria-expanded={expanded} onclick={() => showField(label)}>
+          {expanded ? 'Show less' : 'Show full ' + fieldName}
+        </button>
+      {/if}
+    </dd>
+  </div>
+{/snippet}
 
 <div class="results" aria-busy={!!progress}>
   {#if progress}
@@ -72,9 +109,9 @@
     {/if}
     {#if selected.stderr}<pre class="stderr">{selected.stderr}</pre>{/if}
     <dl>
-      <div><dt>Input</dt><dd><pre>{selected.input || '(empty)'}</pre></dd></div>
-      <div><dt>Expected</dt><dd><pre>{selected.expected || '(empty)'}</pre></dd></div>
-      <div><dt>Output</dt><dd><pre>{selected.stdout || '(empty)'}</pre></dd></div>
+      {@render resultField('Input', selected.input)}
+      {@render resultField('Expected', selected.expected)}
+      {@render resultField('Output', selected.stdout)}
     </dl>
     {#if submittedAttempt && passed !== results.length}<NextExercise attempt={submittedAttempt} />{/if}
   {/if}
@@ -103,7 +140,9 @@
   dt { color: var(--editor-muted); font-size: .81rem; }
   dd { margin: .23rem 0 0; }
   pre { font: .82rem/1.5 var(--mono); margin: 0; padding: .45rem .55rem; border-radius: .3rem; background: var(--editor-toolbar); overflow: auto; }
+  pre.expanded { max-height: 24rem; }
+  .expand-result { min-height: 36px; margin-top: .25rem; padding: .25rem .4rem; border: 1px solid var(--editor-line); border-radius: .3rem; color: var(--editor-function); font-size: .81rem; }
   .stderr { color: var(--editor-error); background: var(--editor-error-bg); margin-bottom: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-  @media (any-pointer: coarse) { button, select, .case-picker button { min-height: 44px; } }
+  @media (any-pointer: coarse) { button, select, .case-picker button, .expand-result { min-height: 44px; } }
   @container workspace (max-width: 470px) { dl { grid-template-columns: minmax(0, 1fr); } }
 </style>
