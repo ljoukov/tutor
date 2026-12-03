@@ -62,10 +62,10 @@
 	h2 span { color: var(--track-ink); font: 550 .82rem/1.3 var(--mono); }
 	header p { margin-top: .3rem; color: var(--muted); font-size: .82rem; }
 	ul { list-style: none; padding: 0; margin: 0; }
-	li { border-block-start: 1px solid var(--line); padding: .67rem 1rem .24rem; }
-	.topic { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .2rem .6rem; margin-bottom: .2rem; }
+	li { border-block-start: 1px solid var(--line); padding: .5rem 1rem .12rem; }
+	.topic { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .2rem .6rem; }
 	h3 { font-family: inherit; font-size: .94rem; font-weight: 660; line-height: 1.35; letter-spacing: 0; }
-	a { display: flex; align-items: center; gap: .35rem; min-height: 44px; text-decoration: none; }
+	a { display: flex; align-items: center; gap: .35rem; min-height: 38px; text-decoration: none; }
 	a:hover, a:focus-visible { color: var(--link); }
 	a:hover span:first-child, .browse:hover { text-decoration: underline; text-underline-offset: .16em; }
 	a :global(svg) { flex: none; }
@@ -75,4 +75,5 @@
 	.browse { color: var(--link); width: fit-content; font-size: .82rem; font-weight: 620; }
 	.evidence { color: var(--muted); display: inline-flex; align-items: center; gap: .27rem; font-size: .75rem; }
 	.independent { color: var(--sage); }
+	@media (max-width: 40rem), (any-pointer: coarse) { a { min-height: 44px; } }
 </style>
