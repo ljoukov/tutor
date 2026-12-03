@@ -11,7 +11,7 @@ export const GET: RequestHandler = async ({ cookies, request, url }) => {
 	const [state, extraState] = url.searchParams.getAll('state');
 	const flow = state && extraState === undefined ? consumeLoginFlow(cookies, url, settings.secret, state) : null;
 	if (!flow) {
-		return authError('This sign-in link expired. Return to BIO Tutor to sign in again.', 400);
+		return authError('This sign-in link expired. Go back and sign in again.', 400);
 	}
 
 	const returnTo = returnPath(flow.returnTo, url.origin);

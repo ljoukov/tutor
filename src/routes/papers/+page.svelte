@@ -8,7 +8,7 @@
 </script>
 
 <svelte:head>
-	<title>Past papers · BIO Tutor</title>
+	<title>Past papers · BIO</title>
 	<meta name="description" content="British Informatics Olympiad Round One question papers, mark schemes and topics by year." />
 </svelte:head>
 

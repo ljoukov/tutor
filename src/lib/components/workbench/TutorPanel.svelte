@@ -7,7 +7,7 @@
   let { questionId, code, runOutput, active }: { questionId: string; code: string; runOutput: string; active: boolean } = $props();
   const signInHref = $derived.by(() => {
     const url = new URL(page.url.href);
-    url.searchParams.set('panel', 'tutor');
+    url.searchParams.set('panel', 'ask');
     const query = new URLSearchParams({ returnTo: url.pathname + url.search });
     return `${resolve('/auth/start')}?${query}`;
   });
@@ -89,7 +89,7 @@
       if (body.kind === 'hint') lastHint = body.text;
       messages = [...messages, { role: 'assistant', text: body.text }];
     } catch (cause) {
-      if (!(cause instanceof Error && cause.name === 'AbortError')) error = 'The tutor could not reply. Try again.';
+      if (!(cause instanceof Error && cause.name === 'AbortError')) error = 'Could not reply. Try again.';
     } finally {
       activity = null;
       void scrollToLatest();
@@ -114,26 +114,25 @@
 
 </script>
 
-<div class="tutor">
+<div class="questions">
   {#if availability !== 'ready'}
     <div class="availability">
       {#if availability === 'sign-in-required'}
-        <p>Sign in to ask the tutor a question.</p>
         <a class="send" href={signInHref} data-sveltekit-reload data-sveltekit-preload-data="false" bind:this={signInLink}>Sign in with Google</a>
       {:else if availability === 'idle' || availability === 'loading'}
-        <p role="status">Loading tutor…</p>
+        <p role="status">Connecting…</p>
       {:else if availability === 'error'}
-        <p role="status">Could not reach the tutor.</p>
+        <p role="status">Could not connect.</p>
         <button type="button" onclick={checkAvailability}>Try again</button>
       {:else}
-        <p role="status">The tutor is currently unavailable.</p>
+        <p role="status">Unavailable right now.</p>
       {/if}
     </div>
   {:else}
-    <div class="transcript" role="log" aria-label="Tutor conversation" bind:this={transcript}>
+    <div class="transcript" role="log" aria-label="Conversation" bind:this={transcript}>
       {#each messages as item, index (index)}
         <p class="message" class:student={item.role === 'user'}>
-          <span class="sr-only">{item.role === 'user' ? 'You' : 'Tutor'}: </span>{item.text}
+          <span class="sr-only">{item.role === 'user' ? 'You' : 'Reply'}: </span>{item.text}
         </p>
       {/each}
       {#if !messages.length && !activity && !error}
@@ -146,7 +145,7 @@
       {#if error}<p class="error" role="status">{error}</p>{/if}
     </div>
     <form class="composer" onsubmit={(event) => { event.preventDefault(); start('ask', message); }}>
-      <input aria-label="Ask the tutor" placeholder="Ask a question" bind:value={message} maxlength="2000" />
+      <input aria-label="Ask a question" placeholder="Ask a question" bind:value={message} maxlength="2000" />
       <button type="button" class="hint" onclick={() => start('hint')} disabled={activity !== null}>{lastHint ? 'Another hint' : 'Get a hint'}</button>
       <button type="submit" class="send" disabled={activity !== null || !message.trim()}>Send</button>
     </form>
@@ -154,7 +153,7 @@
 </div>
 
 <style>
-  .tutor { display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 14.5rem; }
+  .questions { display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 14.5rem; }
   .transcript { min-block-size: 0; overflow: auto; padding: .85rem .85rem 0; scrollbar-color: var(--editor-line) transparent; }
   .message { width: fit-content; max-inline-size: min(92%, 55ch); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .7rem; padding: .6rem .75rem; border-radius: .42rem; background: var(--editor-active); font-size: .91rem; line-height: 1.5; }
   .message.student { margin-inline-start: auto; background: var(--editor-student); }

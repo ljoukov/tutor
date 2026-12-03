@@ -10,7 +10,7 @@
   const query = $derived(data.lesson ? `?topic=${data.lesson.id}` : '');
 </script>
 
-<svelte:head><title>{data.question.title} · BIO Tutor</title></svelte:head>
+<svelte:head><title>{data.question.title} · BIO</title></svelte:head>
 
 <div class="practice-frame">
   <div class="toolbar">

@@ -23,9 +23,9 @@
 <a href="#main-content" class="button skip-link">Skip to content</a>
 <header>
   <div class="bar">
-    <a class="wordmark" href="/" aria-label="BIO Tutor home">
+    <a class="wordmark" href="/" aria-label="BIO home">
       <span class="logo" aria-hidden="true"><CodeXml size={21} strokeWidth={2.1} /></span>
-      <span>BIO<span class="wordmark-light">Tutor</span></span>
+      <span>BIO</span>
     </a>
     <nav aria-label="Main navigation">
       {#each links as { href, text, Icon } (href)}
@@ -67,7 +67,6 @@
   header { background: var(--panel); border-bottom: 1px solid var(--line); }
   .bar { width: min(1380px, 100% - clamp(2rem, 6vw, 5.5rem)); margin-inline: auto; min-height: 68px; display: flex; align-items: center; gap: clamp(1rem, 4vw, 3rem); }
   .wordmark { display: flex; align-items: center; gap: .6rem; color: var(--ink); text-decoration: none; white-space: nowrap; font-size: 1.17rem; font-weight: 750; letter-spacing: -.035em; }
-  .wordmark-light { font-weight: 530; margin-left: .2rem; }
   .logo { display: grid; place-items: center; width: 35px; height: 35px; color: var(--on-accent); background: var(--accent); border-radius: .4rem; }
   nav { display: flex; align-items: stretch; gap: .45rem; align-self: stretch; margin-inline: auto; }
   nav a { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .91rem; font-weight: 620; text-decoration: none; padding: 0 .8rem; border-block: 2px solid transparent; }

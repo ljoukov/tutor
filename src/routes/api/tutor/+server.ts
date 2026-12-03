@@ -62,15 +62,15 @@ export const GET: RequestHandler = (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { request, url } = event;
 	if (request.headers.get('origin') !== url.origin) {
-		return problem('Open the tutor page and try again.', 403);
+		return problem('Open the exercise and try again.', 403);
 	}
 	if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-		return problem('The tutor expects a JSON request.', 415);
+		return problem('Expected a JSON request.', 415);
 	}
 
 	const status = statusFor(event);
-	if (status === 'sign-in-required') return problem('Sign in to use the tutor.', 401, status);
-	if (status === 'unconfigured') return problem('Tutoring is unavailable.', 503, status);
+	if (status === 'sign-in-required') return problem('Sign in to ask a question.', 401, status);
+	if (status === 'unconfigured') return problem('Questions are unavailable right now.', 503, status);
 
 	const parsed = requestSchema.safeParse(await readJson(request));
 	if (!parsed.success) return problem('Check your message and try again.', 400);
@@ -97,6 +97,6 @@ export const POST: RequestHandler = async (event) => {
 			? 'aborted'
 			: status?.[0] ?? (error instanceof Error ? error.name : 'unknown');
 		console.warn('Tutor generation failed.', kind);
-		return problem('The tutor could not reply. Try again.', 502);
+		return problem('Could not reply. Try again.', 502);
 	}
 };

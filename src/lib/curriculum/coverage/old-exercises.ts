@@ -167,7 +167,7 @@ On each turn, prefer a move that leaves the other player with no move. Otherwise
 Before each requested move, if the player has no legal move, print LOSE and the player's letter. If a board and player recur before a requested move, print DRAW. Otherwise finish the requested moves and print the final board, a space, and the next player's letter.`,
 		skill: 'Enumerate tactical ring moves and detect repeated turn states',
 		difficulty: 'Stretch',
-		hints: ['On A.AABBB, where is the vacancy and which two A tokens can fill it?', 'What can you learn by calling the same legal-move function for the other player on a candidate board?'],
+		hints: ['On A.AABBB, where is the vacancy and which two A tokens can fill it?', 'Which moves are available to the other player on a candidate board?'],
 		rubric: ['Wrap ring neighbours at positions 1 and 6', 'Apply the extra restriction when entering the centre', 'Select the correct tactical category before comparing indices', 'Differentiate a no-move result, a repeat, and a requested turn limit'],
 		starterCode: `count, player = input().split()
 board = input().strip()

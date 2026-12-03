@@ -37,7 +37,7 @@
   }
 </script>
 
-<svelte:head><title>Curriculum · BIO Tutor</title></svelte:head>
+<svelte:head><title>Curriculum · BIO</title></svelte:head>
 
 <div class="page">
   <h1>Curriculum</h1>

@@ -51,7 +51,7 @@ export const coreQuestions: PracticeQuestion[] = [
 		id: 'repayment-rounding',
 		unitId: 'integer-arithmetic',
 		title: 'Repayment rounding',
-		prompt: `Read three integers on one line: the starting balance in cents (0 to 10,000), a monthly interest percentage (0 to 20), and the planned payment in cents (1 to 20,000). At the start of each month add the interest, rounding the interest up to the next whole cent when needed. Then pay the planned amount or the remaining balance if it is smaller. The payment exceeds the first month's interest whenever the starting balance is positive. Print the total paid in cents until the balance reaches zero.`,
+		prompt: `Read three integers on one line: the starting balance in cents (0 to 10,000), a monthly interest percentage (0 to 20), and the fixed monthly payment in cents (1 to 20,000). At the start of each month add the interest, rounding the interest up to the next whole cent when needed. Then pay that amount or the remaining balance if it is smaller. The payment exceeds the first month's interest whenever the starting balance is positive. Print the total paid in cents until the balance reaches zero.`,
 		marks: 4,
 		skill: 'Round an integer percentage and cap the final payment',
 		difficulty: 'Core',

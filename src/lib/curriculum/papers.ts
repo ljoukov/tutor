@@ -1,6 +1,6 @@
 import type { OfficialPaper, PaperReference, Track } from './types';
 
-type PaperTopics = [title: string, skill: string][];
+type PaperTopics = [title: string, skill: string, showTitle?: false][];
 
 const topics: [number, PaperTopics][] = [
 	[2007, [
@@ -71,7 +71,7 @@ const topics: [number, PaperTopics][] = [
 	[2020, [
 		["Roman Look-and-Say", "Group runs and apply a string rewrite"],
 		["Alpha Complex", "Build a graph, then track a parity-based walk"],
-		["False Plan", "Count completions to find the nth string"],
+		["False Plan", "Count completions to find the nth string", false],
 	]],
 	[2021, [
 		["Down Pat", "Recursive string splits and reversal"],
@@ -144,11 +144,10 @@ export const papers: OfficialPaper[] = topics.map(([year, items]) => {
 		year,
 		url: `${base}${exam}`,
 		answerUrl: `${base}${marks}`,
-		questions: tracks.map((number) => ({
-			number,
-			title: items[number - 1][0],
-			skill: items[number - 1][1]
-		}))
+		questions: tracks.map((number) => {
+			const [title, skill, showTitle] = items[number - 1];
+			return { number, title, skill, showTitle };
+		})
 	};
 });
 
@@ -157,9 +156,11 @@ export function paperReference(year: number, question?: string): PaperReference 
 	if (!paper) throw new Error(`Missing Round One paper for ${year}`);
 	const track = Number(question?.match(/Q([123])/)?.[1]) as Track;
 	const page = questionPages[year]?.[track - 1];
+	const entry = paper.questions[track - 1];
+	const title = entry?.showTitle === false ? undefined : entry?.title;
 	return {
 		year,
-		label: question ? `${year} ${question} · ${paper.questions[track - 1]?.title}` : `${year} Round One`,
+		label: question ? [`${year} ${question}`, title].filter(Boolean).join(' · ') : `${year} Round One`,
 		url: page ? `${paper.url}#page=${page}` : paper.url,
 		answerUrl: paper.answerUrl,
 		question

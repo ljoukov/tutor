@@ -24,7 +24,10 @@
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
   let action = $state<Action>('run');
-  let panel = $state<'tests' | 'tutor'>(untrack(() => page.url.searchParams.get('panel') === 'tutor' ? 'tutor' : 'tests'));
+  let panel = $state<'tests' | 'ask'>(untrack(() => {
+    const requested = page.url.searchParams.get('panel');
+    return requested === 'ask' || requested === 'tutor' ? 'ask' : 'tests';
+  }));
   let progress = $state<PythonProgress | null>(null);
   let error = $state('');
   let lastRunCode = $state<string | null>(null);
@@ -128,7 +131,7 @@
       default: return;
     }
     event.preventDefault();
-    panel = next ? 'tutor' : 'tests';
+    panel = next ? 'ask' : 'tests';
     tabs[next]?.focus();
   }
 </script>
@@ -150,13 +153,13 @@
 
     <div class="tabs" role="tablist" aria-label="Workspace panels">
       <button type="button" role="tab" id={`${id}-tests`} aria-controls={`${id}-tests-panel`} aria-selected={panel === 'tests'} tabindex={panel === 'tests' ? 0 : -1} onclick={() => panel = 'tests'} onkeydown={moveTab} bind:this={tabs[0]}>Test cases</button>
-      <button type="button" role="tab" id={`${id}-tutor`} aria-controls={`${id}-tutor-panel`} aria-selected={panel === 'tutor'} tabindex={panel === 'tutor' ? 0 : -1} onclick={() => panel = 'tutor'} onkeydown={moveTab} bind:this={tabs[1]}>Tutor</button>
+      <button type="button" role="tab" id={`${id}-ask`} aria-controls={`${id}-ask-panel`} aria-selected={panel === 'ask'} tabindex={panel === 'ask' ? 0 : -1} onclick={() => panel = 'ask'} onkeydown={moveTab} bind:this={tabs[1]}>Ask</button>
     </div>
     <div role="tabpanel" id={`${id}-tests-panel`} aria-labelledby={`${id}-tests`} tabindex="0" hidden={panel !== 'tests'}>
       <RunResults {results} {progress} {action} {error} {stale} />
     </div>
-    <div role="tabpanel" id={`${id}-tutor-panel`} aria-labelledby={`${id}-tutor`} hidden={panel !== 'tutor'}>
-      <TutorPanel questionId={question.id} code={editorCode} runOutput={output} active={panel === 'tutor'} />
+    <div role="tabpanel" id={`${id}-ask-panel`} aria-labelledby={`${id}-ask`} hidden={panel !== 'ask'}>
+      <TutorPanel questionId={question.id} code={editorCode} runOutput={output} active={panel === 'ask'} />
     </div>
   </section>
 </div>

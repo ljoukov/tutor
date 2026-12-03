@@ -38,7 +38,7 @@
 </script>
 
 <svelte:head>
-	<title>Progress · BIO Tutor</title>
+	<title>Progress · BIO</title>
 	<meta name="description" content="Track your BIO Round One practice and see your latest Python submissions." />
 </svelte:head>
 

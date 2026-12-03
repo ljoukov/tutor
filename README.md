@@ -1,6 +1,6 @@
-# BIO Tutor
+# BIO
 
-BIO Tutor is a Python practice site for Round 1 of the British Informatics Olympiad. The course builds from Python fundamentals through simulation, search and counting, then timed mixed practice. Its techniques are grounded in the 2007–2026 papers and mark schemes. The exercise library contains runnable Python, written self-checks, and supplementary LeetCode and Codeforces links. The official papers remain available in a reference archive.
+Python practice for Round 1 of the British Informatics Olympiad. The course builds from Python fundamentals through simulation, search and counting, then timed mixed practice. Its techniques are grounded in the 2007–2026 papers and mark schemes. The exercise library contains runnable Python, written self-checks, and supplementary LeetCode and Codeforces links. The official papers remain available in a reference archive.
 
 ## Develop
 
@@ -13,7 +13,7 @@ npm run check
 npm run build
 ```
 
-The SvelteKit routes are in `src/routes`. Reusable UI, the curriculum, and the Python worker live in `src/lib`. Python runs in a browser worker. Guest progress stays in the browser. Signed-in learners sync their own progress to Firestore. Python drafts stay in the browser, scoped to the learner and question.
+The SvelteKit routes are in `src/routes`. Reusable UI, the curriculum, and the Python worker live in `src/lib`. Python runs in a browser worker. Guest progress stays in the browser. Signed-in accounts sync their own progress to Firestore. Python drafts stay in the browser, scoped to the account and question.
 
 ## Production
 
@@ -21,7 +21,7 @@ The app uses the Vercel Node adapter. Set production variables in Vercel using t
 
 The Firestore functions can use Vercel OIDC with a production-project identity and database-scoped permissions. Application Default Credentials can be used for local Firestore development. Use a separate Firestore database for this app.
 
-Signed-in Google users can ask the AI tutor. Use a server-only application key from LLM Auth scoped to the ChatGPT subscription. The default model is GPT-6.2 Sol with fast mode requested. The scenario script uses real exercise context and reports the provider model, response, and latency. Run it against a loopback development server started with the LLM Auth settings and no Firebase credentials.
+Signed-in Google users can ask questions in the editor. Use a server-only application key from LLM Auth scoped to the ChatGPT subscription. The default model is GPT-6.2 Sol with fast mode requested. The scenario script uses real exercise context and reports the provider model, response, and latency. Run it against a loopback development server started with the LLM Auth settings and no Firebase credentials.
 
 ```sh
 node scripts/check-tutor.mjs
