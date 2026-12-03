@@ -50,6 +50,21 @@ test('a text reflection can guide the home choice even before the first coding s
   assert.notEqual(chooseNextExercise(progress, { ...match, basedOnTextAt:'2026-12-02T10:00:00.000Z' }).question.id, match.questionId);
 });
 
+test('a lower text recommendation after a stronger coding pass requires an incorrect or partial linked result', () => {
+  const match = { questionId:'longest-run', reason:'Trace the final run.', basedOnAttemptId:'text-receipt', basedOnTextAt:'2026-12-03T12:00:00.000Z' };
+  const progress = { 'cut-and-deal': record('cut-and-deal', true) };
+  for (const status of [match, { ...match, basedOnTextVerdict:'correct', relatedToText:true },
+    { ...match, basedOnTextVerdict:'incorrect', relatedToText:false }]) {
+    const next = chooseNextExercise(progress, status);
+    assert.equal(next.question.id, 'rail-switch-log');
+  }
+  for (const verdict of ['incorrect', 'partial']) {
+    const next = chooseNextExercise(progress, { ...match, basedOnTextVerdict:verdict, relatedToText:true });
+    assert.equal(next.question.id, match.questionId);
+    assert.equal(next.reason, match.reason);
+  }
+});
+
 test('guest sessions make no requests and stale account replies cannot replace the active response', async (t) => {
   const requests = [];
   t.mock.method(globalThis, 'fetch', (_url, options) => new Promise((resolve) => requests.push({ options, resolve })));

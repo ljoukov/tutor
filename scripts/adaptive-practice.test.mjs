@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let server, addAttempt, adaptiveExercise, exercisesForSkill, chooseExerciseForSkill, chooseNextExercise, summarizeSkills, questions;
+let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, summarizeSkills, questions;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
 const secondDay = '2026-12-04T09:00:00.000Z';
@@ -10,8 +10,8 @@ const secondDay = '2026-12-04T09:00:00.000Z';
 before(async () => {
 	server = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	({ addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts'));
-	({ adaptiveExercise, exercisesForSkill } = await server.ssrLoadModule('/src/lib/curriculum/skills.ts'));
-	({ chooseExerciseForSkill, chooseNextExercise } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
+	({ adaptiveExercise, exercisesForSkill, skillById } = await server.ssrLoadModule('/src/lib/curriculum/skills.ts'));
+	({ chooseExerciseForSkill, chooseNextExercise, practiceOptions } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
 	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
 	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
 });
@@ -101,21 +101,75 @@ test('a same-method later attempt in the original context is insufficient for tr
 	} finally { questions.pop(); }
 });
 
-test('a later assisted check routes through a smaller task and back to a fresh check', () => {
+test('a later unsuccessful check routes through a smaller task and back to a fresh check', () => {
 	const initial = attempt('fewest-corridors', { mode: 'check' });
 	const independent = attempt('bag-of-letters-route', { mode: 'transfer', recordedAt: secondDay });
-	const assisted = attempt('sealed-jugs', { mode: 'transfer', assistance: 'used', recordedAt: '2026-12-11T09:00:00.000Z' });
+	const failed = attempt('sealed-jugs', { mode: 'transfer', passed: false, recordedAt: '2026-12-11T09:00:00.000Z' });
 	const reviewDay = new Date('2026-12-11T12:00:00.000Z');
-	const repair = chooseNextExercise(records(initial, independent, assisted), null, assisted, reviewDay);
+	const repair = chooseNextExercise(records(initial, independent, failed), null, failed, reviewDay);
 	assert.equal(repair.kind, 'repair');
 	assert.equal(repair.skillId, 'shortest-routes');
 	const smaller = attempt(repair.question.id, { recordedAt: '2026-12-11T10:00:00.000Z' });
-	const progress = records(initial, independent, assisted, smaller);
+	const progress = records(initial, independent, failed, smaller);
 	const next = chooseNextExercise(progress, null, smaller, reviewDay);
 	assert.equal(next.kind, 'check');
 	assert.equal(next.skillId, 'shortest-routes');
 	assert.notEqual(next.question.id, initial.questionId);
 	assert.equal(skill(progress, 'shortest-routes', reviewDay).status, 'independent');
+});
+
+test('accepted coding moves beyond basics despite a saved assistance marker', () => {
+	const solved = (id, minutes, options = {}) => attempt(id, { recordedAt: `2026-12-03T10:0${minutes}:00.000Z`, ...options });
+	const ticket = solved('next-ticket', 0, { mode: 'check' });
+	const run = solved('longest-run', 1);
+	const reading = solved('display-reading', 2);
+	const baskets = solved('two-baskets', 3);
+	const trays = solved('packing-trays', 4, { mode: 'check', assistance: 'used' });
+	const inSession = new Date('2026-12-03T10:10:00.000Z');
+	const afterRun = chooseNextExercise(records(ticket, run), null, run, inSession);
+	assert.equal(afterRun.kind, 'application');
+	assert.equal(afterRun.question.difficulty, 'Stretch');
+	const progress = records(ticket, run, reading, baskets, trays);
+	const suggested = practiceOptions(progress, trays, inSession);
+	assert.ok(suggested.every((option) => (option.kind === 'application' && option.question.difficulty === 'Stretch') ||
+		(option.kind === 'check' && skillById(option.skillId).track === 2)));
+	assert.ok(suggested.some(({ question }) => question.id === 'counter-queue'));
+	assert.equal(skill(progress, 'integer-rules', inSession).status, 'ready');
+	const outdated = { basedOnAttemptId: trays.attemptId, questionId: 'two-even-piles', reason: 'Try a smaller problem first.' };
+	const next = chooseNextExercise(progress, outdated, trays, inSession);
+	assert.equal(next.question.id, suggested[0].question.id);
+	assert.doesNotMatch(next.reason, /smaller|easier/);
+});
+
+test('the default clean path reaches each track and its first Stretch within nine exercises', () => {
+	const progress = {};
+	const selected = [];
+	let latest;
+	for (let minute = 0; minute < 9; minute++) {
+		const choice = chooseNextExercise(progress, null, latest, new Date('2026-12-03T10:10:00.000Z'));
+		const mode = choice.kind === 'check' ? 'check' : undefined;
+		latest = attempt(choice.question.id, { mode, recordedAt: `2026-12-03T10:0${minute}:00.000Z` });
+		progress[latest.questionId] = addAttempt(progress[latest.questionId], latest);
+		selected.push([skillById(choice.skillId).track, choice.question.difficulty]);
+	}
+	assert.deepEqual(selected, [1, 2, 3].flatMap((track) => [[track, 'Core'], [track, 'Core'], [track, 'Stretch']]));
+	for (const id of ['cut-and-deal', 'cf-520b-two-buttons']) {
+		const accepted = attempt(id);
+		const next = chooseNextExercise(records(accepted), null, accepted, now);
+		assert.equal(next.kind, 'application');
+		assert.equal(next.question.difficulty, 'Stretch');
+		assert.equal(next.skillId, adaptiveExercise(id).skillId);
+	}
+});
+
+test('solving a bank problem without a skill placement still sets an appropriate difficulty floor', () => {
+	const advanced = attempt('jump-corridor');
+	const progress = records(advanced);
+	assert.equal(adaptiveExercise(advanced.questionId), undefined);
+	assert.ok(summarizeSkills(progress, now).every(({ status }) => status === 'unseen'));
+	const options = practiceOptions(progress, advanced, now);
+	assert.ok(options.length);
+	assert.ok(options.every(({ skillId }) => skillById(skillId).track === 3));
 });
 
 test('after a smaller exercise, an exhausted focused pool can retry an unassisted failure', () => {

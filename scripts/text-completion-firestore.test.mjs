@@ -85,7 +85,10 @@ test('private text grading deduplicates model calls, stores feedback with the an
     assert.equal(evidence.conversations[0].turns[0].question,'When does the counter reset?');
     return recommendation;
   }), 'completed');
-  assert.equal((await store.readRecommendationState(account)).recommendation.basedOnTextAt,saved.recordedAt);
+  const textRecommendation = (await store.readRecommendationState(account)).recommendation;
+  assert.equal(textRecommendation.basedOnTextAt,saved.recordedAt);
+  assert.equal(textRecommendation.basedOnTextVerdict,judgment.verdict);
+  assert.equal(textRecommendation.relatedToText,true);
   const revised = { ...input, attemptId:randomUUID(), answer:'The run resets after each boundary and grows by one within it.' };
   await assert.rejects(text.saveTextCompletion(account,revised,async () => { throw Error('Provider failed'); }),{ code:'grading_unavailable' });
   const changed = await text.saveTextCompletion(account,revised,async () => ({verdict:'correct',feedback:'Correct.'}));
@@ -109,7 +112,10 @@ test('private text grading deduplicates model calls, stores feedback with the an
     assert.deepEqual(evidence.recentText,[revisited]);
     return recommendation;
   }), 'completed');
-  assert.equal((await store.readRecommendationState(account)).recommendation.basedOnTextAt,undefined);
+  const codingRecommendation = (await store.readRecommendationState(account)).recommendation;
+  assert.equal(codingRecommendation.basedOnTextAt,undefined);
+  assert.equal(codingRecommendation.basedOnTextVerdict,undefined);
+  assert.equal(codingRecommendation.relatedToText,undefined);
   assert.equal(await worker.processRecommendationJob(key,changed.attemptId,async () => recommendation),'completed');
   assert.equal((await store.readRecommendationState(account)).recommendation.basedOnAttemptId,coding.attemptId);
   const sitting = randomUUID();

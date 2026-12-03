@@ -37,11 +37,18 @@ test('an unassisted blank-editor check and a check with help record different ev
     await ask.getByRole('textbox', { name: 'Ask a question' }).fill('What should I count in each row?');
     await ask.getByRole('textbox', { name: 'Ask a question' }).press('Enter');
     await page.getByRole('button', { name: 'Close Ask' }).click();
-    await page.getByText('With help', { exact: true }).waitFor();
+    await page.getByText('Practice attempt', { exact: true }).waitFor();
     await reload();
-    await page.getByText('With help', { exact: true }).waitFor();
+    await page.getByText('Practice attempt', { exact: true }).waitFor();
     assert.ok(await page.getByRole('link', { name: 'See a worked example' }).getAttribute('href'));
     await submit('check', 'used', 'print(sum(sum(map(int, input().split())) >= 2 for _ in range(int(input()))))');
+    const award = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Continue', exact: true }) });
+    await award.getByRole('button', { name: 'Continue', exact: true }).click();
+    const nextSteps = page.getByRole('dialog', { name: 'Up next' });
+    await nextSteps.waitFor();
+    assert.doesNotMatch(await nextSteps.innerText(), /smaller problem|worked example/i);
+    await nextSteps.getByRole('button', { name: 'Review results' }).click();
+    assert.doesNotMatch(await page.getByRole('article').innerText(), /smaller problem|worked example/i);
 
     await visit('/practice/bank-warmest-room');
     await submit(null, null, 'print("X")', false);
@@ -56,7 +63,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     await composer.fill('Which reading should I compare to the threshold?');
     await composer.press('Enter');
     await visit('/practice/bank-first-breach?mode=check');
-    await page.getByText('With help', { exact: true }).waitFor();
+    await page.getByText('Practice attempt', { exact: true }).waitFor();
 
     await visit('/practice/bag-of-letters-route?mode=transfer');
     await page.getByText('Mixed check', { exact: true }).waitFor();

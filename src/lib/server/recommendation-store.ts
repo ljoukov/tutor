@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentReference } from '@google-cloud/firestore';
 import type { PracticeAttempt } from '#lib/progress/model.js';
-import type { RecommendationAttempt } from '#lib/progress/text-completion.js';
+import type { RecommendationAttempt, TextGrade } from '#lib/progress/text-completion.js';
 import type { PracticeRecommendation } from '#lib/progress/recommendation.js';
 import { getFirestore } from './firestore.js';
 
@@ -10,6 +10,8 @@ export interface SavedRecommendation extends PracticeRecommendation {
 	reason: string;
 	basedOnAttemptId: string;
 	basedOnTextAt?: string;
+	basedOnTextVerdict?: TextGrade['verdict'];
+	relatedToText?: boolean;
 	updatedAt: string;
 }
 

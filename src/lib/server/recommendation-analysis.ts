@@ -1,7 +1,8 @@
 import { generateJson } from '@ljoukov/llm';
 import { z } from 'zod';
-import { practiceOptions, relatedPracticeOptions } from '#lib/curriculum/next-exercise.js';
+import { practiceOptions, practiceOptionsForText } from '#lib/curriculum/next-exercise.js';
 import { practiceSequence } from '#lib/curriculum/sequence.js';
+import { adaptiveExercise } from '#lib/curriculum/skills.js';
 import { courseStages } from '#lib/curriculum/topics.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
@@ -11,7 +12,7 @@ import { summarizeSkills } from '#lib/progress/skill-progress.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 
 const schema = z.object({ picks: z.array(z.string()), focus: z.string(), rationale: z.string() });
-const instructions = `Choose the next one to three BIO Round One Python exercises for this student. Return ordered IDs from the supplied candidates; the first is what they will open next. The candidate's purpose has already been checked against the skill evidence. A check isolates a skill. A repair addresses a specific sticking point with a smaller task. An application raises the challenge. A transfer asks the student to recognise the approach in a different setting on a later day. If choosing a transfer, describe it as a fresh problem and never name the technique in the rationale. Use only supported evidence from outcomes and relevant Ask conversations. Prefer a repair that directly isolates the observed difficulty, including an earlier prerequisite if a learner explicitly describes that gap. Otherwise choose the most suitable allowed challenge. A single accepted submission, old record or assisted solution is not proof of independent transfer.
+const instructions = `Choose the next one to three BIO Round One Python exercises for this student. Return ordered IDs from the supplied candidates; the first is what they will open next. The candidate's purpose has already been checked against the skill evidence. A check isolates a skill. A repair addresses a specific sticking point with a smaller task. An application raises the challenge. A transfer asks the student to recognise the approach in a different setting on a later day. If choosing a transfer, describe it as a fresh problem and never name the technique in the rationale. After an accepted submission, move forward. Asking for help, running earlier incorrect code, or stopping a run does not by itself establish a remaining difficulty. After an unsuccessful submission, prefer a repair that directly isolates the observed difficulty. Choose a repair in a different skill only when an Ask conversation explicitly identifies that earlier gap. A single accepted submission, old record or assisted solution is not proof of independent transfer.
 
 For a text problem, use the submitted reasoning, related coding exercises and any grader verdict as evidence for the next exercise. A partial or incorrect answer can reveal a useful prerequisite. Older submissions may contain only a self-assessment. Keep that separate from the grader verdict. Never award marks, infer correctness from submission, or treat one correct result as mastery.
 
@@ -32,15 +33,14 @@ function relatedExercises(textId: string) {
 
 function candidates(evidence: RecommendationEvidence) {
   const attempt = evidence.attempt;
+  const hasRelevantDiscussion = evidence.conversations.some(({ scope, turns }) =>
+    (scope === recommendationScope(attempt) || scope === 'general') && turns.length > 0);
   const options = 'kind' in attempt
-    ? [...relatedPracticeOptions(evidence.progress, relatedExercises(attempt.questionId).map(({ id }) => id)), ...practiceOptions(evidence.progress)]
+    ? practiceOptionsForText(evidence.progress, relatedExercises(attempt.questionId).map(({ id }) => id), attempt.grade?.verdict)
     : practiceOptions(evidence.progress, attempt);
-  const unique = new Map<string, (typeof options)[number]>();
-  for (const option of options) {
-    if (!unique.has(option.question.id)) unique.set(option.question.id, option);
-    if (unique.size === 16) break;
-  }
-  return [...unique.values()].map(({ question, skillId, kind, reason }) => ({
+  const repairSkill = adaptiveExercise(attempt.questionId)?.skillId;
+  return options.filter(({ kind, skillId }) => kind !== 'repair' || 'kind' in attempt ||
+    skillId === repairSkill || hasRelevantDiscussion).map(({ question, skillId, kind, reason }) => ({
     ...catalog.get(question.id),
     id: question.id, title: question.title, skill: question.skill, difficulty: question.difficulty, skillId, purpose: kind, reason
   }));

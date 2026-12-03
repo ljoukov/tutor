@@ -6,7 +6,6 @@
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question';
   import type { PracticeAttempt } from '#lib/progress/model.ts';
   import type { PythonCaseResult, PythonProgress } from './python/runner';
-  import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
   import NextExercise from './NextExercise.svelte';
   interface Props {
     results: PythonCaseResult[];
@@ -17,10 +16,11 @@
     stopped: boolean;
     ranCustom: boolean;
     submittedAttempt: PracticeAttempt | null;
-    relatedText: TextProblemLink[];
+    nextStepsButton?: HTMLButtonElement;
+    onNextSteps?: () => void;
     onAsk: (index: number, label: string) => void;
   }
-  let { results, progress, action, error, stale, stopped, ranCustom, submittedAttempt, relatedText, onAsk }: Props = $props();
+  let { results, progress, action, error, stale, stopped, ranCustom, submittedAttempt, nextStepsButton = $bindable(), onNextSteps, onAsk }: Props = $props();
   let passed = $derived(results.filter((result) => result.status === 'passed').length);
   const labels = { passed: 'Passed', 'wrong-answer': 'Wrong output', error: 'Runtime error', timeout: 'Time limit' } as const;
   let selection = $state<{ items: PythonCaseResult[]; index: number } | null>(null);
@@ -85,13 +85,12 @@
       </div>
       {#if selected.status !== 'passed'}
         {#if !paperLock.active}<button class="ask" type="button" onclick={() => onAsk(index, labels[selected.status])}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this result</button>{/if}
+      {:else if onNextSteps}
+        <button class="next-steps" type="button" aria-haspopup="dialog" bind:this={nextStepsButton} onclick={onNextSteps}>Next steps</button>
       {/if}
     </div>
-    {#if action === 'submit' && !stale && (submittedAttempt || passed === results.length)}
-      <div class="continue">
-        {#if submittedAttempt}<NextExercise attempt={submittedAttempt} />{/if}
-        {#if passed === results.length}<RelatedText items={relatedText} afterSolve />{/if}
-      </div>
+    {#if submittedAttempt && !submittedAttempt.passed && !stale && !paperLock.active}
+      <div class="continue"><NextExercise attempt={submittedAttempt} /></div>
     {/if}
     {#if results.length > 6}
       <select aria-label="Test result case" value={index} onchange={(event) => select(Number(event.currentTarget.value))}>
@@ -125,6 +124,7 @@
   .failure, :global(.case-picker svg.failure) { color: var(--editor-error); }
   :global(.case-picker svg.passed) { color: var(--editor-pass); }
   .ask { border: 1px solid var(--editor-line); border-radius: .34rem; color: var(--editor-function); background: var(--editor-toolbar); padding: .35rem .5rem; font-size: .8rem; font-weight: 600; }
+  .next-steps { min-height: 32px; padding: .15rem .4rem; border: 0; border-radius: .3rem; color: var(--editor-function); background: transparent; font-size: .82rem; text-decoration: underline; text-underline-offset: .2em; }
   .continue { margin-top: .5rem; }
   .continue :global(.next-exercise) { padding-inline: 0; }
   .activity { width: .7rem; aspect-ratio: 1; border: 1px solid var(--editor-line); border-block-start-color: var(--editor-focus); border-radius: 100%; animation: rotate .8s linear infinite; }

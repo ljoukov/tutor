@@ -14,25 +14,26 @@
   const practice = getProgress();
   const placement = $derived(adaptiveExercise(question.id));
   const solved = $derived(new Set(Object.keys(practice.progress).filter((id) => practice.progress[id].solved)));
-  const smaller = $derived(placement
+  const needsSupport = $derived(!solved.has(question.id) && (!assessment || assisted));
+  const smaller = $derived(needsSupport && (placement
     ? exercisesForSkill(placement.skillId, 'prerequisite').find(({ id }) => id !== question.id && !solved.has(id))
-    : smallerExercise(question.id, solved));
+    : smallerExercise(question.id, solved)));
 </script>
 
 <article aria-labelledby={titleId}>
   <header>
     <div class="metadata">
-      {#if assessment}<span>{assisted ? 'With help' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>
+      {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>
       {:else}<span>{question.skill}</span><span>{question.difficulty}</span>{/if}
     </div>
     <h1 id={titleId}>{question.title}</h1>
   </header>
 
   <div class="prompt">{question.prompt}</div>
-  {#if (!assessment || assisted) && smaller}
+  {#if smaller}
     <a class="smaller" href={`/practice/${smaller.id}`}><CornerUpLeft size={15} aria-hidden="true" /><span>Try a smaller problem <strong>{smaller.title}</strong></span></a>
   {/if}
-  {#if assessment && assisted && placement}
+  {#if needsSupport && assessment && placement}
     <a class="smaller" href={`/curriculum?topic=${placement.skillId}#worked-example`}>See a worked example</a>
   {/if}
 

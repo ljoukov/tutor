@@ -1,11 +1,14 @@
 import { resolve } from '$app/paths';
 import { progressAccountHeader } from './model';
+import type { TextGrade } from './text-completion';
 
 export interface NextProblemRecommendation {
   questionId: string;
   reason: string;
   basedOnAttemptId: string;
   basedOnTextAt?: string;
+  basedOnTextVerdict?: TextGrade['verdict'];
+  relatedToText?: boolean;
 }
 interface RecommendationResponse {
   recommendation: NextProblemRecommendation | null;

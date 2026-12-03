@@ -50,6 +50,9 @@
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
   let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
+  let solveDialog: ReturnType<typeof SolveCelebration>;
+  let nextStepsButton = $state<HTMLButtonElement>();
+  const accepted = $derived(submittedAttempt?.passed && !paperLock.active ? submittedAttempt : null);
   let action = $state<Action>('run');
   let progress = $state<PythonProgress | null>(null);
   let error = $state('');
@@ -264,10 +267,8 @@
       </div>
       <div class="console-scroll">
         {#if consoleTab === 'result'}
-          {#if action === 'submit' && results.length && results.every((item) => item.status === 'passed') && !stale && !progress}
-            <SolveCelebration />
-          {/if}
-          <RunResults {results} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt} relatedText={availableText} onAsk={askAboutResult} />
+          <RunResults {results} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
+            bind:nextStepsButton onNextSteps={accepted ? () => solveDialog.showNextSteps() : undefined} onAsk={askAboutResult} />
         {:else}
           <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />
         {/if}
@@ -275,6 +276,9 @@
     </section>
   </section>
 </div>
+
+<SolveCelebration bind:this={solveDialog} attempt={accepted} relatedText={availableText} autoOpen={!stale}
+  onClose={() => nextStepsButton?.focus({ preventScroll: true })} />
 
 <style>
   .workbench { height: 100%; display: grid; grid-template-columns: var(--description-width) .45rem minmax(0, 1fr); }

@@ -1,3 +1,4 @@
+import { textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import { recommendationScope, type RecommendationEvidence } from '#lib/progress/recommendation.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
@@ -35,9 +36,15 @@ export async function processRecommendationJob(key: string, revision: string, an
 			if (state.failures < 2) throw new Error('Analysis unavailable');
 			result = fallbackRecommendation(evidence);
 		}
+		const questionId = result.picks[0] ?? null;
+		const submitted = state.attempt;
 		const committed = await saveRecommendationResult(key, revision, lease, {
-			...result, basedOnAttemptId: state.attempt.attemptId, questionId: result.picks[0] ?? null,
-			...('kind' in state.attempt && { basedOnTextAt: state.attempt.recordedAt }),
+			...result, basedOnAttemptId: submitted.attemptId, questionId,
+			...('kind' in submitted && {
+				basedOnTextAt: submitted.recordedAt,
+				...(submitted.grade && { basedOnTextVerdict: submitted.grade.verdict }),
+				relatedToText: Boolean(questionId && textProblemsForQuestion(questionId).some(({ id }) => id === submitted.questionId))
+			}),
 			reason: result.rationale, updatedAt: new Date().toISOString()
 		});
 		if (committed) console.info('BIO recommendation completed', { trace, source: result.source, picks: result.picks.length, conversations: conversations.length });

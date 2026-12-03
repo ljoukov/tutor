@@ -109,6 +109,42 @@ test('distinguishes repeated Python errors from incorrect outputs without passin
   }
 });
 
+test('a cluster of accepted Q1 work offers Stretch or Q2 after an assisted accepted result', async () => {
+  const ids = ['next-ticket', 'longest-run', 'display-reading', 'two-baskets', 'packing-trays'];
+  const time = Date.now();
+  const attempts = ids.map((id, index) => ({ ...attempt(id, true), recordedAt: new Date(time - (ids.length - index) * 1000).toISOString() }));
+  attempts[0].assessment = { mode: 'check', assistance: 'none' };
+  attempts.at(-1).assessment = { mode: 'check', assistance: 'used' };
+  const progress = Object.fromEntries(attempts.map((entry) => [entry.questionId, { solved: true, attempts: 1, latest: entry, best: entry }]));
+  const result = await analyzePractice({ attempt: attempts.at(-1), recentAttempts: attempts, progress, conversations: [],
+    activity: [{ questionId: 'longest-run', runs: { 'wrong-answer': 1 }, submissions: { stopped: 1 }, activeSeconds: 60 }] }, async (request) => {
+    const input = JSON.parse(request.input);
+    assert.equal(input.current.passed, true);
+    assert.ok(input.candidates.some(({ id }) => id === 'counter-queue'));
+    assert.ok(input.candidates.every(({ purpose, difficulty, stage }) =>
+      (purpose === 'application' && difficulty === 'Stretch') || (purpose === 'check' && stage === 'State and simulation')));
+    return { value: { picks: ['gaps-between-readings'], focus: 'Scan the row', rationale: 'Try something smaller.' } };
+  });
+  assert.equal(result.source, 'fallback');
+  assert.equal(result.picks[0], 'bank-club-budget');
+});
+
+test('correct writing respects the coding pace while partial writing can identify a linked earlier exercise', async () => {
+  const advanced = attempt('cut-and-deal', true);
+  const text = { kind: 'text', questionId: 'foundation-run-trace', attemptId: 'text-receipt',
+    answer: 'The current run resets and the best run stays.', recordedAt: '2026-12-01T10:00:00.000Z' };
+  const progress = { [advanced.questionId]: { solved: true, attempts: 1, latest: advanced, best: advanced } };
+  for (const verdict of ['correct', 'partial', 'incorrect']) {
+    const result = await analyzePractice({ ...evidence, progress, attempt: { ...text, grade: { verdict, feedback: 'Trace the last letter.' } } }, async (request) => {
+      const input = JSON.parse(request.input);
+      assert.equal(input.candidates.some(({ id }) => id === 'longest-run'), verdict !== 'correct');
+      assert.ok(input.candidates.some(({ id }) => id === 'rail-switch-log'));
+      return { value: { picks: ['longest-run'], focus: 'Track the run', rationale: 'Check the last update.' } };
+    });
+    assert.equal(result.source, verdict === 'correct' ? 'fallback' : 'model');
+  }
+});
+
 test('live subscription changes the next prerequisite when the discussion reveals a different gap', {
   skip: process.env.BIO_LIVE_RECOMMENDATION !== '1', timeout: 315_000
 }, async () => {
