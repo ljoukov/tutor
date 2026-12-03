@@ -6,6 +6,7 @@
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
 	import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
+	import type { Track } from '#lib/curriculum/types.js';
 	import { bioTracks } from '#lib/curriculum/units.js';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
@@ -16,12 +17,7 @@
 	const practice = getProgress();
 	const paperLock = getPaperLock();
 	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
-	const labels = {
-		check: 'Start check',
-		repair: 'Practise this step',
-		application: 'Open problem',
-		transfer: 'Try mixed practice'
-	} as const;
+	let selectedTrack = $state<Track>(1);
 
 	const skills = $derived(summarizeSkills(practice.progress, practice.now));
 	const next = $derived(chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now));
@@ -32,8 +28,8 @@
 			href: paperHref(paperLock.active.year, paperLock.active.id)
 		}
 		: next
-			? { title: next.question.title, label: labels[next.kind], href: next.href }
-			: { title: 'Exercise library', label: 'Find a problem', href: resolve('/curriculum') + '#exercises' });
+			? { title: next.question.title, label: 'Open problem', href: next.href }
+			: { title: 'Problem bank', label: 'Find a problem', href: resolve('/curriculum') + '#exercises' });
 
 	function paperHref(year: number, attempt: string) {
 		return resolve('/curriculum/papers/sit/[year]', { year: String(year) }) + '?' + new URLSearchParams({ attempt });
@@ -64,11 +60,23 @@
 	{/if}
 	{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
 
-	<section class="tracks" aria-label="Skills by question type">
-		{#each bioTracks as track (track.number)}
-			<ProgressTrack number={track.number} title={track.title} skills={skills.filter((skill) => skill.track === track.number)} />
-		{/each}
-	</section>
+	{#if practice.syncStatus !== 'locked' && !paperLock.active}
+		<section class="practice-by-question" aria-label="Practice by question type">
+			<div class="track-picker" role="group" aria-label="BIO question type">
+				{#each bioTracks as track (track.number)}
+					<button type="button" aria-controls={'progress-track-' + track.number}
+						aria-pressed={selectedTrack === track.number} onclick={() => selectedTrack = track.number}>Q{track.number}</button>
+				{/each}
+			</div>
+			<div class="tracks">
+				{#each bioTracks as track (track.number)}
+					<div class="track-panel" class:current={selectedTrack === track.number}>
+						<ProgressTrack number={track.number} title={track.title} skills={skills.filter((skill) => skill.track === track.number)} />
+					</div>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<div class="secondary">
 		<section class="papers" aria-labelledby="paper-results-title">
@@ -118,7 +126,9 @@
 	.open { flex: none; min-height: 44px; gap: .5rem; color: var(--on-accent); background: var(--accent); border-color: transparent; }
 	.open:hover { color: var(--on-accent); background: var(--accent-hover); border-color: transparent; text-decoration: none; }
 	.pending { color: var(--muted); font-size: .83rem; margin-top: .4rem; }
-	.tracks { margin-top: clamp(1.45rem, 4vw, 2.6rem); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem clamp(1rem, 3vw, 2.35rem); }
+	.practice-by-question { margin-top: clamp(1.45rem, 4vw, 2.5rem); }
+	.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.6vw, 2rem); }
+	.track-picker { display: none; }
 	.secondary { margin-top: clamp(1.5rem, 4vw, 2.55rem); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem clamp(1rem, 3vw, 2rem); }
 	.papers, .activity { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; }
 	.activity h2 { margin: .28rem 0 .75rem; }
@@ -137,7 +147,13 @@
 	.privacy { max-width: 68ch; margin-top: 1.2rem; scroll-margin-top: 6rem; color: var(--muted); font-size: .88rem; }
 	.privacy summary { cursor: pointer; width: fit-content; min-height: 44px; padding-block: .75rem; }
 	.privacy p { line-height: 1.55; margin: .15rem 0 .6rem; }
-	@media (max-width: 49rem) {
-		.tracks, .secondary { grid-template-columns: minmax(0, 1fr); }
+	@media (max-width: 56rem) {
+		.tracks { grid-template-columns: minmax(0, 1fr); }
+		.track-panel:not(.current) { display: none; }
+		.track-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .2rem; gap: .2rem; margin-bottom: .85rem; background: var(--soft); border-radius: .55rem; }
+		.track-picker button { min-height: 44px; border: 1px solid transparent; border-radius: .36rem; background: transparent; color: var(--muted); font-size: .9rem; font-weight: 650; }
+		.track-picker button:hover { color: var(--ink); }
+		.track-picker button[aria-pressed='true'] { background: var(--panel); color: var(--ink); border-color: var(--line); }
 	}
+	@media (max-width: 49rem) { .secondary { grid-template-columns: minmax(0, 1fr); } }
 </style>

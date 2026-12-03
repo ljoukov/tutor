@@ -22,14 +22,23 @@ test('an unassisted blank-editor check and a check with help record different ev
   }
 
   try {
-    await visit('/practice/next-ticket?mode=check');
+    await visit('/progress');
+    const topics = page.getByLabel('Practice by question type');
+    await topics.getByRole('link', { name: /Read and scan input.*Next ticket/ }).click();
     await page.getByText('Quick check', { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
     assert.equal(await page.getByText('Read one integer and print one integer', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('link', { name: /Try a smaller problem/ }).count(), 0);
     await submit('check', 'none', 'print(int(input()) + 1)');
     await visit('/progress');
     await page.getByRole('heading', { name: 'Progress', exact: true }).waitFor();
-    await page.getByText('Ready for a check', { exact: true }).waitFor();
+    const shortImplementation = topics.getByRole('region', { name: /^Q1\b/ });
+    await shortImplementation.getByText('1 of 4 topics practised', { exact: true }).waitFor();
+    const continuation = shortImplementation.getByRole('link', { name: /Read and scan input.*Longest run/ });
+    assert.equal(await continuation.getAttribute('href'), '/practice/longest-run?topic=scan-input');
+    await continuation.click();
+    await page.getByRole('heading', { name: 'Longest run', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.has('mode'), false);
 
     await visit('/practice/vote-cards?mode=check');
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
