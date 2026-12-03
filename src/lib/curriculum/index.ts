@@ -14,7 +14,7 @@ import leetcodeGradingCases from './coverage/leetcode-grading-cases.json';
 import { training2022To2026 } from './coverage/recent-exercises';
 import { representationQuestions } from './representation-questions';
 import { units } from './units';
-import type { PracticeQuestion, Track } from './types';
+import type { PaperReference, PracticeQuestion, Track } from './types';
 
 export { drills, findExternalDrill } from './coverage/related-drills';
 export { paperReference, papers } from './papers';
@@ -46,7 +46,7 @@ export const questions = [
 ].map((question) => {
 	const tests = supplementalTests[question.id];
 	if (!tests) return question;
-	const credit = Object.hasOwn(codeforcesGradingCases, question.id)
+	const credit: PaperReference = Object.hasOwn(codeforcesGradingCases, question.id)
 		? { label: 'Test data · Open R1', url: '/licenses/codeforces-grading-cases.txt' }
 		: { label: 'Test data · NeuLab', url: '/licenses/leetcode-grading-cases.txt' };
 	return { ...question, tests: [...question.tests, ...tests], sourceRefs: [...question.sourceRefs, credit] };
