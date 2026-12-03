@@ -168,7 +168,7 @@ export const coverage2016To2021: ExamQuestionCoverage[] = [
 			'Order the length-three words over A, B, C in which consecutive letters differ. What is the one-based rank of BAC?',
 			'Sixth. The words beginning with A contribute 2×2=4. The only earlier word with prefix BA is BAB.'),
 		written('c', 5, 'Relate equal forward and reverse rank to the parity of a language size.',
-			'Words are nonempty, use A and B, and have some bound on the largest run. Can a valid word have the same position in ascending and descending lexicographic order?',
+			'Consider all nonempty words over A and B whose length is at most 10 and whose longest run of equal letters is at most 3. Can a valid word have the same position in ascending and descending lexicographic order?',
 			'No. Swapping every A and B preserves run lengths and pairs all words without fixed points, so there is an even number of words. A word with the same rank in both orders would have to be the unique middle entry of an odd-sized list.')
 	] },
 	{ year: 2021, track: 1, parts: [

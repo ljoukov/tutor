@@ -1,5 +1,7 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import type { PracticeAttempt } from '#lib/progress/model.ts';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -14,7 +16,7 @@
     <a class="next-exercise" href={next.href} aria-label={'Next problem · ' + next.question.title}>
       <span>
         <small>Try a smaller problem</small>
-        <strong>{next.question.title}</strong>
+        <span class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel difficulty={codingDifficulty(next.question.id)} /></span>
       </span>
       <ArrowRight size={17} aria-hidden="true" />
     </a>
@@ -28,6 +30,7 @@
   .next-exercise:hover { background: var(--editor-active); }
   .next-exercise > span { display: grid; gap: .1rem; }
   small { color: var(--editor-muted); font-size: .7rem; }
+  .rated-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .55rem; }
   strong { font-size: .92rem; }
   .next-exercise :global(svg) { flex-shrink: 0; color: var(--editor-function); }
   .worked { display: inline-flex; align-items: center; min-height: 44px; margin-inline: .8rem; color: var(--editor-function); font-size: .82rem; text-underline-offset: .18em; }

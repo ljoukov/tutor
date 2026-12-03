@@ -93,12 +93,16 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       assert.equal(checkTarget.pathname, '/practice/next-ticket');
       assert.equal(checkTarget.searchParams.get('mode'), 'check');
       assert.equal(await lesson.locator('.problem').count(), 2);
+      const labels = lesson.locator('.problem').getByText(/^(Easy|Medium|Hard)$/);
+      assert.equal(await labels.count(), 2);
       await example.getByRole('button', { name: 'Next step' }).click();
       await example.getByText(/Step 2 of/).waitFor();
-      await page.getByRole('button', { name: 'LeetCode & Codeforces' }).click();
       const library = page.getByRole('region', { name: 'Problem bank' });
+      assert.equal(await library.getByRole('button', { name: 'Coding problems', exact: true }).getAttribute('aria-pressed'), 'true');
       await library.getByRole('searchbox').fill('231A');
-      const local = library.getByRole('link', { name: /Team/ }).filter({ hasNotText: 'Codeforces' });
+      const local = library.locator('a[href="/practice/vote-cards"]');
+      await local.getByText('Team', { exact: true }).waitFor();
+      assert.equal(await library.getByRole('link', { name: /Source for Team/ }).getAttribute('href'), 'https://codeforces.com/problemset/problem/231/A');
       await local.click();
       await page.getByRole('heading', { name: 'Team', exact: true }).waitFor();
       assert.match(page.url(), /\/practice\/vote-cards/);

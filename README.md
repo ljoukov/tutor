@@ -53,6 +53,18 @@ Each case supplies plain text on standard input and checks plain text on standar
 
 The Codeforces and LeetCode supplements contain independently generated benchmark cases adapted to the exercises. The import scripts pin their source revisions. The browser runs a selected set alongside the exercises' boundary and performance cases. The accompanying licence notes identify the datasets and describe how to reproduce the offline checks.
 
+## Exercise difficulty
+
+Rate the exercise as published in BIO practice. Consider the simplest reliable full solution, how readily its state or representation follows from the prompt, the interaction of rules and boundaries, and the largest inputs it must handle. For written problems, use the same scale for the reasoning needed to give a complete answer.
+
+- **Easy** covers direct implementation or a short trace with stated rules and routine boundaries.
+- **Medium** covers a meaningful modelling choice, a standard algorithm applied in a new setting, or interacting rules and ties that require care.
+- **Hard** requires a substantial insight, an efficient representation or recurrence that defeats a natural straightforward approach, or tightly interacting constraints that are difficult to reason about. One technique can suffice.
+
+The number of marked cases tells little about difficulty. In BIO 2026, Playing Codes and Raindrop Numbers both have 11 coding cases. Raindrop Numbers includes values near 9 × 10¹⁸, which make direct enumeration impractical. [BIO 2026 paper](https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf) · [Mark scheme](https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf)
+
+External problems provide calibration points. Codeforces rates contest difficulty against the ability of participants. LeetCode's Hard Sliding Puzzle has a full solution using breadth-first search once the board is represented as a graph. The BIO labels describe the exercise and tests used here. Official paper marks follow their own marking schemes. [Codeforces ratings](https://codeforces.com/blog/entry/62865) · [Sliding Puzzle](https://leetcode.com/problems/sliding-puzzle/)
+
 ## Deploy
 
 The two sites deploy from this repository to separate Vercel projects using Node.js 24. Both use server-side Firebase Authentication REST calls. `/auth/start` redirects to Google and `/auth/continue` completes sign-in. Each hostname must be authorized in Firebase and configured for the Google OAuth callback. Cookies are host-only.

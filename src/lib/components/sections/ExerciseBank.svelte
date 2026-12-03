@@ -6,32 +6,36 @@
   import Search from '@lucide/svelte/icons/search';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from './CourseWrittenExercises.svelte';
+  import { difficulties, type Difficulty } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
-  import { platformLibrary, pythonLibrary, searchLibrary } from '#lib/curriculum/exercise-library.js';
+  import { codingLibrary, searchLibrary } from '#lib/curriculum/exercise-library.js';
   import { skills } from '#lib/curriculum/skills.js';
   import { getProgress } from '#lib/progress/context.svelte.js';
 
-  let { textRows }: { textRows: { id: string; title: string; prompt: string; detail?: string }[] } = $props();
+  let { textRows }: { textRows: { id: string; title: string; prompt: string; detail?: string; difficulty?: Difficulty }[] } = $props();
   const practice = getProgress();
   const pageSize = 12;
-  const kinds = [['python', 'Python'], ['written', 'Text problems'], ['platform', 'LeetCode & Codeforces']] as const;
+  const kinds = [['coding', 'Coding problems'], ['written', 'Text problems']] as const;
   const skillNames = new Map(skills.map((skill) => [skill.id, skill.title]));
-  const activeKind = $derived(kinds.find(([value]) => value === page.url.searchParams.get('kind'))?.[0] ?? 'python');
+  const activeKind = $derived(page.url.searchParams.get('kind') === 'written' ? 'written' : 'coding');
   const activeSkill = $derived(skills.find(({ id }) => id === page.url.searchParams.get('skill'))?.id ?? '');
-  const activeDifficulty = $derived(['Core', 'Stretch'].find((value) => value === page.url.searchParams.get('difficulty')) ?? '');
+  const activeDifficulty = $derived(difficulties.find((value) => value === page.url.searchParams.get('difficulty')) ?? '');
   let ready = $state(false);
   let filter = $state('');
   let pageLimit = $state(pageSize);
   onMount(() => { ready = true; });
 
   const codings = $derived(searchLibrary(
-    (activeKind === 'platform' ? platformLibrary : pythonLibrary).filter(({ question, skillId }) =>
+    codingLibrary.filter(({ skillId, difficulty }) =>
       (!activeSkill || skillId === activeSkill) &&
-      (!activeDifficulty || activeDifficulty === question.difficulty)
+      (!activeDifficulty || activeDifficulty === difficulty)
     ), filter
   ));
   const query = $derived(filter.trim().toLowerCase());
-  const written = $derived(textRows.filter(({ title, prompt, detail }) => [title, prompt, detail].join(' ').toLowerCase().includes(query)));
+  const written = $derived(textRows.filter(({ title, prompt, detail, difficulty }) =>
+    (!activeDifficulty || activeDifficulty === difficulty) &&
+    [title, prompt, detail, difficulty].join(' ').toLowerCase().includes(query)
+  ));
   const count = $derived(activeKind === 'written' ? written.length : codings.length);
 
   async function updateFilter(name: 'kind' | 'skill' | 'difficulty', value: string) {
@@ -57,24 +61,23 @@
     <div class="library-types" aria-label="Problem type" role="group">
       {#each kinds as [value, label] (value)}
         <button type="button" disabled={!ready} aria-pressed={activeKind === value}
-          onclick={() => updateFilter('kind', value === 'python' ? '' : value)}>{label}</button>
+          onclick={() => updateFilter('kind', value === 'coding' ? '' : value)}>{label}</button>
       {/each}
     </div>
-    {#if activeKind !== 'written'}
-      <div class="filters">
-        <select aria-label="Skill" disabled={!ready} value={activeSkill}
+    <div class="filters">
+      {#if activeKind === 'coding'}
+        <select class="skill-filter" aria-label="Skill" disabled={!ready} value={activeSkill}
           onchange={(event) => updateFilter('skill', event.currentTarget.value)}>
           <option value="">All skills</option>
           {#each skills as { id, title } (id)}<option value={id}>{title}</option>{/each}
         </select>
-        <select aria-label="Difficulty" disabled={!ready} value={activeDifficulty}
-          onchange={(event) => updateFilter('difficulty', event.currentTarget.value)}>
-          <option value="">Any difficulty</option>
-          <option value="Core">Core</option>
-          <option value="Stretch">Stretch</option>
-        </select>
-      </div>
-    {/if}
+      {/if}
+      <select aria-label="Difficulty" disabled={!ready} value={activeDifficulty}
+        onchange={(event) => updateFilter('difficulty', event.currentTarget.value)}>
+        <option value="">Any difficulty</option>
+        {#each difficulties as difficulty (difficulty)}<option value={difficulty}>{difficulty}</option>{/each}
+      </select>
+    </div>
   </div>
 
   {#if !count}<p class="empty">No problems match your search.</p>{/if}
@@ -82,10 +85,10 @@
     <CourseWrittenExercises exercises={written.slice(0, pageLimit)} />
   {:else}
     <div class="problem-list">
-      {#each codings.slice(0, pageLimit) as { question, source, skillId } (question.id)}
+      {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty } (question.id)}
         <div class="library-result">
           <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
-            track={questionTrack(question)} href={'/practice/' + question.id} solved={practice.progress[question.id]?.solved} />
+            {difficulty} track={questionTrack(question)} href={'/practice/' + question.id} solved={practice.progress[question.id]?.solved} />
           {#if source}
             <a class="original" href={source.url} target="_blank" rel="noreferrer"
               aria-label={'Source for ' + question.title + ' on ' + source.platform + ' (opens in a new tab)'}>
@@ -121,12 +124,14 @@
   .original:hover { color: var(--link); text-decoration: underline; }
   .more { margin-top: .8rem; }
   .empty { color: var(--muted); margin-block: .7rem; font-size: .88rem; line-height: 1.5; }
+  @media (max-width: 1000px) { .library { scroll-margin-top: 6.5rem; } }
   @media (max-width: 520px) {
     .library-head { align-items: start; flex-direction: column; gap: .7rem; }
     .search { width: 100%; }
-    .original { padding-inline: .25rem; }
+    .library-result { grid-template-columns: minmax(0, 1fr); }
+    .original { justify-self: start; margin-inline-start: .3rem; }
     .filters { flex-wrap: nowrap; width: 100%; }
-    .filters select:first-child { flex: 1; }
+    .skill-filter { flex: 1; }
   }
   @media (any-pointer: coarse) { input, select { font-size: 1rem; } }
 </style>

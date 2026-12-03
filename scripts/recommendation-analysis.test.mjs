@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let vite, adaptiveExercise, analyzePractice, fallbackRecommendation;
+let vite, adaptiveExercise, analyzePractice, fallbackRecommendation, codingDifficulty;
 before(async () => {
   vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
   ({ analyzePractice, fallbackRecommendation } = await vite.ssrLoadModule('/src/lib/server/recommendation-analysis.ts'));
   ({ adaptiveExercise } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts'));
+  ({ codingDifficulty } = await vite.ssrLoadModule('/src/lib/curriculum/difficulty.ts'));
 });
 after(async () => vite?.close());
 
@@ -109,7 +110,7 @@ test('distinguishes repeated Python errors from incorrect outputs without passin
   }
 });
 
-test('a cluster of accepted Q1 work offers Stretch or Q2 after an assisted accepted result', async () => {
+test('a cluster of accepted Q1 work advances to an application or Q2 with calibrated difficulty', async () => {
   const ids = ['next-ticket', 'longest-run', 'display-reading', 'two-baskets', 'packing-trays'];
   const time = Date.now();
   const attempts = ids.map((id, index) => ({ ...attempt(id, true), recordedAt: new Date(time - (ids.length - index) * 1000).toISOString() }));
@@ -120,9 +121,14 @@ test('a cluster of accepted Q1 work offers Stretch or Q2 after an assisted accep
     activity: [{ questionId: 'longest-run', runs: { 'wrong-answer': 1 }, submissions: { stopped: 1 }, activeSeconds: 60 }] }, async (request) => {
     const input = JSON.parse(request.input);
     assert.equal(input.current.passed, true);
+    assert.equal(input.current.difficulty, codingDifficulty(attempts.at(-1).questionId));
     assert.ok(input.candidates.some(({ id }) => id === 'counter-queue'));
-    assert.ok(input.candidates.every(({ purpose, difficulty, stage }) =>
-      (purpose === 'application' && difficulty === 'Stretch') || (purpose === 'check' && stage === 'State and simulation')));
+    assert.ok(input.candidates.every(({ purpose, skillId, stage }) =>
+      (purpose === 'application' && skillId === 'integer-rules') || (purpose === 'check' && stage === 'State and simulation')));
+    for (const { id, difficulty } of input.candidates) {
+      assert.ok(['Easy', 'Medium', 'Hard'].includes(difficulty), id);
+      assert.equal(difficulty, codingDifficulty(id), id);
+    }
     return { value: { picks: ['gaps-between-readings'], focus: 'Scan the row', rationale: 'Try something smaller.' } };
   });
   assert.equal(result.source, 'fallback');

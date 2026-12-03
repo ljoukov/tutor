@@ -3,8 +3,10 @@
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import History from '@lucide/svelte/icons/history';
+	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
+	import { codingDifficulty } from '#lib/curriculum/difficulty.js';
 	import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
 	import type { Track } from '#lib/curriculum/types.js';
 	import { bioTracks } from '#lib/curriculum/units.js';
@@ -28,7 +30,7 @@
 			href: paperHref(paperLock.active.year, paperLock.active.id)
 		}
 		: next
-			? { title: next.question.title, label: 'Open problem', href: next.href }
+			? { title: next.question.title, difficulty: codingDifficulty(next.question.id), label: 'Open problem', href: next.href }
 			: { title: 'Problem bank', label: 'Find a problem', href: resolve('/curriculum') + '#exercises' });
 
 	function paperHref(year: number, attempt: string) {
@@ -53,7 +55,7 @@
 		<section class="next" aria-labelledby="next-title">
 			<div>
 				<p>Next up</p>
-				<h2 id="next-title">{nextUp.title}</h2>
+				<div class="next-title"><h2 id="next-title">{nextUp.title}</h2><DifficultyLabel difficulty={nextUp.difficulty} /></div>
 			</div>
 			<a class="button open" href={nextUp.href}>{nextUp.label} <ArrowRight size={16} aria-hidden="true" /></a>
 		</section>
@@ -122,6 +124,7 @@
 	a:hover { text-decoration: underline; text-underline-offset: .18em; }
 	.next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.35rem; padding: clamp(1rem, 2.6vw, 1.5rem); border: 1px solid var(--hero-line); border-radius: .57rem; background: var(--hero); }
 	.next p { color: var(--hero-muted); margin: 0 0 .28rem; font-size: .88rem; }
+	.next-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem; }
 	.next h2 { font-size: clamp(1.43rem, 1.1rem + 1.25vw, 2rem); overflow-wrap: anywhere; }
 	.open { flex: none; min-height: 44px; gap: .5rem; color: var(--on-accent); background: var(--accent); border-color: transparent; }
 	.open:hover { color: var(--on-accent); background: var(--accent-hover); border-color: transparent; text-decoration: none; }

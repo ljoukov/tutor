@@ -1,5 +1,7 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
@@ -19,6 +21,7 @@
     ? { heading: paper.active.year + ' paper', context: 'Timed sitting', label: 'Continue sitting', href: '/curriculum/papers/sit/' + paper.active.year }
     : next ? {
       heading: next.question.title,
+      difficulty: codingDifficulty(next.question.id),
       context: next.kind === 'transfer' ? 'Mixed check' : next.kind === 'check' ? 'Quick check' : next.lesson?.title ?? '',
       label: next.kind === 'repair' ? 'Try a smaller problem' : next.kind === 'transfer' ? 'Try the check'
         : practiced ? 'Continue practice' : 'Start practice',
@@ -37,7 +40,7 @@
   <section class="continue" aria-labelledby="next-title">
     <div>
       {#if primary.context}<p>{primary.context}</p>{/if}
-      <h2 id="next-title">{primary.heading}</h2>
+      <div class="rated-title"><h2 id="next-title">{primary.heading}</h2><DifficultyLabel difficulty={primary.difficulty} /></div>
     </div>
     <a class="button start" href={primary.href}>{primary.label}<ArrowRight size={17} aria-hidden="true" /></a>
   </section>
@@ -54,6 +57,7 @@
   h1 { font-size: clamp(2.5rem, 2.15rem + 2vw, 3.55rem); }
   .continue { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--hero-line); border-radius: .7rem; background: var(--hero); }
   .continue p { margin-bottom: .35rem; color: var(--hero-muted); font-size: .92rem; }
+  .rated-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem; }
   h2 { font-size: clamp(1.65rem, 1.45rem + 1vw, 2.15rem); }
   .start { flex: none; gap: .65rem; min-height: 44px; background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .start:hover { background: var(--accent-hover); }

@@ -3,6 +3,8 @@
   import X from '@lucide/svelte/icons/x';
   import { resolve } from '$app/paths';
   import { tick, untrack } from 'svelte';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
   import { chooseNextExercise, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
   import type { SolveCelebration as Reward } from '#lib/progress/activity.ts';
@@ -90,7 +92,10 @@
       {#if nextStep}
         <div class="recommendation">
           <h3>{nextStep.question.title}</h3>
-          {#if nextStep.kind === 'application'}<p>Q{questionTrack(nextStep.question)} · {nextStep.question.difficulty}</p>{/if}
+          <div class="problem-meta">
+            {#if nextStep.kind === 'application'}<span>Q{questionTrack(nextStep.question)}</span>{/if}
+            <DifficultyLabel difficulty={codingDifficulty(nextStep.question.id)} />
+          </div>
           <a class="button primary" href={nextStep.href} aria-label={labels[nextStep.kind] + ' · ' + nextStep.question.title}>
             {labels[nextStep.kind]} <ArrowRight size={16} aria-hidden="true" />
           </a>
@@ -122,7 +127,7 @@
   .close:hover, .review:hover { color: var(--ink); background: var(--hover); }
   .recommendation { margin-block: .6rem 1rem; }
   h3 { font-size: 1.12rem; font-weight: 675; overflow-wrap: anywhere; }
-  .recommendation p { margin-top: .25rem; color: var(--muted); font-size: .92rem; line-height: 1.45; }
+  .problem-meta { display: flex; align-items: baseline; gap: .55rem; margin-top: .25rem; color: var(--muted); font-size: .82rem; }
   .recommendation .button { margin-top: .8rem; }
   .worked, .review { display: inline-flex; align-items: center; min-height: 44px; padding: .25rem .55rem; font-size: .9rem; }
   .worked { color: var(--link); text-underline-offset: .2em; }

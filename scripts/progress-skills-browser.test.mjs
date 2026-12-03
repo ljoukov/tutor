@@ -21,8 +21,10 @@ test('Progress links each topic to a problem on desktop and through a track pick
       }
       const first = groups.getByRole('link', { name: /Read and scan input.*Next ticket/ });
       assert.equal(await first.getAttribute('href'), '/practice/next-ticket?topic=scan-input&mode=check');
+      await first.getByText('Easy', { exact: true }).waitFor();
+      assert.equal(await groups.getByRole('listitem').getByText(/^(Easy|Medium|Hard)$/).count(), 15);
       assert.equal(await page.getByRole('link', { name: 'Open problem', exact: true }).count(), 1);
-      assert.doesNotMatch(await page.locator('main').innerText(), /first check|ready for a check|start check|untried/i);
+      assert.doesNotMatch(await page.locator('main').innerText(), /first check|ready for a check|start check|untried|\b(?:core|stretch)\b/i);
       if (process.env.BIO_PROGRESS_DESKTOP_SCREENSHOT) {
         await page.screenshot({ path: process.env.BIO_PROGRESS_DESKTOP_SCREENSHOT, fullPage: true });
       }
@@ -57,6 +59,7 @@ test('Progress links each topic to a problem on desktop and through a track pick
 
       const queue = visibleTrack.getByRole('link', { name: /Queues and circular state.*The counter queue/ });
       assert.equal(await queue.getAttribute('href'), '/practice/counter-queue?topic=ordered-state&mode=check');
+      await queue.getByText(/^(Easy|Medium|Hard)$/).waitFor();
       await queue.click();
       await page.getByRole('heading', { name: 'The counter queue', exact: true }).waitFor();
       assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');

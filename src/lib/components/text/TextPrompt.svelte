@@ -1,6 +1,8 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import { writtenDifficulty } from '#lib/curriculum/difficulty.js';
   import type { PageData } from '../../../routes/text/[id]/$types';
   import PartContext from './PartContext.svelte';
   import QuestionRules from './QuestionRules.svelte';
@@ -15,6 +17,7 @@
 <article>
   <header>
     {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
+    <DifficultyLabel difficulty={writtenDifficulty(question.id)} />
     <h1>{official && context?.title ? context.title : question.title}</h1>
   </header>
   <p class="prompt" id="text-prompt">{question.prompt}</p>

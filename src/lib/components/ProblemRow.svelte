@@ -2,9 +2,11 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Check from '@lucide/svelte/icons/check';
   import Play from '@lucide/svelte/icons/play';
+  import DifficultyLabel from './DifficultyLabel.svelte';
+  import type { Difficulty } from '#lib/curriculum/difficulty.js';
 
-  let { title, description, track, href, external = false, solved = false }: {
-    title: string; description?: string; track?: number | string; href: string; external?: boolean; solved?: boolean;
+  let { title, description, difficulty, track, href, external = false, solved = false }: {
+    title: string; description?: string; difficulty?: Difficulty; track?: number | string; href: string; external?: boolean; solved?: boolean;
   } = $props();
 </script>
 
@@ -12,7 +14,12 @@
   {#if track}<span class="track" data-track={track}>Q{track}</span>{/if}
   <div class="details">
     <strong>{title}</strong>
-    {#if description}<span>{description}</span>{/if}
+    {#if difficulty || description}
+      <span class="metadata">
+        <DifficultyLabel {difficulty} />
+        {#if description}<span class="description" class:separated={difficulty}>{description}</span>{/if}
+      </span>
+    {/if}
   </div>
   <span class="action">
     {#if solved}<Check size={16} aria-hidden="true" /> <span>Solved</span>
@@ -28,8 +35,10 @@
   .track[data-track='1'] { background: var(--blue-soft); color: var(--blue); }
   .track[data-track='2'] { background: var(--sage-soft); color: var(--sage); }
   .track[data-track='3'] { background: var(--amber-soft); color: var(--amber); }
-  .details { display: grid; gap: .19rem; }
-  .details span { font-size: .9rem; color: var(--muted); line-height: 1.35; }
+  .details { display: grid; gap: .19rem; min-width: 0; overflow-wrap: anywhere; }
+  .metadata { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .45rem; }
+  .description { font-size: .85rem; color: var(--muted); line-height: 1.35; }
+  .description.separated::before { content: '· '; margin-inline-end: .22rem; }
   .action { display: flex; align-items: center; gap: .38rem; margin-left: auto; color: var(--link); font-size: .86rem; white-space: nowrap; font-weight: 650; }
   @media (max-width: 470px) {
     .problem { gap: .65rem; padding-inline: .3rem; }

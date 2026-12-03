@@ -1,5 +1,7 @@
 <script lang="ts">
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { smallerExercise } from '#lib/curriculum/sequence.js';
   import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
@@ -24,7 +26,8 @@
   <header>
     <div class="metadata">
       {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>
-      {:else}<span>{question.skill}</span><span>{question.difficulty}</span>{/if}
+      {:else}<span>{question.skill}</span>{/if}
+      <DifficultyLabel difficulty={codingDifficulty(question.id)} />
     </div>
     <h1 id={titleId}>{question.title}</h1>
   </header>
@@ -95,8 +98,6 @@
   header { margin-block-end: 1rem; }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
-  .metadata span + span { display: inline-flex; gap: .75rem; align-items: center; }
-  .metadata span + span::before { content: ''; inline-size: .22rem; block-size: .22rem; border-radius: 100%; background: currentColor; }
   .prompt { font-size: 1rem; line-height: 1.58; white-space: pre-wrap; overflow-wrap: anywhere; max-inline-size: 67ch; }
   .smaller { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-top: .45rem; text-decoration: none; color: var(--editor-muted); }
   .smaller strong { margin-inline-start: .3rem; color: var(--editor-function); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }

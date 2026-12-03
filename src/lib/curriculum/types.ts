@@ -42,6 +42,7 @@ export interface PracticeQuestion {
 	prompt: string;
 	marks: number;
 	skill: string;
+	/** Position in the practice sequence; display ratings live in difficulty.ts. */
 	difficulty: 'Core' | 'Stretch';
 	hints: string[];
 	rubric: string[];

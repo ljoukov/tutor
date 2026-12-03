@@ -4,6 +4,7 @@
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { findQuestion, questionTrack } from '#lib/curriculum/index.js';
   import { chooseExerciseForSkill } from '#lib/curriculum/next-exercise.js';
   import { courseLessons, courseStages } from '#lib/curriculum/topics.js';
@@ -14,6 +15,7 @@
   import ExerciseBank from '#lib/components/sections/ExerciseBank.svelte';
   import { walkthroughs } from '#lib/curriculum/walkthroughs.js';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import CourseWrittenExercises from '#lib/components/sections/CourseWrittenExercises.svelte';
   import type { PageProps } from './$types';
   import { getProgress } from '#lib/progress/context.svelte.js';
@@ -60,7 +62,7 @@
       <div class="topic-action">
         <div>
           <span>{next.kind === 'repair' ? 'Build up to it' : next.kind === 'check' ? 'Quick check' : 'Apply it'}</span>
-          <strong>{next.question.title}</strong>
+          <div class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel difficulty={codingDifficulty(next.question.id)} /></div>
         </div>
         <div class="topic-links">
           {#if next.kind === 'repair' && example}
@@ -79,10 +81,10 @@
     <div class="practice-columns" class:only-written={!exercises.length}>
       {#if exercises.length}
         <section class="coding" aria-labelledby="topic-practice-title">
-          <h3 id="topic-practice-title">{skill ? 'More practice' : 'Python'}</h3>
+          <h3 id="topic-practice-title">{skill ? 'More practice' : 'Coding problems'}</h3>
           <div class="problem-list">
             {#each exercises as question (question.id)}
-              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)}
+              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)} difficulty={codingDifficulty(question.id)}
                 href={'/practice/' + question.id + '?topic=' + selected.id} solved={practice.progress[question.id]?.solved} />
             {/each}
           </div>
@@ -138,6 +140,7 @@
   .topic-action { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; background: var(--hero); border: 1px solid var(--hero-line); border-radius: .55rem; margin: 1.2rem 0 .8rem; padding: .8rem clamp(.85rem, 2.4vw, 1.3rem); }
   .topic-action > div:first-child { display: grid; gap: .15rem; }
   .topic-action span { color: var(--muted); font-size: .84rem; }
+  .rated-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .16rem .65rem; }
   .topic-action strong { font: 500 1.45rem/1.2 var(--display); }
   .topic-links { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .85rem; }
   .start { gap: .5rem; min-height: 44px; background: var(--accent); color: var(--on-accent); border-color: transparent; }

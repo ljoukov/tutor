@@ -1,3 +1,4 @@
+import { codingDifficulty } from './difficulty';
 import { questions, units } from './index';
 import { adaptiveExercise, skillById } from './skills';
 
@@ -24,19 +25,18 @@ function searchText(title: string, topic: string, source?: PlatformProblem, extr
 }
 
 const unitTitles = new Map(units.map((unit) => [unit.id, unit.title]));
-export const pythonLibrary = questions.map((question) => {
+export const codingLibrary = questions.map((question) => {
 	const source = question.sourceRefs.map((ref) => platformProblem(ref.url, /LeetCode\s+(\d+)/i.exec(ref.label)?.[1])).find(Boolean);
 	const skillId = adaptiveExercise(question.id)?.skillId;
 	const skillTitle = skillId && skillById(skillId)?.title;
+	const difficulty = codingDifficulty(question.id);
 	return {
-		question, source, skillId,
-		search: searchText(question.title, question.skill, source, [question.difficulty, unitTitles.get(question.unitId), skillTitle].join(' '))
+		question, source, skillId, difficulty,
+		search: searchText(question.title, question.skill, source, [difficulty, unitTitles.get(question.unitId), skillTitle].join(' '))
 	};
 });
 
-export const platformLibrary = pythonLibrary.filter(({ source }) => source);
-
-export function searchLibrary(entries: typeof pythonLibrary, filter: string) {
+export function searchLibrary(entries: typeof codingLibrary, filter: string) {
 	const terms = normalized(filter).split(/\s+/);
 	return entries.filter((entry) => terms.every((term) => entry.search.includes(term)));
 }
