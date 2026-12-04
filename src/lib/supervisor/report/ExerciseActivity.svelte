@@ -23,7 +23,8 @@
 		<tbody>
 			{#each visible as row (row.id)}
 				<tr>
-					<th scope="row"><a href={'/practice/' + encodeURIComponent(row.id)}>{row.title}</a></th>
+					<th scope="row"><a href={'https://bio.eviworld.com/practice/' + encodeURIComponent(row.id)} target="_blank" rel="noopener noreferrer"
+						aria-label={`${row.title} (opens in a new tab)`}>{row.title}</a></th>
 					<td><span aria-hidden="true">Active time</span>{tracked ? duration(row.seconds) : '—'}</td>
 					<td><span aria-hidden="true">Runs</span>{tracked ? count(row.runs) : '—'}</td>
 					<td><span aria-hidden="true">Tests failed / run</span>{tracked ? count(row.failedCases) + ' / ' + count(row.cases) : '—'}</td>

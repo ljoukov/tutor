@@ -23,6 +23,12 @@ test('supervisor HTML and page data require the separate verified Google session
   await vite.listen();
   const origin = 'http://127.0.0.1:' + vite.httpServer.address().port;
   const get = (path, cookie = '') => send(origin + path,{redirect:'manual',headers:{cookie}});
+  const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
+  const learnerId = randomUUID();
+  const learner = learnerDocument(getFirestore(), learnerId);
+  const recordedAt = '2026-12-04T12:00:00.000Z';
+  await learner.collection('attempts').doc('example').set({ attemptId: 'example', questionId: 'score-after-each-round',
+    recordedAt, passed: true, passedCases: 5, totalCases: 5, utcOffsetMinutes: 0 });
   async function cookieFor(email) {
     const jwt = await new SignJWT({email,email_verified:true,auth_time:Math.floor(Date.now()/1000)-1,firebase:{sign_in_provider:'google.com'}})
       .setProtectedHeader({kid,alg:'RS256'}).setIssuer('https://securetoken.google.com/bio-neolab').setAudience('bio-neolab')
@@ -52,4 +58,9 @@ test('supervisor HTML and page data require the separate verified Google session
     assert.equal((await get('/api/tutor',cookie)).status,404);
     assert.equal((await get('/curriculum',cookie)).status,404);
   }
+  const cookie = await cookieFor(supervisors[0]);
+  const report = await get('/supervisor/' + learnerId + '?date=2026-12-04', cookie);
+  assert.equal(report.status,200);
+  assert.match(await report.text(), /href="https:\/\/bio\.eviworld\.com\/practice\/score-after-each-round" target="_blank"/);
+  assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);
 });
