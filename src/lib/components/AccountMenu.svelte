@@ -1,11 +1,16 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
+  import { page } from '$app/state';
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
   import LogOut from '@lucide/svelte/icons/log-out';
   import type { Snippet } from 'svelte';
   import type { Learner } from '#lib/auth/types.js';
   import ThemeControl from './ThemeControl.svelte';
 
   let { user, children }: { user: Learner; children?: Snippet } = $props();
+  const build = $derived(page.data.build);
+  const formatBuildDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const titleId = $props.id();
   const initials = $derived(user.name.trim().split(/\s+/u)
     .filter((_, i, words) => i === 0 || i === words.length - 1)
@@ -15,7 +20,24 @@
   let confirmation: HTMLDialogElement;
   let cancel: HTMLButtonElement;
   let appearance: ReturnType<typeof ThemeControl>;
+  let copyStatus = $state<'idle' | 'copied' | 'failed'>('idle');
 
+  async function copyAccount() {
+    copyStatus = 'idle';
+    try {
+      await navigator.clipboard.writeText([
+        'Name: ' + user.name,
+        'Email: ' + user.email,
+        'User ID: ' + user.id,
+        'BIO version: v' + build.version,
+        'Built (UTC): ' + build.builtAt,
+        'Copied at (UTC): ' + new Date().toISOString()
+      ].join('\n'));
+      if (menu.open) copyStatus = 'copied';
+    } catch {
+      if (menu.open) copyStatus = 'failed';
+    }
+  }
   function closeMenu() {
     appearance?.collapse();
     if (menu) menu.open = false;
@@ -34,19 +56,34 @@
   if (event.key === 'Escape' && menu?.open && !appearance.collapse(true)) { closeMenu(); trigger.focus(); }
 }} />
 
-<details bind:this={menu} ontoggle={() => { if (!menu.open) appearance?.collapse(); }} onfocusout={(event) => {
+<details bind:this={menu} ontoggle={() => {
+  if (!menu.open) {
+    appearance?.collapse();
+    copyStatus = 'idle';
+  }
+}} onfocusout={(event) => {
   if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) closeMenu();
 }}>
   <summary bind:this={trigger} aria-label={'Account for ' + user.name} title="Account">
     <span class="avatar" aria-hidden="true">{initials}</span>
   </summary>
   <div class="drop">
-    <div class="identity"><strong>{user.name}</strong><span>{user.email}</span></div>
+    <div class="account-details">
+      <button type="button" class="identity" aria-label={'Copy account details for ' + user.name} title="Copy account details" onclick={copyAccount}>
+        <strong>{user.name}</strong><span>{user.email}</span>
+        {#if copyStatus === 'copied'}<Check size={16} aria-hidden="true" />
+        {:else}<Copy size={16} aria-hidden="true" />{/if}
+      </button>
+      <span class="copy-status" class:failed={copyStatus === 'failed'} role="status">
+        {#if copyStatus === 'copied'}Copied to clipboard{:else if copyStatus === 'failed'}Couldn’t copy. Try again.{/if}
+      </span>
+    </div>
     <div class="extras">
       <ThemeControl bind:this={appearance} />
       {@render children?.()}
     </div>
     <button type="button" class="logout" onclick={confirmLogout}><LogOut size={16} aria-hidden="true" />Log out</button>
+    <div class="build">v{build.version} · Built <time datetime={build.builtAt}>{formatBuildDate.format(new Date(build.builtAt))}</time></div>
   </div>
 </details>
 <dialog bind:this={confirmation} aria-labelledby={titleId} onclose={() => trigger.focus()}>
@@ -65,13 +102,20 @@
   .avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: .77rem; font-weight: 680; line-height: 1; }
   summary:hover .avatar, details[open] .avatar { outline: 1px solid var(--link); outline-offset: 2px; }
   .drop { position: absolute; inset: calc(100% + .2rem) 0 auto auto; z-index: 12; width: min(16.5rem, calc(100vw - 1.6rem)); max-height: calc(100dvh - 5rem); overflow-y: auto; padding: .35rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
-  .identity { display: grid; gap: .2rem; padding: .55rem .6rem .7rem; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+  .account-details { padding-block-end: .15rem; border-block-end: 1px solid var(--line); }
+  .identity { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .55rem; padding: .55rem .6rem; border: 0; border-radius: .3rem; background: transparent; color: inherit; text-align: start; overflow-wrap: anywhere; }
+  .identity:hover { background: var(--hover); }
+  .identity strong, .identity span { grid-column: 1; }
+  .identity :global(svg) { grid-column: 2; grid-row: 1 / 3; color: var(--muted); }
   .identity strong { font-size: .95rem; font-weight: 650; }
   .identity span, p { color: var(--muted); font-size: .85rem; }
+  .copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .copy-status.failed { position: static; display: block; width: auto; height: auto; clip-path: none; padding: 0 .6rem .35rem; color: var(--editor-error); font-size: .8rem; }
   .extras { border-block-end: 1px solid var(--line); padding-block: .2rem; }
   button { cursor: pointer; font: inherit; }
   .logout { width: 100%; display: flex; align-items: center; gap: .5rem; margin-top: .18rem; padding: .5rem .6rem; min-height: 38px; color: var(--editor-error); background: transparent; border: 0; border-radius: .3rem; text-align: start; font-size: .9rem; font-weight: 620; }
   .logout:hover { background: var(--editor-error-bg); }
+  .build { border-block-start: 1px solid var(--line); padding: .5rem .6rem .25rem; color: var(--muted); font-size: .72rem; }
   dialog { width: min(21rem, calc(100% - 2rem)); margin: auto; padding: 1.35rem; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: .65rem; box-shadow: var(--shadow); }
   dialog::backdrop { background: #10171d72; }
   h2 { font-size: 1.65rem; }

@@ -27,6 +27,11 @@
   });
 </script>
 
+<svelte:head>
+  <meta name="application-version" content={data.build.version} />
+  <meta name="application-build-time" content={data.build.builtAt} />
+</svelte:head>
+
 <NavigationFeedback />
 {#if data.learnerShell && data.user}
   <data.learnerShell {data} user={data.user} {children} />

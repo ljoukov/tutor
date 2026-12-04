@@ -3,6 +3,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv } from 'vite';
 import { workflowPlugin } from 'workflow/sveltekit';
+import appPackage from './package.json' with { type: 'json' };
 
 // Static Svelte tooling already holds the config loader. Starting the workflow
 // builder there would recursively await the same config and skip diagnostics.
@@ -11,6 +12,7 @@ const staticAnalysis = /(?:^|[/\\])(?:svelte-check|svelte-language-server)(?:[/\
 export default defineConfig(({ mode }) => {
   const supervisor = loadEnv(mode, process.cwd(), 'SUPERVISOR_APP').SUPERVISOR_APP === '1';
   return {
+    define: { __BIO_BUILD__: JSON.stringify({ version: appPackage.version, builtAt: new Date().toISOString() }) },
     plugins: [
       sveltekit({
         preprocess: vitePreprocess(),

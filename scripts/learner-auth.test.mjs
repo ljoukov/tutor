@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import appPackage from '../package.json' with { type: 'json' };
 import { startAskFixture } from './ask-browser-fixture.mjs';
+
+const { version } = appPackage;
 
 test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async (t) => {
   const app = await startAskFixture(t);
@@ -67,6 +70,46 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
       const { state, flow } = await begin(returnTo);
       const response = await get('/auth/continue?' + new URLSearchParams({ state, error: 'access_denied' }), flow);
       assert.equal(response.headers.get('location'), '/welcome', returnTo);
+    }
+  });
+
+  await t.test('the account menu shows the compiled build and copies time-stamped account details', async () => {
+    const { page, context, visit } = await app.session('copy-account-test', { width: 390, height: 844 }, 'Copy Account');
+    try {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.origin });
+      const copiedAt = '2030-04-03T14:23:01.000Z';
+      await page.clock.setFixedTime(new Date(copiedAt));
+      await visit('/');
+      await page.getByLabel('Account for Copy Account', { exact: true }).click();
+      const build = page.locator('meta[name="application-build-time"]');
+      const builtAt = await build.getAttribute('content');
+      assert.equal(new Date(builtAt).toISOString(), builtAt);
+      assert.notEqual(builtAt, copiedAt);
+      assert.equal(await page.locator('meta[name="application-version"]').getAttribute('content'), version);
+      const footer = page.getByText('v' + version + ' · Built', { exact: false });
+      await footer.waitFor();
+      assert.equal(await footer.locator('time').getAttribute('datetime'), builtAt);
+      const copy = page.getByRole('button', { name: 'Copy account details for Copy Account' });
+      await copy.click();
+      await page.getByText('Copied to clipboard', { exact: true }).waitFor({ state: 'attached' });
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), [
+        'Name: Copy Account',
+        'Email: copy-account-test@example.test',
+        'User ID: copy-account-test',
+        'BIO version: v' + version,
+        'Built (UTC): ' + builtAt,
+        'Copied at (UTC): ' + copiedAt
+      ].join('\n'));
+      await page.evaluate(() => {
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+          value: async () => { throw new DOMException('Testing browser denial', 'NotAllowedError'); }
+        });
+      });
+      await copy.click();
+      await page.getByText('Couldn’t copy. Try again.', { exact: true }).waitFor();
+      assert.ok(await copy.isEnabled());
+    } finally {
+      await context.close();
     }
   });
 

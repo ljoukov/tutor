@@ -17,16 +17,16 @@
   a { gap: .6rem; min-height: 44px; color: var(--ink); text-decoration: none; white-space: nowrap; font-size: .92rem; font-weight: 620; font-variant-numeric: tabular-nums; }
   a:hover { color: var(--link); }
   a > span { gap: .23rem; }
-  .count { inline-size: 1.65rem; text-align: end; }
+  .count { min-inline-size: 1.65rem; text-align: end; }
   small { color: var(--muted); font-size: .75rem; letter-spacing: .025em; }
   .streak { gap: .2rem; color: var(--muted); font-weight: 545; }
   .streak :global(svg) { color: var(--link); }
   .streak .count { text-align: start; }
-  .unit { inline-size: 1.9rem; }
+  .unit { min-inline-size: 1.9rem; }
   @media (max-width: 980px) { .unit { display: none; } }
   @media (max-width: 500px) {
     a { gap: .35rem; font-size: .84rem; } small { font-size: .7rem; }
     a > span { gap: .12rem; } .streak :global(svg) { width: 14px; }
-    .count { inline-size: 1.5rem; }
+    .count { min-inline-size: 1.5rem; }
   }
 </style>

@@ -73,6 +73,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       const observed = await shifts(page);
       stable(before, during, 'y', 'Browse topics during progress loading', observed);
       stable(before, after, 'y', 'Browse topics after recommendation', observed);
+      assert.ok(observed.reduce((sum, shift) => sum + shift.value, 0) < 0.01, JSON.stringify(observed));
     } finally {
       releaseProgress.resolve();
       releaseRecommendation.resolve();
