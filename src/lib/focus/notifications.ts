@@ -1,5 +1,6 @@
 const workerPath = '/bio-reminder-worker.js';
 const notificationTag = 'bio-practice-reminder';
+const setupTimeout = 6000;
 let registration: Promise<ServiceWorkerRegistration> | undefined;
 let generation = 0;
 
@@ -25,9 +26,15 @@ export function reminderPermission(): NotificationPermission {
 }
 
 async function readyWorker() {
-	registration ??= navigator.serviceWorker.register(workerPath, { updateViaCache: 'none' })
-		.then((worker) => worker.active ? worker : navigator.serviceWorker.ready)
-		.catch((error) => { registration = undefined; throw error; });
+	if (!registration) {
+		let timeout: ReturnType<typeof setTimeout> | undefined;
+		registration = Promise.race([
+			navigator.serviceWorker.register(workerPath, { updateViaCache: 'none' })
+				.then((worker) => worker.active ? worker : navigator.serviceWorker.ready),
+			new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('Reminder setup timed out')), setupTimeout); })
+		]).catch((error) => { registration = undefined; throw error; })
+			.finally(() => clearTimeout(timeout));
+	}
 	return registration;
 }
 
@@ -36,20 +43,15 @@ let setup: PushSetup | undefined;
 
 // Settings opens first, so the subsequent Enable tap can call subscribe before yielding.
 export async function prepareReminders() {
-	let timeout: ReturnType<typeof setTimeout> | undefined;
 	try {
-		const prepared = await Promise.race([
-			Promise.all([readyWorker(), fetch('/api/reminders', {cache:'no-store', signal:AbortSignal.timeout(5000)})]),
-			new Promise<null>(resolve => { timeout = setTimeout(() => resolve(null), 6000); })
+		const [worker, config] = await Promise.all([
+			readyWorker(), fetch('/api/reminders', {cache:'no-store', signal:AbortSignal.timeout(5000)})
 		]);
-		if (!prepared) return;
-		const [worker, config] = prepared;
 		if (!worker.pushManager || !config.ok) return;
 		const { publicKey } = await config.json();
 		if (typeof publicKey !== 'string') return;
 		setup = { manager: worker.pushManager, key: Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')), ch => ch.charCodeAt(0)) };
 	} catch { /* Local notifications remain available if server registration is unavailable. */ }
-	finally { clearTimeout(timeout); }
 }
 
 export async function requestReminders(): Promise<NotificationPermission> {
@@ -59,6 +61,7 @@ export async function requestReminders(): Promise<NotificationPermission> {
 		catch (error) {
 			if (Notification.permission === 'default') {
 				setup = undefined;
+				if (error instanceof DOMException && error.name === 'NotAllowedError') return 'default';
 				throw error;
 			}
 		}

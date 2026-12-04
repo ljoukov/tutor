@@ -16,8 +16,9 @@ class Focus {
   enabled = $state(false);
   support = $state<ReturnType<typeof reminderSupport>>('unavailable');
   permission = $state<NotificationPermission>('default');
-  requesting = $state(false);
+  requesting = $state<'prepare' | 'enable' | 'disable' | null>(null);
   settingError = $state('');
+  settingFeedback = $state('');
   private owner = '';
   private account: string | null = null;
   private pushReady = false;
@@ -34,44 +35,64 @@ class Focus {
 
   showSettings() {
     this.settingError = '';
+    this.settingFeedback = '';
     this.support = reminderSupport();
     this.permission = reminderPermission();
+    const wasEnabled = this.enabled;
+    this.enabled = this.permission === 'granted' && (wasEnabled || readPreference(this.key('reminders')) === '1');
+    if (wasEnabled && !this.enabled) {
+      this.cancelAlarm();
+      this.pushReady = false;
+    } else if (!wasEnabled && this.enabled) {
+      void this.connect();
+    }
     this.settings = true;
     if (this.support === 'available' && !this.enabled && this.permission !== 'denied' && !this.requesting) {
-      this.requesting = true;
-      void prepareReminders().finally(() => { this.requesting = false; });
+      const tab = this.tab;
+      this.requesting = 'prepare';
+      void prepareReminders().finally(() => { if (tab === this.tab) this.requesting = null; });
     }
   }
 
   async toggleReminder() {
     if (this.requesting) return;
+    const tab = this.tab;
+    this.settingError = '';
     if (this.enabled) {
+      this.requesting = 'disable';
       this.enabled = false;
       this.pushReady = false;
-      this.requesting = true;
-      const disconnect = this.account ? disconnectReminders(this.account) : Promise.resolve();
       writePreference(this.key('reminders'), null);
       this.cancelAlarm();
+      this.settings = false;
+      this.settingFeedback = 'Practice reminders disabled.';
       void closeReminder().catch(() => {});
-      await disconnect.finally(() => { this.requesting = false; });
+      try {
+        if (this.account) await disconnectReminders(this.account);
+      } finally { if (tab === this.tab) this.requesting = null; }
       return;
     }
-    if (this.support !== 'available') return;
-    this.requesting = true;
-    this.settingError = '';
-    const owner = this.owner;
+    if (this.support !== 'available' || this.permission === 'denied') return;
+    this.requesting = 'enable';
     try {
       const permission = await requestReminders();
-      if (owner !== this.owner) return;
+      if (tab !== this.tab) return;
       this.permission = permission;
-      this.enabled = permission === 'granted';
-      if (this.enabled) {
-        writePreference(this.key('reminders'), '1');
-        await this.connect();
+      if (permission !== 'granted') {
+        if (permission === 'default') this.settingError = 'Reminders are still off.';
+        return;
       }
+      this.enabled = true;
+      writePreference(this.key('reminders'), '1');
+      this.settings = false;
+      this.settingFeedback = 'Practice reminders enabled.';
+      await this.connect();
     } catch {
-      if (owner === this.owner) this.settingError = 'Reminders could not be enabled. Try again when connected.';
-    } finally { this.requesting = false; }
+      if (tab === this.tab) {
+        this.permission = reminderPermission();
+        if (this.permission !== 'denied') this.settingError = 'Could not enable reminders. Try again.';
+      }
+    } finally { if (tab === this.tab) this.requesting = null; }
   }
 
   takeBreak(paused: boolean) {
@@ -211,7 +232,10 @@ class Focus {
       window.removeEventListener('storage', storage); document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('click', resource, true);
       document.removeEventListener('input', editing, true);
+      this.tab = '';
       this.settings = false;
+      this.requesting = null;
+      this.settingFeedback = '';
       this.account = null;
       this.pushReady = false;
     };

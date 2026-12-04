@@ -111,7 +111,6 @@
       {/if}
       <AccountMenu {user}>
         {#if !paperLock.active && !workspace}<FocusMenu />{/if}
-        <a href="/progress#activity-privacy" class="menu-link">Activity privacy</a>
       </AccountMenu>
     </div>
   </div>
@@ -148,8 +147,8 @@
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .dropdown { position: absolute; inset-block-start: 100%; z-index: 9; min-width: 11rem; padding: .35rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .45rem; box-shadow: var(--shadow); }
-  .dropdown a, .menu-link { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
-  .dropdown a:hover, .menu-link:hover { background: var(--hover); }
+  .dropdown a { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
+  .dropdown a:hover { background: var(--hover); }
   .practice-actions { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.25rem; }
   @media (max-width: 1000px) {
     .bar { display: grid; grid-template-columns: minmax(0,1fr) auto; width: calc(100% - 1.4rem); height: auto; gap: .18rem .4rem; padding-top: .33rem; }
@@ -174,5 +173,5 @@
     .workspace button.ask span { display: none; }
     .workspace .bar, .workspace .controls { gap: .12rem; }
   }
-  @media (any-pointer: coarse) { .ask,summary,.dropdown a,.menu-link,.primary a { min-height: 44px; } }
+  @media (any-pointer: coarse) { .ask,summary,.dropdown a,.primary a { min-height: 44px; } }
 </style>

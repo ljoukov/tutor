@@ -232,13 +232,18 @@ test('Firestore serialises redelivery, account limits and a late return across d
 test('the Enable tap starts PushManager.subscribe before yielding user activation', async t => {
 	const { prepareReminders, requestReminders, connectReminders } = await import('../src/lib/focus/notifications.ts');
 	let calls=0;
+	let permissionState = 'granted';
 	const subscribed={toJSON:()=>subscription()};
-	const manager={subscribe:async()=>{calls++; return subscribed;},getSubscription:async()=>subscribed};
+	const manager={subscribe:async()=>{
+		calls++;
+		if (permissionState !== 'granted') throw new DOMException('Permission choice dismissed or blocked', 'NotAllowedError');
+		return subscribed;
+	},getSubscription:async()=>subscribed};
 	const worker={active:{},pushManager:manager};
 	const replacements={
 		window:{isSecureContext:true,matchMedia:()=>({matches:true})},
 		document:{querySelector:()=>({})},
-		Notification:{permission:'granted',requestPermission:()=>{throw new Error('duplicate prompt');}},
+		Notification:{get permission(){return permissionState;},requestPermission:()=>{throw new Error('duplicate prompt');}},
 		ServiceWorkerRegistration:class {showNotification(){}},
 		navigator:{userAgent:'iPhone OS 17_1',serviceWorker:{register:async()=>worker}},
 		fetch:async(_url,options)=>Response.json(options?.method==='POST'?{supported:true}:{publicKey:generateVAPIDKeys().publicKey})
@@ -255,4 +260,8 @@ test('the Enable tap starts PushManager.subscribe before yielding user activatio
 	assert.equal(await permission,'granted');
 	assert.equal(await connectReminders('account',()=>true),true);
 	assert.equal(calls,1);
+	permissionState = 'denied';
+	assert.equal(await requestReminders(),'denied');
+	permissionState = 'default';
+	assert.equal(await requestReminders(),'default');
 });

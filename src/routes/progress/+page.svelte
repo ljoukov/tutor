@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import History from '@lucide/svelte/icons/history';
@@ -90,12 +89,6 @@
 			{/if}
 		</section>
 	{/if}
-
-	<details class="privacy" id="activity-privacy" open={page.url.hash === '#activity-privacy'}>
-		<summary>Activity privacy</summary>
-		<p>The two BIO supervisors can see your name, email, practice time, edit counts, test and submission results, Ask usage, and time away from BIO. Quiet time on a page is an estimate. A switch might mean checking a paper or taking a break. You can add a reason or skip it.</p>
-		<p>Your saved Ask conversations help with follow-up replies and exercise recommendations. Supervisors see when and where you used Ask in BIO. Reports exclude chat text, typed code and browsing destinations.</p>
-	</details>
 </div>
 
 <style>
@@ -136,8 +129,5 @@
 	.score small { font-family: inherit; font-size: .82rem; font-weight: 500; }
 	.marking { font-size: .83rem; text-align: end; }
 	.empty { font-size: .9rem; padding: .58rem 0 .1rem; }
-	.privacy { max-width: 68ch; margin-top: 1.2rem; scroll-margin-top: 6rem; color: var(--muted); font-size: .88rem; }
-	.privacy summary { cursor: pointer; width: fit-content; min-height: 44px; padding-block: .75rem; }
-	.privacy p { line-height: 1.55; margin: .15rem 0 .6rem; }
 	@media (max-width: 46rem) { .activity-grid, .tracks { grid-template-columns: minmax(0, 1fr); } }
 </style>

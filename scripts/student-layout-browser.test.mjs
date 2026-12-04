@@ -55,9 +55,6 @@ test('student entry, practice navigation and text workspace across viewport size
           assert.equal(await page.getByRole('figure').count(), 0);
           assert.equal(await page.getByText('Checkpoints', {exact:true}).count(), 0);
           await layout('home');
-          const dismiss = page.getByRole('button',{name:'Dismiss activity notice'});
-          if (await dismiss.isVisible()) await dismiss.click();
-
           await destinations.getByRole('link',{name:'Browse topics',exact:true}).click();
           await page.getByRole('heading',{name:/^Q1\b/}).waitFor();
           await layout('topics');

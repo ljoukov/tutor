@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
-test('practice welcome, reminders, return, break, privacy and resumed session', async (t) => {
+test('practice welcome, reminders, return, break and resumed session', async (t) => {
   const app = await startAskFixture(t);
   const screenshots = process.env.BIO_FOCUS_SCREENSHOTS;
   if (screenshots) await mkdir(screenshots, {recursive:true});
@@ -28,9 +28,8 @@ test('practice welcome, reminders, return, break, privacy and resumed session', 
       const shot = (name) => screenshots && page.screenshot({path:join(screenshots,device + '-' + name + '.png')});
       await visit('/');
       await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
-      await page.getByRole('complementary',{name:'Practice activity'}).waitFor();
+      assert.equal(await page.getByRole('complementary',{name:'Practice activity'}).count(),0);
       await shot('first-home');
-      await page.getByRole('button',{name:'Dismiss activity notice'}).click();
       await reload();
       assert.equal(await page.getByText(/Good (morning|afternoon|evening), Andrew\./).count(),0);
       await page.evaluate(()=>window.testVisibility(true));
@@ -72,12 +71,89 @@ test('practice welcome, reminders, return, break, privacy and resumed session', 
       assert.equal(await checkin.getByText('What took you away?',{exact:true}).count(),0);
       await checkin.getByRole('button',{name:'Resume practice'}).click();
       assert.deepEqual(await page.evaluate(()=>window.returnReasons),['thinking']);
-      await visit('/progress#activity-privacy');
-      const privacy = page.locator('#activity-privacy');
-      await privacy.getByText('Activity privacy', { exact: true }).waitFor();
-      assert.equal(await privacy.getAttribute('open'), '');
-      assert.match(await privacy.innerText(),/chat text/);
       await context.close();
     });
+  }
+});
+
+test('reminder settings close on success and explain dismissed or blocked permission', { timeout: 60_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const { context, page, visit, reload } = await app.session('reminder-settings', { width: 390, height: 844 }, 'Andrew');
+  const disabling = Promise.withResolvers();
+  const releaseDisable = Promise.withResolvers();
+  try {
+    await context.route('**/api/reminders', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { publicKey: null } });
+      if (route.request().postDataJSON().action === 'disable') {
+        disabling.resolve();
+        await releaseDisable.promise;
+      }
+      return route.fulfill({ json: { supported: false } });
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', {
+        get: () => sessionStorage.getItem('test-reminder-permission') ?? 'default'
+      });
+      Object.defineProperty(Notification, 'requestPermission', {
+        value: () => new Promise((resolve) => {
+          window.chooseReminderPermission = (choice) => {
+            sessionStorage.setItem('test-reminder-permission', choice);
+            resolve(choice);
+          };
+        })
+      });
+      Object.defineProperty(navigator.serviceWorker, 'register', { value: async () => ({ active: {} }) });
+    });
+
+    const account = page.getByLabel('Account for Andrew', { exact: true });
+    const settings = page.getByRole('dialog', { name: 'Practice reminders', exact: true });
+    const enable = settings.getByRole('button', { name: 'Enable reminders', exact: true });
+    const preference = () => page.evaluate(() => localStorage.getItem('bio:focus:reminder-settings:reminders'));
+    async function openSettings() {
+      await account.click();
+      assert.equal(await page.getByRole('link', { name: 'Activity privacy', exact: true }).count(), 0);
+      await page.getByRole('button', { name: 'Practice reminders', exact: true }).click();
+      await settings.waitFor();
+    }
+    async function choose(choice) {
+      await enable.click();
+      await settings.getByRole('button', { name: 'Enabling…', exact: true }).waitFor();
+      await page.evaluate((value) => window.chooseReminderPermission(value), choice);
+    }
+
+    await visit('/progress');
+    assert.equal(await page.getByText('Activity privacy', { exact: true }).count(), 0);
+    await openSettings();
+    await choose('default');
+    await settings.getByRole('status').getByText('Reminders are still off.', { exact: true }).waitFor();
+    assert.equal(await preference(), null);
+
+    await choose('granted');
+    await settings.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Account for Andrew');
+    assert.equal(await preference(), '1');
+    await reload();
+    await openSettings();
+    await settings.getByRole('button', { name: 'Disable reminders', exact: true }).click();
+    await disabling.promise;
+    await settings.waitFor({ state: 'hidden' });
+    assert.equal(await preference(), null);
+    await openSettings();
+    await enable.waitFor();
+    assert.equal(await enable.isDisabled(), true);
+    releaseDisable.resolve();
+
+    await page.evaluate(() => sessionStorage.setItem('test-reminder-permission', 'default'));
+    await choose('denied');
+    await settings.getByText(/Notifications are blocked/).waitFor();
+    assert.equal(await enable.count(), 0);
+    assert.equal(await preference(), null);
+    await page.keyboard.press('Escape');
+    await settings.waitFor({ state: 'hidden' });
+    await openSettings();
+    await settings.getByText(/Notifications are blocked/).waitFor();
+  } finally {
+    releaseDisable.resolve();
+    await context.close();
   }
 });
