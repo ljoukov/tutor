@@ -9,13 +9,15 @@ interface WorkspaceCommands {
   submit: () => void;
 }
 
+type ReadWorkspaceCommands = () => WorkspaceCommands | undefined;
+
 const key = Symbol('workspace commands');
 
 export function provideWorkspaceCommands() {
-  let read = $state<(() => WorkspaceCommands) | null>(null);
+  let read = $state<ReadWorkspaceCommands | null>(null);
   return setContext(key, {
     get current() { return read?.(); },
-    attach(next: () => WorkspaceCommands) {
+    attach(next: ReadWorkspaceCommands) {
       read = next;
       return () => { if (read === next) read = null; };
     }

@@ -31,7 +31,7 @@
   const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
   const workspace = $derived(!!(practiceId || textBack));
   const timedResource = $derived(practiceId ?? (written && !paperLock.active ? 'written:' + written.id : null));
-  const evaluation = $derived(commands.current);
+  const evaluation = $derived(practiceId ? commands.current : undefined);
   const evaluating = $derived(Boolean(evaluation?.busy && evaluation.questionId === practiceId));
   const finishedAt = $derived.by(() => {
     const record = practiceId ? practice.progress[practiceId] : undefined;

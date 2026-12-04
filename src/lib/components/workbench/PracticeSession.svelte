@@ -111,13 +111,25 @@
     runner.dispose();
   });
 
-  $effect(() => commands.attach(() => ({
-    questionId: question.id, busy: !!progress, canRun, canSubmit,
-    run: () => progress ? stop() : void run('run'), submit: () => void run('submit')
-  })));
-  $effect(() => ask.attachExercise(() => ({
-    questionId: question.id, title: question.title, code: editorCode, runOutput: lastOutput(), onHelp: markAssisted
-  })));
+  $effect(() => {
+    const questionId = question?.id;
+    if (!questionId) return;
+    return commands.attach(() => {
+      if (question?.id !== questionId) return;
+      return {
+        questionId, busy: !!progress, canRun, canSubmit,
+        run: () => progress ? stop() : void run('run'), submit: () => void run('submit')
+      };
+    });
+  });
+  $effect(() => {
+    const questionId = question?.id;
+    if (!questionId) return;
+    return ask.attachExercise(() => {
+      if (question?.id !== questionId) return;
+      return { questionId, title: question.title, code: editorCode, runOutput: lastOutput(), onHelp: markAssisted };
+    });
+  });
   $effect(() => {
     const previous = practice.progress[question.id]?.latest;
     if (draftRestored && assessment && previous && !previous.assessment) markAssisted();

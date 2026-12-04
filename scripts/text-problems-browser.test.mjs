@@ -41,6 +41,8 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
 
   await t.test('legacy links retain their source, and coding follow-ups return to the originating exercise', async () => {
     const {page, visit, context} = await app.session('text-navigation', {width:390,height:844});
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
     try {
       await visit('/curriculum/papers?written=' + partB + '#paper-2022');
       await follow(page, '/text/' + partB);
@@ -74,6 +76,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
       await returnLink.first().click();
       await follow(page, '/practice/longest-run');
       await page.getByRole('heading', {name:'Longest run',exact:true}).waitFor();
+      assert.deepEqual(pageErrors, []);
     } finally { await context.close(); }
   });
 

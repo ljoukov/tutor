@@ -181,7 +181,7 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
     assert.equal(await confirm.getByRole('button', { name: 'Cancel' }).evaluate((button) => button === document.activeElement), true);
     await first.keyboard.press('Escape');
     await confirm.waitFor({ state: 'hidden' });
-    assert.equal(await account.evaluate((button) => button === document.activeElement), true);
+    await first.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Account for New Account');
     await account.click();
     await logout.click();
     await confirm.getByRole('button', { name: 'Cancel' }).click();

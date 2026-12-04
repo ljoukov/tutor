@@ -41,7 +41,10 @@
   const paperYear = $derived(yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : undefined);
   const written = $derived(page.data.writtenSubject);
   const scope = $derived(questionId ? 'exercise/' + questionId : written ? 'written/' + written.id : 'general');
-  const exercise = $derived(ask.exercise?.());
+  const exercise = $derived.by(() => {
+    const current = questionId ? ask.exercise?.() : undefined;
+    return current?.questionId === questionId ? current : undefined;
+  });
   const title = $derived(written?.title ?? (questionId ? page.data.question?.title : undefined) ?? 'BIO practice');
   const context = $derived(scope === 'general' && sitePage !== 'practice' ? selectedTopic?.title ?? (paperYear ? 'Round One · ' + paperYear : pageLabels[sitePage]) : undefined);
   const suggested = $derived(questionId ? 'Where should I start?' : written ? 'How should I approach this question?' : choices[sitePage]);

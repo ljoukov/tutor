@@ -10,6 +10,8 @@ interface ExerciseContext {
   onHelp?: () => void;
 }
 
+type ReadExerciseContext = () => ExerciseContext | undefined;
+
 interface WrittenContext {
   writtenId: string;
   answer: string;
@@ -39,12 +41,12 @@ export class Conversation {
 
 class AskState {
   open = $state(false);
-  exercise = $state<(() => ExerciseContext) | null>(null);
+  exercise = $state<ReadExerciseContext | null>(null);
   written = $state<(() => WrittenContext) | null>(null);
   run = $state.raw<RunContext | null>(null);
   trigger: HTMLElement | null = null;
 
-  attachExercise(read: () => ExerciseContext) {
+  attachExercise(read: ReadExerciseContext) {
     this.exercise = read;
     return () => { if (this.exercise === read) this.exercise = null; };
   }
