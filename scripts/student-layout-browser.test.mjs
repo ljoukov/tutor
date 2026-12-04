@@ -65,7 +65,7 @@ test('student entry, practice navigation and text workspace across viewport size
           await page.getByRole('region',{name:'Problem bank'}).getByRole('searchbox').waitFor();
           await layout('bank');
           await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Progress'}).click();
-          await page.getByRole('link',{name:'More problems for Read and scan input'}).waitFor();
+          await page.getByRole('region',{name:'By question'}).getByRole('link',{name:/Read and scan input/}).waitFor();
           await layout('progress');
 
           await visit('/text/paper-2022-q1b');

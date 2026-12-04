@@ -60,23 +60,26 @@
 </details>
 
 <style>
-  .tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.2rem, 3vw, 2.65rem); }
+  .tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: clamp(.75rem, 2.25vw, 1.7rem); }
   section { min-width: 0; scroll-margin-top: 7rem; }
   section[data-track='1'] { --track-tone: var(--blue); --track-fill: var(--blue-soft); }
   section[data-track='2'] { --track-tone: var(--sage); --track-fill: var(--sage-soft); }
   section[data-track='3'] { --track-tone: var(--amber); --track-fill: var(--amber-soft); }
-  .tracks section { border-top: 2px solid var(--track-tone); }
+  .tracks section { border: 1px solid var(--line); border-block-start: 3px solid var(--track-tone); border-radius: .56rem; background: var(--panel); }
   h2 { font-size: clamp(1.3rem, 1.13rem + .67vw, 1.65rem); }
-  .tracks h2 { min-height: 3.2rem; display: flex; align-items: center; gap: .65rem; padding: .6rem 0; }
-  .tracks h2 span { flex: none; border-radius: .25rem; padding: .3rem .4rem; background: var(--track-fill); color: var(--track-tone); font: 550 .78rem/1.4 var(--mono); }
+  .tracks h2 { min-height: 3.8rem; display: flex; align-items: center; gap: .65rem; padding: .7rem .85rem; line-height: 1.05; }
+  .tracks h2 span { flex: none; border-radius: .28rem; padding: .36rem .42rem; background: var(--track-fill); color: var(--track-tone); font: 550 .81rem/1.4 var(--mono); }
   section ul { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
   section li { border-bottom: 1px solid var(--line); }
-  section a { display: flex; justify-content: space-between; align-items: center; gap: .65rem; min-height: 48px; padding: .45rem .3rem; text-decoration: none; font-size: .94rem; font-weight: 580; line-height: 1.35; }
+  .tracks li:last-child { border: 0; }
+  .tracks li:last-child a { border-radius: 0 0 .56rem .56rem; }
+  section a { display: flex; justify-content: space-between; align-items: center; gap: .65rem; min-height: 48px; padding: .45rem .85rem; text-decoration: none; font-size: .94rem; font-weight: 580; line-height: 1.35; }
   section a:hover { background: var(--hover); }
   section a :global(svg) { color: var(--link); flex: none; }
   .mixed { margin-top: clamp(1.4rem, 3vw, 2.1rem); }
   .mixed h2 { margin-bottom: .55rem; }
   .mixed ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(1.2rem, 3vw, 2.65rem); }
+  .mixed a { padding-inline: .3rem; }
   .jump { display: none; }
   .evidence { margin-top: 1.5rem; color: var(--muted); font-size: .88rem; }
   .evidence summary { display: list-item; min-height: 44px; width: fit-content; padding-block: .7rem; cursor: pointer; }

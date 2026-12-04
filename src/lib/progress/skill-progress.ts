@@ -3,12 +3,15 @@ import { bankTopicId } from '#lib/curriculum/bank-topics.js';
 import type { PracticeAttempt, ProgressMap, QuestionProgress } from './model';
 
 export type SkillStatus = 'unseen' | 'practising' | 'ready' | 'independent';
+export type SkillStage = 'unstarted' | 'covered' | 'solo' | 'transfer';
 
 export interface SkillSummary {
 	id: string;
 	title: string;
 	track: Skill['track'];
 	status: SkillStatus;
+	stage: SkillStage;
+	attempted: boolean;
 	dueAt?: string;
 }
 
@@ -87,9 +90,10 @@ export function summarizeSkills(progress: ProgressMap, now = new Date()): SkillS
 	return skills.map(({ id, title, track }) => {
 		const state = evidence.get(id);
 		const practised = state?.practised || archiveAttempts.get(id);
-		const attempted = state?.attempted || archiveAttempts.has(id);
-		const status = state?.transfer ? 'independent' : state?.checks.length || practised ? 'ready' : attempted ? 'practising' : 'unseen';
-		return { id, title, track, status, ...(state?.dueAt !== undefined && { dueAt: new Date(state.dueAt).toISOString() }) };
+		const attempted = state?.attempted === true || archiveAttempts.has(id);
+		const stage = state?.transfer ? 'transfer' : state?.checks.length ? 'solo' : practised ? 'covered' : 'unstarted';
+		const status = stage === 'transfer' ? 'independent' : stage !== 'unstarted' ? 'ready' : attempted ? 'practising' : 'unseen';
+		return { id, title, track, status, stage, attempted, ...(state?.dueAt !== undefined && { dueAt: new Date(state.dueAt).toISOString() }) };
 	});
 }
 

@@ -47,7 +47,9 @@
   ];
 
   function active(href: string) {
-    return href === '/' ? page.url.pathname === '/' || workspace : page.url.pathname.startsWith(href);
+    const path = page.url.pathname;
+    const paper = path === '/curriculum/papers' || path.startsWith('/curriculum/papers/');
+    return href === '/' ? path === '/' || workspace || paper : !paper && path.startsWith(href);
   }
 
   function closeMenus(event?: MouseEvent | KeyboardEvent) {

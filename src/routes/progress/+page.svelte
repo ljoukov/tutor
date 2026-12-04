@@ -1,32 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import History from '@lucide/svelte/icons/history';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
+	import ProgressAchievements from '#lib/components/sections/ProgressAchievements.svelte';
+	import ProgressOverview from '#lib/components/sections/ProgressOverview.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
-	import { bioTracks } from '#lib/curriculum/units.js';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
-	import { summarizeSkills } from '#lib/progress/skill-progress.js';
+	import { progressOverview } from '#lib/progress/overview.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const practice = getProgress();
 	const paperLock = getPaperLock();
 	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
-	const currentUrl = $derived(page.shallow?.url ?? page.url);
-	const selectedTrack = $derived(bioTracks.find(({ number }) => String(number) === currentUrl.searchParams.get('track'))?.number ?? 1);
-
-	const skills = $derived(summarizeSkills(practice.progress, practice.now));
-
-	function showTrack(number: number) {
-		const url = new URL(currentUrl.href);
-		if (number === 1) url.searchParams.delete('track');
-		else url.searchParams.set('track', String(number));
-		return goto(url, { shallow: true, replace: true, reset: false });
-	}
+	const overview = $derived(progressOverview(practice.progress, practice.now));
+	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && Object.keys(practice.progress).length === 0);
 
 	function paperHref(year: number, attempt: string) {
 		return resolve('/curriculum/papers/sit/[year]', { year: String(year) }) + '?' + new URLSearchParams({ attempt });
@@ -35,7 +26,7 @@
 
 <svelte:head>
 	<title>Progress · BIO</title>
-	<meta name="description" content="See your BIO Round One skills, next practice and timed-paper results." />
+	<meta name="description" content="See your BIO Round One topic coverage, achievements, streaks and timed-paper results." />
 </svelte:head>
 
 <div class="page progress-page">
@@ -51,33 +42,37 @@
 			<h2 id="sitting-title">{paperLock.active.year} paper</h2>
 			<a class="button open" href={paperHref(paperLock.active.year, paperLock.active.id)}>Resume sitting <ArrowRight size={16} aria-hidden="true" /></a>
 		</section>
-	{/if}
-	{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
+	{:else if !practice.progressReady}
+		<div class="loading" role="status">Loading progress…</div>
+	{:else if offlineWithoutResults}
+		<div class="loading" role="status">Progress is temporarily unavailable.</div>
+	{:else}
+		{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
+		<ProgressOverview {overview} />
+		<div class="activity-grid">
+			<ProgressAchievements achievements={overview.achievements} />
+			<section class="activity" aria-labelledby="streaks-title">
+				<h2 id="streaks-title">Streaks and XP</h2>
+				<div class="streak-card"><PracticeActivity /></div>
+			</section>
+		</div>
 
-	{#if practice.syncStatus !== 'locked' && !paperLock.active}
-		<section class="practice-by-question" aria-label="Practice by question type">
-			<div class="track-picker" role="group" aria-label="BIO question type">
-				{#each bioTracks as track (track.number)}
-					<button type="button" aria-controls={'progress-track-' + track.number}
-						aria-pressed={selectedTrack === track.number} onclick={() => showTrack(track.number)}>Q{track.number}</button>
-				{/each}
+		<section class="topics" aria-labelledby="topics-title">
+			<div class="section-heading topics-heading">
+				<h2 id="topics-title">By question</h2>
+				<a href={resolve('/curriculum')}>Browse topics <ArrowRight size={15} aria-hidden="true" /></a>
 			</div>
 			<div class="tracks">
-				{#each bioTracks as track (track.number)}
-					<div class="track-panel" class:current={selectedTrack === track.number}>
-						<ProgressTrack number={track.number} title={track.title} skills={skills.filter((skill) => skill.track === track.number)} />
-					</div>
+				{#each overview.tracks as track (track.number)}
+					<ProgressTrack {track} />
 				{/each}
 			</div>
 		</section>
 	{/if}
 
-	<div class="secondary">
+	{#if practice.syncStatus !== 'locked' && (data.papers.length || data.paperResultsUnavailable)}
 		<section class="papers" aria-labelledby="paper-results-title">
-			<div class="section-heading">
-				<h2 id="paper-results-title">Timed papers</h2>
-				<a href={resolve('/curriculum/papers')}>Paper archive <ArrowRight size={15} aria-hidden="true" /></a>
-			</div>
+			<h2 id="paper-results-title">Timed papers</h2>
 			{#if data.papers.length}
 				<ul>
 					{#each data.papers as paper (paper.id)}
@@ -91,15 +86,10 @@
 					{/each}
 				</ul>
 			{:else}
-				<p class="empty">{data.paperResultsUnavailable ? 'Paper results are temporarily unavailable.' : 'Completed sittings appear here.'}</p>
+				<p class="empty">Paper results are temporarily unavailable.</p>
 			{/if}
 		</section>
-
-		<section class="activity" aria-labelledby="streaks-title">
-			<h2 id="streaks-title">Streaks and XP</h2>
-			<PracticeActivity />
-		</section>
-	</div>
+	{/if}
 
 	<details class="privacy" id="activity-privacy" open={page.url.hash === '#activity-privacy'}>
 		<summary>Activity privacy</summary>
@@ -109,7 +99,7 @@
 </div>
 
 <style>
-	.progress-page { max-width: 77rem; padding-block: clamp(1.7rem, 4vw, 3.15rem) 3rem; }
+	.progress-page { max-width: 68rem; padding-block: clamp(1.35rem, 3.5vw, 2.65rem) 3rem; }
 	.page-heading, .section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; }
 	.page-heading { margin-bottom: clamp(.9rem, 2vw, 1.45rem); }
 	.history, .section-heading a, .resume { display: inline-flex; min-height: 44px; align-items: center; gap: .43rem; color: var(--link); text-decoration: none; font-size: .89rem; font-weight: 590; }
@@ -118,13 +108,23 @@
 	.sitting h2 { font-size: clamp(1.43rem, 1.1rem + 1.25vw, 2rem); }
 	.open { flex: none; min-height: 44px; gap: .5rem; color: var(--on-accent); background: var(--accent); border-color: transparent; }
 	.open:hover { color: var(--on-accent); background: var(--accent-hover); border-color: transparent; text-decoration: none; }
-	.pending { color: var(--muted); font-size: .83rem; margin-top: .4rem; }
+	.pending { color: var(--muted); font-size: .83rem; margin-bottom: .55rem; }
+	.loading { display: grid; place-items: center; min-height: 16rem; background: var(--hero); color: var(--muted); border: 1px solid var(--line); border-radius: .9rem; font-size: .88rem; }
+	.topics { margin-top: clamp(1.55rem, 3vw, 2.3rem); }
+	.topics-heading { margin-bottom: .4rem; }
 	.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.6vw, 2rem); align-items: start; }
-	.track-picker { display: none; }
-	.secondary { margin-top: clamp(1.5rem, 4vw, 2.55rem); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem clamp(1rem, 3vw, 2rem); }
-	.papers, .activity { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; }
-	.activity h2 { margin: .28rem 0 .75rem; }
-	.secondary h2 { font-size: 1.45rem; }
+	.activity-grid {
+		margin-top: clamp(1.4rem, 4vw, 2.25rem);
+		display: grid;
+		grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
+		align-items: start;
+		gap: 1.35rem clamp(1rem, 2.2vw, 1.65rem);
+	}
+	.activity { min-width: 0; }
+	.activity h2 { margin-bottom: .55rem; }
+	.papers, .streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
+	.papers { max-width: 34rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); }
+	.papers h2 { margin-bottom: .65rem; }
 	.papers ul { list-style: none; padding: 0; margin: .15rem 0 0; }
 	.papers li { border-top: 1px solid var(--line); }
 	.papers li a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding: .43rem 0; color: inherit; text-decoration: none; }
@@ -139,13 +139,5 @@
 	.privacy { max-width: 68ch; margin-top: 1.2rem; scroll-margin-top: 6rem; color: var(--muted); font-size: .88rem; }
 	.privacy summary { cursor: pointer; width: fit-content; min-height: 44px; padding-block: .75rem; }
 	.privacy p { line-height: 1.55; margin: .15rem 0 .6rem; }
-	@media (max-width: 56rem) {
-		.tracks { grid-template-columns: minmax(0, 1fr); }
-		.track-panel:not(.current) { display: none; }
-		.track-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .2rem; gap: .2rem; margin-bottom: .85rem; background: var(--soft); border-radius: .55rem; }
-		.track-picker button { min-height: 44px; border: 1px solid transparent; border-radius: .36rem; background: transparent; color: var(--muted); font-size: .9rem; font-weight: 650; }
-		.track-picker button:hover { color: var(--ink); }
-		.track-picker button[aria-pressed='true'] { background: var(--panel); color: var(--ink); border-color: var(--line); }
-	}
-	@media (max-width: 49rem) { .secondary { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 46rem) { .activity-grid, .tracks { grid-template-columns: minmax(0, 1fr); } }
 </style>

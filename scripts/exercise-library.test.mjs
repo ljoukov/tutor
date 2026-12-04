@@ -94,6 +94,21 @@ test('coding problems are searchable by platform and keep their source links', a
 		await page.waitForURL(new URL(bankPage, app.origin).href);
 		await codingLink(library, 'next-ticket').waitFor();
 		assert.equal(await search.inputValue(), '');
+
+		const problemLinks = library.locator('a[href^="/practice/"]');
+		assert.equal(await problemLinks.count(), 12);
+		await library.getByRole('button', { name: 'Show more', exact: true }).click();
+		await page.waitForURL((url) => url.searchParams.get('pages') === '2');
+		await problemLinks.nth(23).waitFor();
+		assert.equal(await problemLinks.count(), 24);
+		const moreUrl = page.url();
+		const moreProblem = problemLinks.nth(12);
+		const path = new URL(await moreProblem.getAttribute('href'), app.origin).pathname;
+		await moreProblem.click();
+		await page.waitForURL((url) => url.pathname === path);
+		await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
+		await page.waitForURL(moreUrl);
+		await moreProblem.waitFor();
 	} finally {
 		await context.close();
 	}
@@ -105,7 +120,7 @@ test('the bank combines question, topic and difficulty filters for coding and te
 	try {
 		await visit(bankPage);
 		await page.waitForFunction(() => {
-			const heading = document.querySelector('#bank-heading');
+			const heading = document.querySelector('main h1');
 			const navigation = document.querySelector('nav[aria-label="Main navigation"]');
 			if (!heading || !navigation) return false;
 			const top = heading.getBoundingClientRect().top;
@@ -147,6 +162,15 @@ test('the bank combines question, topic and difficulty filters for coding and te
 		await page.waitForURL((url) => url.searchParams.get('track') === '1');
 		await tray.waitFor({ state: 'hidden' });
 		assert.equal(await topic.inputValue(), '', 'a question change clears an incompatible topic');
+		assert.equal(await topic.locator('option[value="shortest-routes"]').count(), 0, 'topics reflect the selected question');
+		await page.goBack();
+		await page.waitForURL((url) => url.searchParams.get('track') === '3');
+		await tray.waitFor();
+		assert.equal(await topic.inputValue(), 'shortest-routes');
+		await page.goForward();
+		await page.waitForURL((url) => url.searchParams.get('track') === '1');
+		await track.selectOption('');
+		await page.waitForURL((url) => !url.searchParams.has('track'));
 		await topic.selectOption('shortest-routes');
 		await page.waitForURL((url) => url.searchParams.get('skill') === 'shortest-routes' && !url.searchParams.has('track'));
 		await tray.waitFor();

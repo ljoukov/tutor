@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { afterNavigate, goto } from '$app/navigation';
-  import { page } from '$app/state';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+  import { navigating, page } from '$app/state';
   import { onMount } from 'svelte';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Search from '@lucide/svelte/icons/search';
@@ -35,11 +35,13 @@
   const activeSkill = $derived(skills.find(({ id }) => id === currentUrl.searchParams.get('skill'))?.id ?? '');
   const activeDifficulty = $derived(difficulties.find((value) => value === currentUrl.searchParams.get('difficulty')) ?? '');
   const activeStatus = $derived(activeKind === 'written' ? '' : ['unsolved', 'solved'].find((value) => value === currentUrl.searchParams.get('status')) ?? '');
+  const requestedPages = $derived(Number(currentUrl.searchParams.get('pages')));
+  const pages = $derived(Number.isSafeInteger(requestedPages) && requestedPages > 0 ? requestedPages : 1);
   let searchDraft = $state<string | null>(null);
   const query = $derived(searchDraft ?? currentUrl.searchParams.get('q') ?? '');
   let queryTimer: ReturnType<typeof setTimeout> | undefined;
   let ready = $state(false);
-  let pageLimit = $state(pageSize);
+  const pageLimit = $derived(searchDraft !== null ? pageSize : pages * pageSize);
 
   const filters = $derived({
     track: activeTrack,
@@ -47,7 +49,8 @@
     kind: activeKind,
     difficulty: activeDifficulty,
     status: activeStatus,
-    q: query
+    q: query,
+    pages: searchDraft === null && pages > 1 ? pages : ''
   } as const);
   const filtered = $derived(Boolean(activeTrack || activeSkill || activeDifficulty || activeStatus || query.trim()));
   const bankLocation = $derived(new URL(curriculumBankHref(filters), currentUrl.origin));
@@ -72,11 +75,13 @@
   const count = $derived(activeKind === 'written' ? written.length : codings.length);
   const loadingStatus = $derived(Boolean(activeStatus) && !practice.progressReady);
   const allSolved = $derived(!count && activeStatus === 'unsolved' && baseCoding.length > 0);
+  const topicChoices = $derived(activeTrack
+    ? skills.filter(({ id }) => id === activeSkill || scopeExists(activeKind, activeTrack, id))
+    : skills);
 
   function resetTransient() {
     clearTimeout(queryTimer);
     searchDraft = null;
-    pageLimit = pageSize;
   }
 
   onMount(() => {
@@ -92,6 +97,10 @@
     if (!shallow) resetTransient();
   });
 
+  beforeNavigate(({ shallow }) => {
+    if (!shallow) clearTimeout(queryTimer);
+  });
+
   function scopeExists(kind: string, track: Track, skill: string) {
     return kind === 'written'
       ? textRows.some((row) => row.track === track && row.skillIds.includes(skill))
@@ -101,13 +110,9 @@
   async function applyFilters(overrides: Partial<typeof filters>, replace = false) {
     clearTimeout(queryTimer);
     const previousSearch = searchDraft;
-    const next = { ...filters, ...overrides };
+    const next = { ...filters, pages: '', ...overrides };
     if (next.kind === 'written') next.status = '';
-    if (next.track && next.skill && !scopeExists(next.kind, next.track, next.skill)) {
-      if (overrides.track !== undefined) next.skill = '';
-      else if (overrides.skill !== undefined) next.track = '';
-    }
-    pageLimit = pageSize;
+    if (overrides.track && next.skill && !scopeExists(next.kind, overrides.track, next.skill)) next.skill = '';
     const href = curriculumBankHref(next);
     if (href !== currentUrl.pathname + currentUrl.search) await goto(href, { shallow: true, replace, reset: false });
     if (previousSearch === searchDraft) searchDraft = null;
@@ -116,8 +121,9 @@
   function search(value: string) {
     clearTimeout(queryTimer);
     searchDraft = value;
-    pageLimit = pageSize;
-    queryTimer = setTimeout(() => void applyFilters({ q: value }, true), 150);
+    queryTimer = setTimeout(() => {
+      if (!navigating.to || navigating.shallow) void applyFilters({ q: value }, true);
+    }, 150);
   }
 
   function codingHref(id: string) {
@@ -125,13 +131,13 @@
   }
 </script>
 
-<section class="library" aria-labelledby="bank-heading">
+<section class="library" aria-label="Problem bank">
   <div class="bank-controls">
     <div class="bank-tools">
       <div class="library-types" aria-label="Problem type" role="group">
         {#each kinds as [value, label] (value)}
           <button type="button" disabled={!ready} aria-pressed={activeKind === value}
-            onclick={() => applyFilters({ kind: value })}>{label}</button>
+            onclick={() => activeKind !== value && applyFilters({ kind: value })}>{label}</button>
         {/each}
       </div>
       <label class="search">
@@ -152,11 +158,15 @@
       <select class="skill-filter" aria-label="Topic" disabled={!ready} value={activeSkill}
         onchange={(event) => applyFilters({ skill: event.currentTarget.value })}>
         <option value="">All topics</option>
-        {#each bioTracks as { number } (number)}
-          <optgroup label={'Q' + number + ' topics'}>
-            {#each skills.filter((skill) => skill.track === number) as { id, title } (id)}<option value={id}>{title}</option>{/each}
-          </optgroup>
-        {/each}
+        {#if activeTrack}
+          {#each topicChoices as { id, title } (id)}<option value={id}>{title}</option>{/each}
+        {:else}
+          {#each bioTracks as { number } (number)}
+            <optgroup label={'Q' + number + ' topics'}>
+              {#each topicChoices.filter(({ track }) => track === number) as { id, title } (id)}<option value={id}>{title}</option>{/each}
+            </optgroup>
+          {/each}
+        {/if}
       </select>
       <select class="difficulty-filter" aria-label="Difficulty" disabled={!ready} value={activeDifficulty}
         onchange={(event) => applyFilters({ difficulty: event.currentTarget.value as Difficulty | '' })}>
@@ -209,7 +219,7 @@
     </div>
   {/if}
   {#if !loadingStatus && count > pageLimit}
-    <button class="button more" onclick={() => pageLimit += pageSize}>Show more</button>
+    <button class="button more" type="button" onclick={() => applyFilters({ pages: pageLimit / pageSize + 1 }, true)}>Show more</button>
   {/if}
 </section>
 
@@ -220,12 +230,12 @@
   input, select, .library-types button { min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); color: var(--ink); }
   input { width: 100%; padding: .45rem .65rem .45rem 2.1rem; }
   select { min-width: 0; width: 100%; padding: .4rem .6rem; font-size: .9rem; text-overflow: ellipsis; }
-  .bank-controls { display: grid; gap: .65rem; margin-bottom: .35rem; }
+  .bank-controls { display: grid; gap: .7rem; margin-bottom: .35rem; }
   .library-types { display: flex; gap: .35rem; }
   .library-types button { color: var(--muted); font-size: .88rem; font-weight: 630; padding: .45rem .65rem; white-space: nowrap; }
   .library-types button[aria-pressed='true'] { color: var(--ink); border-color: var(--link); background: var(--hover); }
   .library-types button:hover { border-color: var(--link); }
-  .filters { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+  .filters { display: flex; flex-wrap: wrap; gap: .45rem; min-width: 0; }
   .question-filter { flex: 1.1 1 11rem; max-width: 16rem; }
   .skill-filter { flex: 1.2 1 12.5rem; max-width: 19.5rem; }
   .difficulty-filter, .status-filter { flex: 1 1 8.5rem; max-width: 11rem; }
@@ -245,6 +255,7 @@
     .library-result { grid-template-columns: minmax(0, 1fr); }
     .original { justify-self: start; margin-inline-start: .3rem; }
     .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filters .question-filter, .filters .skill-filter { grid-column: 1 / -1; }
     .filters select { max-width: none; }
     .library-types button { flex: 1; }
   }

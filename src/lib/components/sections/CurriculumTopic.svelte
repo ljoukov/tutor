@@ -25,9 +25,12 @@
   } = $props();
   const practice = getProgress();
   const paper = getPaperLock();
-  const index = $derived(courseLessons.indexOf(lesson));
   const skill = $derived(skillById(lesson.id));
   const track = $derived(bioTracks.find(({ number }) => number === skill?.track));
+  const group = $derived(courseLessons.filter(({ id, stage }) => track ? skillById(id)?.track === track.number : stage === 'exam'));
+  const index = $derived(group.indexOf(lesson));
+  const previous = $derived(group[index - 1]);
+  const following = $derived(group[index + 1]);
   const example = $derived(walkthroughs[lesson.id]);
   const unsolved = $derived.by(() => {
     if (!practice.progressReady) return [];
@@ -43,12 +46,19 @@
     : unsolved[0] && { question: unsolved[0], href: topicProblemHref(unsolved[0].id, lesson.id) });
   const alternatives = $derived(unsolved.filter(({ id }) => id !== next?.question.id && adaptiveExercise(id)?.role !== 'transfer').slice(0, 2));
   const allSolved = $derived(practice.progressReady && !unsolved.length);
+
+  function topicTitle(entry: Lesson) {
+    return skillById(entry.id)?.title ?? entry.title.replace(/^Mixed practice · /, '');
+  }
 </script>
 
 <section class="lesson" aria-labelledby="lesson-heading">
   <header class="topic-intro">
-    <p class="eyebrow">{track ? 'Q' + track.number + ' · ' + track.title : 'Mixed practice'}</p>
-    <h2 id="lesson-heading">{skill?.title ?? lesson.title.replace(/^Mixed practice · /, '')}</h2>
+    <a class="group-link" href={track ? '/curriculum#topics-q' + track.number : '/curriculum#mixed-topic-heading'}>
+      <ArrowLeft size={14} aria-hidden="true" />
+      {track ? 'Q' + track.number + ' · ' + track.title : 'Mixed practice'}
+    </a>
+    <h2 id="lesson-heading">{topicTitle(lesson)}</h2>
     <p class="description">{lesson.focus}</p>
   </header>
 
@@ -98,16 +108,19 @@
     {/if}
   </div>
 
-  <nav class="adjacent" aria-label="Adjacent topics">
-    {#if index > 0}<a href={'/curriculum?topic=' + courseLessons[index - 1].id}><ArrowLeft size={15} aria-hidden="true" /> Previous topic</a>{/if}
-    {#if courseLessons[index + 1]}<a class="next" href={'/curriculum?topic=' + courseLessons[index + 1].id}>Next topic <ArrowRight size={15} aria-hidden="true" /></a>{/if}
-  </nav>
+  {#if previous || following}
+    <nav class="adjacent" aria-label="Adjacent topics">
+      {#if previous}<a href={'/curriculum?topic=' + previous.id}><ArrowLeft size={15} aria-hidden="true" /> {topicTitle(previous)}</a>{/if}
+      {#if following}<a class="next" href={'/curriculum?topic=' + following.id}>{topicTitle(following)} <ArrowRight size={15} aria-hidden="true" /></a>{/if}
+    </nav>
+  {/if}
 </section>
 
 <style>
   .lesson { min-width: 0; }
   .topic-intro { margin-bottom: 1rem; }
-  .topic-intro .eyebrow { margin-bottom: .5rem; }
+  .group-link { display: inline-flex; align-items: center; gap: .42rem; min-height: 44px; margin-top: -.65rem; margin-bottom: .2rem; color: var(--link); font-size: .85rem; font-weight: 620; text-decoration: none; }
+  .group-link:hover { text-decoration: underline; text-underline-offset: .2em; }
   .topic-intro h2 { max-width: 29ch; text-wrap: balance; }
   .description { max-width: 68ch; margin-top: .55rem; color: var(--muted); line-height: 1.55; }
   .topic-action { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; background: var(--hero); border: 1px solid var(--hero-line); border-radius: .55rem; margin: .85rem 0 1rem; padding: .8rem clamp(.85rem, 2.4vw, 1.3rem); }
@@ -124,6 +137,7 @@
   .quiet-link:hover, .adjacent a:hover { text-decoration: underline; text-underline-offset: .2em; }
   .quiet-link { margin-top: .2rem; }
   .adjacent { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .65rem; margin-top: .95rem; padding-top: .35rem; border-top: 1px solid var(--line); }
+  .adjacent a :global(svg) { flex: none; }
   .next { margin-left: auto; }
   @media (max-width: 740px) {
     .practice-columns { grid-template-columns: minmax(0, 1fr); }

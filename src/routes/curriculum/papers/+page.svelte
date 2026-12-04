@@ -38,7 +38,7 @@
 </svelte:head>
 
 <div class="page paper-archive">
-	<a class="back" href="/curriculum"><ArrowLeft size={16} aria-hidden="true" /> Explore</a>
+	<a class="back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Practice</a>
 	<header>
 		<div>
 			<h1>Paper practice</h1>

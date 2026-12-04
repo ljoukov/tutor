@@ -1,4 +1,4 @@
-const bankFilterKeys = ['track', 'skill', 'kind', 'difficulty', 'status', 'q'] as const;
+const bankFilterKeys = ['track', 'skill', 'kind', 'difficulty', 'status', 'q', 'pages'] as const;
 type BankFilter = typeof bankFilterKeys[number];
 interface CurriculumLocation {
 	pathname: string;

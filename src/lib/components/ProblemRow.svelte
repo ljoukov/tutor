@@ -42,6 +42,7 @@
   .action { display: flex; align-items: center; gap: .38rem; margin-left: auto; color: var(--link); font-size: .86rem; white-space: nowrap; font-weight: 650; }
   @media (max-width: 470px) {
     .problem { gap: .65rem; padding-inline: .3rem; }
+    .description.separated::before { content: none; }
     .action { position: relative; }
     .action span { position: absolute; inset: 0 auto auto 0; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   }

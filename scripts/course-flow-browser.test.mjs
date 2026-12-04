@@ -16,13 +16,13 @@ const pickPart = (page, q, p) => page.getByRole('button', { name: 'Q' + q + '(' 
 const responseBox = (page, q, p = 'b') => page.getByRole('textbox', { name: 'Q' + q + '(' + p + ')', exact: true });
 
 async function startPaper(page, year) {
-  await page.goto('/curriculum');
+  await page.goto('/');
   const navigation = page.getByRole('navigation', { name:'Main navigation' });
   assert.equal(await navigation.getByRole('link', { name:'Paper practice' }).count(), 0);
-  await page.getByRole('main').getByRole('link', { name:'Paper practice', exact:true }).click();
+  await page.getByRole('navigation', { name: 'Practice destinations' }).getByRole('link', { name: /^Paper practice/ }).click();
   await page.getByRole('heading', { name:'Paper practice', exact:true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/curriculum/papers');
-  assert.equal(await navigation.getByRole('link', { name:'Explore' }).getAttribute('aria-current'), 'page');
+  assert.equal(await navigation.getByRole('link', { name:'Practice' }).getAttribute('aria-current'), 'page');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('link', { name: 'Start ' + year + ' timed paper' }).click();
   await page.getByRole('button', { name: 'Start paper' }).click();
@@ -90,6 +90,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       for (const question of ['Q1', 'Q2', 'Q3']) {
         await page.getByRole('heading', { name: new RegExp(`^${question}\\b`) }).waitFor();
       }
+      assert.equal(await page.getByRole('main').getByRole('link', { name: 'Paper practice', exact: true }).count(), 0);
       assert.equal(await page.getByRole('region', { name: 'Problem bank' }).count(), 0);
       await page.getByRole('link', { name: 'Read and scan input', exact: true }).click();
       await page.waitForURL((url) => url.searchParams.get('topic') === 'scan-input');
@@ -113,6 +114,9 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await local.click();
       await page.getByRole('heading', { name: 'Team', exact: true }).waitFor();
       assert.match(page.url(), /\/practice\/vote-cards/);
+      await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
+      await page.waitForURL((url) => url.searchParams.get('q') === '231A' && url.searchParams.get('skill') === 'scan-input');
+      await local.waitFor();
     } finally { await context.close(); }
   });
 

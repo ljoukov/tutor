@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
 let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, summarizeSkills, questions;
+let progressOverview;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
 const secondDay = '2026-12-04T09:00:00.000Z';
@@ -13,6 +14,7 @@ before(async () => {
 	({ adaptiveExercise, exercisesForSkill, skillById } = await server.ssrLoadModule('/src/lib/curriculum/skills.ts'));
 	({ chooseExerciseForSkill, chooseNextExercise, practiceOptions } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
 	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
+	({ progressOverview } = await server.ssrLoadModule('/src/lib/progress/overview.ts'));
 	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
 });
 
@@ -63,16 +65,59 @@ test('successful attempts record confidence only after independent checks and a 
 		attempt('bag-of-letters-route', { mode: 'transfer', recordedAt, assistance });
 	const progress = (recordedAt, assistance) => records(check, transfer(recordedAt, assistance));
 	assert.equal(skill(records(attempt('fewest-corridors')), 'shortest-routes').status, 'ready');
-	assert.equal(skill(progress('2026-12-03T23:58:00.000Z'), 'shortest-routes').status, 'ready');
-	assert.equal(skill(progress(secondDay, 'used'), 'shortest-routes').status, 'ready');
+	assert.equal(skill(progress('2026-12-03T23:58:00.000Z'), 'shortest-routes').stage, 'solo');
+	assert.equal(skill(progress(secondDay, 'used'), 'shortest-routes').stage, 'solo');
 	const completed = skill(progress(secondDay), 'shortest-routes');
+	assert.equal(completed.stage, 'transfer');
 	assert.equal(completed.status, 'independent');
 	assert.equal(completed.dueAt, '2026-12-11T00:00:00.000Z');
 
 	const failedLater = attempt('bag-of-letters-route', { mode: 'transfer', passed: false, recordedAt: '2026-12-04T09:30:00.000Z' });
 	assert.equal(skill(records(check, transfer(secondDay), failedLater), 'shortest-routes').status, 'independent');
-	assert.equal(skill(records(transfer(secondDay)), 'shortest-routes').status, 'ready');
-	assert.equal(skill(records(attempt('fewest-corridors', { mode: 'check', assistance: 'used' }), transfer(secondDay)), 'shortest-routes').status, 'ready');
+	assert.equal(skill(records(transfer(secondDay)), 'shortest-routes').stage, 'covered');
+	assert.equal(skill(records(attempt('fewest-corridors', { mode: 'check', assistance: 'used' }), transfer(secondDay)), 'shortest-routes').stage, 'covered');
+});
+
+test('the progress overview credits accepted problems and recognises independent evidence separately', () => {
+	const fresh = progressOverview({}, now);
+	assert.equal(fresh.total, 15);
+	assert.deepEqual(fresh.tracks.map(({ skills }) => skills.length), [4, 5, 6]);
+	assert.deepEqual([fresh.solved, fresh.covered, fresh.solo, fresh.transfer], [0, 0, 0, 0]);
+	assert.ok(fresh.achievements.every(({ earned }) => !earned));
+
+	const progress = records(
+		attempt('longest-run'),
+		attempt('longest-run', { recordedAt: secondDay }),
+		attempt('packing-trays', { mode: 'check', assistance: 'used' }),
+		attempt('next-ticket', { mode: 'check' }),
+		attempt('shortened-labels', { passed: false }),
+		attempt('jump-corridor'),
+		attempt('fewest-corridors', { mode: 'check' }),
+		attempt('bag-of-letters-route', { mode: 'transfer', recordedAt: secondDay }),
+		attempt('two-stamps'),
+		attempt('removed-exercise')
+	);
+	const overview = progressOverview(progress, now);
+	assert.deepEqual([overview.solved, overview.covered, overview.solo, overview.transfer], [7, 4, 2, 1]);
+	assert.deepEqual(overview.tracks.map(({ covered }) => covered), [2, 0, 2]);
+	assert.deepEqual(overview.achievements.filter(({ earned }) => earned).map(({ id }) => id), ['first-solve', 'solo', 'transfer']);
+	assert.equal(skill(progress, 'scan-input').stage, 'solo');
+	assert.equal(skill(progress, 'integer-rules').stage, 'covered');
+	assert.equal(skill(progress, 'digits-and-symbols').stage, 'unstarted');
+	assert.equal(skill(progress, 'digits-and-symbols').attempted, true);
+	assert.equal(skill(records(attempt('jump-corridor')), 'shortest-routes').stage, 'covered');
+});
+
+test('covering a question type and all core topics earns distinct achievements', () => {
+	const fresh = progressOverview({}, now);
+	const firstTrack = records(...fresh.tracks[0].skills.map(({ id }) => attempt(exercisesForSkill(id)[0].id)));
+	const firstTrackOverview = progressOverview(firstTrack, now);
+	assert.equal(firstTrackOverview.tracks[0].covered, 4);
+	assert.deepEqual(firstTrackOverview.achievements.filter(({ earned }) => earned).map(({ id }) => id), ['first-solve', 'full-track']);
+	const all = records(...fresh.tracks.flatMap(({ skills }) => skills.map(({ id }) => attempt(exercisesForSkill(id)[0].id))));
+	const allOverview = progressOverview(all, now);
+	assert.equal(allOverview.covered, allOverview.total);
+	assert.deepEqual(allOverview.achievements.filter(({ earned }) => earned).map(({ id }) => id), ['first-solve', 'full-track', 'all-topics']);
 });
 
 test('a later mixed check hides the intended skill and uses a different context', () => {
@@ -98,6 +143,7 @@ test('a same-method later attempt in the original context is insufficient for tr
 		const check = attempt(original.id, { mode: 'check' });
 		const transfer = attempt(duplicateId, { mode: 'transfer', recordedAt: secondDay });
 		assert.equal(skill(records(check, transfer), 'shortest-routes').status, 'ready');
+		assert.equal(skill(records(check, transfer), 'shortest-routes').stage, 'solo');
 	} finally { questions.pop(); }
 });
 
@@ -214,6 +260,7 @@ test('an exhausted transfer pool suggests practising the skill without labelling
 test('100 optional problems leave the skill summaries and first check unchanged', () => {
 	const progress = records(attempt('fewest-corridors', { mode: 'check' }));
 	const summaries = summarizeSkills(progress, now);
+	const overview = progressOverview(progress, now);
 	const originalLength = questions.length;
 	const template = questions[0];
 	try {
@@ -222,6 +269,7 @@ test('100 optional problems leave the skill summaries and first check unchanged'
 				adaptive: { skillId: 'scan-input', role: 'check', context: 'extra-input-context-' + index } });
 		}
 		assert.deepEqual(summarizeSkills(progress, now), summaries);
+		assert.deepEqual(progressOverview(progress, now), overview);
 		assert.equal(summaries.length, 15);
 		assert.equal(chooseNextExercise({}, null, undefined, now).question.id, 'next-ticket');
 	} finally { questions.length = originalLength; }
