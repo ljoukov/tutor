@@ -7,7 +7,7 @@
   import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import type { AchievementId, ProgressAchievement } from '#lib/progress/overview.js';
 
-  let { achievements }: { achievements: ProgressAchievement[] } = $props();
+  let { achievements, loading }: { achievements: ProgressAchievement[]; loading: boolean } = $props();
   const id = $props.id();
   const awards = {
     'first-solve': { title: 'First solve', criterion: 'Submit your first correct program.', completed: 'Submitted your first correct program.', icon: CodeXml },
@@ -19,13 +19,13 @@
   const earned = $derived(achievements.filter((achievement) => achievement.earned).length);
   let selectedId = $state<AchievementId>();
   const next = $derived(achievements.find((achievement) => !achievement.earned));
-  const selected = $derived(achievements.find(({ id }) => id === selectedId) ?? next ?? achievements.at(-1));
+  const selected = $derived(loading ? undefined : achievements.find(({ id }) => id === selectedId) ?? next ?? achievements.at(-1));
 </script>
 
 <section class="achievements" aria-labelledby={id + '-heading'}>
   <header>
     <h2 id={id + '-heading'}>Achievements</h2>
-    {#if earned}<p>{earned} earned</p>{/if}
+    {#if !loading && earned}<p>{earned} earned</p>{/if}
   </header>
   <div class="case">
     <ul aria-label="Achievements">
@@ -33,13 +33,13 @@
         {@const award = awards[achievement.id]}
         {@const Emblem = award.icon}
         <li data-award={achievement.id}>
-          <button type="button" class:earned={achievement.earned}
-            aria-label={award.title + (achievement.earned ? ', earned' : ', locked')}
+          <button type="button" class:earned={!loading && achievement.earned} disabled={loading}
+            aria-label={loading ? award.title : award.title + (achievement.earned ? ', earned' : ', locked')}
             aria-pressed={selected?.id === achievement.id} aria-controls={id + '-detail'}
             onclick={() => selectedId = achievement.id}>
             <span class="medal" aria-hidden="true">
               <span class="rim"><Emblem size={25} strokeWidth={1.8} /></span>
-              {#if achievement.earned}<span class="stamp"><Check size={11} strokeWidth={3} /></span>{/if}
+              {#if !loading && achievement.earned}<span class="stamp"><Check size={11} strokeWidth={3} /></span>{/if}
             </span>
             <span>{award.title}</span>
           </button>
@@ -47,9 +47,11 @@
       {/each}
     </ul>
     <p class="criterion" id={id + '-detail'} aria-live="polite">
-      {#if selected?.earned}<Check size={15} aria-hidden="true" />
-      {:else}<LockKeyhole size={14} aria-hidden="true" />{/if}
-      {#if selected}{selected.earned ? awards[selected.id].completed : awards[selected.id].criterion}{/if}
+      {#if selected}
+        {#if selected.earned}<Check size={15} aria-hidden="true" />
+        {:else}<LockKeyhole size={14} aria-hidden="true" />{/if}
+        {selected.earned ? awards[selected.id].completed : awards[selected.id].criterion}
+      {:else}<span class="skeleton" aria-hidden="true"></span>{/if}
     </p>
   </div>
 </section>
@@ -95,7 +97,8 @@
     line-height: 1.2;
     font-weight: 640;
   }
-  button:hover, button:focus-visible { background: var(--panel); color: var(--ink); }
+  button:not(:disabled):hover, button:focus-visible { background: var(--panel); color: var(--ink); }
+  button:disabled { cursor: default; }
   button:focus-visible { outline-offset: 1px; }
   button[aria-pressed='true'] { border-color: var(--line); background: var(--panel); color: var(--ink); }
   button.earned { --finish: var(--medal-metal); --bevel: color-mix(in srgb, var(--medal-metal), #32241b 44%); --face: var(--medal-enamel); color: var(--ink); }
@@ -160,6 +163,7 @@
     line-height: 1.4;
   }
   .criterion :global(svg) { flex: none; margin-block-start: .12rem; }
+  .skeleton { inline-size: min(10rem, 100%); block-size: .7rem; margin-block-start: .28rem; border-radius: .2rem; background: var(--soft); }
   @container achievement-shelf (max-width: 28rem) {
     ul { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: .45rem; }
     li { grid-column: span 2; }

@@ -8,14 +8,16 @@
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import DailyWelcome from '#lib/components/focus/DailyWelcome.svelte';
   import HomeDestinations from '#lib/components/HomeDestinations.svelte';
+  import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import WorkedExample from '#lib/components/sections/WorkedExample.svelte';
   import { walkthroughs } from '#lib/curriculum/walkthroughs.js';
 
   const practice = getProgress();
   const paper = getPaperLock();
   const next = $derived(chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now));
+  const opening = $derived(!paper.active && (paper.status === 'loading' || !practice.progressReady));
   const practiced = $derived(!!practice.recommendation || Object.keys(practice.progress).length > 0);
-  const preview = $derived(!paper.active && next && next.kind !== 'check' && next.kind !== 'transfer' && next.lesson
+  const preview = $derived(!opening && !paper.active && next && next.kind !== 'check' && next.kind !== 'transfer' && next.lesson
     ? { example: walkthroughs[next.lesson.id], href: '/curriculum?topic=' + next.lesson.id + '#worked-example' }
     : null);
   const primary = $derived(paper.active
@@ -38,7 +40,11 @@
     <p class="greeting"><DailyWelcome fallback="British Informatics Olympiad · Round 1" /></p>
     <h1>BIO practice</h1>
   </header>
-  {#if primary}
+  {#if opening}
+    <section class="continue pending" aria-label="Next problem">
+      <LoadingStatus label="Finding your next problem…" />
+    </section>
+  {:else if primary}
     <section class="continue" aria-labelledby="next-title">
       <div>
         {#if primary.context}<p>{primary.context}</p>{/if}
@@ -58,11 +64,14 @@
   header { margin-bottom: clamp(1.4rem, 3vw, 2.1rem); }
   .greeting { min-height: 1.55em; margin: 0 0 .55rem; line-height: 1.55; color: var(--muted); }
   h1 { font-size: clamp(2.5rem, 2.15rem + 2vw, 3.55rem); }
-  .continue { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--hero-line); border-radius: .7rem; background: var(--hero); }
+  .continue { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; min-block-size: clamp(7rem, 10vw, 8rem); padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--hero-line); border-radius: .7rem; background: var(--hero); }
   .continue p { margin-bottom: .35rem; color: var(--hero-muted); font-size: .92rem; }
   .rated-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem; }
   h2 { font-size: clamp(1.65rem, 1.45rem + 1vw, 2.15rem); }
   .start { flex: none; gap: .65rem; min-height: 44px; background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .start:hover { background: var(--accent-hover); }
-  @media (max-width: 540px) { .continue { align-items: start; flex-direction: column; } }
+  @media (max-width: 540px) {
+    .continue { align-items: start; flex-direction: column; min-block-size: 10.1rem; }
+    .continue.pending { justify-content: center; }
+  }
 </style>

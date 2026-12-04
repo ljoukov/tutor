@@ -44,14 +44,11 @@ function descending(first: string, second: string) {
 	return first === second ? 0 : first > second ? -1 : 1;
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
-	if (!locals.user) error(401, 'Sign in to see your submission history.');
-	const cursor = parseCursor(url.searchParams.get('before'));
-	const unavailable = { attempts: null, older: null, beyondLatest: Boolean(cursor) };
-	if (!isFirestoreConfigured()) return unavailable;
+const unavailable = { attempts: null, older: null };
 
+async function readHistory(learnerId: string, cursor: Cursor | null) {
 	try {
-		const learner = learnerDocument(getFirestore(), locals.user.id);
+		const learner = learnerDocument(getFirestore(), learnerId);
 		const [coding, written] = await Promise.all([
 			readPage(learner.collection('attempts').select('questionId', 'recordedAt', 'passed',
 				'passedCases', 'totalCases', 'utcOffsetMinutes'), 'code', cursor),
@@ -74,10 +71,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		const last = attempts.at(-1);
 		return {
 			attempts,
-			older: rows.length > pageSize && last ? `${last.recordedAt}~${last.attemptId}~${last.kind}` : null,
-			beyondLatest: Boolean(cursor)
+			older: rows.length > pageSize && last ? `${last.recordedAt}~${last.attemptId}~${last.kind}` : null
 		};
 	} catch {
 		return unavailable;
 	}
+}
+
+export const load: PageServerLoad = ({ locals, url }) => {
+	if (!locals.user) error(401, 'Sign in to see your submission history.');
+	const cursor = parseCursor(url.searchParams.get('before'));
+	return {
+		beyondLatest: Boolean(cursor),
+		history: isFirestoreConfigured() ? readHistory(locals.user.id, cursor) : unavailable
+	};
 };

@@ -1,4 +1,4 @@
-import type { DocumentReference } from '@google-cloud/firestore';
+import type { DocumentReference, QuerySnapshot } from '@google-cloud/firestore';
 import { getFirestore, learnerDocument } from './firestore.js';
 import type { ActivityDay, ActivityIdentity } from './activity-store.js';
 import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, type ActivityOutcome } from '#lib/activity/types.js';
@@ -103,12 +103,28 @@ export async function supervisorRoster(requested: string | null, now = Date.now(
   return students.sort((a,b) => b.activeSeconds - a.activeSeconds || b.submissions - a.submissions || a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
 }
 
-export async function supervisorReport(uid: string, requested: string | null, days: 7 | 28, now = Date.now()): Promise<StudentReport | null> {
+export async function supervisorReport(uid: string, requested: string | null, days: 7 | 28, now = Date.now()) {
   if (!validUser.test(uid)) return null;
-  const ref = learnerDocument(getFirestore(), uid);
-  const [profile, records, submissions] = await Promise.all([ref.get(), ref.collection('activityDays').get(), ref.collection('attempts').select(...attemptFields).get()]);
-  if (!profile.exists && records.empty && submissions.empty && !(await ref.listCollections()).length) return null;
+  const db = getFirestore();
+  const ref = learnerDocument(db, uid);
+  const profileRead = db.getAll(ref, { fieldMask: ['identity'] });
+  const activity = Promise.all([ref.collection('activityDays').get(), ref.collection('attempts').select(...attemptFields).get()]);
+  // The aggregates can fail before the initial identity read is available.
+  void activity.catch(() => {});
+  const [profile] = await profileRead;
+  if (!profile.exists) {
+    const [records, submissions] = await activity;
+    if (records.empty && submissions.empty && !(await ref.listCollections()).length) return null;
+  }
   const student = identity(ref, profile.get('identity')); if (!student) return null;
+  const report = activity.then(([records, submissions]) => buildReport(ref, student, requested, days, now, records, submissions));
+  return { student, today: student.offset === null ? null : dayAt(now, student.offset), report };
+}
+
+async function buildReport(
+  ref: DocumentReference, student: StudentIdentity, requested: string | null, days: 7 | 28, now: number,
+  records: QuerySnapshot, submissions: QuerySnapshot
+): Promise<StudentReport> {
   const attempts = submissions.docs.map((doc) => doc.data() as PracticeAttempt).sort((a,b) => a.recordedAt.localeCompare(b.recordedAt));
   const offset = student.offset ?? attempts.at(-1)?.utcOffsetMinutes ?? null;
   const today = dayAt(now, offset ?? 0), date = requested ?? today;

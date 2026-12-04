@@ -18,8 +18,25 @@
   const location = $derived(ready ? current : new URL(current.pathname + current.search, 'https://bio.invalid'));
   const bank = $derived(isCurriculumBank(location));
   const selected = $derived(courseLessons.find((lesson) => lesson.id === location.searchParams.get('topic')));
-  const hasMoreText = $derived(data.textRows.some(({ id, skillIds }) =>
-    skillIds.some((skill) => skill === selected?.id) && !data.lessonText.some((row) => row.id === id)));
+  type Written = Awaited<PageProps['data']['written']>;
+  let settled = $state.raw<{ source: Promise<Written>; result: Written }>();
+  const written = $derived(data.written instanceof Promise
+    ? settled?.source === data.written ? settled.result : undefined
+    : data.written);
+  const hasMoreText = $derived(written?.textRows.some(({ id, skillIds }) =>
+    skillIds.some((skill) => skill === selected?.id) && !written.lessonText.some((row) => row.id === id)) ?? false);
+
+  $effect(() => {
+    const source = data.written;
+    if (!(source instanceof Promise)) return;
+    let disposed = false;
+    void source.then((result) => {
+      if (!disposed) settled = { source, result };
+    }, () => {
+      if (!disposed) settled = { source, result: { textRows: [], lessonText: [], unavailable: true } };
+    });
+    return () => { disposed = true; };
+  });
 </script>
 
 <svelte:head><title>{bank ? 'Problem bank' : 'Explore'} · BIO</title></svelte:head>
@@ -37,9 +54,11 @@
   </nav>
 
   {#if bank}
-    <ExerciseBank textRows={data.textRows} />
+    <ExerciseBank textRows={written?.textRows} textUnavailable={written?.unavailable} />
   {:else if selected}
-    {#key selected.id}<CurriculumTopic lesson={selected} text={data.lessonText} {hasMoreText} {ready} />{/key}
+    {#key selected.id}
+      <CurriculumTopic lesson={selected} text={written?.lessonText} textUnavailable={written?.unavailable} {hasMoreText} {ready} />
+    {/key}
   {:else}
     <CurriculumTopics />
   {/if}

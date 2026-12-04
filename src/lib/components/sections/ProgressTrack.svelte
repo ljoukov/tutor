@@ -2,7 +2,7 @@
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import type { ProgressOverview } from '#lib/progress/overview.js';
 
-	let { track }: { track: ProgressOverview['tracks'][number] } = $props();
+	let { track, loading }: { track: ProgressOverview['tracks'][number]; loading: boolean } = $props();
 	const titleId = $props.id();
 	const levels = { unstarted: 0, covered: 1, solo: 2, transfer: 3 };
 	const labels = { unstarted: 'Not started', covered: 'Covered', solo: 'Solved solo', transfer: 'Solved in a new context' };
@@ -12,18 +12,21 @@
 	<h2 id={titleId}><span>Q{track.number}</span> {track.title}</h2>
 	<ul>
 		{#each track.skills as skill (skill.id)}
-			<li data-stage={skill.stage}>
+			<li data-stage={loading ? undefined : skill.stage}>
 				<a href={'/curriculum?topic=' + encodeURIComponent(skill.id)}>
 					<span class="steps" aria-hidden="true">
 						{#each [1, 2, 3] as level (level)}
-							<i class:filled={levels[skill.stage] >= level}></i>
+							<i class:filled={!loading && levels[skill.stage] >= level}></i>
 						{/each}
 					</span>
 					<span class="detail">
 						<span class="title">{skill.title}</span>
-						<span class="status" class:sr={skill.stage === 'unstarted' && !skill.attempted}>
-							{skill.stage === 'unstarted' && skill.attempted ? 'Attempted' : labels[skill.stage]}
-						</span>
+						{#if loading}<span class="status skeleton" aria-hidden="true"></span>
+						{:else}
+							<span class="status" class:sr={skill.stage === 'unstarted' && !skill.attempted}>
+								{skill.stage === 'unstarted' && skill.attempted ? 'Attempted' : labels[skill.stage]}
+							</span>
+						{/if}
 					</span>
 					<ArrowUpRight size={15} aria-hidden="true" />
 				</a>
@@ -60,6 +63,7 @@
 	.detail { display: block; }
 	.title { display: block; font-size: .93rem; font-weight: 615; line-height: 1.25; }
 	.status { display: block; margin-top: .09rem; font-size: .76rem; color: var(--muted); }
+	.skeleton { inline-size: 3.3rem; block-size: .65rem; border-radius: .2rem; background: var(--soft); }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	li[data-stage='solo'] .status, li[data-stage='transfer'] .status { color: var(--tone); font-weight: 620; }
 	.steps { display: inline-flex; gap: .12rem; flex: none; }

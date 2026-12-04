@@ -1,28 +1,37 @@
 <script lang="ts">
 	import ArrowDownRight from '@lucide/svelte/icons/arrow-down-right';
+	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import type { ProgressOverview } from '#lib/progress/overview.js';
 
-	let { overview }: { overview: ProgressOverview } = $props();
+	let { overview, loading }: { overview: ProgressOverview; loading: boolean } = $props();
 	const titleId = $props.id();
 </script>
 
 <section class="overview" aria-labelledby={titleId}>
 	<div class="summary">
 		<h2 id={titleId}>Core topics covered</h2>
-		<p class="total">{overview.covered}<span> / {overview.total}</span></p>
-		<p class="solved">{overview.solved} coding {overview.solved === 1 ? 'problem' : 'problems'} solved</p>
+		<p class="total" aria-hidden={loading}><span class="total-count" class:pending={loading}>{overview.covered}</span><span class="total-scale"> / {overview.total}</span></p>
+		<div class="solved">
+			{#if loading}<LoadingStatus label="Loading progress…" compact />
+			{:else}{overview.solved} coding {overview.solved === 1 ? 'problem' : 'problems'} solved{/if}
+		</div>
 		<p class="rule">One accepted solution covers its topic.</p>
 	</div>
 
 	<div class="map">
 		{#each overview.tracks as track (track.number)}
 			<a class="track" data-track={track.number} href={'#progress-track-' + track.number}
-				aria-label={`Q${track.number} ${track.title}, ${track.covered} of ${track.skills.length} topics covered`}>
+				aria-label={loading ? `Q${track.number} ${track.title}` : `Q${track.number} ${track.title}, ${track.covered} of ${track.skills.length} topics covered`}>
 				<span class="name"><b>Q{track.number}</b> {track.title}</span>
-				<span class="amount">{track.covered}<span> / {track.skills.length}</span> <ArrowDownRight size={14} aria-hidden="true" /></span>
+				<span class="amount">
+					<span class="amount-count" class:pending={loading} aria-hidden={loading}>
+						{track.covered}<span class="amount-scale"> / {track.skills.length}</span>
+					</span>
+					<ArrowDownRight size={14} aria-hidden="true" />
+				</span>
 				<span class="rail" style:--cells={track.skills.length} aria-hidden="true">
 					{#each track.skills as skill (skill.id)}
-						<span class="cell" data-stage={skill.stage}></span>
+						<span class="cell" data-stage={loading ? 'unstarted' : skill.stage}></span>
 					{/each}
 				</span>
 			</a>
@@ -58,8 +67,11 @@
 		letter-spacing: -.045em;
 		white-space: nowrap;
 	}
-	.total span { font-size: .41em; font-weight: 510; color: var(--hero-muted); letter-spacing: -.025em; }
-	.solved { margin-top: .32rem; font-size: .97rem; font-weight: 630; }
+	.total-scale { font-size: .41em; font-weight: 510; color: var(--hero-muted); letter-spacing: -.025em; }
+	.total-count, .amount-count { position: relative; }
+	.pending, .pending .amount-scale { color: transparent; }
+	.pending::after { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; translate: 0 -50%; block-size: .68em; border-radius: .12em; background: var(--soft); }
+	.solved { display: flex; align-items: center; min-block-size: 1.5rem; margin-top: .32rem; font-size: .97rem; font-weight: 630; }
 	.rule { margin-top: .36rem; font-size: .88rem; line-height: 1.35; color: var(--hero-muted); }
 	.map { display: grid; align-content: center; min-width: 0; }
 	.track {
@@ -88,7 +100,7 @@
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
-	.amount span, .amount :global(svg) { color: var(--muted); }
+	.amount-scale, .amount :global(svg) { color: var(--muted); }
 	.rail {
 		display: grid;
 		grid-template-columns: repeat(var(--cells), minmax(0, 1fr));

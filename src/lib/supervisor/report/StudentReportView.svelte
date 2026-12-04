@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { invalidate } from '$app/navigation';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { activeSeconds, duration, moveDay, type StudentReport } from '#lib/supervisor/report.js';
+	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+	import { activeSeconds, duration, moveDay, type StudentIdentity, type StudentReport } from '#lib/supervisor/report.js';
 	import { count, formatDay, offsetDescription, reportUrl } from './format.js';
 	import DayActivity from './DayActivity.svelte';
 	import ActivityTrend from './ActivityTrend.svelte';
@@ -11,13 +13,76 @@
 	import ExerciseActivity from './ExerciseActivity.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
-	let { report }: { report: StudentReport } = $props();
-	const today = $derived(report.date === report.today);
-	const student = $derived(report.student);
-	const tracked = $derived(report.day.trackedDays > 0);
+	let { student, date, today, days, report }: {
+		student: StudentIdentity;
+		date: string | null;
+		today: string | null;
+		days: 7 | 28;
+		report: Promise<StudentReport | null>;
+	} = $props();
 	const root = $derived('/supervisor/' + encodeURIComponent(student.uid));
-	const rosterUrl = $derived('/supervisor' + (today ? '' : '?date=' + report.date));
+	const rosterUrl = $derived('/supervisor' + (date ? '?date=' + date : ''));
+	const metrics = ['Active time', 'Code runs', 'Submissions', 'First solves'];
+	let loaded = $state.raw<{ request: typeof report; value: StudentReport | null }>();
+	const detail = $derived(loaded?.request === report ? loaded.value : undefined);
+	$effect(() => {
+		const request = report;
+		void request.then((value) => {
+			if (request === report) loaded = { request, value };
+		});
+	});
+
+	function figures(detail: StudentReport | null | undefined) {
+		if (!detail) return ['—', '—', '—', '—'];
+		const tracked = detail.day.trackedDays > 0;
+		return [
+			tracked ? duration(activeSeconds(detail.day)) : '—',
+			tracked ? count(detail.day.counts.run) : '—',
+			count(detail.day.submissions),
+			count(detail.day.solved)
+		];
+	}
 </script>
+
+{#snippet dayPanel(detail?: StudentReport | null)}
+	{@const day = detail?.date ?? date ?? today}
+	{@const current = detail?.today ?? today}
+	{@const isToday = !day || day === current}
+	{@const values = figures(detail)}
+	<section class="day" aria-labelledby="day-title">
+		<div class="day-head">
+			<div>
+				<h2 id="day-title">{isToday ? 'Today' : formatDay(day)}</h2>
+				<p>{#if isToday && day}<time datetime={day}>{formatDay(day)}</time> · {/if}{offsetDescription(detail ? detail.offset : student.offset)}</p>
+			</div>
+			<div class="date-controls">
+				{#if day}
+					<a href={reportUrl(student.uid, moveDay(day, -1), days)} aria-label="Previous day" title="Previous day"><ChevronLeft size={18} aria-hidden="true"/></a>
+				{:else}
+					<button type="button" aria-label="Previous day" disabled><ChevronLeft size={18} aria-hidden="true"/></button>
+				{/if}
+				<form method="GET" action={root}>
+					<input type="date" aria-label="Report date" name="date" required max={current ?? undefined} value={day ?? ''}/>
+					{#if days !== 7}<input type="hidden" name="days" value={days}/>{/if}
+					<button type="submit" aria-label="Show date" title="Show date"><ArrowRight size={15} aria-hidden="true"/></button>
+				</form>
+				{#if day && current && day < current}
+					<a href={reportUrl(student.uid, moveDay(day, 1), days)} aria-label="Next day" title="Next day"><ChevronRight size={18} aria-hidden="true"/></a>
+				{:else}
+					<button type="button" aria-label="Next day" disabled><ChevronRight size={18} aria-hidden="true"/></button>
+				{/if}
+				{#if !isToday}<a class="today" href={reportUrl(student.uid,null,days)}>Today</a>{/if}
+			</div>
+		</div>
+		<dl class="key-figures">
+			{#each metrics as metric, i (metric)}
+				<div><dt>{metric}</dt><dd>
+					{#if detail === undefined}<span class="placeholder figure" aria-hidden="true"></span>{:else}{values[i]}{/if}
+				</dd></div>
+			{/each}
+		</dl>
+	</section>
+{/snippet}
 
 <div class="report-page page">
 	<header class="identity">
@@ -25,47 +90,36 @@
 		<h1>{student.name}</h1>
 		{#if student.email}<p>{student.email}</p>{/if}
 	</header>
-	<section class="day" aria-labelledby="day-title">
-		<div class="day-head">
-			<div>
-				<h2 id="day-title">{today ? 'Today' : formatDay(report.date)}</h2>
-				<p>{#if today}<time datetime={report.date}>{formatDay(report.date)}</time> · {/if}{offsetDescription(report.offset)}</p>
-			</div>
-			<div class="date-controls">
-				<a href={reportUrl(student.uid, moveDay(report.date, -1), report.days)} aria-label="Previous day" title="Previous day"><ChevronLeft size={18} aria-hidden="true"/></a>
-				<form method="GET" action={root}>
-					<input type="date" aria-label="Report date" name="date" required max={report.today} value={report.date}/>
-					{#if report.days !== 7}<input type="hidden" name="days" value={report.days}/>{/if}
-					<button type="submit" aria-label="Show date" title="Show date"><ArrowRight size={15} aria-hidden="true"/></button>
-				</form>
-				{#if report.date < report.today}
-					<a href={reportUrl(student.uid, moveDay(report.date, 1), report.days)} aria-label="Next day" title="Next day"><ChevronRight size={18} aria-hidden="true"/></a>
-				{:else}
-					<button type="button" aria-label="Next day" disabled><ChevronRight size={18} aria-hidden="true"/></button>
-				{/if}
-				{#if !today}<a class="today" href={reportUrl(student.uid,null,report.days)}>Today</a>{/if}
-			</div>
+	{@render dayPanel(detail)}
+	{#if detail === undefined}
+		<div class="signals pending">
+			<section aria-hidden="true">
+				<h2>Activity trend</h2>
+				<div class="placeholder chart-placeholder"></div>
+			</section>
+			<section aria-hidden="true">
+				<h2>Time breakdown</h2>
+				<div class="placeholder breakdown-placeholder"></div>
+			</section>
+			<div class="loading-message"><LoadingStatus label="Loading student activity" compact /></div>
 		</div>
-		<dl class="key-figures">
-			<div><dt>Active time</dt><dd>{tracked ? duration(activeSeconds(report.day)) : '—'}</dd></div>
-			<div><dt>Code runs</dt><dd>{tracked ? count(report.day.counts.run) : '—'}</dd></div>
-			<div><dt>Submissions</dt><dd>{count(report.day.submissions)}</dd></div>
-			<div><dt>First solves</dt><dd>{count(report.day.solved)}</dd></div>
-		</dl>
-	</section>
-	<div class="signals">
-		<ActivityTrend {report}/>
-		<DayActivity totals={report.day}/>
-	</div>
-	{#if report.exercises.length}
+	{:else if detail}
+		<div class="signals">
+			<ActivityTrend report={detail}/>
+			<DayActivity totals={detail.day}/>
+		</div>
+		{#if detail.exercises.length}
+			<div class="block">
+				{#key student.uid + ':' + detail.date}<ExerciseActivity exercises={detail.exercises} tracked={detail.day.trackedDays > 0}/>{/key}
+			</div>
+		{/if}
+		<div class="block"><ReportTotals report={detail}/></div>
 		<div class="block">
-			{#key student.uid + ':' + report.date}<ExerciseActivity exercises={report.exercises} {tracked}/>{/key}
+			{#key student.uid + ':' + detail.date}<EventTimeline events={detail.timeline}/>{/key}
 		</div>
+	{:else}
+		<div class="empty"><p role="alert">Could not load student activity.</p><button class="button" type="button" onclick={() => invalidate('bio:supervisor-report')}>Try again</button></div>
 	{/if}
-	<div class="block"><ReportTotals {report}/></div>
-	<div class="block">
-		{#key student.uid + ':' + report.date}<EventTimeline events={report.timeline}/>{/key}
-	</div>
 </div>
 
 <style>
@@ -92,6 +146,14 @@
 	.key-figures dt { font-size:.87rem; color:var(--muted); }
 	.key-figures dd { margin:0; font:520 clamp(1.85rem,3.5vw,2.85rem)/1 var(--display); font-variant-numeric:tabular-nums; }
 	.signals { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); align-items:start; gap:clamp(1.2rem,4vw,3.6rem); margin-top:clamp(1.4rem,3.2vw,2.25rem); }
+	.placeholder { display:block; border-radius:.32rem; background:var(--progress-track); }
+	.figure { width:3rem; height:.78em; margin-block:.11em; }
+	.pending { position:relative; }
+	.pending h2 { font-size:clamp(1.65rem,2.8vw,2.2rem); line-height:1.12; }
+	.chart-placeholder { height:9.85rem; margin-top:2.2rem; }
+	.breakdown-placeholder { height:11rem; margin-top:1rem; }
+	.loading-message { position:absolute; inset:0; display:grid; place-items:center; background:color-mix(in srgb,var(--paper) 65%,transparent); }
+	.empty { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; margin-top:1.4rem; color:var(--muted); }
 	.block { border-top:1px solid var(--line); margin-top:clamp(1rem,2.3vw,1.8rem); padding-top:clamp(1rem,2.3vw,1.6rem); }
 	@media(max-width:720px) { .signals { grid-template-columns:minmax(0,1fr); } }
 	@media(max-width:520px) {

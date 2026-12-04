@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidate } from '$app/navigation';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import { codingDifficulty } from '#lib/curriculum/difficulty.js';
@@ -13,13 +14,15 @@
   import { getProgress } from '#lib/progress/context.svelte.js';
   import type { Difficulty } from '#lib/curriculum/difficulty.js';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from './CourseWrittenExercises.svelte';
   import WorkedExample from './WorkedExample.svelte';
 
-  let { lesson, text, hasMoreText, ready }: {
+  let { lesson, text, textUnavailable = false, hasMoreText, ready }: {
     lesson: Lesson;
-    text: { id: string; title: string; detail?: string; difficulty?: Difficulty }[];
+    text?: { id: string; title: string; detail?: string; difficulty?: Difficulty }[];
+    textUnavailable?: boolean;
     hasMoreText: boolean;
     ready: boolean;
   } = $props();
@@ -46,6 +49,7 @@
     : unsolved[0] && { question: unsolved[0], href: topicProblemHref(unsolved[0].id, lesson.id) });
   const alternatives = $derived(unsolved.filter(({ id }) => id !== next?.question.id && adaptiveExercise(id)?.role !== 'transfer').slice(0, 2));
   const allSolved = $derived(practice.progressReady && !unsolved.length);
+  const hasCoding = $derived(Boolean(skill || lesson.exercises.length));
 
   function topicTitle(entry: Lesson) {
     return skillById(entry.id)?.title ?? entry.title.replace(/^Mixed practice · /, '');
@@ -74,8 +78,8 @@
 
   {#if example}<WorkedExample {example} {ready} />{/if}
 
-  <div class="practice-columns" class:single-column={(!alternatives.length && !skill) || !text.length}>
-    {#if alternatives.length || skill}
+  <div class="practice-columns" class:single-column={!hasCoding}>
+    {#if hasCoding}
       <section aria-labelledby="topic-coding-title">
         <h3 id="topic-coding-title">Coding problems</h3>
         {#if alternatives.length}
@@ -95,17 +99,32 @@
         {/if}
       </section>
     {/if}
-    {#if text.length}
-      <section aria-labelledby="topic-text-title">
-        <h3 id="topic-text-title">Text problems</h3>
-        <CourseWrittenExercises exercises={text} />
-        {#if skill && hasMoreText}
-          <a class="quiet-link" href={curriculumBankHref({ skill: skill.id, kind: 'written' })}>
-            More text problems <ArrowRight size={15} aria-hidden="true" />
-          </a>
+    <section aria-labelledby="topic-text-title">
+      <h3 id="topic-text-title">Text problems</h3>
+      <div class="text-content">
+        {#if !text}
+          <div class="text-placeholder">
+            <LoadingStatus label="Loading text problems…" compact />
+            <div class="placeholder-line" aria-hidden="true"></div>
+            <div class="placeholder-line" aria-hidden="true"></div>
+          </div>
+        {:else}
+          {#if textUnavailable}
+            <p class="text-notice">Some text problems are temporarily unavailable.
+              <button type="button" class="quiet-link" onclick={() => invalidate('bio:paper-status')}>Retry</button>
+            </p>
+          {:else if !text.length}
+            <p class="text-notice">No text problems are available for this topic.</p>
+          {/if}
+          <CourseWrittenExercises exercises={text} />
+          {#if skill && hasMoreText}
+            <a class="quiet-link" href={curriculumBankHref({ skill: skill.id, kind: 'written' })}>
+              More text problems <ArrowRight size={15} aria-hidden="true" />
+            </a>
+          {/if}
         {/if}
-      </section>
-    {/if}
+      </div>
+    </section>
   </div>
 
   {#if previous || following}
@@ -131,6 +150,11 @@
   .practice-columns > section { min-width: 0; }
   .practice-columns.single-column { grid-template-columns: minmax(0, 45rem); }
   .problem-list { border-top: 1px solid var(--line); }
+  .text-content { min-height: 9.75rem; }
+  .text-placeholder { display: grid; gap: .9rem; align-content: start; border-top: 1px solid var(--line); padding: .8rem .45rem; }
+  .placeholder-line { width: min(65%, 15rem); height: .65rem; border-radius: .25rem; background: var(--hover); }
+  .text-notice { color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  button.quiet-link { background: none; border: 0; cursor: pointer; margin-inline-start: .35rem; }
   h3 { margin-bottom: .6rem; font: 520 clamp(1.32rem, 1.12rem + .8vw, 1.7rem)/1.15 var(--display); }
   .topic-complete { margin-bottom: .15rem; color: var(--muted); line-height: 1.4; }
   .quiet-link, .adjacent a { display: inline-flex; align-items: center; gap: .42rem; min-height: 44px; color: var(--link); text-decoration: none; font-size: .9rem; font-weight: 620; }

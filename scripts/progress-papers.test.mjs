@@ -40,7 +40,9 @@ test('Progress shows marks from completed sittings and omits paper answers', {
   await batch.commit();
 
   const read = (account) => load({ locals: { user: account }, depends() {} });
-  const results = await read(user);
+  const page = read(user);
+  assert.ok(page.paperResults instanceof Promise, 'the page shell can render before paper results');
+  const results = await page.paperResults;
   assert.deepEqual(results, {
     papers: [
       { id: 'partially-marked', year: 2025, endedAt: now - 2000, score: null, maximum: 100 },
@@ -48,5 +50,5 @@ test('Progress shows marks from completed sittings and omits paper answers', {
     ],
     paperResultsUnavailable: false
   });
-  assert.deepEqual((await read({ id: randomUUID() })).papers, []);
+  assert.deepEqual((await read({ id: randomUUID() }).paperResults).papers, []);
 });

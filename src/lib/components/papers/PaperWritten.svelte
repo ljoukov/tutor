@@ -58,7 +58,7 @@
         <div class="submitted" role="group" aria-label={'Submitted answer for question ' + questionNumber + '(' + part.part + ')'}>
           {answer.trim() || 'No answer submitted.'}
         </div>
-        {#if account && answer.trim() && !lock.active}
+        {#if account && answer.trim() && lock.allowsAssistance}
           <PaperFeedback {account} {sittingId} part={part.id} />
         {/if}
       {:else}

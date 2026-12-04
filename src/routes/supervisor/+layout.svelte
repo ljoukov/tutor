@@ -9,13 +9,13 @@
 <a class="skip-link button" href="#report">Skip to report</a>
 <header>
   <div class="shell">
-    <a class="brand" href="/supervisor" aria-label="BIO supervisor home"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
+    <a class="brand" href="/supervisor" aria-label="BIO supervisor home" data-sveltekit-preload-data="tap"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
     <div class="controls">
       {#if data.user}<AccountMenu user={data.user} />{/if}
     </div>
   </div>
 </header>
-<main id="report" tabindex="-1">{@render children()}</main>
+<main id="report" tabindex="-1" data-sveltekit-preload-data="tap">{@render children()}</main>
 
 <style>
   header{border-bottom:1px solid var(--line);background:var(--panel)}

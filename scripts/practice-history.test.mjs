@@ -50,13 +50,19 @@ test('submission history mixes coding and text across stable private pages', {
   batch.set(learnerDocument(firestore, textOnly).collection('textAttempts').doc(stranger), written(oldest, 'correct'));
   await batch.commit();
 
-  function visit(id, before) {
+  function open(id, before) {
     const url = new URL('http://localhost/progress/history');
     if (before) url.searchParams.set('before', before);
     return load({ locals:{ user:id ? { id } : null }, url });
   }
 
-  await assert.rejects(visit(null), { status:401 });
+  async function visit(id, before) {
+    const page = open(id, before);
+    assert.ok(page.history instanceof Promise, 'the page shell can render before submission history');
+    return { ...await page.history, beyondLatest: page.beyondLatest };
+  }
+
+  assert.throws(() => open(null), { status:401 });
   const latest = await visit(current);
   const earlier = await visit(current, latest.older);
   const all = latest.attempts.concat(earlier.attempts);

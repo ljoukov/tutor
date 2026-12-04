@@ -25,7 +25,10 @@ test('supervisor HTML and page data require the separate verified Google session
   const get = (path, cookie = '') => send(origin + path,{redirect:'manual',headers:{cookie}});
   const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
   const learnerId = randomUUID();
-  const learner = learnerDocument(getFirestore(), learnerId);
+  const db = getFirestore();
+  t.after(() => db.terminate());
+  const learner = learnerDocument(db, learnerId);
+  await learner.set({ identity: { uid: learnerId, name: 'Sample student', lastOffsetMinutes: 0 } });
   const recordedAt = '2026-12-04T12:00:00.000Z';
   await learner.collection('attempts').doc('example').set({ attemptId: 'example', questionId: 'score-after-each-round',
     recordedAt, passed: true, passedCases: 5, totalCases: 5, utcOffsetMinutes: 0 });
@@ -52,15 +55,50 @@ test('supervisor HTML and page data require the separate verified Google session
     const response = await get('/supervisor',cookie);
     assert.equal(response.status,200);
     assert.match(response.headers.get('cache-control'),/private.*no-store/);
-    assert.match(await response.text(), /Students/);
+    assert.match(await response.text(), /Loading students/);
     const data = await get('/supervisor/__data.json',cookie);
-    assert.equal((await data.json()).type,'data');
+    const [initial, ...chunks] = (await data.text()).trim().split('\n').map(JSON.parse);
+    assert.equal(initial.type,'data');
+    assert.ok(chunks.some((chunk) => chunk.type === 'chunk' && JSON.stringify(chunk).includes(learnerId)));
     assert.equal((await get('/api/tutor',cookie)).status,404);
     assert.equal((await get('/curriculum',cookie)).status,404);
   }
   const cookie = await cookieFor(supervisors[0]);
-  const report = await get('/supervisor/' + learnerId + '?date=2026-12-04', cookie);
-  assert.equal(report.status,200);
-  assert.match(await report.text(), /href="https:\/\/bio\.eviworld\.com\/practice\/score-after-each-round" target="_blank"/);
+  const activity = learner.collection('activityDays');
+  const readActivity = activity.get;
+  const gate = Promise.withResolvers();
+  t.mock.method(Object.getPrototypeOf(activity), 'get', async function (...args) {
+    if (this.path === activity.path) await gate.promise;
+    return readActivity.apply(this, args);
+  });
+  try {
+    const report = await send(origin + '/supervisor/' + learnerId + '?date=2026-12-04&days=28', {
+      redirect: 'manual', headers: { cookie }, signal: AbortSignal.timeout(10_000)
+    });
+    assert.equal(report.status, 200);
+    assert.match(report.headers.get('cache-control'), /private.*no-store/);
+    const stream = report.body.pipeThrough(new TextDecoderStream());
+    const reader = stream.getReader();
+    let shell = '';
+    while (!shell.includes('Loading student activity')) {
+      const chunk = await reader.read();
+      assert.equal(chunk.done, false, 'expected a loading shell while the activity read is held');
+      shell += chunk.value;
+    }
+    assert.match(shell, /<h1[^>]*>Sample student<\/h1>/);
+    assert.match(shell, /name="days" value="28"/);
+    assert.doesNotMatch(shell, /score-after-each-round/);
+    gate.resolve();
+    let page = shell;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      page += chunk.value;
+    }
+    assert.match(page, /score-after-each-round/);
+  } finally {
+    gate.resolve();
+  }
+  assert.equal((await get('/supervisor/unknown-' + randomUUID(), cookie)).status, 404);
   assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);
 });

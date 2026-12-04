@@ -138,5 +138,5 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
     gates.set(text, gate);
     return () => { gates.delete(text); gate.resolve(); };
   }
-  return { browser, origin, session, posts, hold, failOnce: (text) => fail.add(text) };
+  return { browser, origin, session, posts, hold, loadModule: (path) => vite.ssrLoadModule(path), failOnce: (text) => fail.add(text) };
 }

@@ -7,6 +7,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { announceSignOut } from '#lib/auth/browser-session.js';
+  import NavigationFeedback from '#lib/components/NavigationFeedback.svelte';
   import type { LayoutProps } from './$types';
   let { children, data }: LayoutProps = $props();
   onMount(() => {
@@ -26,6 +27,7 @@
   });
 </script>
 
+<NavigationFeedback />
 {#if data.learnerShell && data.user}
   <data.learnerShell {data} user={data.user} {children} />
 {:else}

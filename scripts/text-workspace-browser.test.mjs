@@ -15,6 +15,7 @@ test('text workspaces grade revisions, recover retries and preserve private writ
     await t.test(width + 'px ' + colorScheme, async () => {
       const account = 'writer-' + width + colorScheme;
       const { context, page, visit, reload, switchAccount } = await fixture.session(account, { width, height: 850 });
+      const savedAnswer = Promise.withResolvers();
       try {
         const completeAnswer = 'After each letter the pairs are (1,1), (2,2), (1,2), (1,2), (2,2), (3,3).';
         const legacy = width === 1366 && colorScheme === 'light';
@@ -34,7 +35,10 @@ test('text workspaces grade revisions, recover retries and preserve private writ
         await context.route('**/api/text-completions*', async route => {
           const request = route.request();
           const who = request.headers()['x-bio-progress-account'];
-          if (request.method() === 'GET') return route.fulfill({ json: { completion: who === account ? completed : null } });
+          if (request.method() === 'GET') {
+            if (delayed) await savedAnswer.promise;
+            return route.fulfill({ json: { completion: who === account ? completed : null } });
+          }
           assert.equal(who, account);
           const submission = request.postDataJSON();
           posts.push(submission);
@@ -80,6 +84,17 @@ test('text workspaces grade revisions, recover retries and preserve private writ
         if (mobile) await page.getByRole('button', {name:'Write an answer'}).click();
         const answer = page.getByRole('textbox', {name:'Your answer',exact:true});
         const check = page.getByRole('button', {name:'Check answer',exact:true});
+        if (delayed) {
+          const loading = page.getByText('Loading saved answer…', {exact:true});
+          await loading.waitFor();
+          const before = await answer.boundingBox();
+          assert.ok(before && await check.isDisabled());
+          await answer.fill(firstAnswer);
+          savedAnswer.resolve();
+          await loading.waitFor({state:'hidden'});
+          assert.deepEqual(await answer.boundingBox(), before, 'the editor stays in place while its saved answer loads');
+          assert.equal(await answer.inputValue(), firstAnswer);
+        }
         if (legacy) {
           await page.getByText('Saved answer', {exact:true}).waitFor();
           assert.equal(await answer.inputValue(), firstAnswer);
@@ -183,7 +198,7 @@ test('text workspaces grade revisions, recover retries and preserve private writ
         assert.equal(await page.getByLabel('Standard input').inputValue(), '');
         await visit('/progress');
         assert.equal(await clock.count(), 0);
-      } finally { await context.close(); }
+      } finally { savedAnswer.resolve(); await context.close(); }
     });
   }
 });

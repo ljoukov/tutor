@@ -23,6 +23,44 @@ function qSummary(page, track, covered, total) {
 test('Progress rewards topic coverage and Explore carries the selected topic', { timeout: 90_000 }, async (t) => {
   const app = await startAskFixture(t);
 
+  await t.test('a slow first sync leaves the mobile dashboard and its links in place', async () => {
+    const { page, context } = await app.session('skill-progress-loading', { width: 320, height: 720 });
+    const sync = Promise.withResolvers();
+    try {
+      await context.route('**/api/progress', async (route) => {
+        await sync.promise;
+        await route.fulfill({ json: { progress: {} } });
+      });
+      await Promise.all([
+        page.waitForRequest((request) => new URL(request.url()).pathname === '/api/progress'),
+        page.goto('/progress', { waitUntil: 'domcontentloaded' })
+      ]);
+      const loading = page.getByRole('status').getByText('Loading progress…', { exact: true });
+      const topics = page.getByRole('heading', { name: 'By question', exact: true });
+      await loading.waitFor();
+      await page.getByRole('link', { name: 'Exercise history', exact: true }).waitFor();
+      const count = page.getByText('0 coding problems solved', { exact: true });
+      assert.equal(await count.count(), 0);
+      await topics.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const dashboardPositions = () => page.evaluate(() => {
+        const headings = new Set(['Progress', 'Core topics covered', 'Achievements', 'Streaks and XP', 'By question']);
+        return Object.fromEntries([...document.querySelectorAll('h1, h2')].filter((heading) => headings.has(heading.textContent.trim()))
+          .map((heading) => [heading.textContent.trim(), heading.getBoundingClientRect().top + window.scrollY]));
+      });
+      const initialPosition = await dashboardPositions();
+      sync.resolve();
+      await count.waitFor();
+      await loading.waitFor({ state: 'hidden' });
+      const finalPosition = await dashboardPositions();
+      assert.ok(Math.abs(initialPosition['By question'] - finalPosition['By question']) <= 2,
+        `Progress should stay in place after loading: ${JSON.stringify({ initialPosition, finalPosition })}`);
+    } finally {
+      sync.resolve();
+      await context.close();
+    }
+  });
+
   await t.test('an unavailable first sync does not display a zero score', async () => {
     const { page, context, visit } = await app.session('skill-progress-unavailable', { width: 320, height: 720 });
     try {

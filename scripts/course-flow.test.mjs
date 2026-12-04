@@ -58,17 +58,40 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   assert.equal(recommended.question.id,courseLessons[0].exercises[0]);
   const { textProblemsForQuestion, textProblemContext } = await load('curriculum/text-problems');
   const { load: textPage } = await vite.ssrLoadModule('/src/routes/text/[id]/+page.server.ts');
-  const parent = async () => ({ activePaper: null, paperStatusUnavailable: false });
+  const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
   for (const question of questions) {
     const followups = textProblemsForQuestion(question.id);
     for (const [index, followup] of followups.entries()) {
       const url = new URL(`/text/${followup.id}?from=practice&exercise=${question.id}`, 'http://localhost');
       const page = await textPage({ url, params: { id: followup.id }, parent });
+      const navigation = await page.textNavigation;
       assert.equal(page.textBack.href, '/practice/' + question.id);
-      assert.equal(page.textPrevious?.href, followups[index - 1] && '/text/' + followups[index - 1].id + url.search);
-      assert.equal(page.textNext?.href, followups[index + 1] && '/text/' + followups[index + 1].id + url.search);
+      assert.equal(navigation.previous?.href, followups[index - 1] && '/text/' + followups[index - 1].id + url.search);
+      assert.equal(navigation.next?.href, followups[index + 1] && '/text/' + followups[index + 1].id + url.search);
     }
   }
+  const mixedGroup = textProblemsForQuestion('sequence-digit');
+  const publicText = mixedGroup.find(({ id }) => id === 'foundation-digit-trace');
+  const guardedText = mixedGroup.find(({ id }) => /\d{4}-q/.test(id));
+  assert.ok(publicText && guardedText);
+  const activeYear = Number(/\d{4}/.exec(guardedText.id)[0]);
+  const status = Promise.withResolvers();
+  const delayedParent = async () => ({ paperStatus: status.promise });
+  const open = (id) => textPage({ url: new URL('/text/' + id + '?from=practice&exercise=sequence-digit', 'http://localhost'),
+    params: { id }, parent: delayedParent });
+  let publicPage;
+  const publicRequest = open(publicText.id).then((data) => { publicPage = data; });
+  const guardedRequest = assert.rejects(open(guardedText.id), { status: 303, location: '/curriculum/papers/sit/' + activeYear });
+  try {
+    await new Promise(setImmediate);
+    assert.equal(publicPage?.writtenSubject.id, publicText.id, 'public text renders during the paper status check');
+    assert.ok(publicPage.textNavigation instanceof Promise);
+    assert.ok(!Object.hasOwn(publicPage.writtenSubject, 'answer'));
+  } finally {
+    status.resolve({ activePaper: { id: 'test', year: activeYear, deadline: Date.now() + 60_000 }, paperStatusUnavailable: false });
+    await Promise.all([publicRequest, guardedRequest]);
+  }
+  assert.deepEqual(await publicPage.textNavigation, { previous: null, next: null });
   for (let year=2007; year<=2026; year++) {
     const exam = paperQuestions(year);
     assert.deepEqual(exam.map((q) => q.number), [1,2,3], String(year));

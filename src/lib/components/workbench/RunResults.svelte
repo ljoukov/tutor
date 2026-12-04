@@ -1,6 +1,5 @@
 <script lang="ts">
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
-  const paperLock = getPaperLock();
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question';
@@ -21,6 +20,9 @@
     onAsk: (index: number, label: string) => void;
   }
   let { results, progress, action, error, stale, stopped, ranCustom, submittedAttempt, nextStepsButton = $bindable(), onNextSteps, onAsk }: Props = $props();
+  const paperLock = getPaperLock();
+  const checkingPaper = $derived(paperLock.status === 'loading' && !paperLock.active);
+  const showAsk = $derived(paperLock.allowsAssistance || checkingPaper);
   let passed = $derived(results.filter((result) => result.status === 'passed').length);
   const labels = { passed: 'Passed', 'wrong-answer': 'Wrong output', error: 'Runtime error', timeout: 'Time limit' } as const;
   let selection = $state<{ items: PythonCaseResult[]; index: number } | null>(null);
@@ -67,12 +69,17 @@
   </div>
 {/snippet}
 
+{#snippet askButton(caseIndex: number, label: string, text: string)}
+  <button class="ask" type="button" disabled={!paperLock.allowsAssistance} title={checkingPaper ? 'Checking paper status' : undefined}
+    onclick={() => onAsk(caseIndex, label)}><MessageCircleQuestion size={15} aria-hidden="true" />{text}</button>
+{/snippet}
+
 <div class="results" aria-busy={!!progress}>
   {#if progress}
     <p class="notice" role="status"><span class="activity" aria-hidden="true"></span>{progress.phase === 'loading' ? 'Starting Python…' : `Running ${progress.done}/${progress.total} cases…`}</p>
   {:else if error}
     <div class="summary"><strong role="status" class:failure={!stopped}>{error}</strong>
-      {#if !stopped && !paperLock.active}<button class="ask" type="button" onclick={() => onAsk(-1, 'Error')}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this error</button>{/if}
+      {#if !stopped && showAsk}{@render askButton(-1, 'Error', 'Ask about this error')}{/if}
     </div>
   {:else if selected}
     <div class="summary">
@@ -84,12 +91,13 @@
         <p>{passed}/{results.length} {ranCustom ? 'custom cases' : action === 'run' ? 'examples' : 'cases'} passed{stale ? ' · Code changed since this run' : ''}</p>
       </div>
       {#if selected.status !== 'passed'}
-        {#if !paperLock.active}<button class="ask" type="button" onclick={() => onAsk(index, labels[selected.status])}><MessageCircleQuestion size={15} aria-hidden="true" />Ask about this result</button>{/if}
-      {:else if onNextSteps}
-        <button class="next-steps" type="button" aria-haspopup="dialog" bind:this={nextStepsButton} onclick={onNextSteps}>Next steps</button>
+        {#if showAsk}{@render askButton(index, labels[selected.status], 'Ask about this result')}{/if}
+      {:else if onNextSteps || (checkingPaper && submittedAttempt?.passed)}
+        <button class="next-steps" type="button" aria-haspopup="dialog" bind:this={nextStepsButton}
+          disabled={!onNextSteps} title={checkingPaper ? 'Checking paper status' : undefined} onclick={onNextSteps}>Next steps</button>
       {/if}
     </div>
-    {#if submittedAttempt && !submittedAttempt.passed && !stale && !paperLock.active}
+    {#if submittedAttempt && !submittedAttempt.passed && !stale && paperLock.allowsAssistance}
       <div class="continue"><NextExercise attempt={submittedAttempt} /></div>
     {/if}
     {#if results.length > 6}
@@ -125,6 +133,7 @@
   :global(.case-picker svg.passed) { color: var(--editor-pass); }
   .ask { border: 1px solid var(--editor-line); border-radius: .34rem; color: var(--editor-function); background: var(--editor-toolbar); padding: .35rem .5rem; font-size: .8rem; font-weight: 600; }
   .next-steps { min-height: 32px; padding: .15rem .4rem; border: 0; border-radius: .3rem; color: var(--editor-function); background: transparent; font-size: .82rem; text-decoration: underline; text-underline-offset: .2em; }
+  .ask:disabled, .next-steps:disabled { opacity: .55; cursor: wait; }
   .continue { margin-top: .5rem; }
   .continue :global(.next-exercise) { padding-inline: 0; }
   .activity { width: .7rem; aspect-ratio: 1; border: 1px solid var(--editor-line); border-block-start-color: var(--editor-focus); border-radius: 100%; animation: rotate .8s linear infinite; }
@@ -132,7 +141,7 @@
   @media (prefers-reduced-motion: reduce) { .activity { animation: none; } }
   .case-picker { display: flex; flex-wrap: wrap; gap: .25rem; margin: .65rem 0; }
   .case-picker button, select { min-height: 29px; border: 1px solid transparent; border-radius: .3rem; color: var(--editor-muted); background: transparent; padding: .25rem .45rem; font-size: .84rem; }
-  button:hover, .case-picker button[aria-pressed=true], select { color: var(--editor-ink); background: var(--editor-active); }
+  button:hover:not(:disabled), .case-picker button[aria-pressed=true], select { color: var(--editor-ink); background: var(--editor-active); }
   .case-picker button[aria-pressed=true], select { border-color: var(--editor-line); }
   select { margin: .65rem 0; max-width: 100%; }
   dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }

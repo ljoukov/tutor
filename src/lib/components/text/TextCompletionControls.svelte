@@ -4,6 +4,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import { resolve } from '$app/paths';
+  import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { progressAccountHeader } from '#lib/progress/model.js';
@@ -135,7 +136,8 @@
     <button type="button" disabled={checking || loading || !!wait || !answer.trim()} onclick={check}>
       {checking || wait === 'grading' ? 'Checking…' : pending?.answer === answer.trim() ? 'Retry check' : 'Check answer'}
     </button>
-    {#if draftStatus || (isCurrent && !grade)}<small>{draftStatus || 'Saved answer'}</small>{/if}
+    {#if loading}<LoadingStatus label="Loading saved answer…" compact />
+    {:else if draftStatus || (isCurrent && !grade)}<small>{draftStatus || 'Saved answer'}</small>{/if}
   </div>
 {/if}
 {#if message}<p role="alert" class="error">{message}</p>{/if}
@@ -157,8 +159,9 @@
 </div>
 
 <style>
-  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .75rem; margin-top:.65rem; }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .75rem; }
   button { min-height:36px; font:inherit; font-size:.88rem; font-weight:650; padding:.32rem .7rem; border:1px solid var(--editor-success); border-radius:.35rem; color:var(--editor-on-success); background:var(--editor-success); }
+  .actions button { min-inline-size:7rem; }
   button:disabled { opacity:.55; }
   small,.error { font-size:.81rem; color:var(--editor-muted); }
   .error { margin-top:.5rem; }

@@ -11,8 +11,8 @@ import { writtenPaperYear } from '#lib/tutor/written-location.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, parent }) => {
-  const status = await parent();
-  const subject = selectedWritten(params.id, status);
+  const status = writtenPaperYear(params.id) ? await (await parent()).paperStatus : undefined;
+  const subject = selectedWritten(params.id, status ?? { activePaper: null, paperStatusUnavailable: true });
   if (!subject) error(404, 'Text problem not found');
   const textContext = textProblemContext(subject);
   const topic = courseLessons.find((item) => item.id === url.searchParams.get('topic'));
@@ -39,11 +39,6 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
   const candidates = coding ? followups : subject.kind === 'paper' && part
     ? part.parts.filter((item) => item.kind === 'written').map((item) => ({ id: `paper-${part.year}-q${part.track}${item.part}`, title: `Q${part.track}(${item.part})` }))
     : !bankReturn && lesson ? writtenForLesson(lesson).map((item) => ({ id: item.id, title: item.skill })) : [];
-  const siblings = candidates.filter(({ id }) => {
-    const year = writtenPaperYear(id);
-    return !year || (!status.paperStatusUnavailable && status.activePaper?.year !== year);
-  });
-  const index = siblings.findIndex((item) => item.id === subject.id);
   const query = new URLSearchParams();
   query.set('from', coding ? 'practice' : fromPapers ? 'papers' : 'curriculum');
   if (coding) query.set('exercise', coding.id);
@@ -51,8 +46,22 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
   if (bankReturn) query.set('fromBank', bankReturn);
   const link = (item: { id: string; title: string } | undefined) => item
     ? { href: '/text/' + encodeURIComponent(item.id) + '?' + query, label: item.title } : null;
+  const nearby = (paperStatus: typeof status) => {
+    const siblings = candidates.filter(({ id }) => {
+      const year = writtenPaperYear(id);
+      return !year || (paperStatus && !paperStatus.paperStatusUnavailable && paperStatus.activePaper?.year !== year);
+    });
+    const index = siblings.findIndex((item) => item.id === subject.id);
+    return {
+      previous: index > 0 ? link(siblings[index - 1]) : null,
+      next: index >= 0 ? link(siblings[index + 1]) : null
+    };
+  };
+  const hasGuardedNeighbors = candidates.some(({ id }) => id === subject.id) &&
+    candidates.some(({ id }) => writtenPaperYear(id) !== undefined);
+  const paperStatus = status ?? (hasGuardedNeighbors ? (await parent()).paperStatus : undefined);
+  const textNavigation = paperStatus instanceof Promise ? paperStatus.then(nearby) : nearby(paperStatus);
   return { writtenSubject: studentTextProblem(subject), textContext, textBack,
-    textPrevious: index > 0 ? link(siblings[index - 1]) : null,
-    textNext: index >= 0 ? link(siblings[index + 1]) : null,
+    textNavigation,
     relatedHref: subject.relatedId ? '/text/' + encodeURIComponent(subject.relatedId) + '?' + query : null };
 };

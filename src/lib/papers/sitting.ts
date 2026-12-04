@@ -26,6 +26,11 @@ export interface ActivePaper {
 	deadline: number;
 }
 
+export interface PaperStatus {
+	activePaper: ActivePaper | null;
+	paperStatusUnavailable: boolean;
+}
+
 export function newPaperSitting(id: string, year: number, now: number): PaperSitting {
 	return { id, year, startedAt: now, deadline: now + paperDuration, finishedAt: null, answers: {}, marks: {} };
 }

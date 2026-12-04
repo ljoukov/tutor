@@ -42,6 +42,10 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
     const location = res.headers.get('location') ?? (await res.json()).location;
     assert.ok(location && new URL(location,origin).pathname === target, path + ' should lead to ' + target);
   }
+  async function readPage(response) {
+    const first = (await response.text()).split('\n', 1)[0];
+    return unflatten(JSON.parse(first).nodes.at(-1).data);
+  }
   for (const path of ['/', '/curriculum?topic=nested-input', '/curriculum/papers', '/progress', '/practice/longest-run',
     '/text/paper-2024-q1b', '/curriculum/papers/sit/2024', '/curriculum/papers/sit/2024/scheme', '/text/paper-2024-q1b/__data.json',
     '/curriculum/papers/sit/2024/__data.json', '/progress/__data.json']) await redirects(path, '/welcome');
@@ -64,8 +68,7 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
   const text = '/text/' + official;
   for (const link of [text,text+'/__data.json', '/curriculum?written='+official,
     '/curriculum/papers?written='+official, '/curriculum/papers/sit/2024/scheme']) await redirects(link,'/curriculum/papers/sit/2024',a);
-  const data = await (await call('/curriculum/papers/sit/2024/__data.json',a)).json();
-  const page = unflatten(data.nodes.at(-1).data);
+  const page = await readPage(await call('/curriculum/papers/sit/2024/__data.json',a));
   assert.equal(page.year,year);
   assert.equal(page.markScheme,undefined);
   assert.ok(!JSON.stringify(page).includes(officialScheme));
@@ -80,7 +83,7 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
   assert.equal(review.headers.get('location'),officialScheme);
   assert.equal((await call('/curriculum/papers/sit/2024/scheme?attempt='+sittingId,b)).status,403);
   assert.equal((await call('/curriculum/papers/sit/2024/scheme?attempt='+sittingId,a)).headers.get('location'),officialScheme);
-  const reopened = unflatten((await (await call(text+'/__data.json',a)).json()).nodes.at(-1).data);
+  const reopened = await readPage(await call(text+'/__data.json',a));
   assert.ok(!Object.hasOwn(reopened.writtenSubject,'answer') && !Object.hasOwn(reopened.writtenSubject,'markScheme'));
   for (const id of ['foundation-run-trace','reason-two-moves-largest-gap','2007-q1b',official]) {
     const key = selectedWritten(id,{activePaper:null,paperStatusUnavailable:false}).answer;

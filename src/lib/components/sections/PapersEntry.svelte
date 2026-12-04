@@ -12,6 +12,7 @@
 		writtenParts: Record<string, string[]>;
 	} = $props();
 	const lock = getPaperLock();
+	const statusReady = $derived(lock.status === 'ready');
 	const sitting = $derived(lock.active?.year === paper.year);
 </script>
 
@@ -19,11 +20,13 @@
 	<div class="paper-year">
 		<h2 id={`paper-title-${paper.year}`}>{paper.year}</h2>
 		<div class="documents">
-			{#if !lock.active || sitting}
-				<a class="sit" href={`/curriculum/papers/sit/${paper.year}`} aria-label={`${sitting ? 'Resume' : 'Start'} ${paper.year} timed paper`}>
-					<Timer size={16} aria-hidden="true" /> {sitting ? 'Resume paper' : 'Start paper'}
-				</a>
-			{/if}
+			<div class="sit-slot">
+				{#if statusReady && (!lock.active || sitting)}
+					<a class="sit" href={`/curriculum/papers/sit/${paper.year}`} aria-label={`${sitting ? 'Resume' : 'Start'} ${paper.year} timed paper`}>
+						<Timer size={16} aria-hidden="true" /> {sitting ? 'Resume paper' : 'Start paper'}
+					</a>
+				{/if}
+			</div>
 			<a href={paper.url} target="_blank" rel="noopener noreferrer" aria-label={`${paper.year} question paper (PDF, opens in a new tab)`}>
 				<FileText size={16} aria-hidden="true" />
 				Question paper
@@ -47,19 +50,27 @@
 					<span>{question.showTitle === false ? question.skill : question.title}</span>
 				</a>
 				{#if question.showTitle !== false}<p>{question.skill}</p>{/if}
-				{#if !sitting && writtenParts[key]?.length}
-					<details class="written-parts">
-						<summary>Text problems</summary>
-						<div class="part-links">
-							{#each writtenParts[key] as part (part)}
-								<a href={`/text/paper-${paper.year}-q${question.number}${part}?from=papers&year=${paper.year}`}
-									aria-label={`Open ${paper.year} Q${question.number}(${part})`}>Q{question.number}({part})</a>
-							{/each}
-						</div>
-					</details>
+				{#if writtenParts[key]?.length}
+					<div class="written-slot">
+						{#if statusReady && !sitting}
+							<details class="written-parts">
+								<summary>Text problems</summary>
+								<div class="part-links">
+									{#each writtenParts[key] as part (part)}
+										<a href={`/text/paper-${paper.year}-q${question.number}${part}?from=papers&year=${paper.year}`}
+											aria-label={`Open ${paper.year} Q${question.number}(${part})`}>Q{question.number}({part})</a>
+									{/each}
+								</div>
+							</details>
+						{/if}
+					</div>
 				{/if}
-				{#if !sitting && exercise}
-					<a class="practice" href={`/practice/${exercise.id}`} aria-label={`Practise this technique with ${exercise.title}`}>Practise <ChevronRight size={14} aria-hidden="true" /></a>
+				{#if exercise}
+					<div class="practice-slot">
+						{#if statusReady && !sitting}
+							<a class="practice" href={`/practice/${exercise.id}`} aria-label={`Practise this technique with ${exercise.title}`}>Practise <ChevronRight size={14} aria-hidden="true" /></a>
+						{/if}
+					</div>
 				{/if}
 			</li>
 		{/each}
@@ -107,7 +118,8 @@
 		text-underline-offset: 0.2em;
 	}
 
-	.documents .sit { padding: .3rem .55rem; margin-bottom: .1rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--ink); background: var(--panel); text-decoration: none; }
+	.sit-slot { display: flex; align-items: center; flex: none; inline-size: 7.8rem; min-block-size: 2.65rem; }
+	.documents .sit { min-block-size: 2.55rem; padding: .3rem .55rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--ink); background: var(--panel); text-decoration: none; white-space: nowrap; }
 	.documents .sit:hover { background: var(--hover); border-color: var(--accent); }
 
 	ol {
@@ -146,14 +158,16 @@
 		text-decoration: underline;
 	}
 
-	.practice { display: inline-flex; gap: .18rem; align-items: center; min-height: 36px; margin-top: auto; color: var(--link); font-size: .85rem; font-weight: 630; text-decoration: none; }
+	.practice-slot { min-block-size: 36px; margin-top: auto; }
+	.practice { display: inline-flex; gap: .18rem; align-items: center; min-height: 36px; color: var(--link); font-size: .85rem; font-weight: 630; text-decoration: none; }
 	.practice:hover { text-decoration: underline; }
-	.written-parts { margin-top: .2rem; }
+	.written-slot { min-block-size: 34px; margin-top: .2rem; }
 	.written-parts summary { display: list-item; min-height: 34px; align-content: center; cursor: pointer; color: var(--muted); font-size: .85rem; }
 	.part-links { display: flex; flex-wrap: wrap; gap: 0 .7rem; }
 	.part-links a { display: inline-flex; min-height: 38px; align-items: center; color: var(--link); font: 500 .84rem var(--mono); text-underline-offset: .2em; }
 	@media (any-pointer: coarse) { .written-parts summary, .part-links a { min-height: 44px; } }
 	@media (any-pointer: coarse) { .practice, .documents a, .question { min-height: 44px; } }
+	@media (any-pointer: coarse) { .sit-slot, .written-slot, .practice-slot { min-block-size: 44px; } }
 
 	li[data-track='1'] { --track-ink: var(--blue); }
 	li[data-track='2'] { --track-ink: var(--sage); }
@@ -190,6 +204,8 @@
 			justify-content: space-between;
 			gap: 0.15rem 1rem;
 		}
+
+		.documents { align-items: center; }
 	}
 
 	@media (max-width: 500px) {

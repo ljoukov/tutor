@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import { findQuestion } from '#lib/curriculum/index.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
 	import type { PracticeAttempt } from '#lib/progress/model.js';
@@ -13,7 +14,6 @@
 	const verdictLabels = { correct: 'Correct', partial: 'Partly correct', incorrect: 'Try again', reviewed: 'Reviewed' };
 	const latest = $derived(Object.values(practice.progress).map(({ latest }) => ({ ...latest, kind: 'code' as const }))
 		.sort((first, second) => second.recordedAt.localeCompare(first.recordedAt)));
-	const attempts = $derived(data.attempts ?? latest);
 
 	function formatDate(attempt: Pick<PracticeAttempt, 'recordedAt' | 'utcOffsetMinutes'>) {
 		const recordedAt = Date.parse(attempt.recordedAt);
@@ -28,58 +28,81 @@
 
 <div class="page history">
 	<a class="back" href={resolve('/progress')}><ArrowLeft size={16} aria-hidden="true" />Progress</a>
-	<h1>Exercise history</h1>
+	<header>
+		<h1>Exercise history</h1>
+		{#if data.beyondLatest}<a class="back" href={resolve('/progress/history')}>Latest submissions</a>{/if}
+	</header>
 
-	{#if data.attempts === null}
-		<p class="note">{attempts.length ? 'Showing the latest saved coding submission for each exercise.' : 'Submission history is unavailable right now.'}</p>
-	{/if}
+	{#snippet pendingHistory()}
+		<div class="journal-pending">
+			<div class="journal-status"><LoadingStatus label="Loading submissions…" compact /></div>
+			<ul class="journal skeleton" aria-hidden="true">
+				{#each [1, 2, 3] as row (row)}
+					<li><div class="exercise"><span></span><span></span></div></li>
+				{/each}
+			</ul>
+		</div>
+	{/snippet}
 
-	{#if attempts.length}
-		<ul class="journal" aria-label="Submissions">
-			{#each attempts as attempt (attempt.kind + '/' + attempt.attemptId)}
-				{@const question = attempt.kind === 'code' ? findQuestion(attempt.questionId) : null}
-				<li>
-					<div class="exercise">
-						<time datetime={attempt.recordedAt}>{formatDate(attempt)}</time>
-						{#if attempt.kind === 'text'}
-							{#if attempt.available}<a href={resolve('/text/[id]', { id: attempt.questionId })}>{attempt.title}</a>
-							{:else}<span>{attempt.title}</span>{/if}
-						{:else if question}
-							<a href={resolve('/practice/[id]', { id: question.id })}>{question.title}</a>
-						{:else}
-							<span>Past exercise</span>
-						{/if}
-					</div>
-					<div class="result">
-						{#if attempt.kind === 'text'}
-							<span class:accepted={attempt.verdict === 'correct'}>{verdictLabels[attempt.verdict]}</span>
-						{:else if attempt.passed}
-							<span class="accepted">Accepted</span>
-						{:else}
-							<span>{attempt.passedCases} / {attempt.totalCases} cases</span>
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{:else if data.attempts !== null}
-		<p class="note">{data.beyondLatest ? 'No older submissions.' : 'No submissions yet.'}</p>
-	{/if}
+	<div class="journal-body">
+		{#await data.history}
+			{@render pendingHistory()}
+		{:then history}
+			{@const attempts = history.attempts ?? latest}
+			{#if history.attempts === null && !attempts.length && !practice.progressReady}
+				{@render pendingHistory()}
+			{:else}
+				{#if history.attempts === null}
+					<p class="note">{attempts.length ? 'Showing the latest saved coding submission for each exercise.' : 'Submission history is unavailable right now.'}</p>
+				{/if}
 
-	{#if data.beyondLatest || data.older}
-		<nav aria-label="Submission history pages">
-			{#if data.beyondLatest}<a href={resolve('/progress/history')}>Latest submissions</a>{/if}
-			{#if data.older}
-				<a class="older" href={resolve('/progress/history') + '?before=' + encodeURIComponent(data.older)}>
-					Older submissions<ChevronRight size={16} aria-hidden="true" />
-				</a>
+				{#if attempts.length}
+					<ul class="journal" aria-label="Submissions">
+						{#each attempts as attempt (attempt.kind + '/' + attempt.attemptId)}
+							{@const question = attempt.kind === 'code' ? findQuestion(attempt.questionId) : null}
+							<li>
+								<div class="exercise">
+									<time datetime={attempt.recordedAt}>{formatDate(attempt)}</time>
+									{#if attempt.kind === 'text'}
+										{#if attempt.available}<a href={resolve('/text/[id]', { id: attempt.questionId })}>{attempt.title}</a>
+										{:else}<span>{attempt.title}</span>{/if}
+									{:else if question}
+										<a href={resolve('/practice/[id]', { id: question.id })}>{question.title}</a>
+									{:else}
+										<span>Past exercise</span>
+									{/if}
+								</div>
+								<div class="result">
+									{#if attempt.kind === 'text'}
+										<span class:accepted={attempt.verdict === 'correct'}>{verdictLabels[attempt.verdict]}</span>
+									{:else if attempt.passed}
+										<span class="accepted">Accepted</span>
+									{:else}
+										<span>{attempt.passedCases} / {attempt.totalCases} cases</span>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{:else if history.attempts !== null}
+					<p class="note">{data.beyondLatest ? 'No older submissions.' : 'No submissions yet.'}</p>
+				{/if}
 			{/if}
-		</nav>
-	{/if}
+
+			{#if history.older}
+				<nav aria-label="Submission history pages">
+					<a href={resolve('/progress/history') + '?before=' + encodeURIComponent(history.older)}>
+						Older submissions<ChevronRight size={16} aria-hidden="true" />
+					</a>
+				</nav>
+			{/if}
+		{/await}
+	</div>
 </div>
 
 <style>
-	.history { max-width: 58rem; }
+	.history { max-width: 58rem; --history-row: 4.5rem; }
+	header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; margin: .35rem 0 1.35rem; }
 	.back, nav a {
 		display: inline-flex;
 		align-items: center;
@@ -90,22 +113,28 @@
 		font-weight: 600;
 	}
 	.back:hover, nav a:hover, .exercise a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-	h1 { margin: 0.35rem 0 1.35rem; }
-	.note { color: var(--muted); }
+	.note { color: var(--muted); margin: .2rem 0 .75rem; }
+	.journal-body { min-block-size: calc(3 * var(--history-row) + 1px); }
+	.journal-pending { position: relative; }
+	.journal-status { position: absolute; inset: 0 0 auto auto; display: grid; place-items: center; min-block-size: var(--history-row); }
 	.journal { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
 	.journal li {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.85rem;
+		min-block-size: var(--history-row);
 		padding: 0.85rem 0;
 		border-top: 1px solid var(--line);
 	}
+	.skeleton .exercise { gap: .45rem; }
+	.skeleton span { display: block; border-radius: .25rem; block-size: .65rem; inline-size: min(30%, 7rem); background: var(--soft); }
+	.skeleton span:last-child { block-size: .92rem; inline-size: min(43%, 12rem); }
 	.exercise { display: grid; gap: 0.22rem; min-width: 0; }
 	.exercise a, .exercise span { font-weight: 650; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 	.exercise a { width: fit-content; }
 	time, .result { font-size: 0.87rem; color: var(--muted); }
 	.accepted { color: var(--sage); font-weight: 650; }
-	nav { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; margin-top: 1rem; }
-	.older { margin-inline-start: auto; }
+	nav { display: flex; justify-content: end; margin-top: 1rem; }
+	@media (max-width: 27rem) { .skeleton li:first-child span { max-inline-size: 40%; } }
 </style>

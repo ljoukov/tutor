@@ -53,7 +53,11 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(row.activeSeconds,180);
   assert.equal(row.solved,1);
   assert.equal(roster.find((s) => s.uid===other.uid).tracked,false);
-  const result=await supervisorReport(student.uid,null,7,now);
+  const detail=await supervisorReport(student.uid,null,7,now);
+  assert.equal(detail.student.uid, student.uid);
+  assert.equal(detail.today, date);
+  assert.ok(detail.report instanceof Promise);
+  const result=await detail.report;
   assert.equal(result.date,date);
   assert.equal(result.day.solved,1);
   assert.equal(result.day.accepted,1);
@@ -68,13 +72,17 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(onPageSeconds(result.day),210);
   assert.equal(result.day.edits,21);
   assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',180,2]]);
+  const { render } = await server.ssrLoadModule('svelte/server');
+  const { default: ExerciseActivity } = await server.ssrLoadModule('/src/lib/supervisor/report/ExerciseActivity.svelte');
+  assert.match(render(ExerciseActivity, { props: { exercises: result.exercises, tracked: true } }).body,
+    /href="https:\/\/bio\.eviworld\.com\/practice\/longest-run" target="_blank"/);
   assert.equal(result.timeline.find((e) => e.id==='reason').detail,'Checked a reference');
   const answer = result.timeline.find((e) => e.id==='response');
   assert.equal(answer.label,'Edited an answer');
   assert.equal(answer.subject,'2024 paper');
   assert.equal(answer.detail,'2 edits');
   assert.equal(result.trend.length,7);
-  const old=await supervisorReport(student.uid,'2026-05-04',28,now);
+  const old=await (await supervisorReport(student.uid,'2026-05-04',28,now)).report;
   assert.equal(old.day.trackedDays,0);
   assert.equal(old.day.solved,0);
   assert.equal(old.trend.length,28);

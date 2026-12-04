@@ -3,11 +3,9 @@ import { paperQuestions } from '#lib/server/paper-questions.js';
 import type { PaperSitting } from '#lib/papers/sitting.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, depends }) => {
-	depends('bio:paper-status');
-	if (!locals.user || !isFirestoreConfigured()) return { papers: [], paperResultsUnavailable: false };
+async function readPaperResults(learnerId: string) {
 	try {
-		const sittings = await learnerDocument(getFirestore(), locals.user.id).collection('paperSittings')
+		const sittings = await learnerDocument(getFirestore(), learnerId).collection('paperSittings')
 			.orderBy('startedAt', 'desc').limit(4).select('year', 'deadline', 'finishedAt', 'marks').get();
 		const now = Date.now();
 		const papers = sittings.docs.flatMap((doc) => {
@@ -32,4 +30,13 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 	} catch {
 		return { papers: [], paperResultsUnavailable: true };
 	}
+}
+
+export const load: PageServerLoad = ({ locals, depends }) => {
+	depends('bio:paper-status');
+	return {
+		paperResults: locals.user && isFirestoreConfigured()
+			? readPaperResults(locals.user.id)
+			: { papers: [], paperResultsUnavailable: false }
+	};
 };

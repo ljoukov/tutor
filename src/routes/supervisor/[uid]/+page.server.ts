@@ -3,9 +3,11 @@ import { supervisorDate } from '#lib/server/supervisor-page.js';
 import { supervisorReport } from '#lib/server/supervisor-reports.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url, params }) => {
+export const load: PageServerLoad = async ({ locals, url, params, depends }) => {
   const date = supervisorDate(locals.user, url);
-  const report = await supervisorReport(params.uid, date, url.searchParams.get('days') === '28' ? 28 : 7);
-  if (!report) error(404, 'Student not found');
-  return { report };
+  const days: 7 | 28 = url.searchParams.get('days') === '28' ? 28 : 7;
+  depends('bio:supervisor-report');
+  const detail = await supervisorReport(params.uid, date, days);
+  if (!detail) error(404, 'Student not found');
+  return { student: detail.student, today: detail.today, date, days, report: detail.report.catch(() => null) };
 };

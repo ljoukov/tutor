@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { tick } from 'svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Search from '@lucide/svelte/icons/search';
+	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import PapersEntry from '#lib/components/sections/PapersEntry.svelte';
 	import { papers } from '#lib/curriculum/papers.js';
@@ -38,7 +39,19 @@
 </svelte:head>
 
 <div class="page paper-archive">
-	<a class="back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Practice</a>
+	<div class="archive-top">
+		<a class="back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Practice</a>
+		<div class="archive-status">
+			{#if lock.status === 'loading'}
+				<LoadingStatus label="Checking paper status…" compact />
+			{:else if lock.status === 'unavailable'}
+				<span role="status">Paper status unavailable</span>
+				<button class="retry" type="button" onclick={() => invalidate('bio:paper-status')}>Retry</button>
+			{:else if lock.active}
+				<a class="resume" href={`/curriculum/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper <ArrowRight size={16} aria-hidden="true" /></a>
+			{/if}
+		</div>
+	</div>
 	<header>
 		<div>
 			<h1>Paper practice</h1>
@@ -55,10 +68,6 @@
 			</select>
 		</div>
 	</header>
-	{#if lock.active}
-		<p class="resume"><a class="button" href={`/curriculum/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper <ArrowRight size={16} aria-hidden="true" /></a></p>
-	{/if}
-
 	{#if visible.length}
 		<div class="papers">
 			{#each visible as paper (paper.year)}
@@ -71,11 +80,13 @@
 </div>
 
 <style>
-	.back { display:inline-flex; align-items:center; gap:.4rem; min-height:44px; margin-bottom:.15rem; color:var(--link); font-size:.9rem; text-decoration:none; }
-	.back:hover { text-decoration:underline; }
+	.archive-top { display:flex; align-items:center; justify-content:space-between; gap:.6rem; min-height:44px; margin-bottom:.15rem; }
+	.archive-status { display:flex; align-items:center; justify-content:flex-end; gap:.45rem; min-width:0; color:var(--muted); font-size:.85rem; }
+	.back,.resume { display:inline-flex; align-items:center; gap:.4rem; min-height:44px; color:var(--link); font-size:.9rem; text-decoration:none; }
+	.back:hover,.resume:hover,.retry:hover { text-decoration:underline; }
+	.retry { min-height:44px; padding-inline:.2rem; border:0; background:none; color:var(--link); }
 	header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .85rem 1.2rem; padding-block-end: 1rem; }
 	header p { color: var(--muted); margin-top: .42rem; font-size: .94rem; }
-	.resume { margin-bottom: .75rem; }
 	.tools { display: flex; gap: .45rem; max-width: 100%; }
 	.tools label { position: relative; min-width: 0; }
 	.tools label :global(svg) { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Clock3 from '@lucide/svelte/icons/clock-3';
 	import { PaperSession } from '#lib/papers/session.svelte.ts';
 	import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import type { PaperQuestion } from '#lib/papers/sitting.ts';
 	import PaperAnswers from './PaperAnswers.svelte';
 
@@ -15,6 +16,8 @@
 	} = $props();
 	const session = untrack(() => new PaperSession(year, account));
 	const lock = getPaperLock();
+	let opening = $state(false);
+	let checkingStatus = $state(false);
 	let confirming = $state(false);
 	let cancel = $state<HTMLButtonElement>();
 	const sitting = $derived(session.sitting);
@@ -28,7 +31,7 @@
 
 	onMount(() => {
 		const current = session;
-		void current.open(page.url.searchParams.get('attempt'));
+		void open();
 		const timer = setInterval(() => current.tick(), 500);
 		const hidden = () => { if (document.visibilityState === 'hidden') current.leave(); else { current.tick(); void current.refresh(); } };
 		const stored = (e: StorageEvent) => { if (!account && e.key?.startsWith('bio:paper:guest:')) void current.refresh(); };
@@ -47,7 +50,20 @@
 		};
 	});
 
+	async function open() {
+		if (opening) return;
+		opening = true;
+		try { await session.open(page.url.searchParams.get('attempt')); }
+		finally { opening = false; }
+	}
+	async function retryStatus() {
+		if (checkingStatus) return;
+		checkingStatus = true;
+		try { await invalidate('bio:paper-status'); }
+		finally { checkingStatus = false; }
+	}
 	async function start() {
+		if (lock.status !== 'ready') return;
 		await session.start();
 		if (!session.sitting || session.sitting.finishedAt) return;
 		const url = new URL((page.shallow?.url ?? page.url).href);
@@ -67,39 +83,54 @@
 	}
 </script>
 
-<div class="paper-shell" class:working={!!sitting && !sitting.finishedAt}>
-	{#if !sitting || sitting.finishedAt}<a class="back" href={`/curriculum/papers#paper-${year}`}><ArrowLeft size={16} />Papers</a>{/if}
-	<header class:timed={sitting && !sitting.finishedAt}>
+<div class="paper-shell">
+	<header>
 		<div class="paper-title">
-			{#if sitting && !sitting.finishedAt}<a class="back" href={`/curriculum/papers#paper-${year}`} aria-label="Back to papers"><ArrowLeft size={18} /></a>{/if}
-			<div>{#if !sitting || sitting.finishedAt}<p class="eyebrow">Round One</p>{/if}<h1>{year} paper</h1></div>
+			<a class="back" href={`/curriculum/papers#paper-${year}`} aria-label="Back to papers"><ArrowLeft size={18} aria-hidden="true" /></a>
+			<h1>{year} paper</h1>
 		</div>
-		{#if sitting && !sitting.finishedAt}
-			<div class="tools">
-				<span class="timer" role="timer" aria-label="Time remaining"><Clock3 size={17} />{clock}</span>
+		<div class="tools">
+			{#if session.ready && sitting && !sitting.finishedAt}
+				<span class="timer" role="timer" aria-label="Time remaining"><Clock3 size={17} aria-hidden="true" />{clock}</span>
 				<button class="primary" disabled={session.busy} onclick={() => { confirming = true; requestAnimationFrame(() => cancel?.focus()); }}>Hand in</button>
-			</div>
-		{/if}
+			{:else}
+				<a class="source" href={paperUrl} target="_blank" rel="noopener noreferrer">Question paper <ArrowUpRight size={15} aria-hidden="true" /></a>
+			{/if}
+		</div>
 	</header>
 
-	{#if session.message}
+	{#if session.ready && session.message}
 		<div class="notice" role="status">{session.message}
-			{#if !session.ready}<button class="quiet" onclick={() => session.open(page.url.searchParams.get('attempt'))}>Retry</button>
-			{:else if session.retryFinish}<button class="quiet" onclick={() => session.handIn()}>Retry hand-in</button>
+			{#if session.retryFinish}<button class="quiet" onclick={() => session.handIn()}>Retry hand-in</button>
 			{:else if sitting}<button class="quiet" onclick={() => session.flush()}>Retry save</button>{/if}
 		</div>
 	{/if}
 
 	{#if !session.ready}
-		{#if !session.message}<p role="status">Opening paper…</p>{/if}
+		<div class="opening">
+			{#if opening || !session.message}
+				<LoadingStatus label="Opening paper…" />
+			{:else}
+				<p role="status">{session.message}</p>
+				<button class="quiet" onclick={open}>Retry</button>
+			{/if}
+		</div>
 	{:else if !sitting}
 		<div class="start">
 			<p class="facts">3 questions <span>·</span> 3 hours <span>·</span> {maximum} marks</p>
 			<p>The timer runs until you hand in or the three hours are up. You can use Python and the question paper during the sitting. Ask and marking open after hand-in.</p>
-			{#if lock.active && lock.active.year !== year}
-				<a class="primary" href={`/curriculum/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper</a>
-			{:else}<button class="primary" disabled={session.busy} onclick={start}>{session.busy ? 'Starting…' : 'Start paper'}</button>{/if}
-			<a class="source" href={paperUrl} target="_blank" rel="noopener noreferrer">Question paper <ArrowUpRight size={15} /></a>
+			<div class="start-action">
+				{#if lock.active && lock.active.year !== year}
+					<a class="primary" href={`/curriculum/papers/sit/${lock.active.year}`}>Resume {lock.active.year} paper</a>
+				{:else if lock.status === 'ready'}
+					<button class="primary" disabled={session.busy} onclick={start}>{session.busy ? 'Starting…' : 'Start paper'}</button>
+				{:else if lock.status === 'loading' || checkingStatus}
+					<LoadingStatus label="Checking paper status…" compact />
+				{:else}
+					<p role="status">Paper status is temporarily unavailable.</p>
+					<button class="quiet" onclick={retryStatus}>Retry</button>
+				{/if}
+			</div>
 		</div>
 	{:else}
 		{#if confirming && !sitting.finishedAt}
@@ -142,33 +173,37 @@
 		<PaperAnswers {questions} sittingId={sitting.id} answers={sitting.answers} readonly={!!sitting.finishedAt} onchange={(key,value) => session.answer(key,value)} />
 		<footer>
 			{#if account && session.syncing}<span role="status">Saving…</span>{/if}
-			{#if sitting.finishedAt}<button class="quiet" disabled={session.busy} onclick={start}>Start another sitting</button>{/if}
+			{#if sitting.finishedAt}
+				{#if lock.status === 'ready'}<button class="quiet" disabled={session.busy} onclick={start}>Start another sitting</button>
+				{:else if lock.status === 'loading' || checkingStatus}<LoadingStatus label="Checking paper status…" compact />
+				{:else}<button class="quiet" onclick={retryStatus}>Retry paper status</button>{/if}
+			{/if}
 		</footer>
 	{/if}
 </div>
 
 <style>
-	.paper-shell { width:min(1180px,calc(100% - clamp(1.5rem,7vw,6rem))); margin:1.8rem auto 3rem; }
-	.paper-shell.working {width:calc(100% - clamp(1.25rem,3vw,3rem));margin-top:0;}
+	.paper-shell { width:min(100rem,calc(100% - clamp(1.25rem,3vw,3rem))); margin:0 auto 3rem; }
 	.paper-title {display:flex;align-items:center;gap:.45rem;}
-	.paper-title .back {width:36px;justify-content:center;}
+	.paper-title .back {flex:none;width:44px;justify-content:center;}
 	.back,.source { display:inline-flex; align-items:center; gap:.38rem; min-height:40px; color:var(--link); font-size:.91rem; font-weight:610; text-decoration:none; }
 	.back:hover,.source:hover { text-decoration:underline; }
 	header,.tools,.review-top,.review-end,.confirm,footer { display:flex; align-items:center; gap:.8rem; }
-	header,.review-top { justify-content:space-between; flex-wrap:wrap; }
-	header { padding:.8rem 0 1.15rem; border-bottom:1px solid var(--line); }
-	.timed {position:sticky;top:52px;z-index:2;background:var(--paper);padding-block:.55rem;}
-	.timed h1 {font-size:clamp(1.375rem,1.1rem + 1.1vw,1.875rem);}
+	.review-top { justify-content:space-between; flex-wrap:wrap; }
+	header { position:sticky; inset-block-start:var(--app-header-height, 69px); z-index:2; background:var(--paper); padding-block:.55rem; border-bottom:1px solid var(--line); justify-content:space-between; }
+	.tools { justify-content:flex-end; min-block-size:44px; white-space:nowrap; }
 	.eyebrow { margin:0 0 .3rem; color:var(--muted); font:.74rem var(--mono); letter-spacing:.08em; text-transform:uppercase; }
 	h1,h2 { margin:0; font-family:'Newsreader Variable',serif; font-weight:520; line-height:1.08; }
-	h1 {font-size:var(--page-title);}
+	h1 {font-size:clamp(1.375rem,1.1rem + 1.1vw,1.875rem);}
 	h2 {font-size:var(--section-title);}
 	.timer { font: .95rem var(--mono); display:inline-flex; align-items:center; gap:.5rem; white-space:nowrap; }
+	.opening { min-block-size:clamp(11rem,27svh,17rem); margin-block-start:.65rem; padding:1rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.65rem; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:.55rem; }
+	.opening p { margin:0; color:var(--muted); }
 	.start { max-width:40rem; padding:clamp(1.6rem,5vw,3.5rem) 0; }
+	.start-action { min-block-size:44px; display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
 	.start p,.review p,.confirm p { color:var(--muted); line-height:1.6; }
 	.start .facts { color:var(--ink); font-weight:620; }
 	.facts span {padding-inline:.2rem;color:var(--muted);}
-	.start .primary {margin-right:1rem;}
 	.primary,.quiet { min-height:42px; padding:.55rem .85rem; border-radius:.4rem; font:inherit; font-weight:620; text-decoration:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
 	.primary { background:var(--accent); color:var(--on-accent); border:1px solid transparent; }
 	.quiet { color:var(--ink); border:1px solid var(--line); background:var(--panel); }
@@ -192,5 +227,6 @@
 	.review-end {margin-top:1rem;}
 	.review-end span {color:var(--muted);font-size:.85rem;}
 	footer {justify-content:flex-end;min-height:45px;color:var(--muted);}
-	@media(max-width:640px){.paper-shell{margin-top:.55rem}.mark-groups{grid-template-columns:1fr}.tools{gap:.5rem}.primary,.quiet,.source,.back{min-height:44px}input{font-size:1rem;}}
+	@media(max-width:640px){.mark-groups{grid-template-columns:1fr}.tools{gap:.5rem}.primary,.quiet,.source,.back{min-height:44px}input{font-size:1rem;}}
+	@media(max-width:420px){header{display:grid;gap:.2rem}.tools{justify-content:flex-start;margin-inline-start:44px;}}
 </style>

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto, invalidate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { onMount } from 'svelte';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Search from '@lucide/svelte/icons/search';
+  import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from './CourseWrittenExercises.svelte';
   import { difficulties, type Difficulty } from '#lib/curriculum/difficulty.js';
@@ -24,7 +25,7 @@
     skillIds: string[];
   }
 
-  let { textRows }: { textRows: TextRow[] } = $props();
+  let { textRows, textUnavailable = false }: { textRows?: TextRow[]; textUnavailable?: boolean } = $props();
   const practice = getProgress();
   const pageSize = 12;
   const kinds = [['', 'Coding problems'], ['written', 'Text problems']] as const;
@@ -66,13 +67,14 @@
     Boolean(practice.progress[question.id]?.solved) === (activeStatus === 'solved')
   ) : baseCoding);
   const terms = $derived(searchTerms(query));
-  const written = $derived(textRows.filter(({ title, prompt, detail, difficulty, track, skillIds }) =>
+  const written = $derived((textRows ?? []).filter(({ title, prompt, detail, difficulty, track, skillIds }) =>
     (!activeTrack || activeTrack === track) &&
     (!activeSkill || skillIds.includes(activeSkill)) &&
     (!activeDifficulty || activeDifficulty === difficulty) &&
     (!terms.length || matchesSearch([title, prompt, detail, difficulty, ...skillIds.map((id) => skillNames.get(id))].join(' '), terms))
   ));
   const count = $derived(activeKind === 'written' ? written.length : codings.length);
+  const loadingText = $derived(activeKind === 'written' && !textRows);
   const loadingStatus = $derived(Boolean(activeStatus) && !practice.progressReady);
   const allSolved = $derived(!count && activeStatus === 'unsolved' && baseCoding.length > 0);
   const topicChoices = $derived(activeTrack
@@ -103,7 +105,7 @@
 
   function scopeExists(kind: string, track: Track, skill: string) {
     return kind === 'written'
-      ? textRows.some((row) => row.track === track && row.skillIds.includes(skill))
+      ? !textRows || textRows.some((row) => row.track === track && row.skillIds.includes(skill))
       : codingLibrary.some((row) => row.track === track && row.skillId === skill);
   }
 
@@ -185,42 +187,58 @@
   </div>
 
   <div class="results-summary">
-    <span aria-live="polite">{loadingStatus ? 'Loading progress…' : `${count} ${count === 1 ? 'problem' : 'problems'}`}</span>
+    {#if loadingText || loadingStatus}
+      <LoadingStatus label={loadingText ? 'Loading text problems…' : 'Loading progress…'} compact />
+    {:else}
+      <span aria-live="polite">{count} {count === 1 ? 'problem' : 'problems'}</span>
+    {/if}
     {#if filtered}
       <button class="quiet" type="button" disabled={!ready}
         onclick={() => applyFilters({ q: '', track: '', skill: '', difficulty: '', status: '' })}>Clear filters</button>
     {/if}
   </div>
-  {#if loadingStatus}
-    <div class="problem-list" aria-busy="true"></div>
-  {:else if !count}
-    <div class="empty">
-      <p>{allSolved ? 'You’ve solved the matching problems.' : 'No problems match your filters.'}</p>
-      {#if allSolved}
-        <button class="button" type="button" onclick={() => applyFilters({ status: 'solved' })}>Show solved problems</button>
-      {/if}
-    </div>
-  {:else if activeKind === 'written'}
-    <CourseWrittenExercises exercises={written.slice(0, pageLimit)} location={bankLocation} showTrack />
-  {:else}
-    <div class="problem-list">
-      {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, track } (question.id)}
-        <div class="library-result">
-          <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
-            {difficulty} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
-          {#if source}
-            <a class="original" href={source.url} target="_blank" rel="noreferrer"
-              aria-label={'Source for ' + question.title + ' on ' + source.platform + ' (opens in a new tab)'}>
-              {source.platform} {source.id}<ArrowUpRight size={13} aria-hidden="true" />
-            </a>
-          {/if}
-        </div>
-      {/each}
+  {#if activeKind === 'written' && textUnavailable}
+    <div class="notice" role="status">
+      <span>Some text problems are temporarily unavailable.</span>
+      <button class="quiet" type="button" onclick={() => invalidate('bio:paper-status')}>Retry</button>
     </div>
   {/if}
-  {#if !loadingStatus && count > pageLimit}
-    <button class="button more" type="button" onclick={() => applyFilters({ pages: pageLimit / pageSize + 1 }, true)}>Show more</button>
-  {/if}
+  <div class="results-body" aria-busy={loadingText || loadingStatus}>
+    {#if loadingText || loadingStatus}
+      <div class="problem-list" aria-hidden="true">
+        {#each [1, 2, 3, 4] as row (row)}
+          <div class="placeholder-row"><span></span></div>
+        {/each}
+      </div>
+    {:else if !count}
+      <div class="empty">
+        <p>{allSolved ? 'You’ve solved the matching problems.' : 'No problems match your filters.'}</p>
+        {#if allSolved}
+          <button class="button" type="button" onclick={() => applyFilters({ status: 'solved' })}>Show solved problems</button>
+        {/if}
+      </div>
+    {:else if activeKind === 'written'}
+      <CourseWrittenExercises exercises={written.slice(0, pageLimit)} location={bankLocation} showTrack />
+    {:else}
+      <div class="problem-list">
+        {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, track } (question.id)}
+          <div class="library-result">
+            <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
+              {difficulty} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
+            {#if source}
+              <a class="original" href={source.url} target="_blank" rel="noreferrer"
+                aria-label={'Source for ' + question.title + ' on ' + source.platform + ' (opens in a new tab)'}>
+                {source.platform} {source.id}<ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if !loadingText && !loadingStatus && count > pageLimit}
+      <button class="button more" type="button" onclick={() => applyFilters({ pages: pageLimit / pageSize + 1 }, true)}>Show more</button>
+    {/if}
+  </div>
 </section>
 
 <style>
@@ -242,7 +260,11 @@
   .results-summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: .5rem 1rem; color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums; }
   .quiet { min-height: 44px; border: 0; padding-inline: .2rem; background: transparent; color: var(--link); font-weight: 630; }
   .quiet:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .notice { display: flex; gap: .8rem; align-items: center; justify-content: space-between; padding: 0 .2rem; color: var(--muted); font-size: .88rem; }
+  .results-body { min-height: 14rem; }
   .problem-list { border-top: 1px solid var(--line); }
+  .placeholder-row { display: grid; align-items: center; min-height: 3.5rem; padding: 0 .45rem; border-bottom: 1px solid var(--line); }
+  .placeholder-row span { width: min(44%, 20rem); height: .65rem; border-radius: 4px; background: var(--hover); }
   .library-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); align-items: center; }
   .library-result :global(.problem) { border: 0; }
   .original { display: inline-flex; align-items: center; gap: .2rem; min-height: 44px; padding-inline: .65rem; color: var(--muted); font-size: .79rem; white-space: nowrap; text-decoration: none; }

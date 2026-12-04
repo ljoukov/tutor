@@ -20,9 +20,9 @@
   provideFocus();
   let focusHeight = $state(0);
   const ask = provideAsk();
-  const paperLock = providePaperLock(untrack(() => data.activePaper));
-  $effect(() => paperLock.bind(user.id, data.activePaper));
-  $effect(() => { if (paperLock.active) ask.hide(); });
+  const paperLock = providePaperLock(untrack(() => data.paperStatus));
+  $effect(() => paperLock.bind(user.id, data.paperStatus));
+  $effect(() => { if (!paperLock.allowsAssistance) ask.hide(); });
   provideWorkspaceCommands();
   onMount(() => {
     practice.setAccount(user.id);
@@ -39,20 +39,22 @@
 </svelte:head>
 
 <ActivityTracker account={user.id} />
-<div class="app" class:workspace={page.url.pathname.startsWith('/practice/') || page.url.pathname.startsWith('/text/')} style:--focus-extra={focusHeight + 'px'}>
+<div class="app" class:workspace={page.url.pathname.startsWith('/practice/') || page.url.pathname.startsWith('/text/')}
+  class:timed={page.route.id === '/curriculum/papers/sit/[year]'} style:--focus-extra={focusHeight + 'px'}>
   <AppHeader {user} />
   <PracticeFocus bind:height={focusHeight} />
-  <div class="page-shell" class:open={ask.open && !paperLock.active}>
+  <div class="page-shell" class:open={ask.open && paperLock.allowsAssistance}>
     <main id="main-content" tabindex="-1">
       {@render children()}
     </main>
-    {#if !paperLock.active}{#key user.id}<AskSurface />{/key}{/if}
+    {#if paperLock.allowsAssistance}{#key user.id}<AskSurface />{/key}{/if}
   </div>
 </div>
 
 <style>
   .app { --ask-width: 328px; --app-header-height: calc(69px + var(--focus-extra, 0px)); }
   .app.workspace { --app-header-height: calc(48px + var(--focus-extra, 0px)); }
+  .app.timed { --app-header-height: calc(52px + var(--focus-extra, 0px)); }
   main { min-width: 0; }
   .workspace main { min-height: calc(100dvh - var(--app-header-height)); }
   @media (min-width: 1180px) { .page-shell.open { padding-inline-end: var(--ask-width); } }

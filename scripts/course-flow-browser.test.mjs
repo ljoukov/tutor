@@ -79,8 +79,8 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       const page = await context.newPage();
       await page.goto('/');
       await page.getByRole('link', { name: 'Start practice' }).click();
-      await page.getByRole('heading', { name: 'Next ticket' }).waitFor();
-      assert.match(page.url(), /\/practice\/next-ticket/);
+      await page.waitForURL((url) => url.pathname === '/practice/next-ticket');
+      await page.getByRole('heading', { name: 'Next ticket', level: 1 }).waitFor();
       assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
       await page.goto('/');
       const destinations = page.getByRole('navigation', { name: 'Practice destinations' });
@@ -387,5 +387,58 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await page.getByText('Time is up', { exact: true }).waitFor();
       assert.equal(await editor(page).count(), 0);
     } finally { await Promise.all([context.close(), otherDevice.close()]); }
+  });
+  await t.test('a slow paper reopen keeps the header stable and offers retry', {
+    skip: !emulator && 'Run against the local Firestore emulator to create a timed paper.'
+  }, async () => {
+    const account = 'paper-open-' + randomUUID();
+    const year = 2024;
+    const attempt = randomUUID();
+    const context = await browser.newContext({ baseURL: origin, ...phone });
+    const release = Promise.withResolvers();
+    try {
+      await addAccount(context, account);
+      const started = await context.request.post('/api/papers/sitting', {
+        headers: { origin, 'x-paper-account': account }, data: { action: 'start', id: attempt, year }
+      });
+      assert.equal(started.status(), 200);
+      const page = await context.newPage();
+      let attempts = 0;
+      await page.route('**/api/papers/sitting?*', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.searchParams.get('id') === attempt && ++attempts === 1) {
+          await release.promise;
+          await route.fulfill({ status: 503, json: { message: 'Could not open this paper. Try again.' } });
+        } else {
+          await route.continue();
+        }
+      });
+      await page.goto('/curriculum/papers/sit/' + year + '?attempt=' + attempt, { waitUntil: 'domcontentloaded' });
+      await page.getByText('Opening paper…', { exact: true }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const title = page.getByRole('heading', { name: year + ' paper', exact: true });
+      const pendingTitle = await title.boundingBox();
+      assert.ok(pendingTitle);
+      await page.getByRole('link', { name: 'Question paper', exact: true }).waitFor();
+      assert.equal(await page.getByRole('timer').count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Start paper', exact: true }).count(), 0);
+      assert.equal(await editor(page).count(), 0);
+      assert.equal(await page.getByRole('link', { name: 'Official mark scheme', exact: true }).count(), 0);
+
+      release.resolve();
+      await page.getByText('Could not open this paper. Try again.', { exact: true }).waitFor();
+      assert.deepEqual(await title.boundingBox(), pendingTitle);
+      await page.getByRole('button', { name: 'Retry', exact: true }).click();
+      await editor(page).waitFor();
+      await page.getByRole('timer').waitFor();
+      const readyTitle = await title.boundingBox();
+      assert.ok(readyTitle);
+      assert.ok(Math.abs(readyTitle.y - pendingTitle.y) <= 1, 'the heading keeps its vertical position');
+      assert.ok(Math.abs(readyTitle.x - pendingTitle.x) <= 1, 'the heading keeps its horizontal position');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    } finally {
+      release.resolve();
+      await context.close();
+    }
   });
 });

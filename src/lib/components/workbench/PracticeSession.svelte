@@ -38,8 +38,10 @@
   const ask = getAsk();
   const practice = getProgress();
   const paperLock = getPaperLock();
-  const availableText = $derived(paperLock.active
-    ? relatedText.filter((item) => writtenPaperYear(item.id) !== paperLock.active?.year) : relatedText);
+  const availableText = $derived(relatedText.filter(({ id }) => {
+    const year = writtenPaperYear(id);
+    return year === undefined || (paperLock.status === 'ready' && year !== paperLock.active?.year);
+  }));
   const commands = getWorkspaceCommands();
   const runner = new PythonRunner();
 
@@ -50,9 +52,10 @@
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
   let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
+  let celebrateOnSubmit = $state(false);
   let solveDialog: ReturnType<typeof SolveCelebration>;
   let nextStepsButton = $state<HTMLButtonElement>();
-  const accepted = $derived(submittedAttempt?.passed && !paperLock.active ? submittedAttempt : null);
+  const accepted = $derived(submittedAttempt?.passed && paperLock.allowsAssistance ? submittedAttempt : null);
   let action = $state<Action>('run');
   let progress = $state<PythonProgress | null>(null);
   let error = $state('');
@@ -151,6 +154,7 @@
     return stale ? `The code has changed since this run.\n${status}` : status;
   }
   function askAboutResult(index: number, label: string) {
+    if (!paperLock.allowsAssistance) return;
     markAssisted();
     ask.aboutRun({
       label: index < 0 ? 'Python could not start' : `${caseLabel(index)} · ${label}`,
@@ -214,6 +218,7 @@
         const passedCases = finished.filter((item) => item.status === 'passed').length;
         onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length,
           ...(assessment && { assessment: { mode: assessment, assistance: submittedAssistance } }) });
+        celebrateOnSubmit = paperLock.allowsAssistance;
         submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
       }
     } catch (cause) {
@@ -289,7 +294,7 @@
   </section>
 </div>
 
-<SolveCelebration bind:this={solveDialog} attempt={accepted} relatedText={availableText} autoOpen={!stale}
+<SolveCelebration bind:this={solveDialog} attempt={accepted} relatedText={availableText} autoOpen={celebrateOnSubmit && !stale}
   onClose={() => nextStepsButton?.focus({ preventScroll: true })} />
 
 <style>

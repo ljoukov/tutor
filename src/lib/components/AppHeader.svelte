@@ -6,6 +6,7 @@
   import ChartNoAxesColumnIncreasing from '@lucide/svelte/icons/chart-no-axes-column-increasing';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CodeXml from '@lucide/svelte/icons/code-xml';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
   import HeaderProgress from '#lib/components/HeaderProgress.svelte';
@@ -25,7 +26,7 @@
   const commands = getWorkspaceCommands();
   const paperLock = getPaperLock();
   const practiceId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : null);
-  const inSitting = $derived(!!paperLock.active && page.url.pathname === `/curriculum/papers/sit/${paperLock.active.year}`);
+  const inSitting = $derived(page.route.id === '/curriculum/papers/sit/[year]');
   const written = $derived(page.data.writtenSubject);
   const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
   const workspace = $derived(!!(practiceId || textBack));
@@ -78,7 +79,7 @@
             {/each}
           </nav>
           <div class="menu-progress"><HeaderProgress /></div>
-          {#if !paperLock.active}<div class="practice-actions"><FocusMenu /></div>{/if}
+          {#if paperLock.allowsAssistance}<div class="practice-actions"><FocusMenu /></div>{/if}
         </div>
       </details>
       {#if practiceId}<PracticeToolbar questionId={practiceId} />
@@ -105,12 +106,22 @@
           <a class="ask" href={`/curriculum/papers/sit/${paperLock.active.year}`}>Resume paper</a>
         {/if}
       {:else}
-      <button type="button" class="ask" aria-label="Ask" aria-expanded={ask.open} aria-controls="bio-ask" onclick={() => ask.open ? ask.hide() : ask.show()}>
-        <MessageCircle size={16} strokeWidth={1.8} aria-hidden="true" /><span>Ask</span>
-      </button>
+        {@const waiting = paperLock.status === 'loading'}
+        <button type="button" class="ask" disabled={!paperLock.allowsAssistance} aria-busy={waiting}
+          aria-label={paperLock.allowsAssistance ? 'Ask' : waiting ? 'Checking paper status' : 'Paper status unavailable'}
+          title={paperLock.status === 'unavailable' ? 'Paper status unavailable' : undefined}
+          aria-expanded={ask.open} aria-controls={paperLock.allowsAssistance ? 'bio-ask' : undefined}
+          onclick={() => { if (paperLock.allowsAssistance) ask.open ? ask.hide() : ask.show(); }}>
+          {#if waiting}
+            <LoaderCircle size={16} class="status-spin" aria-hidden="true" />
+          {:else}
+            <MessageCircle size={16} strokeWidth={1.8} aria-hidden="true" />
+          {/if}
+          <span>Ask</span>
+        </button>
       {/if}
       <AccountMenu {user}>
-        {#if !paperLock.active && !workspace}<FocusMenu />{/if}
+        {#if paperLock.allowsAssistance && !workspace}<FocusMenu />{/if}
       </AccountMenu>
     </div>
   </div>
@@ -143,6 +154,10 @@
   .ask { min-height: 34px; padding-inline: .65rem; border: 1px solid var(--line); border-radius: .42rem; background: transparent; color: var(--sage); }
   .workspace .ask { color: var(--editor-pass); border-color: var(--editor-line); }
   .ask:hover, .ask[aria-expanded='true'] { background: var(--sage-soft); }
+  .ask:disabled { color: var(--muted); cursor: default; background: transparent; }
+  .ask :global(.status-spin) { animation: paper-status-spin .85s linear infinite; }
+  @keyframes paper-status-spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .ask :global(.status-spin) { animation: none; } }
   .site-menu { position: relative; flex: none; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }

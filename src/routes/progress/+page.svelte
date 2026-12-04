@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import History from '@lucide/svelte/icons/history';
+	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressAchievements from '#lib/components/sections/ProgressAchievements.svelte';
 	import ProgressOverview from '#lib/components/sections/ProgressOverview.svelte';
@@ -16,6 +17,7 @@
 	const paperLock = getPaperLock();
 	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 	const overview = $derived(progressOverview(practice.progress, practice.now));
+	const loading = $derived(!practice.progressReady);
 	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && Object.keys(practice.progress).length === 0);
 
 	function paperHref(year: number, attempt: string) {
@@ -41,18 +43,16 @@
 			<h2 id="sitting-title">{paperLock.active.year} paper</h2>
 			<a class="button open" href={paperHref(paperLock.active.year, paperLock.active.id)}>Resume sitting <ArrowRight size={16} aria-hidden="true" /></a>
 		</section>
-	{:else if !practice.progressReady}
-		<div class="loading" role="status">Loading progress…</div>
 	{:else if offlineWithoutResults}
-		<div class="loading" role="status">Progress is temporarily unavailable.</div>
+		<div class="unavailable" role="status">Progress is temporarily unavailable.</div>
 	{:else}
 		{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
-		<ProgressOverview {overview} />
+		<ProgressOverview {overview} {loading} />
 		<div class="activity-grid">
-			<ProgressAchievements achievements={overview.achievements} />
+			<ProgressAchievements achievements={overview.achievements} {loading} />
 			<section class="activity" aria-labelledby="streaks-title">
 				<h2 id="streaks-title">Streaks and XP</h2>
-				<div class="streak-card"><PracticeActivity /></div>
+				<div class="streak-card"><PracticeActivity {loading} /></div>
 			</section>
 		</div>
 
@@ -63,30 +63,34 @@
 			</div>
 			<div class="tracks">
 				{#each overview.tracks as track (track.number)}
-					<ProgressTrack {track} />
+					<ProgressTrack {track} {loading} />
 				{/each}
 			</div>
 		</section>
 	{/if}
 
-	{#if practice.syncStatus !== 'locked' && (data.papers.length || data.paperResultsUnavailable)}
+	{#if practice.syncStatus !== 'locked'}
 		<section class="papers" aria-labelledby="paper-results-title">
 			<h2 id="paper-results-title">Timed papers</h2>
-			{#if data.papers.length}
-				<ul>
-					{#each data.papers as paper (paper.id)}
-						<li>
-							<a href={paperHref(paper.year, paper.id)}>
-								<span><strong>{paper.year} paper</strong><time datetime={new Date(paper.endedAt).toISOString()}>{dates.format(paper.endedAt)}</time></span>
-								{#if paper.score === null}<span class="marking">Continue marking</span>
-								{:else}<span class="score">{paper.score}<small> / {paper.maximum}</small></span>{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="empty">Paper results are temporarily unavailable.</p>
-			{/if}
+			{#await data.paperResults}
+				<div class="paper-status"><LoadingStatus label="Loading timed papers…" compact /></div>
+			{:then { papers, paperResultsUnavailable }}
+				{#if papers.length}
+					<ul>
+						{#each papers as paper (paper.id)}
+							<li>
+								<a href={paperHref(paper.year, paper.id)}>
+									<span><strong>{paper.year} paper</strong><time datetime={new Date(paper.endedAt).toISOString()}>{dates.format(paper.endedAt)}</time></span>
+									{#if paper.score === null}<span class="marking">Continue marking</span>
+									{:else}<span class="score">{paper.score}<small> / {paper.maximum}</small></span>{/if}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="paper-status">{paperResultsUnavailable ? 'Paper results are temporarily unavailable.' : 'No timed papers yet.'}</p>
+				{/if}
+			{/await}
 		</section>
 	{/if}
 </div>
@@ -102,7 +106,7 @@
 	.open { flex: none; min-height: 44px; gap: .5rem; color: var(--on-accent); background: var(--accent); border-color: transparent; }
 	.open:hover { color: var(--on-accent); background: var(--accent-hover); border-color: transparent; text-decoration: none; }
 	.pending { color: var(--muted); font-size: .83rem; margin-bottom: .55rem; }
-	.loading { display: grid; place-items: center; min-height: 16rem; background: var(--hero); color: var(--muted); border: 1px solid var(--line); border-radius: .9rem; font-size: .88rem; }
+	.unavailable { display: grid; place-items: center; min-height: 16rem; background: var(--hero); color: var(--muted); border: 1px solid var(--line); border-radius: .9rem; font-size: .88rem; }
 	.topics { margin-top: clamp(1.55rem, 3vw, 2.3rem); }
 	.topics-heading { margin-bottom: .4rem; }
 	.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.6vw, 2rem); align-items: start; }
@@ -118,16 +122,16 @@
 	.papers, .streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
 	.papers { max-width: 34rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); }
 	.papers h2 { margin-bottom: .65rem; }
-	.papers ul { list-style: none; padding: 0; margin: .15rem 0 0; }
+	.papers ul { list-style: none; padding: 0; margin: 0; }
 	.papers li { border-top: 1px solid var(--line); }
 	.papers li a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding: .43rem 0; color: inherit; text-decoration: none; }
 	.papers li a:hover strong { text-decoration: underline; text-underline-offset: .18em; }
 	.papers strong { font-size: .9rem; font-weight: 620; }
 	.papers time { display: block; color: var(--muted); font-size: .8rem; }
 	.score { white-space: nowrap; font: 560 1.46rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
-	.score small, .marking, .empty { color: var(--muted); line-height: 1.45; }
+	.score small, .marking, .paper-status { color: var(--muted); line-height: 1.45; }
 	.score small { font-family: inherit; font-size: .82rem; font-weight: 500; }
 	.marking { font-size: .83rem; text-align: end; }
-	.empty { font-size: .9rem; padding: .58rem 0 .1rem; }
+	.paper-status { min-block-size: 49px; display: flex; align-items: center; border-top: 1px solid var(--line); padding: .43rem 0; font-size: .9rem; }
 	@media (max-width: 46rem) { .activity-grid, .tracks { grid-template-columns: minmax(0, 1fr); } }
 </style>

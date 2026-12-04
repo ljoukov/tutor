@@ -14,6 +14,7 @@
   const account = $derived(page.data.user?.id ?? null);
   const subject = $derived(page.url.pathname.startsWith('/practice/') ? page.params.id : page.data.writtenSubject?.id);
   const goal = $derived.by(() => {
+    if (!paper.allowsAssistance) return '';
     if (page.data.writtenSubject) return 'Try writing your reasoning in one sentence.';
     if (subject) {
       const previous = practice.progress[subject]?.latest;
@@ -30,11 +31,12 @@
   });
   $effect(() => {
     const id = subject;
-    const active = !!id && !paper.active && !page.url.pathname.startsWith('/curriculum/papers/sit/');
+    const active = !!id && paper.allowsAssistance && !page.url.pathname.startsWith('/curriculum/papers/sit/');
     untrack(() => focus.enter(active));
   });
   $effect(() => {
     if (!settings) return;
+    if (!paper.allowsAssistance && focus.settings) focus.settings = false;
     if (focus.settings && !settings.open) settings.showModal();
     if (!focus.settings && settings.open) settings.close();
   });
@@ -42,11 +44,11 @@
 
 <div class="strip" bind:clientHeight={height}>
   <span class="sr-only" role="status" aria-live="polite">
-    {#if focus.active && !paper.active && focus.prompt === 'return'}An optional practice check-in is available.
-    {:else if focus.active && !paper.active && focus.prompt === 'resume'}Welcome back. You can resume practice.{/if}
+    {#if focus.active && paper.allowsAssistance && focus.prompt === 'return'}An optional practice check-in is available.
+    {:else if focus.active && paper.allowsAssistance && focus.prompt === 'resume'}Welcome back. You can resume practice.{/if}
   </span>
   <span class="sr-only" role="status">{focus.settingFeedback}</span>
-  {#if !paper.active && focus.active && (focus.paused || focus.prompt)}
+  {#if paper.allowsAssistance && focus.active && (focus.paused || focus.prompt)}
     <aside class="return" aria-label="Practice check-in">
       {#if focus.paused}
         <Coffee size={16} aria-hidden="true" /><strong>On a break</strong>
@@ -68,7 +70,7 @@
       {/if}
     </aside>
   {/if}
-  {#if page.url.pathname !== '/' && !paper.active && !page.url.pathname.startsWith('/curriculum/papers/sit/')}
+  {#if page.url.pathname !== '/' && !page.url.pathname.startsWith('/curriculum/papers/sit/')}
     <div class="greeting">{#key account + page.url.pathname}<DailyWelcome {goal}/>{/key}</div>
   {/if}
 </div>
@@ -104,6 +106,7 @@
   .return .quiet { border-color:transparent; background:transparent; color:var(--muted); text-decoration:underline; }
   .greeting:empty { display:none; }
   .greeting:not(:empty) { color:var(--muted); }
+  .greeting :global(span) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .icon { flex:none; color:var(--muted); background:transparent; border:0; display:grid; place-items:center; min-width:35px; min-height:35px; }
   button { font:inherit; cursor:pointer; }
   dialog { width:min(24rem,calc(100vw - 2rem)); padding:1.2rem; margin:auto; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:.75rem; }

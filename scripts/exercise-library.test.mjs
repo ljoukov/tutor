@@ -43,6 +43,39 @@ test('all bank rows have a question type and topic, and coding results have runn
 	}
 });
 
+test('Explore returns before the timed-paper check and filters protected text when it resolves', { timeout: 10_000 }, async (t) => {
+	const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
+	t.after(() => vite.close());
+	const { load } = await vite.ssrLoadModule('/src/routes/curriculum/+page.server.ts');
+	const { load: loadArchive } = await vite.ssrLoadModule('/src/routes/curriculum/papers/+page.server.ts');
+	const { promise, resolve } = Promise.withResolvers();
+	const parent = async () => ({ paperStatus: promise });
+	const initial = await load({ url: new URL('https://bio.invalid/curriculum?view=bank'), parent });
+	assert.ok(initial.written instanceof Promise);
+
+	const legacy = loadArchive({ url: new URL('https://bio.invalid/curriculum/papers?written=2024-q1b'), parent });
+	const redirect = assert.rejects(legacy, { status: 303, location: '/curriculum/papers/sit/2024' });
+	const archive = await loadArchive({
+		url: new URL('https://bio.invalid/curriculum/papers'),
+		parent: () => assert.fail('The archive shell does not depend on parent status')
+	});
+	assert.ok(archive.writtenParts['2024-1'].length);
+
+	resolve({ activePaper: { id: 'sitting', year: 2024, deadline: Date.now() + 600_000 }, paperStatusUnavailable: false });
+	const rows = (await initial.written).textRows;
+	assert.ok(!rows.some(({ id }) => id.startsWith('2024-')));
+	assert.ok(rows.some(({ id }) => id.startsWith('2025-')));
+	await redirect;
+
+	const unavailable = await load({
+		url: new URL('https://bio.invalid/curriculum?view=bank&kind=written'),
+		parent: async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: true } })
+	});
+	assert.equal(unavailable.written.unavailable, true);
+	assert.ok(unavailable.written.textRows.some(({ id }) => id.startsWith('foundation-')));
+	assert.ok(unavailable.written.textRows.every(({ id }) => !/^\d{4}-/.test(id)));
+});
+
 test('coding problems are searchable by platform and keep their source links', async (t) => {
 	const app = await startAskFixture(t);
 	const { page, visit, context } = await app.session('exercise-library', { width: 390, height: 844 });
