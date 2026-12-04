@@ -21,7 +21,7 @@ function addTime(days: Map<number,ProblemSpanDay>, from: number, to: number, mod
 }
 
 export function addSlices(days: Map<number,ProblemSpanDay>, id: string, slices: ActivitySlice[]) {
-	for (const s of slices) if (s.resource === id) addTime(days,s.from,s.to,s.mode);
+	for (const s of slices) if (s.resource === id) addTime(days,s.from,s.to,s.evaluating ? 'idle' : s.mode);
 }
 
 const live = new Map<string, Map<number,ProblemSpanDay>>();

@@ -2,6 +2,11 @@ import type { ActivityEvent, ActivityKind, ActivityOutcome } from './types';
 
 export type ActionDetail = Pick<ActivityEvent, 'outcome' | 'operations' | 'inserted' | 'deleted' | 'cases' | 'failedCases'>;
 export const actionSignal = 'bio:practice-activity';
+export const evaluationSignal = 'bio:problem-evaluation';
+
+export function setProblemEvaluating(questionId: string, evaluating: boolean) {
+	if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(evaluationSignal, { detail: { questionId, evaluating } }));
+}
 
 export function noteStudyEvent(kind: ActivityKind, details: ActionDetail = {}) {
 	if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(actionSignal, { detail: { kind, ...details } }));

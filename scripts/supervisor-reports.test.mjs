@@ -16,6 +16,7 @@ test('supervisor reports join device-local days and prior attempts without expos
   t.after(() => server.close());
   const { getFirestore, learnerDocument } = await server.ssrLoadModule('/src/lib/server/firestore.ts');
   const { supervisorRoster, supervisorReport } = await server.ssrLoadModule('/src/lib/server/supervisor-reports.ts');
+  const { activeSeconds, onPageSeconds } = await server.ssrLoadModule('/src/lib/supervisor/report.ts');
   const db = getFirestore();
   const student = { uid:randomUUID(), name:'Sample student', email:'sample@example.test', lastOffsetMinutes:120 };
   const other = { uid:randomUUID(), name:'New account', email:'empty@example.test' };
@@ -27,7 +28,7 @@ test('supervisor reports join device-local days and prior attempts without expos
   batch.set(ref,{identity:student});
   batch.set(learnerDocument(db,other.uid),{identity:other});
   batch.set(ref.collection('activityDays').doc(date),{
-    date, seconds:{editing:120,thinking:60,away:40}, counts:{run:3,askTurn:1,interruption:1}, operations:21,
+    date, seconds:{editing:120,thinking:60,evaluating:12,idle:18,away:40}, counts:{run:3,askTurn:1,interruption:1}, operations:21,
     runCases:5, failedRunCases:2, inserted:32, deleted:7, lastOffsetMinutes:120,
     resources:{'practice:longest-run':{engagedSeconds:180,counts:{run:3},cases:5,failedCases:2}}
   });
@@ -60,6 +61,11 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(result.lifetime.solved,1);
   assert.equal(result.day.runCases,5);
   assert.equal(result.day.failedRunCases,2);
+  assert.equal(result.day.seconds.evaluating,12);
+  assert.equal(result.period.seconds.evaluating,12);
+  assert.equal(result.lifetime.seconds.evaluating,12);
+  assert.equal(activeSeconds(result.day),180);
+  assert.equal(onPageSeconds(result.day),210);
   assert.equal(result.day.edits,21);
   assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',180,2]]);
   assert.equal(result.timeline.find((e) => e.id==='reason').detail,'Checked a reference');

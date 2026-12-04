@@ -6,7 +6,7 @@ import { findQuestion, papers } from '#lib/curriculum/index.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { getFirestore, isFirestoreConfigured, learnerDocument } from './firestore.js';
-import { activityBucketSeconds, changeProblemSecond, prepareProblemTimeWrites, problemTimeResource, type ProblemTimeChanges } from './problem-time-store.js';
+import { activityBucketSeconds, changeProblemSecond, evaluationExcludedFlag, prepareProblemTimeWrites, problemTimeResource, type ProblemTimeChanges } from './problem-time-store.js';
 
 const second = 1000;
 const bucketSeconds = activityBucketSeconds;
@@ -14,6 +14,7 @@ const timeLimit = 8_640_000_000_000_000;
 const maxOffset = 14 * 60;
 const maxBatch = 100;
 const modePriority: Record<ActivityMode, number> = { away: 1, idle: 2, break: 3, reading: 4, thinking: 5, ask: 6, editing: 7 };
+const waitingPriority = (modePriority.break + modePriority.reading) / 2;
 const modeByRank = Object.fromEntries(Object.entries(modePriority).map(([mode, rank]) => [rank, mode])) as Record<number, ActivityMode>;
 const allowedPages = new Set(['home', 'practice', 'curriculum', 'papers', 'progress']);
 const yearIds = new Set(papers.map((paper) => String(paper.year)));
@@ -34,7 +35,7 @@ function knownResource(value: string) {
 const resource = z.string().max(100).refine(knownResource).optional();
 const timestamp = z.number().int().min(946684800000).max(timeLimit - 86400000);
 const common = { id: z.uuid(), localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), offsetMinutes: z.int().min(-maxOffset).max(maxOffset), resource };
-const sliceSchema = z.strictObject({ ...common, from: timestamp, to: timestamp, mode: z.enum(activityModes) });
+const sliceSchema = z.strictObject({ ...common, from: timestamp, to: timestamp, mode: z.enum(activityModes), evaluating:z.literal(true).optional() });
 const delta = z.int().nonnegative().max(1_000_000).optional();
 const cases = z.int().nonnegative().max(500).optional();
 const eventSchema = z.strictObject({ ...common, at: timestamp, kind: z.enum(activityKinds), outcome: z.enum(activityOutcomes).optional(), inserted: delta, deleted: delta, operations: delta, cases, failedCases: cases });
@@ -55,6 +56,7 @@ export function parseActivityBatch(body: unknown, now = Date.now()): ActivityBat
 	const latest = now + 60_000;
 	for (const slice of slices) {
 		if (slice.to <= slice.from || slice.to - slice.from > 30_000 || slice.to > latest || dayAt(slice.from, slice.offsetMinutes) !== slice.localDate) return null;
+		if (slice.evaluating && (!exerciseFor(slice.resource) || slice.mode === 'away' || slice.mode === 'break')) return null;
 	}
 	for (const event of events) {
 		if (event.at > latest || dayAt(event.at, event.offsetMinutes) !== event.localDate) return null;
@@ -121,11 +123,11 @@ function exerciseFor(resource?: string) {
 function forResource(resources: Record<string, ActivityResource>, id: string) {
 	return resources[id] ??= { ...emptyCases, engagedSeconds: 0, seconds: {}, counts: {}, runOutcomes: {}, submitOutcomes: {} };
 }
-function registerSeconds(day: ActivityDay, mode: ActivityMode, id: string | undefined, seconds: number) {
+function registerSeconds(day: ActivityDay, mode: ActivityMode | 'evaluating', id: string | undefined, seconds: number) {
 	increment(day.seconds, mode, seconds);
-	if (id && modePriority[mode] >= modePriority.reading) {
+	if (id && (mode === 'evaluating' || modePriority[mode] >= modePriority.reading)) {
 		const item = forResource(day.resources, id);
-		item.engagedSeconds += seconds;
+		if (mode !== 'evaluating') item.engagedSeconds += seconds;
 		increment(item.seconds, mode, seconds);
 	}
 }
@@ -268,8 +270,11 @@ export async function writeActivity(user: Learner, batch: ActivityBatch) {
 		const problemChanges: ProblemTimeChanges = new Map();
 		for (const slice of slices) {
 			const { first, end } = secondsIn(slice.from, slice.to);
-			const rank = modePriority[slice.mode];
-			const resource = rank >= modePriority.reading || slice.mode === 'idle' ? problemTimeResource(slice.resource) : undefined;
+			// Waiting bridges a student's foreground session without charging active time. Use an
+			// unused bit for its supervisor label, preserving the existing bucket format and ranks.
+			const rank = slice.evaluating ? modePriority.idle : modePriority[slice.mode];
+			const priority = slice.evaluating ? waitingPriority : rank;
+			const resource = rank >= modePriority.reading || rank === modePriority.idle ? problemTimeResource(slice.resource) : undefined;
 			for (let i = first; i < end; i++) {
 				const key = bucketFor(i);
 				const bucket = buckets.get(key)!;
@@ -277,20 +282,22 @@ export async function writeActivity(user: Learner, batch: ActivityBatch) {
 				const pos = (i % bucketSeconds) * 2;
 				const old = bucket.seconds.readUInt16LE(pos);
 				const oldRank = old & 7;
-				const oldOffset = (old >>> 3) - maxOffset;
+				const oldWaiting = Boolean(old & evaluationExcludedFlag);
+				const oldPriority = oldWaiting ? waitingPriority : oldRank;
+				const oldOffset = ((old & ~evaluationExcludedFlag) >>> 3) - maxOffset;
 				const oldSlot = bucket.resourceSlots?.readUInt16LE(pos) ?? 0;
 				const oldResource = bucket.resources[oldSlot - 1];
 				// Equal-priority observations use a stable offset and exercise ordering.
 				// Consequently a repeated upload, even from another device, cannot inflate time.
-				if (oldRank > rank) continue;
-				if (oldRank === rank && (oldOffset > slice.offsetMinutes ||
+				if (oldPriority > priority) continue;
+				if (oldPriority === priority && (oldOffset > slice.offsetMinutes ||
 					(oldOffset === slice.offsetMinutes && (!resource || (oldResource && oldResource <= resource))))) continue;
-				changeProblemSecond(problemChanges, i, oldResource, oldRank >= modePriority.reading, resource, rank >= modePriority.reading);
-				if (oldRank) registerSeconds(change(dayAt(at, oldOffset)), modeByRank[oldRank], oldResource, -1);
+				changeProblemSecond(problemChanges, i, oldResource, oldRank >= modePriority.reading && !oldWaiting, resource, rank >= modePriority.reading);
+				if (oldRank) registerSeconds(change(dayAt(at, oldOffset)), oldWaiting ? 'evaluating' : modeByRank[oldRank], oldResource, -1);
 				const day = change(dayAt(at, slice.offsetMinutes));
-				registerSeconds(day, slice.mode, resource, 1);
+				registerSeconds(day, slice.evaluating ? 'evaluating' : slice.mode, resource, 1);
 				markTime(day, at, slice.offsetMinutes);
-				bucket.seconds.writeUInt16LE(((slice.offsetMinutes + maxOffset) << 3) | rank, pos);
+				bucket.seconds.writeUInt16LE(((slice.offsetMinutes + maxOffset) << 3) | rank | (slice.evaluating ? evaluationExcludedFlag : 0), pos);
 				if (resource) {
 					bucket.resourceSlots ??= Buffer.alloc(bucketSeconds * 2);
 					let slot = bucket.resources.indexOf(resource) + 1;

@@ -54,8 +54,182 @@ async function startClock(page) {
   await page.clock.pauseAt(new Date(base.getTime() + 2000));
 }
 
+async function gatePythonWorker(context) {
+  let nextWorker;
+  await context.route('**/runtime/python-worker/*/runner.js', async (route) => {
+    const held = nextWorker;
+    nextWorker = undefined;
+    if (held) {
+      held.started.resolve();
+      if (!await held.release.promise) {
+        await route.abort('aborted').catch(() => {});
+        return;
+      }
+    }
+    await route.fulfill({ contentType: 'text/javascript', body: `
+      self.onmessage = ({data}) => self.postMessage({type:'result',
+        stdout: data.code.includes('+ 1') ? String(Number(data.input) + 1) : '0',
+        stderr:'', failed:false, durationMs:0});
+      self.postMessage({type:'ready'});
+    ` });
+  });
+  return () => {
+    const started = Promise.withResolvers(), release = Promise.withResolvers();
+    nextWorker = { started, release };
+    return { started: started.promise, finish: () => release.resolve(true), cancel: () => release.resolve(false) };
+  };
+}
+
+function successfulBatch(response) {
+  const request = response.request();
+  if (response.ok() && request.method() === 'POST' && new URL(response.url()).pathname === '/api/activity') {
+    return request.postDataJSON();
+  }
+}
+
+function submissionResponse(passed) {
+  return (response) => {
+    const request = response.request();
+    return request.method() === 'POST' && new URL(response.url()).pathname === '/api/progress' &&
+      request.postDataJSON().passed === passed;
+  };
+}
+
 test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTORE_EMULATOR_HOST }, async (t) => {
   const app = await startAskFixture(t, { localFirestore: true });
+
+  await t.test('Run and Submit pause active time, and a passed submission freezes it without hiding supervisor activity', async () => {
+    const account = 'clock-evaluation-' + randomUUID();
+    const { context, page, visit, reload } = await app.session(account);
+    const changes = [];
+    context.on('response', (response) => {
+      const batch = successfulBatch(response);
+      if (batch) changes.push(batch);
+    });
+    let pending;
+    try {
+      await fakeForeground(context);
+      const holdWorker = await gatePythonWorker(context);
+      await startClock(page);
+      await visit(first);
+      await ready(page);
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      const run = page.getByRole('button', { name: 'Run', exact: true });
+      const submit = page.getByRole('button', { name: 'Submit', exact: true });
+      async function code(text) {
+        await editor.focus();
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.keyboard.insertText(text);
+      }
+      async function evaluate(button) {
+        pending = holdWorker();
+        await button.click();
+        await pending.started;
+        assert.equal(await timer(page).getAttribute('title'), 'Timer paused during evaluation');
+        return seconds(page);
+      }
+      function finishEvaluation() {
+        pending.finish();
+        pending = undefined;
+      }
+      async function foreground(visible) {
+        await page.evaluate((visible) => window.setPracticeForeground(visible), visible);
+      }
+
+      await code('print(int(input()) + 1)');
+      await step(page, 8);
+      const beforeRun = await evaluate(run);
+      await step(page, 12);
+      closeTo(await seconds(page), beforeRun, 0);
+      finishEvaluation();
+      await page.getByText('1/1 examples passed', { exact: true }).waitFor();
+      await step(page, 6);
+      closeTo(await seconds(page), beforeRun + 6);
+      await openDetails(page);
+      assert.equal(await row(page, 'Interruptions').innerText(), '0');
+      assert.equal(await row(page, 'Sessions').count(), 0);
+      await timer(page).press('Escape');
+
+      await code('print(0)');
+      const rejectedRequest = page.waitForResponse(submissionResponse(false));
+      const beforeRejected = await evaluate(submit);
+      await step(page, 4);
+      await foreground(false);
+      await step(page, 11);
+      await foreground(true);
+      await step(page, 2);
+      closeTo(await seconds(page), beforeRejected, 0);
+      finishEvaluation();
+      await page.getByRole('status').getByText('Wrong output', { exact: true }).waitFor();
+      assert.ok((await rejectedRequest).ok());
+      await step(page, 6);
+      closeTo(await seconds(page), beforeRejected + 6);
+      await openDetails(page);
+      assert.match(await row(page, 'Interruptions').innerText(), /^1 · 11s$/);
+      await timer(page).press('Escape');
+
+      const beforeStopped = await evaluate(run);
+      await step(page, 5);
+      await page.getByRole('button', { name: 'Stop', exact: true }).click();
+      pending.cancel();
+      pending = undefined;
+      await page.getByText('Run stopped.', { exact: true }).waitFor();
+      await step(page, 5);
+      closeTo(await seconds(page), beforeStopped + 5);
+
+      await code('print(int(input()) + 1)');
+      // Use real progress storage for the solve. The fixture acknowledges the earlier failed submission
+      // so local recommendation dispatch cannot block the accepted attempt in the browser queue.
+      await context.unroute('**/api/progress');
+      const acceptedRequest = page.waitForResponse(submissionResponse(true));
+      const beforeAccepted = await evaluate(submit);
+      await step(page, 12);
+      closeTo(await seconds(page), beforeAccepted, 0);
+      finishEvaluation();
+      const acceptedAt = Date.parse((await acceptedRequest).request().postDataJSON().recordedAt);
+      await page.getByRole('button', { name: 'Dismiss award' }).press('Enter');
+      closeTo(await seconds(page), beforeAccepted, 0);
+      assert.equal(await timer(page).getAttribute('title'), 'Final time on this problem');
+      await openDetails(page);
+      const interruptions = await row(page, 'Interruptions').innerText();
+
+      const stayed = page.waitForResponse((response) => successfulBatch(response)?.slices.some((slice) =>
+        slice.resource === 'next-ticket' && slice.to > acceptedAt && slice.mode !== 'away'));
+      const returned = page.waitForResponse((response) => successfulBatch(response)?.events.some((event) =>
+        event.kind === 'return' && event.resource === 'next-ticket' && event.at > acceptedAt));
+      await Promise.all([returned, (async () => {
+        await step(page, 6);
+        await foreground(false);
+        await stayed;
+        await step(page, 11);
+        await foreground(true);
+        await page.clock.runFor(22_000);
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      })()]);
+      closeTo(await seconds(page), beforeAccepted, 0);
+      assert.equal(await row(page, 'Interruptions').innerText(), interruptions);
+      assert.equal(await row(page, 'Sessions').count(), 0);
+      assert.ok(changes.flatMap((batch) => batch.slices).some((slice) => slice.evaluating === true));
+      const departures = changes.flatMap((batch) => batch.events).filter((event) => event.kind === 'interruption');
+      assert.ok(departures.some((event) => event.at < acceptedAt), 'judging retains a genuine departure');
+      assert.ok(departures.some((event) => event.at > acceptedAt), 'review retains a genuine departure');
+
+      const persisted = await page.request.get('/api/activity/problem?questionId=next-ticket', {
+        headers: { 'x-bio-progress-account': account }
+      });
+      assert.ok(persisted.ok());
+      assert.equal((await persisted.json()).finishedAt, acceptedAt);
+      await reload();
+      await step(page, 12);
+      closeTo(await seconds(page), beforeAccepted, 0);
+      assert.equal(await timer(page).getAttribute('title'), 'Final time on this problem');
+      await openDetails(page);
+      assert.equal(await row(page, 'Interruptions').innerText(), interruptions);
+    } finally {
+      pending?.cancel();
+      await context.close();
+    }
+  });
 
   await t.test('signed-in time survives refresh, pauses during idle reading and distinguishes 599s from 600s away', async () => {
     const { context, page } = await app.session('clock-' + randomUUID(), { width: 1410, height: 850 });

@@ -1,7 +1,7 @@
-import { actionSignal, type ActionDetail } from './events';
+import { actionSignal, evaluationSignal, type ActionDetail } from './events';
 import { interruptionMs, localStamp, segments, sessionGapMs, type Attention, type Surface } from './attention';
 import { createActivityOutbox } from './outbox';
-import { createProblemJournal, isProblemResource } from './problem-local';
+import { countsPresence, createProblemJournal, isProblemResource } from './problem-local';
 import { problemSessionGapSeconds } from './session-gap';
 import { activityKinds, type ActivityBatch, type ActivityEvent, type ActivityKind } from './types';
 
@@ -26,6 +26,7 @@ export function startActivity(account: string | null, getResource: () => string)
 	let pauseTime = Number(read(breakKey)) || 0;
 	const state: Attention = { focused:focused(), leader:false, paused:now-pauseTime < sessionGapMs, lastAction:now, lastEdit:0, surface:surfaceFor(document.activeElement) };
 	let resource = getResource();
+	let evaluating = false;
 	let last = now, lastSave = now;
 	let pending: ActivityBatch = {slices:[], events:[]};
 	let edit: ActivityEvent | undefined;
@@ -44,19 +45,20 @@ export function startActivity(account: string | null, getResource: () => string)
 
 	function measure(at: number) {
 		for (const span of segments(last,at,state,isProblemResource(resource) && focused())) {
-			journal.record(resource,span.from,span.to,span.mode);
+			const waiting = evaluating && countsPresence(span.mode);
+			journal.record(resource,span.from,span.to,waiting ? 'idle' : span.mode);
 			if (!outbox) continue;
 			let start = span.from;
 			while (start < span.to) {
 				const stamp = localStamp(start);
 				const prev = pending.slices.at(-1);
-				if (prev && prev.to === start && prev.mode === span.mode && prev.resource === resource &&
+				if (prev && prev.to === start && prev.mode === span.mode && !!prev.evaluating === waiting && prev.resource === resource &&
 						prev.localDate === stamp.localDate && prev.offsetMinutes === stamp.offsetMinutes && prev.to-prev.from < 30_000) {
 					prev.to = Math.min(span.to,prev.from+30_000);
 					start = prev.to;
 				} else {
 					const to = Math.min(span.to,start+30_000);
-					pending.slices.push({id:crypto.randomUUID(),from:start,to,mode:span.mode,resource,...stamp});
+					pending.slices.push({id:crypto.randomUUID(),from:start,to,mode:span.mode,resource,...stamp,...(waiting && {evaluating:true})});
 					start = to;
 				}
 			}
@@ -173,6 +175,14 @@ export function startActivity(account: string | null, getResource: () => string)
 	document.addEventListener('visibilitychange',focusChanged,settings);
 	window.addEventListener('storage',storage,settings);
 	window.addEventListener(actionSignal,action,settings);
+	window.addEventListener(evaluationSignal,(event) => {
+		if (!(event instanceof CustomEvent) || event.detail?.questionId !== resource || typeof event.detail.evaluating !== 'boolean' ||
+			event.detail.evaluating === evaluating) return;
+		const at = Date.now();
+		measure(at);
+		evaluating = event.detail.evaluating;
+		if (!evaluating && state.focused && state.leader && !state.paused) state.lastAction = at;
+	},settings);
 	window.addEventListener('pagehide', () => {
 		const at = Date.now();
 		// A hard refresh briefly replaces the document. Carry presence only if this same
@@ -205,6 +215,7 @@ export function startActivity(account: string | null, getResource: () => string)
 			const at = Date.now();
 			measure(at); seal(at);
 			resource = next;
+			evaluating = false;
 			state.surface = 'reading';
 			if (focused()) state.lastAction = at;
 		},

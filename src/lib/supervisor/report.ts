@@ -9,7 +9,7 @@ export interface StudentIdentity {
 }
 
 export interface Totals {
-  seconds: Record<ActivityMode, number>;
+  seconds: Record<ActivityMode | 'evaluating', number>;
   counts: Record<ActivityKind, number>;
   edits: number;
   inserted: number;
@@ -72,6 +72,10 @@ export function validDate(value: string | null): value is string {
 export function activeSeconds(totals: Totals) {
   const { editing, thinking, reading, ask } = totals.seconds;
   return editing + thinking + reading + ask;
+}
+
+export function onPageSeconds(totals: Totals) {
+  return activeSeconds(totals) + totals.seconds.idle + (totals.seconds.evaluating ?? 0);
 }
 
 export function duration(seconds: number) {

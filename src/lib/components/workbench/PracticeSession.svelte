@@ -5,7 +5,7 @@
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Terminal from '@lucide/svelte/icons/terminal';
   import { onDestroy, onMount, tick } from 'svelte';
-  import { noteStudyEvent, runOutcome } from '#lib/activity/events.js';
+  import { noteStudyEvent, runOutcome, setProblemEvaluating } from '#lib/activity/events.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
@@ -99,7 +99,14 @@
       window.removeEventListener('storage', helpInAnotherTab);
     };
   });
-  onDestroy(() => { if (progress) noteStudyEvent(action, { outcome:'stopped' }); runVersion++; runner.dispose(); });
+  onDestroy(() => {
+    if (progress) {
+      noteStudyEvent(action, { outcome: 'stopped' });
+      setProblemEvaluating(question.id, false);
+    }
+    runVersion++;
+    runner.dispose();
+  });
 
   $effect(() => commands.attach(() => ({
     questionId: question.id, busy: !!progress, canRun, canSubmit,
@@ -171,6 +178,7 @@
     noteStudyEvent(action, { outcome: 'stopped' });
     runVersion++;
     runner.cancel();
+    setProblemEvaluating(question.id, false);
     progress = null;
     stopped = true;
     error = 'Run stopped.';
@@ -195,6 +203,7 @@
     mobilePane = 'results';
     consoleTab = 'result';
     confirmingReset = false;
+    setProblemEvaluating(question.id, true);
     progress = { phase: 'loading', done: 0, total: cases.length };
     try {
       const finished = await runner.run(submittedCode, cases, (update) => { if (version === runVersion) progress = update; });
@@ -213,7 +222,10 @@
         noteStudyEvent(next, { outcome: 'runner-error' });
       }
     } finally {
-      if (version === runVersion) progress = null;
+      if (version === runVersion) {
+        setProblemEvaluating(question.id, false);
+        progress = null;
+      }
     }
   }
   function editorShortcut(event: KeyboardEvent) {

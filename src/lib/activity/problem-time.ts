@@ -10,7 +10,14 @@ export interface ProblemTotals {
 }
 export interface ProblemDaySummary extends ProblemTotals { day: number; first: number; last: number }
 export interface ProblemSpanDay { day: number; present: SecondRange[]; engaged: SecondRange[] }
-export interface ProblemTimeResponse { days: ProblemDaySummary[]; detail: ProblemSpanDay[] }
+export interface ProblemTimeResponse { days: ProblemDaySummary[]; detail: ProblemSpanDay[]; finishedAt?: number }
+/** Retain samples whose midpoints precede the first accepted submission. */
+export function clipProblemDay(day: ProblemSpanDay, finishedAt: number): ProblemSpanDay {
+	const until = Math.ceil((finishedAt - 500) / 1000);
+	const before = (ranges: SecondRange[]) => ranges.filter(([start]) => start < until)
+		.map(([start, end]): SecondRange => [start, Math.min(end, until)]);
+	return { day:day.day, present:before(day.present), engaged:before(day.engaged) };
+}
 export const blankTotals = (): ProblemTotals => ({ engagedSeconds: 0, sessions: 0, interruptions: 0, interruptionSeconds: 0 });
 export function unite(ranges: readonly SecondRange[]): SecondRange[] {
 	const merged: SecondRange[] = [];

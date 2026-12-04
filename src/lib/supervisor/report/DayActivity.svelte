@@ -4,7 +4,7 @@
 
 	let { totals }: { totals: Totals } = $props();
 	const tracked = $derived(totals.trackedDays > 0);
-	const total = $derived(modes.reduce((sum, { key }) => sum + totals.seconds[key], 0));
+	const total = $derived(modes.reduce((sum, { key }) => sum + (totals.seconds[key] ?? 0), 0));
 </script>
 
 <section class="time" aria-labelledby="day-time-title">
@@ -19,12 +19,14 @@
 		</div>
 		<dl>
 			{#each modes as { key, label, colour } (key)}
-				<div><dt><i aria-hidden="true" style:background={colour}></i>{label}</dt><dd>{duration(totals.seconds[key])}</dd></div>
+				{#if key !== 'evaluating' || totals.seconds.evaluating > 0}
+					<div><dt><i aria-hidden="true" style:background={colour}></i>{label}</dt><dd>{duration(totals.seconds[key])}</dd></div>
+				{/if}
 			{/each}
 		</dl>
 		<details>
 			<summary>How time is counted</summary>
-			<p>Thinking estimates time with the editor in focus between edits. After two minutes without interaction, time counts as idle. Away means the site lost focus. A break starts when the student chooses it.</p>
+			<p>Thinking estimates time with the editor in focus between edits. Waiting for tests counts as time on the page. After two minutes without interaction, time counts as idle. Away means the site lost focus. A break starts when the student chooses it.</p>
 		</details>
 	{:else}
 		<p class="empty">No time recorded for this day.</p>

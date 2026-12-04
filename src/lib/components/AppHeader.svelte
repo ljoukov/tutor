@@ -12,12 +12,17 @@
   import ProblemTime from '#lib/components/ProblemTime.svelte';
   import FocusMenu from '#lib/components/focus/FocusMenu.svelte';
   import PracticeToolbar from '#lib/components/workbench/PracticeToolbar.svelte';
+  import { getWorkspaceCommands } from '#lib/components/workbench/commands.svelte.ts';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { earliestSolve } from '#lib/progress/model.js';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import type { Learner } from '#lib/auth/types.ts';
 
   let { user }: { user: Learner } = $props();
   const ask = getAsk();
+  const practice = getProgress();
+  const commands = getWorkspaceCommands();
   const paperLock = getPaperLock();
   const practiceId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : null);
   const inSitting = $derived(!!paperLock.active && page.url.pathname === `/curriculum/papers/sit/${paperLock.active.year}`);
@@ -25,6 +30,15 @@
   const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
   const workspace = $derived(!!(practiceId || textBack));
   const timedResource = $derived(practiceId ?? (written && !paperLock.active ? 'written:' + written.id : null));
+  const evaluation = $derived(commands.current);
+  const evaluating = $derived(Boolean(evaluation?.busy && evaluation.questionId === practiceId));
+  const finishedAt = $derived.by(() => {
+    const record = practiceId ? practice.progress[practiceId] : undefined;
+    if (!record?.solved) return undefined;
+    const first = earliestSolve(record.firstSolved, record.best, record.latest);
+    const timestamp = Date.parse(first?.recordedAt ?? '');
+    return Number.isFinite(timestamp) ? timestamp : undefined;
+  });
   let navMenu = $state<HTMLDetailsElement>();
   const links = [
     { href: '/', text: 'Practice', Icon: CodeXml },
@@ -82,7 +96,7 @@
     <div class="controls">
       {#if !inSitting}<div class="bar-progress"><HeaderProgress /></div>{/if}
       {#if timedResource}
-        <ProblemTime account={user.id} resource={timedResource} />
+        <ProblemTime account={user.id} resource={timedResource} {evaluating} {finishedAt} />
       {/if}
       {#if paperLock.active}
         {#if page.url.pathname !== `/curriculum/papers/sit/${paperLock.active.year}`}

@@ -18,6 +18,7 @@ export interface ActivitySlice extends TimedRecord {
 	from: number;
 	to: number;
 	mode: ActivityMode;
+	evaluating?: true;
 }
 export interface ActivityEvent extends TimedRecord {
 	at: number;

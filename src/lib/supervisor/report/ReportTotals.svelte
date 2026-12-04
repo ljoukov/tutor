@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { activeSeconds, duration, type StudentReport, type Totals } from '#lib/supervisor/report.js';
+	import { activeSeconds, duration, onPageSeconds, type StudentReport, type Totals } from '#lib/supervisor/report.js';
 	import { count, formatDay, modes } from './format.js';
 
 	let { report }: { report: StudentReport } = $props();
@@ -28,8 +28,9 @@
 			{label: 'Breaks ended', value: t => t.counts.breakEnd}
 		],
 		Time: [
+			{label: 'On page', value: onPageSeconds, time: true},
 			{label: 'Active time', value: activeSeconds, time: true},
-			...modes.map(({ key, label }) => ({ label, value: (t: Totals) => t.seconds[key], time: true })),
+			...modes.map(({ key, label }) => ({ label, value: (t: Totals) => t.seconds[key] ?? 0, time: true })),
 			{label: 'Days recorded', value: t => t.trackedDays, independent: true}
 		],
 		Runs: [

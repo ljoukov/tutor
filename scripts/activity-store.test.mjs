@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'vite';
 
 const epoch = Date.parse('2026-05-01T23:59:50Z');
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const localDate = (at, offset) => new Date(at + offset * 60000).toISOString().slice(0, 10);
 const slice = (mode, from = epoch, to = epoch + 20000, offsetMinutes = 0) => ({ id: randomUUID(), from, to, offsetMinutes, localDate: localDate(from, offsetMinutes), mode, resource: 'longest-run' });
 const event = (kind, props = {}, at = epoch) => ({ id: randomUUID(), kind, at, localDate: localDate(at, 0), offsetMinutes: 0, ...props });
@@ -14,7 +15,8 @@ async function load(t) {
   return {
     store: await server.ssrLoadModule('/src/lib/server/activity-store.ts'),
     firestore: await server.ssrLoadModule('/src/lib/server/firestore.ts'),
-    api: await server.ssrLoadModule('/src/routes/api/activity/+server.ts')
+    api: await server.ssrLoadModule('/src/routes/api/activity/+server.ts'),
+    problemTime: await server.ssrLoadModule('/src/lib/server/problem-time-store.ts')
   };
 }
 
@@ -23,10 +25,14 @@ test('activity input accepts known metrics and rejects text, invalid timestamps,
   const valid = { slices: [slice('reading')], events: [event('run', { outcome:'syntax-error' }), event('returnReason', { outcome:'thinking' }), event('answerEdit', { resource:'written:foundation-run-trace', operations:1, inserted:3, deleted:2 })] };
   const now = epoch + 100_000;
   assert.deepEqual(parseActivityBatch(valid, now), valid);
+  const waiting = { slices:[{...slice('editing'),evaluating:true}], events:[] };
+  assert.deepEqual(parseActivityBatch(waiting, now),waiting);
   for (const invalid of [
     { ...valid, text:'code sample' }, { slices:[], events:[{ ...event('edit'), text:'key' }] },
     { slices:[{ ...slice('reading'), resource:'https://private.example/' }], events:[] },
     { slices:[{ ...slice('reading'), resource:'never-a-real-question' }], events:[] },
+    { slices:[{ ...slice('reading'), resource:'written:foundation-run-trace', evaluating:true }], events:[] },
+    { slices:[{ ...slice('away'), evaluating:true }], events:[] },
     { slices:[{ ...slice('reading'), offsetMinutes:-10000 }], events:[] },
     { slices:[{ ...slice('reading'), to:epoch+30001 }], events:[] },
     { slices:[{ ...slice('reading'), localDate:'2026-05-04' }], events:[] },
@@ -43,7 +49,38 @@ test('activity input accepts known metrics and rejects text, invalid timestamps,
   ]) assert.equal(parseActivityBatch(invalid, now), null);
 });
 
-const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+test('waiting for Python counts towards supervisor presence and bridges the student session; real tab departures remain visible', {
+  skip: !emulator && 'Start a local Firestore emulator.', timeout: 60_000
+}, async (t) => {
+  assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
+  process.env.GCP_PROJECT_ID = 'demo-bio-activity';
+  process.env.FIRESTORE_DATABASE_ID = 'tutor';
+  const { store,firestore,problemTime } = await load(t);
+  const start = epoch - 60_000;
+  const span = (mode,a,b,waiting=false) => ({...slice(mode,start+a*1000,start+b*1000), ...(waiting && {evaluating:true})});
+  const records = [span('reading',0,4),span('editing',4,14,true),span('reading',9,11),span('away',14,18),
+    span('reading',18,23,true),span('editing',23,27)];
+  for (const order of [records,records.toReversed()]) {
+    const user = { id:randomUUID(), email:'time@example.test', name:'Timer' };
+    const learner = firestore.learnerDocument(firestore.getFirestore(),user.id);
+    const batch = { slices:order, events:[event('interruption',{resource:'longest-run'},start+14000)] };
+    await store.writeActivity(user,batch);
+    await store.writeActivity(user,batch);
+    const stored = (await learner.collection('activityDays').doc(localDate(start,0)).get()).data();
+    assert.equal(stored.seconds.evaluating,13);
+    assert.equal(stored.seconds.away,4);
+    assert.equal(stored.counts.interruption,1);
+    assert.equal(stored.resources['longest-run'].engagedSeconds,10);
+    assert.equal(stored.resources['longest-run'].seconds.evaluating,13);
+    const { days } = await problemTime.readProblemTime(user.id,'longest-run',[]);
+    assert.equal(days.length,1);
+    assert.equal(days[0].engagedSeconds,10);
+    assert.equal(days[0].sessions,1);
+    assert.equal(days[0].interruptions,1);
+    assert.equal(days[0].interruptionSeconds,4);
+  }
+});
+
 test('Firestore serialises overlapping tabs, accounts, midnight and offline replays', {
   skip: !emulator && 'Start a local Firestore emulator.', timeout: 90_000
 }, async (t) => {

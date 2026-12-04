@@ -1,11 +1,11 @@
-import type { ActivityMode } from '#lib/activity/types.js';
-import { zoneLabel } from '#lib/supervisor/report.js';
+import { zoneLabel, type Totals } from '#lib/supervisor/report.js';
 
-export const modes: { key: ActivityMode; label: string; colour: string }[] = [
+export const modes: { key: keyof Totals['seconds']; label: string; colour: string }[] = [
 	{ key: 'editing', label: 'Editing', colour: 'var(--sage)' },
 	{ key: 'thinking', label: 'Thinking (estimated)', colour: 'var(--blue)' },
 	{ key: 'reading', label: 'Reading', colour: 'var(--link)' },
 	{ key: 'ask', label: 'Ask', colour: 'light-dark(#775687, #bea4c6)' },
+	{ key: 'evaluating', label: 'Waiting for tests', colour: 'light-dark(#567682, #a0c6d4)' },
 	{ key: 'away', label: 'Away', colour: 'var(--amber)' },
 	{ key: 'idle', label: 'Idle', colour: 'light-dark(#65737b, #94a2aa)' },
 	{ key: 'break', label: 'Break', colour: 'light-dark(#8a7564, #b39e90)' }

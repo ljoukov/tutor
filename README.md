@@ -8,7 +8,7 @@ Choose **Continue with Google** to enter. Any Google account can practise. Each 
 
 Text problems open in a dedicated workspace with an answer editor, Python scratchpad and Ask. A related coding problem links directly to its follow-up. **Check answer** submits the response to GPT-6.2 Sol at medium reasoning effort. A correct answer gets a confirmation. A partial or incorrect answer gets one question to guide the next attempt. Firestore keeps the submitted answer and feedback on the signed-in account. Reopening the same answer reuses its grade. Coding XP comes from passing the automated cases.
 
-The problem timer shows active time. Open it to see sessions and short interruptions. A return after at least ten minutes begins a new session. The account menu includes **Appearance** with System, Light and Dark options.
+The problem timer shows active time. On coding problems it pauses during Run and Submit and stops at the first accepted submission. Open it to see sessions and short interruptions. A return after at least ten minutes begins a new session. The account menu includes **Appearance** with System, Light and Dark options.
 
 Ask saves conversations to the signed-in account. Each exercise and written question has its own history. Other pages share a general conversation. Asking about a failed run attaches that run's code and result. New starts a separate thread, and History reopens earlier threads.
 
@@ -18,7 +18,7 @@ The first accepted submission for each exercise earns 1 XP. Two new solves on a 
 
 ## Activity and recommendations
 
-The student site records signed-in practice activity, including time on screen, editor changes, run and submission outcomes, time in Ask, and interruptions. Students can record a reason when they return or skip the question. The supervisor report distinguishes typing from other time spent in the workspace. Activity records exclude source code, chat text, individual keystrokes and other sites visited.
+The student site records signed-in practice activity, including time on screen, editor changes, run and submission outcomes, time in Ask, and interruptions. Students can record a reason when they return or skip the question. The supervisor report distinguishes time waiting for tests on the page from active time and continues recording activity after a solve. Activity records exclude source code, chat text, individual keystrokes and other sites visited.
 
 Students can enable reminders in the practice menu. An unplanned absence from an engaged problem schedules a Web Push after three minutes. Returning to BIO, taking a break or turning reminders off cancels it. A Vercel Workflow sleeps while the app is in the background. Firestore holds the device subscription and departure, and limits reminders to two per local day with at least thirty minutes between them. The scheduler drops absences older than ten minutes. The push provider has thirty seconds to deliver a result after dispatch. On iPhone and iPad, install BIO on the Home Screen first. A browser notification timer provides a fallback when server push is unavailable.
 

@@ -1,17 +1,31 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import Pause from '@lucide/svelte/icons/pause';
   import Timer from '@lucide/svelte/icons/timer';
   import { untrack } from 'svelte';
   import { createProblemTime } from '#lib/activity/problem-clock.svelte.js';
 
-  let { account, resource }: { account: string | null; resource: string } = $props();
+  let { account, resource, evaluating = false, finishedAt }: {
+    account: string | null;
+    resource: string;
+    evaluating?: boolean;
+    finishedAt?: number;
+  } = $props();
   const descriptionId = $props.id();
   const clock = createProblemTime();
   let disclosure = $state<HTMLDetailsElement>();
+  const finished = $derived(finishedAt !== undefined || clock.finishedAt !== undefined);
+  const label = $derived(finished ? 'Final time on this problem' : evaluating ? 'Timer paused during evaluation' : 'Time on this problem');
 
   $effect(() => {
-    const owner = account, id = resource;
+    void account;
+    void resource;
     if (disclosure) disclosure.open = false;
-    return untrack(() => clock.watch(owner, id));
+  });
+
+  $effect(() => {
+    const owner = account, id = resource, finish = finishedAt;
+    return untrack(() => clock.watch(owner, id, finish));
   });
 
   function duration(seconds: number, compact = false) {
@@ -37,11 +51,13 @@
 
 <svelte:window onclick={dismiss} onkeydown={dismiss} />
 <details class="problem-time" bind:this={disclosure}>
-  <summary aria-label="Time on this problem" aria-describedby={descriptionId} title="Time on this problem">
-    <Timer size={16} aria-hidden="true" />
+  <summary aria-label="Time on this problem" aria-describedby={descriptionId} title={label}>
+    {#if finished}<Check size={16} aria-hidden="true" />
+    {:else if evaluating}<Pause size={16} aria-hidden="true" />
+    {:else}<Timer size={16} aria-hidden="true" />{/if}
     <span>{clock.ready ? duration(clock.summary.engagedSeconds, true) : '–:––'}</span>
   </summary>
-  <span id={descriptionId} hidden>{clock.ready ? `${duration(clock.summary.engagedSeconds)} active` : ''}</span>
+  <span id={descriptionId} hidden>{clock.ready ? `${duration(clock.summary.engagedSeconds)} active. ` : ''}{label}</span>
   <div class="time-detail">
     <strong>Time on this problem</strong>
     <dl>

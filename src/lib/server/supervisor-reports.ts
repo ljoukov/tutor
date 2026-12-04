@@ -10,7 +10,7 @@ import { activeSeconds, dayAt, moveDay, type ExerciseActivity, type RosterStuden
 
 const blank = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
 const testCounts = ['runCases', 'failedRunCases', 'submitCases', 'failedSubmitCases'] as const;
-const empty = (): Totals => ({ seconds: blank(activityModes), counts: blank(activityKinds), edits: 0, inserted: 0, deleted: 0, submissions: 0, accepted: 0, solved: 0, trackedDays: 0, runOutcomes: {}, submitOutcomes: {}, ...blank(testCounts) });
+const empty = (): Totals => ({ seconds: { ...blank(activityModes), evaluating:0 }, counts: blank(activityKinds), edits: 0, inserted: 0, deleted: 0, submissions: 0, accepted: 0, solved: 0, trackedDays: 0, runOutcomes: {}, submitOutcomes: {}, ...blank(testCounts) });
 const localDate = (attempt: PracticeAttempt) => dayAt(Date.parse(attempt.recordedAt), attempt.utcOffsetMinutes ?? 0);
 const validUser = /^[\w-]{1,128}$/;
 

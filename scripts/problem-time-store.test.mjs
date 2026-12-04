@@ -63,4 +63,63 @@ test('problem time stays exact after late cross-day updates, retries, legacy all
   const output=await get(user,'questionId=written%3Afoundation-run-trace&day='+day);
   assert.equal(output.status,200); assert.match(output.headers.get('cache-control'),/no-store/);
   assert.equal((await output.json()).days[0].engagedSeconds,4);
+
+  await t.test('an accepted coding attempt clips the snapshot, including a boundary day the client did not request', async () => {
+    const learner = learnerDocument(getFirestore(), user.id);
+    const question = learner.collection('questions').doc(problem);
+    const attempt = (seconds, passed = true) => ({
+      questionId: problem, attemptId: randomUUID(), recordedAt: new Date((base + seconds) * 1000).toISOString(),
+      passed, passedCases: passed ? 3 : 1, totalCases: 3
+    });
+    const newer = attempt(625);
+    const first = attempt(16.5);
+    const failed = attempt(1, false);
+    const attempts = learner.collection('attempts');
+    await Promise.all([
+      question.set({ attempts: 3, solved: true, best: newer, latest: newer }),
+      ...[newer, first, failed].map(item => attempts.doc(item.attemptId).set(item)),
+      attempts.doc(randomUUID()).set({ ...attempt(0), questionId: 'look-and-say' })
+    ]);
+    const cut = await timer.readProblemTime(user.id, problem, [day, day+2]);
+    assert.equal(cut.finishedAt, Date.parse(first.recordedAt));
+    assert.deepEqual(cut.detail.find(item => item.day === day+1), {
+      day: day+1, present: [[base+12,base+16]], engaged: [[base+12,base+16]]
+    }); // The second with a midpoint exactly at submission belongs to the subsequent interval.
+    assert.deepEqual(cut.detail.find(item => item.day === day+2), { day: day+2, present: [], engaged: [] });
+    assert.deepEqual(sumProblemDays(cut.days), { engagedSeconds: 8, sessions: 1, interruptions: 1, interruptionSeconds: 4 });
+    assert.equal((await question.get()).get('firstSolved.attemptId'), first.attemptId);
+    assert.equal((await ref.collection('days').doc(String(day+1)).get()).get('engagedSeconds'), 18);
+
+    const { writeAttempt } = await vite.ssrLoadModule('/src/lib/server/progress-store.ts');
+    const offline = attempt(7.501);
+    await writeAttempt(user.id, offline);
+    const revised = await timer.readProblemTime(user.id, problem, []);
+    assert.equal(revised.finishedAt, Date.parse(offline.recordedAt));
+    assert.deepEqual(revised.days.map(summary => summary.day), [day]);
+    assert.deepEqual(revised.detail, [{ day, present: [[base,base+2],[base+6,base+8]], engaged: [[base,base+2],[base+6,base+8]] }]);
+    await learner.collection('textAttempts').doc(randomUUID()).set({
+      questionId: written.slice(8), recordedAt: new Date(base*1000).toISOString(), grade: { verdict: 'correct' }
+    });
+    assert.equal((await read(written)).finishedAt, undefined);
+    assert.equal(sumProblemDays((await read(written)).days).engagedSeconds, 4);
+  });
+
+  await t.test('a bucket rebuild counts an evaluation wait as presence only', async () => {
+    const learner = learnerDocument(getFirestore(), other.id);
+    const seconds = Buffer.alloc(timer.activityBucketSeconds * 2);
+    const resourceSlots = Buffer.alloc(seconds.length);
+    for (let i = 0; i < 10; i++) {
+      const editing = (840 << 3) | 7;
+      seconds.writeUInt16LE(i >= 3 && i < 8 ? editing | timer.evaluationExcludedFlag : editing, i*2);
+      resourceSlots.writeUInt16LE(1, i*2);
+    }
+    const bucket = day * 86_400 / timer.activityBucketSeconds;
+    await learner.collection('activityBuckets').doc(String(bucket)).set({ seconds, resourceSlots, resources: [problem] });
+    // Force migration on an account whose empty index was read earlier.
+    await learner.collection('problemTimes').doc(problem).delete();
+    const view = await timer.readProblemTime(other.id, problem, [day]);
+    const start = day*86_400;
+    assert.deepEqual(view.detail, [{ day, present: [[start,start+10]], engaged: [[start,start+3],[start+8,start+10]] }]);
+    assert.deepEqual(sumProblemDays(view.days), { engagedSeconds: 5, sessions: 1, interruptions: 0, interruptionSeconds: 0 });
+  });
 });

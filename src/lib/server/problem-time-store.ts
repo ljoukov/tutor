@@ -2,10 +2,12 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { DocumentReference, Transaction } from '@google-cloud/firestore';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
-import { summariseProblemDay, type ProblemDaySummary, type ProblemSpanDay, type ProblemTimeResponse, type SecondRange } from '#lib/activity/problem-time.js';
+import { clipProblemDay, summariseProblemDay, type ProblemDaySummary, type ProblemSpanDay, type ProblemTimeResponse, type SecondRange } from '#lib/activity/problem-time.js';
+import { earliestSolve, type PracticeAttempt, type QuestionProgress } from '#lib/progress/model.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
 export const activityBucketSeconds = 30 * 60;
+export const evaluationExcludedFlag = 0x8000;
 const daySeconds = 86_400;
 const maskSize = daySeconds / 8;
 const engagedRank = 4; // reading, thinking, Ask, editing in the canonical activity bucket
@@ -112,9 +114,10 @@ async function ensureTimeIndex(learner: DocumentReference, resource: string) {
 				const offset = (Number(doc.id) % partsPerDay) * activityBucketSeconds;
 				for (let i = 0; i < activityBucketSeconds; i++) {
 					if (slots.readUInt16LE(i * 2) !== slot) continue;
-					const rank = modes.readUInt16LE(i * 2) & 7;
+					const value = modes.readUInt16LE(i * 2);
+					const rank = value & 7;
 					if (rank === idleRank || rank >= engagedRank) setBit(present, offset + i, true);
-					if (rank >= engagedRank) setBit(engaged, offset + i, true);
+					if (rank >= engagedRank && !(value & evaluationExcludedFlag)) setBit(engaged, offset + i, true);
 				}
 			}
 			const data = dayData(day, present, engaged);
@@ -125,18 +128,57 @@ async function ensureTimeIndex(learner: DocumentReference, resource: string) {
 	await marker.set({indexVersion: 1}, {merge: true});
 }
 
+async function codingCompletion(tx: Transaction, learner: DocumentReference, resource: string) {
+	if (resource.startsWith('written:')) return;
+	const doc = await tx.get(learner.collection('questions').doc(resource));
+	const progress = doc.data() as QuestionProgress | undefined;
+	if (!progress?.solved) return;
+	if (progress.firstSolved) return { at: Date.parse(progress.firstSolved.recordedAt) };
+	const history = await tx.get(learner.collection('attempts').where('questionId', '==', resource).where('passed', '==', true));
+	let first = earliestSolve(progress.best, progress.latest);
+	for (const receipt of history.docs) first = earliestSolve(first, receipt.data() as PracticeAttempt);
+	if (first) return { at: Date.parse(first.recordedAt), repair: { doc, first } };
+}
+
 export async function readProblemTime(uid: string, resource: string, detailDays: number[]): Promise<ProblemTimeResponse> {
 	const db = getFirestore();
 	const learner = learnerDocument(db, uid);
 	await ensureTimeIndex(learner, resource);
-	return db.runTransaction(async (tx) => {
-		const summaries = await tx.get(learner.collection('problemTimes').doc(resource).collection('days').select(...summaryFields));
-		const days = summaries.docs.map((doc) => doc.data() as ProblemDaySummary).sort((a, b) => a.day - b.day);
-		const docs = detailDays.length ? await tx.getAll(...detailDays.map((day) => dayDoc(learner, resource, day))) : [];
-		const detail: ProblemSpanDay[] = docs.map((doc) => {
+	const { result, repair } = await db.runTransaction(async (tx) => {
+		const completion = await codingCompletion(tx, learner, resource);
+		// Each activity second belongs to the interval containing its UTC midpoint.
+		const end = completion ? Math.ceil((completion.at - 500) / 1000) : Infinity;
+		const boundary = Math.floor(end / daySeconds);
+		const collection = learner.collection('problemTimes').doc(resource).collection('days');
+		const summaries = await tx.get((completion ? collection.where('day', '<=', boundary) : collection).select(...summaryFields));
+		const requested = new Set(detailDays);
+		if (completion) requested.add(boundary);
+		const refs = [...requested].filter(day => day <= boundary).map(day => dayDoc(learner, resource, day));
+		const docs = refs.length ? await tx.getAll(...refs) : [];
+		const clipped = new Map<number, ProblemSpanDay>();
+		for (const doc of docs) {
 			const day = Number(doc.id);
-			return { day, present: spans(day, bitmap(doc.get('present'))), engaged: spans(day, bitmap(doc.get('engaged'))) };
-		});
-		return { days, detail };
+			const exact = { day, present: spans(day, bitmap(doc.get('present'))), engaged: spans(day, bitmap(doc.get('engaged'))) };
+			clipped.set(day, day === boundary && completion ? clipProblemDay(exact, completion.at) : exact);
+		}
+		const days = summaries.docs.flatMap(doc => {
+			const summary = doc.data() as ProblemDaySummary;
+			if (summary.day !== boundary) return [summary];
+			const last = summariseProblemDay(clipped.get(boundary)!);
+			return last ? [last] : [];
+		}).sort((a,b) => a.day - b.day);
+		const detail = [...requested].map(day => clipped.get(day) ?? { day, present: [], engaged: [] });
+		const result = { days, detail, ...(completion && { finishedAt: completion.at }) };
+		return { result, repair: completion?.repair };
 	}, {readOnly: true});
+	// Cache the recovered receipt on an unchanged legacy summary. A concurrent submission
+	// updates firstSolved in its own transaction, and the next read will use that value.
+	if (repair) {
+		try {
+			await repair.doc.ref.update({ firstSolved: repair.first }, { lastUpdateTime: repair.doc.updateTime! });
+		} catch (error) {
+			if ((error as { code?: number }).code !== 9 && (error as { code?: number }).code !== 5) throw error;
+		}
+	}
+	return result;
 }
