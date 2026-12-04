@@ -4,12 +4,17 @@
 
   const progress = getProgress();
   const activity = $derived(progress.activity);
+  const streakLabel = $derived(`${activity.dailyStreak} ${activity.dailyStreak === 1 ? 'day' : 'days'}`);
   const label = $derived(`${activity.points} XP, ${activity.dailyStreak}-day streak. View progress`);
 </script>
 
 <a class="header-progress" href="/progress" aria-label={label} title={label}>
   <span><span class="count">{activity.points}</span><small>XP</small></span>
-  <span class="streak"><Flame size={16} aria-hidden="true" /><span class="count">{activity.dailyStreak}</span><span class="unit">{activity.dailyStreak === 1 ? 'day' : 'days'}</span></span>
+  <span class="streak">
+    <Flame size={16} aria-hidden="true" />
+    <span class="streak-label">{streakLabel}</span>
+    <span class="streak-compact count">{activity.dailyStreak}</span>
+  </span>
 </a>
 
 <style>
@@ -22,8 +27,12 @@
   .streak { gap: .2rem; color: var(--muted); font-weight: 545; }
   .streak :global(svg) { color: var(--link); }
   .streak .count { text-align: start; }
-  .unit { min-inline-size: 1.9rem; }
-  @media (max-width: 980px) { .unit { display: none; } }
+  .streak-label { min-inline-size: 3.75rem; }
+  .streak-compact { display: none; }
+  @media (max-width: 980px) {
+    .streak-label { display: none; }
+    .streak-compact { display: inline; }
+  }
   @media (max-width: 500px) {
     a { gap: .35rem; font-size: .84rem; } small { font-size: .7rem; }
     a > span { gap: .12rem; } .streak :global(svg) { width: 14px; }

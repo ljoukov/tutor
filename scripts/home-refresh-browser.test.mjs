@@ -87,12 +87,21 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
     const releaseProgress = Promise.withResolvers();
     try {
       const loaded = { ...progress, 'longest-run': addAttempt(undefined, attempt('longest-run')) };
+      const { questions } = await app.loadModule('/src/lib/curriculum/index.ts');
+      const { localDay } = await app.loadModule('/src/lib/progress/activity.ts');
+      const today = Date.parse(localDay(new Date(now)) + 'T12:00:00Z');
+      const twelveDays = Object.fromEntries(questions.slice(0, 24).map(({ id }, index) => {
+        const recordedAt = new Date(today - Math.floor(index / 2) * 86_400_000).toISOString();
+        return [id, addAttempt(undefined, { ...attempt(id), recordedAt, utcOffsetMinutes: 0 })];
+      }));
+      const progressLink = page.getByRole('link', { name: /day streak\. View progress$/ });
       let hold = false;
       await context.route('**/api/progress', async (route) => {
         if (hold) await releaseProgress.promise;
-        await route.fulfill({ json: { progress: loaded } });
+        await route.fulfill({ json: { progress: hold ? twelveDays : loaded } });
       });
       await visit('/');
+      await progressLink.getByText('1 day', { exact: true }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const closed = await box(page, 'Browse topics');
       await page.getByRole('button', { name: 'Ask', exact: true }).click();
@@ -108,8 +117,12 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       const before = await nav.getByRole('link', { name: 'Practice', exact: true }).boundingBox();
       const ask = page.getByRole('button', { name: 'Ask', exact: true });
       const askBefore = await ask.boundingBox();
+      const progressBefore = await progressLink.boundingBox();
       releaseProgress.resolve();
-      await page.getByRole('link', { name: '2 XP, 1-day streak. View progress' }).waitFor();
+      const plural = progressLink.getByText('12 days', { exact: true });
+      await plural.waitFor();
+      assert.equal(await plural.evaluate((element) => element.childElementCount), 0);
+      const progressAfter = await progressLink.boundingBox();
       const after = await nav.getByRole('link', { name: 'Practice', exact: true }).boundingBox();
       const askAfter = await ask.boundingBox();
       const restored = await box(page, 'Browse topics');
@@ -117,6 +130,8 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       stable(closed, restored, 'x', 'Home with Ask restored', observed);
       stable(before, after, 'x', 'Primary navigation', observed);
       stable(askBefore, askAfter, 'x', 'Ask control', observed);
+      stable(progressBefore, progressAfter, 'x', 'Progress link', observed);
+      stable(progressBefore, progressAfter, 'width', 'Progress link width', observed);
     } finally {
       releaseProgress.resolve();
       await context.close();
