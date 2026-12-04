@@ -1,13 +1,16 @@
 import { json } from '@sveltejs/kit';
+import { start } from 'workflow/api';
+import { HookConflictError, WorkflowStartError } from 'workflow/errors';
 import { z } from 'zod';
-import { coach, tutorConfigured } from '#lib/server/tutor.js';
-import { AskStoreError, beginAskTurn, completeAskTurn, failAskTurn } from '#lib/server/ask-store.js';
+import { tutorConfigured } from '#lib/server/tutor.js';
+import { AskStoreError, askLeaseDuration, attachAskRun, beginAskTurn, failAskTurn } from '#lib/server/ask-store.js';
 import { readJson } from '#lib/server/json-body.js';
 import { activePaperSitting } from '#lib/server/paper-sittings.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { sitePages } from '#lib/tutor/protocol.js';
 import type { TutorAccessProblem, TutorError, TutorResponse, TutorStatus } from '#lib/tutor/protocol.js';
+import { runAskReply } from '../../../workflows/ask-reply.js';
 import type { RequestHandler } from './$types';
 
 const maxBodyBytes = 64 * 1024;
@@ -43,6 +46,10 @@ const requestSchema = z.object({
   .refine((value) => !(value.scope || value.turnId || value.threadId) || Boolean(value.scope && value.threadId && value.turnId));
 
 const privateHeaders = { 'cache-control': 'private, no-store' };
+
+function pending() {
+	return json({ status: 'pending' }, { status: 202, headers: privateHeaders });
+}
 
 function problem(message: string, status: number, access?: TutorAccessProblem, code?: TutorError['code']) {
 	return json({ message, access, code } satisfies TutorError, { status, headers: privateHeaders });
@@ -102,30 +109,33 @@ export const POST: RequestHandler = async (event) => {
 		const { history: _history, previousHint: _hint, ...snapshot } = input;
 		const claim = await beginAskTurn(account, scope, threadId, turnId, snapshot, caseLabel);
 		if (claim.kind === 'answered') {
-			return json({ kind: input.action === 'hint' ? 'hint' : 'answer', text: claim.reply } satisfies TutorResponse, { headers: privateHeaders });
+			return json({
+				kind: input.action === 'hint' ? 'hint' : 'answer', text: claim.reply,
+				...(claim.reasoning && { reasoning: claim.reasoning })
+			} satisfies TutorResponse, { headers: privateHeaders });
 		}
-		if (claim.kind === 'busy') return problem('A reply is in progress.', 409, undefined, 'in-progress');
+		if (claim.kind === 'busy' && !claim.lease) {
+			return problem('A different reply is in progress.', 409, undefined, 'conflict');
+		}
+		// Only a current turn with an explicitly unbound workflow can be admitted again.
+		if (claim.kind === 'busy' && claim.runId !== null) return pending();
 		lease = claim.lease;
-		// A saved turn can finish if its tab refreshes or the student switches questions.
-		const result = await coach(claim.request, AbortSignal.timeout(30_000));
-		if (!result) throw new Error('Model unavailable');
-		if (!await completeAskTurn(account, scope, threadId, turnId, lease, result.text)) {
-			return problem('This reply was retried. Reopen the conversation.', 409, undefined, 'in-progress');
+		if (!lease) return pending();
+		const token = 'ask:reply:' + lease;
+		let runId: string | undefined;
+		try {
+			const run = await start(runAskReply, [account, scope, threadId, turnId, lease], {
+				experimental_hook: { token, experimental_minRetention: askLeaseDuration },
+				experimental_retention: 0
+			});
+			runId = run.runId;
+		} catch (error) {
+			if (HookConflictError.is(error) && error.token === token) runId = error.conflictingRunId;
+			else if (!WorkflowStartError.is(error)) throw error;
 		}
-		// A sitting may have started on another device during generation.
-		const restriction = await paperRestriction(account);
-		if (restriction) return restriction;
-
-		return json({ kind: result.kind, text: result.text } satisfies TutorResponse, {
-			headers: {
-				...privateHeaders,
-				'x-tutor-model': result.model,
-				'x-tutor-model-version': result.modelVersion.replace(/[^a-z0-9_.:-]/gi, ''),
-				'x-tutor-speed-requested': result.requestedSpeed,
-				'x-tutor-speed': result.effectiveSpeed ?? 'unreported',
-				'x-tutor-source': result.source
-			}
-		});
+		// The worker also binds its run. A transient write failure here does not revoke admission.
+		if (runId) await attachAskRun(account, scope, threadId, turnId, lease, runId).catch(() => {});
+		return pending();
 	} catch (error) {
 		if (lease) {
 			await failAskTurn(account, scope, threadId, turnId, lease).catch(() => {});
@@ -133,12 +143,7 @@ export const POST: RequestHandler = async (event) => {
 		if (error instanceof AskStoreError) {
 			return problem(error.message, error.status, undefined, error.status === 409 ? 'conflict' : undefined);
 		}
-		const message = error instanceof Error ? error.message : '';
-		const status = message.match(/^(?:LLM auth request for openai failed|ChatGPT Codex request failed) \((\d{3})\)/u);
-		const kind = request.signal.aborted
-			? 'aborted'
-			: status?.[0] ?? (error instanceof Error ? error.name : 'unknown');
-		console.warn('Tutor generation failed.', kind);
+		console.warn('Ask admission failed.', error instanceof Error ? error.name : 'unknown');
 		return problem('Could not reply. Try again.', 502);
 	}
 };

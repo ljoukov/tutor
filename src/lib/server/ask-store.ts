@@ -9,7 +9,7 @@ import { getFirestore, learnerDocument } from './firestore.js';
 const initialThread = '00000000-0000-4000-8000-000000000000';
 const turnPageSize = 32;
 const threadPageSize = 24;
-const leaseDuration = 45_000;
+export const askLeaseDuration = 4 * 60_000;
 
 interface StoredThread extends AskThreadSummary {
 	pendingId: string | null;
@@ -19,6 +19,7 @@ interface StoredThread extends AskThreadSummary {
 interface TurnRecord extends AskStoredTurn {
 	lease: string | null;
 	leaseUntil: number;
+	runId?: string | null;
 }
 
 export class AskStoreError extends Error {
@@ -43,7 +44,7 @@ function reservedThreads(scope: DocumentSnapshot): string[] {
 }
 
 function publicTurn(doc: DocumentSnapshot): AskStoredTurn {
-	const { lease: _lease, leaseUntil, ...turn } = doc.data() as TurnRecord;
+	const { lease: _lease, leaseUntil, runId: _runId, ...turn } = doc.data() as TurnRecord;
 	// An interrupted server invocation may have disappeared before recording its failure.
 	if (turn.status === 'pending' && leaseUntil <= Date.now()) turn.status = 'failed';
 	return turn;
@@ -115,9 +116,9 @@ export async function changeThread(account: string, scope: string, action: 'new'
 }
 
 type Started =
-	| { kind: 'claimed'; lease: string; request: TutorPracticeRequest }
-	| { kind: 'answered'; reply: string }
-	| { kind: 'busy' };
+	| { kind: 'claimed'; lease: string }
+	| { kind: 'answered'; reply: string; reasoning?: string[] }
+	| { kind: 'busy'; lease?: string; runId?: string | null };
 
 function requestSnapshot(request: TutorPracticeRequest): TutorPracticeRequest {
 	const copy: TutorPracticeRequest = { ...request };
@@ -143,19 +144,24 @@ export async function beginAskTurn(
 		if (existing && (request.action !== existing.request.action || request.text !== existing.request.text)) {
 			throw new AskStoreError(409, 'This message already exists.');
 		}
-		if (existing?.status === 'answered') return { kind: 'answered', reply: existing.reply };
+		if (existing?.status === 'answered') return {
+			kind: 'answered', reply: existing.reply, ...(existing.reasoning?.length && { reasoning: existing.reasoning })
+		};
 		const now = Date.now();
-		if (record?.pendingId && record.pendingUntil > now) return { kind: 'busy' };
+		if (record?.pendingId && record.pendingUntil > now) {
+			if (record.pendingId === turnId && existing?.status === 'pending' && existing.lease) {
+				return { kind: 'busy', lease: existing.lease, runId: existing.runId };
+			}
+			return { kind: 'busy' };
+		}
 
 		const sequence = existing?.sequence ?? (record?.turnCount ?? 0) + 1;
-		const prior = await tx.get(turns.where('sequence', '<', sequence).orderBy('sequence', 'desc').limit(16));
-		const answered = prior.docs.reverse().map(publicTurn).filter((item) => item.status === 'answered');
 		const input = existing?.request ?? requestSnapshot(request);
-		const leaseUntil = now + leaseDuration;
+		const leaseUntil = now + askLeaseDuration;
 		if (record?.pendingId && record.pendingId !== turnId) {
-			tx.update(turns.doc(record.pendingId), { status: 'failed', lease: null, leaseUntil: 0 });
+			tx.update(turns.doc(record.pendingId), { status: 'failed', lease: null, leaseUntil: 0, runId: null });
 		}
-		const pending = { status: 'pending' as const, lease, leaseUntil };
+		const pending = { status: 'pending' as const, lease, leaseUntil, runId: null };
 		if (existing) {
 			tx.update(turn, pending);
 		} else {
@@ -172,30 +178,69 @@ export async function beginAskTurn(
 			id: threadId, title, updatedAt: now, turnCount: Math.max(sequence, record?.turnCount ?? 0),
 			pendingId: turnId, pendingUntil: leaseUntil
 		} satisfies StoredThread);
-		return { kind: 'claimed', lease, request: { ...input, ...buildAskHistory(answered) } };
+		return { kind: 'claimed', lease };
 	});
 }
 
-async function finishTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, reply?: string) {
+export async function attachAskRun(account: string, scope: string, threadId: string, turnId: string, lease: string, runId: string) {
+	const turn = scopeRef(account, scope).collection('threads').doc(threadId).collection('turns').doc(turnId);
+	return getFirestore().runTransaction(async (tx) => {
+		const saved = (await tx.get(turn)).data() as TurnRecord | undefined;
+		if (saved?.status !== 'pending' || saved.lease !== lease || saved.leaseUntil <= Date.now()) return false;
+		if (saved.runId) return saved.runId === runId;
+		tx.update(turn, { runId });
+		return true;
+	});
+}
+
+export async function readAskClaim(account: string, scope: string, threadId: string, turnId: string, lease: string) {
+	const turns = scopeRef(account, scope).collection('threads').doc(threadId).collection('turns');
+	const saved = (await turns.doc(turnId).get()).data() as TurnRecord | undefined;
+	if (saved?.status !== 'pending' || saved.lease !== lease || saved.leaseUntil <= Date.now()) return null;
+	const prior = await turns.where('sequence', '<', saved.sequence).orderBy('sequence', 'desc').limit(16).get();
+	const answered = prior.docs.reverse().map(publicTurn).filter((item) => item.status === 'answered');
+	return { ...saved.request, ...buildAskHistory(answered) };
+}
+
+type AskStreamState =
+	| { kind: 'pending'; runId: string | null }
+	| { kind: 'answered'; reply: string; reasoning?: string[] }
+	| { kind: 'failed' };
+
+export async function readAskStream(account: string, scope: string, threadId: string, turnId: string): Promise<AskStreamState | null> {
+	const ref = scopeRef(account, scope).collection('threads').doc(threadId).collection('turns').doc(turnId);
+	const saved = (await ref.get()).data() as TurnRecord | undefined;
+	if (!saved) return null;
+	if (saved.status === 'answered') return {
+		kind: 'answered', reply: saved.reply, ...(saved.reasoning?.length && { reasoning: saved.reasoning })
+	};
+	if (saved.status !== 'pending' || saved.leaseUntil <= Date.now()) return { kind: 'failed' };
+	return { kind: 'pending', runId: saved.runId ?? null };
+}
+
+async function finishTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, reply?: string, reasoning?: string[]) {
 	const thread = scopeRef(account, scope).collection('threads').doc(threadId);
 	const turn = thread.collection('turns').doc(turnId);
 	const recent = learnerDocument(getFirestore(), account).collection('askActivity').doc('recent');
 	return getFirestore().runTransaction(async (tx) => {
 		const [header, saved] = await tx.getAll(thread, turn);
-		if (saved.get('lease') !== lease || header.get('pendingId') !== turnId) return false;
+		if (saved.get('lease') !== lease || header.get('pendingId') !== turnId || saved.get('leaseUntil') <= Date.now()) return false;
 		if (reply !== undefined) {
 			const index = await tx.get(recent);
 			const scopes = (index.get('scopes') ?? []) as { scope: string; threadId: string }[];
 			tx.set(recent, { scopes: [{ scope, threadId }, ...scopes.filter((entry) => entry.scope !== scope)].slice(0, 12) });
 		}
-		tx.update(turn, { status: reply === undefined ? 'failed' : 'answered', reply: reply ?? '', lease: null, leaseUntil: 0 });
+		tx.update(turn, {
+			status: reply === undefined ? 'failed' : 'answered', reply: reply ?? '', lease: null, leaseUntil: 0, runId: null,
+			...(reply !== undefined && reasoning?.length && { reasoning })
+		});
 		tx.update(thread, { pendingId: null, pendingUntil: 0, updatedAt: Date.now() });
 		return true;
 	});
 }
 
-export function completeAskTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, reply: string) {
-	return finishTurn(account, scope, threadId, turnId, lease, reply);
+export function completeAskTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, reply: string, reasoning?: string[]) {
+	return finishTurn(account, scope, threadId, turnId, lease, reply, reasoning);
 }
 
 export async function failAskTurn(account: string, scope: string, threadId: string, turnId: string, lease: string) {

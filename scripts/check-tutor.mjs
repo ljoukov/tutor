@@ -161,7 +161,8 @@ async function checkModel(coach) {
 			assert.equal(result.requestedSpeed, scenario.source === 'paper' ? 'none' : 'fast');
 			assert.equal(result.kind, input.action === 'hint' ? 'hint' : 'answer');
 			if (input.questionId) assert.match(result.text, /^[^?\r\n`]+\?$/u);
-			else assert.ok(result.text.trim() && !/[\r\n`]/u.test(result.text));
+			else if (input.writtenId) assert.ok(result.text.trim() && !/[\r\n`]/u.test(result.text));
+			else assert.ok(result.text.trim());
 			scenario.verify?.(result.text);
 			assert.ok(result.text.split(/\s+/u).length <= 48);
 			replies.set(scenario.name, result.text);

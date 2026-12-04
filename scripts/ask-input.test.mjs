@@ -16,6 +16,7 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
   const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
   t.after(() => vite.close());
   const { POST } = await vite.ssrLoadModule('/src/routes/api/tutor/+server.ts');
+  const { GET } = await vite.ssrLoadModule('/src/routes/api/tutor/stream/+server.ts');
   const id = randomUUID();
   const url = new URL('https://bio.example.test/api/tutor');
   const locals = { user: { id }, authConfigured: true };
@@ -42,4 +43,49 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
     const response = await post(input);
     assert.equal(response.status, expected, JSON.stringify({ input, response: await response.json() }));
   }
+
+  const { readThreadView, beginAskTurn, completeAskTurn } = await vite.ssrLoadModule('/src/lib/server/ask-store.ts');
+  const { startPaperSitting } = await vite.ssrLoadModule('/src/lib/server/paper-sittings.ts');
+  const scope = 'exercise/adjacent-colours';
+  const threadId = (await readThreadView(id, scope)).threadId;
+  const turnId = randomUUID();
+  const other = randomUUID();
+  const owner = { scope, threadId, turnId };
+  function reconnect(query = {}, viewer = id, expected = viewer) {
+    const target = new URL('/api/tutor/stream', url);
+    target.search = new URLSearchParams({ ...owner, ...query }).toString();
+    return GET({
+      request: new Request(target, { headers: expected ? { 'x-ask-account': expected } : {} }),
+      url: target,
+      locals: { user: viewer ? { id: viewer } : null, authConfigured: true }
+    });
+  }
+
+  const input = { ...question, action: 'ask', text: 'What should I trace first?' };
+  const claim = await beginAskTurn(id, scope, threadId, turnId, input);
+  assert.equal(claim.kind, 'claimed');
+  assert.equal((await reconnect({}, null)).status, 401);
+  assert.equal((await reconnect({}, id, other)).status, 409);
+  assert.equal((await reconnect({}, id, null)).status, 409);
+  for (const query of [{ startIndex: '-1' }, { startIndex: '1.5' }, { scope: '../' }, { threadId: 'missing' }]) {
+    assert.equal((await reconnect(query)).status, 400);
+  }
+  assert.equal((await reconnect({}, other)).status, 404);
+  assert.equal((await reconnect({ scope: 'general' })).status, 404);
+  const pending = await reconnect();
+  assert.equal(pending.status, 202);
+  assert.deepEqual(await pending.json(), { status: 'pending' });
+
+  const reply = 'Which pair would you trace first?';
+  const reasoning = ['**Small examples**\nCompare one pair at a time.'];
+  assert.equal(await completeAskTurn(id, scope, threadId, turnId, claim.lease, reply, reasoning), true);
+  // Finished turns can be recovered without the Workflow stream, regardless of cursor.
+  const finished = await reconnect({ startIndex: '11' });
+  assert.match(finished.headers.get('content-type'), /^application\/x-ndjson/);
+  assert.match(finished.headers.get('cache-control'), /private.*no-store/);
+  assert.deepEqual(JSON.parse(await finished.text()), { type: 'finished', reply, reasoning });
+  const replay = await post({ ...input, scope, threadId, turnId });
+  assert.deepEqual(await replay.json(), { kind: 'answer', text: reply, reasoning });
+  await startPaperSitting(id, 2024, randomUUID());
+  assert.equal((await reconnect()).status, 423);
 });

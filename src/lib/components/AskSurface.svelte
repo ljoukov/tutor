@@ -66,9 +66,11 @@
       const answer = live && live.writtenId === written.id ? live.answer : browserValue('localStorage', writtenDraftKey(account, written.id));
       return { writtenId:written.id, writtenAnswer:answer.slice(0,6000), ...(run && { code:run.code, runOutput:run.runOutput }) };
     }
-    const solved = Object.entries(practice.progress).filter(([,item]) => item.solved).map(([id]) => id);
+    const location = { page: sitePage, topic: selectedTopic?.id, year: paperYear };
+    if (practice.activityStatus !== 'ready') return location;
+    const solved = Object.entries(practice.progress).filter(([, item]) => item.solved).map(([id]) => id);
     const { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } = practice.activity;
-    return { page: sitePage, nextQuestionId:pickNext?.(practice.progress, practice.recommendation, undefined, practice.now)?.question.id, topic:selectedTopic?.id, year:paperYear, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
+    return { ...location, nextQuestionId:pickNext?.(practice.progress, practice.recommendation, undefined, practice.now)?.question.id, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
   }
 
   function send(action: 'ask' | 'hint', text?: string, fromComposer = false) {
@@ -126,11 +128,14 @@
 
   $effect(() => {
     if (!mounted) return;
+    const current = chat;
     browserValue('sessionStorage', panelKey, ask.open ? '1' : '');
     if (ask.open) {
-      const current = chat;
       untrack(() => { void current.connect(); });
-    } else { historyOpen = false; }
+    } else {
+      historyOpen = false;
+      untrack(() => current.pause());
+    }
   });
   $effect(() => {
     if (ask.open && questionId && exercise?.questionId === questionId &&
@@ -142,14 +147,6 @@
     if (mounted && ask.open && scope === 'general' && !pickNext) {
       void import('#lib/curriculum/next-exercise.js').then((m) => { pickNext = m.chooseNextExercise; }).catch(() => {});
     }
-  });
-
-  // A refresh can arrive during a server-side reply. Follow it until its saved turn settles.
-  $effect(() => {
-    if (!mounted || !ask.open || chat.writing || !chat.thread.turns.some((turn) => turn.status === 'pending')) return;
-    const current = chat;
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void current.refresh(); }, 2300);
-    return () => window.clearInterval(timer);
   });
 
   $effect(() => {

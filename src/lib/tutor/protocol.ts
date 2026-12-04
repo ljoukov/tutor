@@ -41,7 +41,13 @@ export interface TutorTurnRequest extends TutorPracticeRequest {
   caseLabel?: string;
 }
 
-export type TutorResponse = { kind: 'hint' | 'answer'; text: string };
+export type TutorResponse = { kind: 'hint' | 'answer'; text: string; reasoning?: string[] };
+export type TutorPending = { status: 'pending' };
+export type AskStreamEvent =
+  | { type: 'reasoning'; block: number; delta: string }
+  | { type: 'answer'; delta: string }
+  | { type: 'finished'; reply: string; reasoning?: string[] }
+  | { type: 'failed'; message: string };
 export type TutorAccessProblem = 'sign-in-required' | 'unconfigured';
 export interface TutorStatus {
   status: 'ready' | TutorAccessProblem;

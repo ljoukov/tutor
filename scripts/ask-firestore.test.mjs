@@ -13,9 +13,13 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
   process.env.GCP_PROJECT_ID = 'demo-bio-threads';
   process.env.FIRESTORE_DATABASE_ID = 'tutor';
-  const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true } });
+  const vite = await createServer({
+    mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }
+  });
   t.after(() => vite.close());
   const store = await vite.ssrLoadModule('/src/lib/server/ask-store.ts');
+  const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
+  const db = getFirestore();
   const account = 'qa-' + randomUUID();
   const other = 'qa-' + randomUUID();
   const scope = 'exercise/longest-run';
@@ -33,23 +37,44 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   const competing = await Promise.all([reserve(), reserve()]);
   assert.deepEqual(competing.map((result) => result.kind).sort(), ['busy', 'claimed']);
   const reservation = competing.find((result) => result.kind === 'claimed');
+  const pending = competing.find((result) => result.kind === 'busy');
+  assert.equal(pending.lease, reservation.lease);
+  assert.equal((await store.beginAskTurn(account, scope, thread, randomUUID(), original)).lease, undefined);
+  assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'pending', runId: null });
+  assert.equal(await store.readAskStream(other, scope, thread, firstId), null);
+  assert.equal(await store.readAskClaim(other, scope, thread, firstId, reservation.lease), null);
+  assert.equal(await store.attachAskRun(account, scope, thread, firstId, reservation.lease, 'wrun_a'), true);
+  assert.equal(await store.attachAskRun(account, scope, thread, firstId, reservation.lease, 'wrun_a'), true);
+  assert.equal(await store.attachAskRun(account, scope, thread, firstId, reservation.lease, 'wrun_b'), false);
+  assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'pending', runId: 'wrun_a' });
+  const publicPending = (await store.readThreadView(account, scope)).turns[0];
+  assert.equal(Object.hasOwn(publicPending, 'runId'), false);
+  assert.equal(Object.hasOwn(publicPending, 'lease'), false);
   await store.failAskTurn(account, scope, thread, firstId, reservation.lease);
+  assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'failed' });
   assert.equal((await store.readThreadView(account, scope)).turns[0].status, 'failed');
   const retry = await store.beginAskTurn(account, scope, thread, firstId, { ...original, code: 'print(9)' });
   assert.equal(retry.kind, 'claimed');
-  assert.equal(retry.request.code, original.code);
+  assert.equal((await store.readAskClaim(account, scope, thread, firstId, retry.lease)).code, original.code);
+  assert.equal(await store.readAskClaim(account, scope, thread, firstId, reservation.lease), null);
+  assert.equal(await store.attachAskRun(account, scope, thread, firstId, reservation.lease, 'wrun_a'), false);
+  assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'pending', runId: null });
   assert.equal(await store.completeAskTurn(account, scope, thread, firstId, reservation.lease, 'Obsolete reply'), false);
   const reply = 'Which input gives a different result?';
-  assert.equal(await store.completeAskTurn(account, scope, thread, firstId, retry.lease, reply), true);
-  assert.deepEqual(await reserve(), { kind: 'answered', reply });
+  const reasoning = ['**Small examples**\nCompare one input at a time.'];
+  assert.equal(await store.completeAskTurn(account, scope, thread, firstId, retry.lease, reply, reasoning), true);
+  assert.deepEqual(await reserve(), { kind: 'answered', reply, reasoning });
+  assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'answered', reply, reasoning });
 
   const secondId = randomUUID();
   const second = await store.beginAskTurn(account, scope, thread, secondId, {
     questionId: 'longest-run', action: 'ask', text: 'What about this version?', code: 'print(4)'
   });
   assert.equal(second.kind, 'claimed');
-  assert.equal(second.request.code, 'print(4)');
-  assert.ok(second.request.history.some((message) => message.text.includes(reply)));
+  const grounded = await store.readAskClaim(account, scope, thread, secondId, second.lease);
+  assert.equal(grounded.code, 'print(4)');
+  assert.ok(grounded.history.some((message) => message.text.includes(reply)));
+  assert.equal(grounded.history.some((message) => message.text.includes('Small examples')), false);
   await store.completeAskTurn(account, scope, thread, secondId, second.lease, 'Which case did you run?');
 
   const saved = await store.readThreadView(account, scope);
@@ -59,6 +84,8 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   assert.deepEqual(saved.turns.map((turn) => turn.status), ['answered', 'answered']);
   assert.equal(saved.turns[0].caseLabel, 'Example 1');
   assert.equal(saved.turns[0].request.code, original.code);
+  assert.deepEqual(saved.turns[0].reasoning, reasoning);
+  assert.equal(Object.hasOwn(saved.turns[0], 'runId'), false);
 
   const newer = randomUUID();
   const changed = await store.changeThread(account, scope, 'new', newer);
@@ -76,8 +103,6 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   assert.deepEqual((await store.readThreadView(account, 'written/foundation-run-trace')).turns, []);
 
   // Seed enough history to cross both page boundaries, including timestamp ties.
-  const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
-  const db = getFirestore();
   const general = learnerDocument(db, account).collection('askScopes').doc(Buffer.from('general').toString('base64url'));
   const threads = Array.from({ length: 27 }, () => randomUUID());
   const batch = db.batch();

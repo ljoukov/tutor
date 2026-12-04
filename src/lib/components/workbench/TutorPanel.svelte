@@ -6,6 +6,7 @@
   import Terminal from '@lucide/svelte/icons/terminal';
   import type { Conversation, RunContext } from '#lib/tutor/context.svelte.ts';
   import type { TutorStatus } from '#lib/tutor/protocol.ts';
+  import AskDictation from './AskDictation.svelte';
 
   type Availability = TutorStatus['status'] | 'idle' | 'loading' | 'error' | 'paper-active' | 'account-changed';
   let { active, availability, errorMessage, thread, busy, isExercise, suggestion, run, signInHref, prepareSignIn,
@@ -32,14 +33,36 @@
   let transcript = $state<HTMLDivElement>();
   let composer = $state<HTMLTextAreaElement>();
   let signIn = $state<HTMLAnchorElement>();
+  let Reply = $state<typeof import('./AskReply.svelte').default>();
+  let recording = $state(false);
+  let voicePreview = $state('');
+  const visibleDraft = $derived(recording ? appendTranscript(thread.draft, voicePreview) : thread.draft);
   const hasHint = $derived(thread.turns.some((turn) => turn.request.action === 'hint' && turn.status === 'answered'));
   let lastAvailability: Availability | undefined;
-  let lastScroll: { thread: Conversation; first?: string; last?: string; status?: string; reply?: string } | undefined;
+  let lastScroll: { thread: Conversation; first?: string; last?: string; status?: string; reply?: string; reasoning?: string; renderer: boolean } | undefined;
+  let following = true;
+  let lastScrollTop = 0;
+
+  $effect(() => {
+    if (active && !Reply) void import('./AskReply.svelte').then((module) => { Reply = module.default; }).catch(() => {});
+  });
 
   $effect(() => {
     if (active && lastAvailability === 'ready' && availability === 'sign-in-required') signIn?.focus({ preventScroll: true });
     lastAvailability = availability;
   });
+
+  function moveTranscript(area: HTMLDivElement, position: number) {
+    area.scrollTop = position;
+    lastScrollTop = area.scrollTop;
+  }
+
+  function transcriptScroll(event: Event & { currentTarget: HTMLDivElement }) {
+    const area = event.currentTarget;
+    if (area.scrollTop === lastScrollTop) return;
+    lastScrollTop = area.scrollTop;
+    following = area.scrollHeight - area.scrollTop - area.clientHeight < 90;
+  }
 
   // Measure the old row before a fetched page is prepended. Keep that row at the same screen position.
   $effect.pre(() => {
@@ -47,28 +70,42 @@
     if (!active || availability !== 'ready' || !area) { lastScroll = undefined; return; }
     const first = thread.turns[0]?.id;
     const newest = thread.turns.at(-1);
-    const current = { thread, first, last: newest?.id, status: newest?.status, reply: newest?.reply };
+    const current = { thread, first, last: newest?.id, status: newest?.status, reply: newest?.reply,
+      reasoning: newest?.reasoning?.join('\n\n'), renderer: !!Reply };
     const prior = lastScroll;
     lastScroll = current;
     const sameThread = prior?.thread === current.thread;
+    if (!sameThread) following = true;
     const previousFirst = sameThread && prior.first !== first && prior.last === current.last && prior.first
       ? area.querySelector<HTMLElement>(`[data-turn="${CSS.escape(prior.first)}"]`) : null;
     if (previousFirst) {
       const top = previousFirst.getBoundingClientRect().top;
       void tick().then(() => {
-        if (previousFirst.isConnected && area === transcript) area.scrollTop += previousFirst.getBoundingClientRect().top - top;
+        if (previousFirst.isConnected && area === transcript) moveTranscript(area, area.scrollTop + previousFirst.getBoundingClientRect().top - top);
       });
     } else {
-      const atEnd = area.scrollHeight - area.scrollTop - area.clientHeight < 90;
-      const follow = !sameThread || prior.last !== current.last || (atEnd && (prior.status !== current.status || prior.reply !== current.reply));
-      if (follow) void tick().then(() => { if (area === transcript && active) area.scrollTop = area.scrollHeight; });
+      const follow = !sameThread || (following && (prior.last !== current.last || prior.status !== current.status ||
+        prior.reply !== current.reply || prior.reasoning !== current.reasoning || prior.renderer !== current.renderer));
+      if (follow) void tick().then(() => { if (area === transcript && active && following) moveTranscript(area, area.scrollHeight); });
     }
   });
 
+  function appendTranscript(draft: string, text: string) {
+    if (!text.trim()) return draft;
+    const separator = draft && !/\s$/u.test(draft) ? ' ' : '';
+    return (draft + separator + text.trim()).slice(0, 2000);
+  }
+
+  function send(action: 'ask' | 'hint', text?: string, fromComposer = false) {
+    if (busy || recording || availability !== 'ready') return;
+    lastScroll = undefined;
+    onSend(action, text, fromComposer);
+  }
+
   function sendDraft() {
     const text = thread.draft.trim();
-    if (busy || availability !== 'ready' || !text) return;
-    onSend('ask', text, true);
+    if (!text || recording) return;
+    send('ask', text, true);
     composer?.focus({ preventScroll: true });
   }
 
@@ -96,14 +133,14 @@
       {:else}<p role="status">Unavailable right now.</p>{/if}
     </div>
   {:else}
-    <div class="transcript" role="log" aria-label="Conversation" bind:this={transcript}>
+    <div class="transcript" role="log" aria-label="Conversation" bind:this={transcript} onscroll={transcriptScroll}>
       {#if hasEarlier || loadingEarlier}
         <button type="button" class="earlier" aria-disabled={loadingEarlier} onclick={() => { if (!loadingEarlier) onEarlier(); }}>
           {loadingEarlier ? 'Loading…' : 'Earlier messages'}
         </button>
       {/if}
       {#if !thread.turns.length && !run}
-        <button class="suggestion" type="button" disabled={busy} onclick={() => onSend('ask',suggestion)}><CornerDownRight size={14} aria-hidden="true" />{suggestion}</button>
+        <button class="suggestion" type="button" disabled={busy || recording} onclick={() => send('ask', suggestion)}><CornerDownRight size={14} aria-hidden="true" />{suggestion}</button>
       {/if}
       {#each thread.turns as turn (turn.id)}
         <div data-turn={turn.id}>
@@ -115,12 +152,14 @@
           {:else if turn.request.action === 'hint'}
             <p class="message student"><span class="sr-only">You: </span>Get a hint</p>
           {/if}
-          {#if turn.status === 'answered'}
-            <p class="message"><span class="sr-only">Reply: </span>{turn.reply}</p>
-          {:else if turn.status === 'pending'}
-            <p class="notice" role="status">Thinking…</p>
+          {#if turn.status === 'failed'}
+            <div class="error"><p role="status">{turn.error}</p><button type="button" disabled={busy || recording} onclick={() => onRetry(turn.id)}>Retry</button></div>
+          {:else if Reply}
+            <Reply {turn} />
+          {:else if turn.reply}
+            <p class="message" aria-busy={turn.status === 'pending'}><span class="sr-only">Reply: </span>{turn.reply}</p>
           {:else}
-            <div class="error"><p role="status">{turn.error}</p><button type="button" disabled={busy} onclick={() => onRetry(turn.id)}>Retry</button></div>
+            <p class="notice" role="status">Thinking…</p>
           {/if}
         </div>
       {/each}
@@ -128,12 +167,20 @@
     </div>
     <form class="composer" onsubmit={(e) => { e.preventDefault(); sendDraft(); }}>
       {#if isExercise}
-        <button type="button" class="hint" onclick={() => onSend('hint')} disabled={busy}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>
+        <button type="button" class="hint" onclick={() => send('hint')} disabled={busy || recording}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>
       {/if}
       <div class="field">
-        <textarea rows="1" aria-label="Ask a question" placeholder="Ask a question…" bind:this={composer} value={thread.draft}
+        <textarea rows="1" aria-label="Ask a question" placeholder="Ask a question…" bind:this={composer} value={visibleDraft} readonly={recording}
           oninput={(e) => onDraft(e.currentTarget.value)} maxlength="2000" onkeydown={composerKey}></textarea>
-        <button type="submit" class="send" aria-label="Send" disabled={busy || !thread.draft.trim()}><ArrowUp size={18} aria-hidden="true" /></button>
+        {#key thread}
+          {@const destination = thread}
+          <AskDictation disabled={!active || thread.draft.length >= 2000} bind:recording
+            onPreview={(text) => { if (destination === thread) voicePreview = text; }}
+            onTranscript={(text) => {
+              if (active && availability === 'ready' && destination === thread) onDraft(appendTranscript(destination.draft, text));
+            }} />
+        {/key}
+        <button type="submit" class="send" aria-label="Send" disabled={busy || recording || !thread.draft.trim()}><ArrowUp size={18} aria-hidden="true" /></button>
       </div>
     </form>
   {/if}
@@ -158,12 +205,12 @@
   .login { background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 640; }
   .composer { display: grid; justify-items: start; gap: .45rem; padding: .68rem .8rem .75rem; border-top: 1px solid var(--line); }
   .hint { border: 0; color: var(--sage); padding: 0 .2rem; min-height: 30px; }
-  .field { width: 100%; display: flex; align-items: center; gap: .2rem; padding: .22rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+  .field { width: 100%; display: flex; align-items: flex-end; gap: .2rem; padding: .22rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
   .field:focus-within { border-color: var(--link); }
   textarea { resize: none; field-sizing: content; flex: 1; width: 0; min-height: 35px; max-height: 8rem; line-height: 1.4; border: 0; background: transparent; padding: .35rem .4rem; color: var(--ink); font: inherit; font-size: 1rem; }
   textarea:focus-visible { outline: 0; }
   textarea::placeholder { color: var(--muted); }
-  .send { width: 34px; height: 34px; border: 0; background: var(--sage-soft); color: var(--sage); }
+  .send { flex: none; width: 34px; height: 34px; border: 0; background: var(--sage-soft); color: var(--sage); }
   button:disabled { cursor: default; opacity: .5; }
   @media (any-pointer: coarse) { button, .hint, .send, .login { min-height: 44px; } .send { width: 44px; } }
 </style>

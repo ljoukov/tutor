@@ -15,6 +15,7 @@ export interface AskStoredTurn {
 	request: TutorPracticeRequest;
 	caseLabel?: string;
 	reply: string;
+	reasoning?: string[];
 	status: 'pending' | 'failed' | 'answered';
 	createdAt: number;
 }

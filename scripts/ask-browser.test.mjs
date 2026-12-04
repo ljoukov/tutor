@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
+import { appendReasoning } from '../src/lib/tutor/reasoning.ts';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
 function ask(page) {
@@ -193,6 +196,69 @@ test('saved Ask conversations', async (t) => {
     assert.equal(app.posts.filter((post) => post.text === text).length, 1);
   });
 
+  await t.test('an interrupted stream resumes at its cursor, and refresh replays only the saved turn', async () => {
+    const { page, visit, reload } = await app.session('stream-reader', { width: 390, height: 844 });
+    const chat = ask(page);
+    await visit('/');
+    await chat.open();
+    const text = 'Can you walk through the sample case?';
+    const reasoning = [
+      '**Checking details**\nBrowsing the archive**Reviewing constraints**\nChecking the bounds.',
+      '**Finalizing answer**\nKeeping $n$ as written.'
+    ];
+    const partial = '**A starting point**\n\nTry $x + 1$.';
+    app.scriptAnswer(text, {
+      initial: [
+        ...reasoning.map((delta, block) => ({ type: 'reasoning', block, delta })),
+        { type: 'answer', delta: partial }
+      ],
+      cutoff: 2,
+      reasoning,
+      reply: partial + '\n\nNow compare the next case.'
+    });
+    const release = app.hold(text);
+    try {
+      await chat.send(text);
+      await chat.log.getByText('A starting point', { exact: true }).waitFor();
+      assert.equal(await chat.log.getByText('Now compare the next case.', { exact: true }).count(), 0);
+      const turnId = app.posts.find((post) => post.text === text).turnId;
+      const offsets = () => app.requests.filter((request) => request.turnId === turnId).map((request) => request.startIndex);
+      assert.deepEqual(offsets(), [0, 2]);
+      const disclosure = chat.log.locator('details').filter({ hasText: 'Reasoning' });
+      assert.deepEqual(await disclosure.locator('strong').allTextContents(), ['Checking details', 'Reviewing constraints', 'Finalizing answer']);
+      assert.deepEqual(await disclosure.locator('p').filter({ has: page.getByText('Reviewing constraints', { exact: true }) }).allTextContents(), ['Reviewing constraints']);
+      await disclosure.getByText(/Keeping \$n\$ as written\./).waitFor();
+      assert.equal(await disclosure.locator('math').count(), 0);
+      assert.equal(await chat.log.locator('math').count(), 1);
+
+      await reload();
+      await chat.log.getByText('A starting point', { exact: true }).waitFor();
+      assert.equal(await chat.log.getByText('A starting point', { exact: true }).count(), 1);
+      assert.deepEqual(offsets(), [0, 2, 0]);
+      assert.equal(app.posts.filter((post) => post.text === text).length, 1);
+    } finally { release(); }
+    await chat.log.getByText('Now compare the next case.', { exact: true }).waitFor();
+    assert.equal(await chat.log.getByText('A starting point', { exact: true }).count(), 1);
+    await reload();
+    await chat.log.getByText('Now compare the next case.', { exact: true }).waitFor();
+    assert.equal(app.posts.filter((post) => post.text === text).length, 1);
+  });
+
+  await t.test('a saved turn without a bound stream is re-admitted once with the same ID', async () => {
+    const { page, visit } = await app.session('unbound-stream');
+    const chat = ask(page);
+    await visit('/');
+    await chat.open();
+    const text = 'What should I try while this loads?';
+    app.scriptAnswer(text, { unboundOnce: true });
+    await chat.send(text);
+    await chat.reply(text).waitFor();
+    const submitted = app.posts.filter((post) => post.text === text);
+    assert.equal(submitted.length, 2);
+    assert.equal(submitted[0].turnId, submitted[1].turnId);
+    assert.equal(await chat.reply(text).count(), 1);
+  });
+
   await t.test('a late response stays with its problem as the user moves between exercises', async () => {
     const { page, visit } = await app.session('lee');
     const chat = ask(page);
@@ -273,10 +339,85 @@ test('saved Ask conversations', async (t) => {
       await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(c)',includeHidden:true})}).locator('summary').click();
     }
     await partC.click();
+    await page.waitForURL((url) => url.pathname === '/text/paper-2022-q1c');
+    const partCThread = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.ok() && url.pathname === '/api/ask/threads' && url.searchParams.get('scope') === 'written/paper-2022-q1c';
+    });
     await chat.open();
+    await partCThread;
     await chat.send('Which idea fits part c?');
     await chat.reply('Which idea fits part c?').waitFor();
     assert.equal(await chat.reply('Why is this true for part b?').count(), 0);
     assert.equal(app.posts.at(-1).scope, 'written/paper-2022-q1c');
   });
+});
+
+test('captured IOI Race provider stream renders and resumes on desktop and mobile', {
+  skip: !process.env.BIO_ASK_REPLAY_FILE, timeout: 60_000
+}, async (t) => {
+  const path = process.env.BIO_ASK_REPLAY_FILE;
+  const records = (await readFile(path, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  const thought = records.filter(({ channel }) => channel === 'thought').map(({ text }) => text);
+  assert.ok(thought.length >= 3 && thought.every((text) => /^\*\*[^*\n]+\*\*$/.test(text)));
+  const reasoning = [];
+  const summaryEvents = thought.map((value) => appendReasoning(reasoning, value, 4000)).filter(Boolean);
+  assert.equal(reasoning.length, thought.length);
+  const answer = records.filter(({ channel }) => channel === 'response').map(({ text }) => text);
+  const reply = answer.join('');
+  assert.match(reply, /\$[^$]+\$/);
+  const closingFence = reply.indexOf('```', reply.indexOf('```') + 3);
+  assert.ok(closingFence > 0);
+  const visiblePrefix = [];
+  let characterCount = 0;
+  for (const delta of answer) {
+    if (characterCount >= closingFence + 4) break;
+    visiblePrefix.push({ type: 'answer', delta });
+    characterCount += delta.length;
+  }
+  const initial = [...summaryEvents, ...visiblePrefix];
+  const captured = process.env.BIO_ASK_REPLAY_SCREENSHOTS;
+  if (captured) await mkdir(captured, { recursive: true });
+  const app = await startAskFixture(t);
+
+  for (const [name, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {
+    await t.test(name, async () => {
+      const { page, context, visit, reload } = await app.session('ioi-replay-' + name, viewport);
+      const chat = ask(page);
+      const text = 'How would you solve IOI 2011 Race on a weighted tree?';
+      app.scriptAnswer(text, { initial, reasoning: reasoning.map((block) => block.trimEnd()), reply, cutoff: 2 });
+      const release = app.hold(text);
+      try {
+        await visit('/');
+        await chat.open();
+        await chat.send(text);
+        await chat.log.locator('pre code').getByText(/best\[0\.\.K\]/).waitFor();
+        const disclosure = chat.log.locator('details').filter({ hasText: 'Reasoning' });
+        assert.deepEqual(await disclosure.locator('strong').allTextContents(), thought.map((text) => text.slice(2, -2)));
+        assert.ok(await chat.log.locator('math').count() > 0);
+        assert.equal(await disclosure.locator('math').count(), 0);
+
+        const turnId = app.posts.at(-1).turnId;
+        const offsets = () => app.requests.filter((request) => request.turnId === turnId).map((request) => request.startIndex);
+        assert.deepEqual(offsets(), [0, 2]);
+        if (captured) {
+          await disclosure.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: join(captured, name + '-reasoning.png') });
+          await chat.log.locator('math').first().scrollIntoViewIfNeeded();
+          await page.screenshot({ path: join(captured, name + '-math.png') });
+        }
+
+        await reload();
+        await chat.log.locator('pre code').getByText(/best\[0\.\.K\]/).waitFor();
+        assert.deepEqual(offsets(), [0, 2, 0]);
+        release();
+        await chat.log.getByText('Time and memory', { exact: true }).waitFor();
+        assert.equal(app.posts.filter((post) => post.turnId === turnId).length, 1);
+        assert.equal(await chat.log.locator('pre code').count(), 1);
+      } finally {
+        release();
+        await context.close();
+      }
+    });
+  }
 });

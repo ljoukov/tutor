@@ -24,7 +24,51 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
   process.env.FIREBASE_AUTH_API_KEY = 'browser-test';
   process.env.AUTH_SESSION_SECRET = secret;
   const cacheDir = await mkdtemp(join(tmpdir(), 'bio-ask-vite-'));
-  const vite = await createServer({ mode: 'test', cacheDir, logLevel: 'error', server: { host: '127.0.0.1', port: 0, fs: {allow: [process.cwd(), await realpath('node_modules'), cacheDir]} } });
+  const streams = new Map();
+  const requests = [];
+  const scripted = new Map();
+  const streamKey = (account, scope, threadId, turnId) => JSON.stringify([account, scope, threadId, turnId]);
+  const vite = await createServer({
+    mode: 'test', cacheDir, logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0, fs: { allow: [process.cwd(), await realpath('node_modules'), cacheDir] } },
+    plugins: [{
+      name: 'bio-ask-fixture-stream',
+      configureServer(server) {
+        server.middlewares.use('/__bio_ask_fixture_stream', (req, res) => {
+          const query = new URL(req.url, 'http://localhost').searchParams;
+          const ids = [req.headers['x-ask-account'], ...['scope', 'threadId', 'turnId'].map((key) => query.get(key))];
+          const stream = streams.get(streamKey(...ids));
+          const startIndex = Number(query.get('startIndex'));
+          requests.push({ turnId: ids[3], startIndex });
+          if (!stream) {
+            res.writeHead(404, { 'content-type': 'application/json' }).end('{"message":"Message not found."}');
+            return;
+          }
+          if (!stream.bound) {
+            res.writeHead(202, { 'content-type': 'application/json' }).end('{"status":"pending"}');
+            return;
+          }
+          res.writeHead(200, { 'content-type': 'application/x-ndjson' }).flushHeaders();
+          let index = startIndex;
+          function flush() {
+            if (res.destroyed || res.writableEnded) return;
+            while (index < stream.events.length) {
+              res.write(JSON.stringify(stream.events[index++]) + '\n');
+              if (stream.cutoff === index) {
+                stream.cutoff = null;
+                res.end('{"type":"ans');
+                return;
+              }
+            }
+            if (stream.finished) res.end();
+          }
+          stream.readers.add(flush);
+          res.once('close', () => stream.readers.delete(flush));
+          flush();
+        });
+      }
+    }]
+  });
   t.after(async () => { await vite.close(); await rm(cacheDir, {recursive: true, force: true}); });
   await vite.listen();
   const origin = 'http://127.0.0.1:' + vite.httpServer.address().port;
@@ -96,6 +140,12 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
       }
       return route.fulfill({ json: view(data, url.searchParams.get('threadId') ?? data.activeId) });
     });
+    await context.route('**/api/tutor/stream?*', (route) => {
+      if (route.request().headers()['x-ask-account'] !== currentAccount) {
+        return route.fulfill({ status: 409, json: { message: 'Account changed.', code: 'account-changed' } });
+      }
+      return route.continue({ url: origin + '/__bio_ask_fixture_stream' + new URL(route.request().url()).search });
+    });
     await context.route('**/api/tutor', async (route) => {
       if (route.request().method() === 'GET') return route.fulfill({ json: { status: 'ready' } });
       const request = route.request().postDataJSON();
@@ -110,14 +160,37 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
           reply: '', status: 'pending', createdAt: Date.now() };
         turns.push(turn);
       }
-      await gates.get(request.text)?.promise;
-      if (fail.delete(request.text)) {
-        turn.status = 'failed';
-        return route.fulfill({status:502,json:{message:'Could not reply. Try again.'}});
+      if (turn.status === 'answered') {
+        return route.fulfill({ json: { kind: request.action === 'hint' ? 'hint' : 'answer', text: turn.reply, reasoning: turn.reasoning } });
       }
-      turn.status = 'answered';
-      turn.reply = 'Reply to: ' + (request.text || 'Hint');
-      return route.fulfill({ json: { kind: request.action === 'hint' ? 'hint' : 'answer', text: turn.reply } });
+      const key = streamKey(currentAccount, request.scope, request.threadId, request.turnId);
+      const existing = streams.get(key);
+      if (!existing?.bound || turn.status === 'failed') {
+        const script = scripted.get(request.text);
+        const stream = {
+          events: [...(script?.initial ?? [])], cutoff: script?.cutoff, finished: false,
+          bound: !script?.unboundOnce || Boolean(existing), readers: new Set()
+        };
+        streams.set(key, stream);
+        turn.status = 'pending';
+        if (!stream.bound) return route.fulfill({ status: 202, json: { status: 'pending' } });
+        const gate = gates.get(request.text)?.promise;
+        void (async () => {
+          await gate;
+          if (fail.delete(request.text)) {
+            turn.status = 'failed';
+            stream.events.push({ type: 'failed', message: 'Could not reply. Try again.' });
+          } else {
+            turn.status = 'answered';
+            turn.reply = script?.reply ?? 'Reply to: ' + (request.text || 'Hint');
+            turn.reasoning = script?.reasoning;
+            stream.events.push({ type: 'finished', reply: turn.reply, reasoning: turn.reasoning });
+          }
+          stream.finished = true;
+          for (const flush of stream.readers) flush();
+        })();
+      }
+      return route.fulfill({ status: 202, json: { status: 'pending' } });
     });
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
@@ -138,5 +211,9 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
     gates.set(text, gate);
     return () => { gates.delete(text); gate.resolve(); };
   }
-  return { browser, origin, session, posts, hold, loadModule: (path) => vite.ssrLoadModule(path), failOnce: (text) => fail.add(text) };
+  return {
+    browser, origin, session, posts, requests, hold,
+    loadModule: (path) => vite.ssrLoadModule(path), failOnce: (text) => fail.add(text),
+    scriptAnswer: (text, stream) => scripted.set(text, stream)
+  };
 }

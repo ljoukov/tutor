@@ -27,6 +27,7 @@ export interface Turn {
   id: string;
   request: TutorPracticeRequest;
   reply: string;
+  reasoning?: string[];
   status: 'pending' | 'failed' | 'answered';
   error: string;
   caseLabel?: string;
