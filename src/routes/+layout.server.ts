@@ -5,7 +5,7 @@ import { supervisorMode } from '#lib/server/supervisor-access.js';
 import type { PaperStatus } from '#lib/papers/sitting.js';
 import type { LayoutServerLoad } from './$types';
 
-declare const __BIO_BUILD__: { version: string; builtAt: string };
+declare const __BIO_BUILD__: { version: string; builtAt: string; commit: string | null };
 
 const clear: PaperStatus = { activePaper: null, paperStatusUnavailable: false };
 const unavailable: PaperStatus = { activePaper: null, paperStatusUnavailable: true };

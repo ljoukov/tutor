@@ -7,6 +7,13 @@ import { startAskFixture } from './ask-browser-fixture.mjs';
 const { version } = appPackage;
 
 test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async (t) => {
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  const previousCommit = process.env.VERCEL_GIT_COMMIT_SHA;
+  process.env.VERCEL_GIT_COMMIT_SHA = commit;
+  t.after(() => {
+    if (previousCommit === undefined) delete process.env.VERCEL_GIT_COMMIT_SHA;
+    else process.env.VERCEL_GIT_COMMIT_SHA = previousCommit;
+  });
   const app = await startAskFixture(t);
   const providerCalls = [];
   const send = globalThis.fetch;
@@ -86,9 +93,11 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
       assert.equal(new Date(builtAt).toISOString(), builtAt);
       assert.notEqual(builtAt, copiedAt);
       assert.equal(await page.locator('meta[name="application-version"]').getAttribute('content'), version);
+      assert.equal(await page.locator('meta[name="application-commit"]').getAttribute('content'), commit);
       const footer = page.getByText('v' + version + ' · Built', { exact: false });
       await footer.waitFor();
       assert.equal(await footer.locator('time').getAttribute('datetime'), builtAt);
+      assert.equal(await footer.locator('code').innerText(), commit.slice(0, 7));
       const copy = page.getByRole('button', { name: 'Copy account details for Copy Account' });
       await copy.click();
       await page.getByText('Copied to clipboard', { exact: true }).waitFor({ state: 'attached' });
@@ -97,6 +106,7 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
         'Email: copy-account-test@example.test',
         'User ID: copy-account-test',
         'BIO version: v' + version,
+        'Commit: ' + commit,
         'Built (UTC): ' + builtAt,
         'Copied at (UTC): ' + copiedAt
       ].join('\n'));

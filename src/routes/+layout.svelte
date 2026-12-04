@@ -30,6 +30,7 @@
 <svelte:head>
   <meta name="application-version" content={data.build.version} />
   <meta name="application-build-time" content={data.build.builtAt} />
+  {#if data.build.commit}<meta name="application-commit" content={data.build.commit} />{/if}
 </svelte:head>
 
 <NavigationFeedback />

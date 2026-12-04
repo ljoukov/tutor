@@ -30,6 +30,7 @@
         'Email: ' + user.email,
         'User ID: ' + user.id,
         'BIO version: v' + build.version,
+        ...(build.commit ? ['Commit: ' + build.commit] : []),
         'Built (UTC): ' + build.builtAt,
         'Copied at (UTC): ' + new Date().toISOString()
       ].join('\n'));
@@ -83,7 +84,10 @@
       {@render children?.()}
     </div>
     <button type="button" class="logout" onclick={confirmLogout}><LogOut size={16} aria-hidden="true" />Log out</button>
-    <div class="build">v{build.version} · Built <time datetime={build.builtAt}>{formatBuildDate.format(new Date(build.builtAt))}</time></div>
+    <div class="build">
+      v{build.version} · Built <time datetime={build.builtAt}>{formatBuildDate.format(new Date(build.builtAt))}</time>
+      {#if build.commit} · <code title={build.commit}>{build.commit.slice(0, 7)}</code>{/if}
+    </div>
   </div>
 </details>
 <dialog bind:this={confirmation} aria-labelledby={titleId} onclose={() => trigger.focus()}>
@@ -116,6 +120,7 @@
   .logout { width: 100%; display: flex; align-items: center; gap: .5rem; margin-top: .18rem; padding: .5rem .6rem; min-height: 38px; color: var(--editor-error); background: transparent; border: 0; border-radius: .3rem; text-align: start; font-size: .9rem; font-weight: 620; }
   .logout:hover { background: var(--editor-error-bg); }
   .build { border-block-start: 1px solid var(--line); padding: .5rem .6rem .25rem; color: var(--muted); font-size: .72rem; }
+  .build code { font-family: var(--mono); }
   dialog { width: min(21rem, calc(100% - 2rem)); margin: auto; padding: 1.35rem; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: .65rem; box-shadow: var(--shadow); }
   dialog::backdrop { background: #10171d72; }
   h2 { font-size: 1.65rem; }

@@ -3,17 +3,17 @@
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   const progress = getProgress();
-  const activity = $derived(progress.activity);
-  const streakLabel = $derived(`${activity.dailyStreak} ${activity.dailyStreak === 1 ? 'day' : 'days'}`);
-  const label = $derived(`${activity.points} XP, ${activity.dailyStreak}-day streak. View progress`);
+  const activity = $derived(progress.activityKnown ? progress.activity : null);
+  const streakLabel = $derived(activity ? `${activity.dailyStreak} ${activity.dailyStreak === 1 ? 'day' : 'days'}` : '');
+  const label = $derived(activity ? `${activity.points} XP, ${activity.dailyStreak}-day streak. View progress` : 'View progress');
 </script>
 
-<a class="header-progress" href="/progress" aria-label={label} title={label}>
-  <span><span class="count">{activity.points}</span><small>XP</small></span>
+<a class="header-progress" class:unknown={!activity} href="/progress" aria-label={label} title={label}>
+  <span><span class="count xp">{activity?.points}</span><small>XP</small></span>
   <span class="streak">
     <Flame size={16} aria-hidden="true" />
     <span class="streak-label">{streakLabel}</span>
-    <span class="streak-compact count">{activity.dailyStreak}</span>
+    <span class="streak-compact count">{activity?.dailyStreak}</span>
   </span>
 </a>
 
@@ -29,6 +29,10 @@
   .streak .count { text-align: start; }
   .streak-label { min-inline-size: 3.75rem; }
   .streak-compact { display: none; }
+  .unknown :is(.count, .streak-label) { position: relative; min-block-size: 1em; }
+  .unknown :is(.count, .streak-label)::before { content: ''; position: absolute; inset-block-start: 50%; inset-inline-start: 0; translate: 0 -50%; inline-size: .95em; block-size: .4em; border-radius: .18em; background: var(--line); }
+  .unknown .xp::before { inset-inline-start: auto; inset-inline-end: 0; }
+  .unknown .streak-label::before { inline-size: 2.45em; }
   @media (max-width: 980px) {
     .streak-label { display: none; }
     .streak-compact { display: inline; }

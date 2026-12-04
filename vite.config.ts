@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import adapter from '@sveltejs/adapter-vercel';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -9,10 +10,17 @@ import appPackage from './package.json' with { type: 'json' };
 // builder there would recursively await the same config and skip diagnostics.
 const staticAnalysis = /(?:^|[/\\])(?:svelte-check|svelte-language-server)(?:[/\\]|$)/.test(process.argv[1] ?? '');
 
+function builtCommit() {
+  const commit = process.env.VERCEL_GIT_COMMIT_SHA?.trim() || spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {
+    encoding: 'utf8', timeout: 1_000, stdio: ['ignore', 'pipe', 'ignore']
+  }).stdout?.trim();
+  return commit && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit) ? commit.toLowerCase() : null;
+}
+
 export default defineConfig(({ mode }) => {
   const supervisor = loadEnv(mode, process.cwd(), 'SUPERVISOR_APP').SUPERVISOR_APP === '1';
   return {
-    define: { __BIO_BUILD__: JSON.stringify({ version: appPackage.version, builtAt: new Date().toISOString() }) },
+    define: { __BIO_BUILD__: JSON.stringify({ version: appPackage.version, builtAt: new Date().toISOString(), commit: builtCommit() }) },
     plugins: [
       sveltekit({
         preprocess: vitePreprocess(),

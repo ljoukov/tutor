@@ -40,7 +40,7 @@ test('BIO paints the home shell before paper status and gives feedback on slow n
     const destinations = page.getByRole('navigation', { name: 'Practice destinations' });
     const browse = destinations.getByRole('link', { name: 'Browse topics' });
     await browse.waitFor();
-    await page.getByText('Finding your next problem…', { exact: true }).waitFor();
+    await page.getByRole('status', { name: 'Finding your next problem' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Ask', exact: true }).count(), 0);
     assert.equal(await page.getByRole('link', { name: 'Start practice', exact: true }).count(), 0);
     await page.evaluate(() => document.fonts.ready);

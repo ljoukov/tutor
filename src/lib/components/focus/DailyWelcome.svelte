@@ -5,6 +5,7 @@
   import { readPreference, writePreference } from '#lib/focus/absence.js';
   let { fallback = '', goal = '' }: { fallback?: string; goal?: string } = $props();
   let greeting = $state('');
+  let ready = $state(false);
   onMount(() => {
     const key = encodeURIComponent(page.data.user?.id ?? 'guest') + ':welcome';
     let lastDay = '';
@@ -14,6 +15,7 @@
       const day = localDay(now);
       if (lastDay === day) return;
       lastDay = day;
+      ready = true;
       if (readPreference(key) === day) { greeting = ''; return; }
       writePreference(key, day);
       const hour = now.getHours();
@@ -26,4 +28,4 @@
   });
 </script>
 
-{#if greeting}<span>{goal ? `${greeting} ${goal}` : greeting}</span>{:else if fallback}{fallback}{/if}
+{#if greeting}<span>{goal ? `${greeting} ${goal}` : greeting}</span>{:else if ready && fallback}{fallback}{/if}

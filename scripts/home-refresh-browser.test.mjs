@@ -61,7 +61,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
         await route.fulfill({ json: { recommendation, pending: false } });
       });
       await page.goto('/', { waitUntil: 'commit' });
-      await page.getByText('Finding your next problem…').waitFor();
+      await page.getByRole('status', { name: 'Finding your next problem' }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const before = await box(page, 'Browse topics');
       releaseProgress.resolve();
@@ -94,7 +94,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
         const recordedAt = new Date(today - Math.floor(index / 2) * 86_400_000).toISOString();
         return [id, addAttempt(undefined, { ...attempt(id), recordedAt, utcOffsetMinutes: 0 })];
       }));
-      const progressLink = page.getByRole('link', { name: /day streak\. View progress$/ });
+      const progressLink = page.getByRole('link', { name: /^(View progress|.*day streak\. View progress)$/ });
       let hold = false;
       await context.route('**/api/progress', async (route) => {
         if (hold) await releaseProgress.promise;
@@ -117,6 +117,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       const before = await nav.getByRole('link', { name: 'Practice', exact: true }).boundingBox();
       const ask = page.getByRole('button', { name: 'Ask', exact: true });
       const askBefore = await ask.boundingBox();
+      assert.equal(await progressLink.getAttribute('aria-label'), 'View progress');
       const progressBefore = await progressLink.boundingBox();
       releaseProgress.resolve();
       const plural = progressLink.getByText('12 days', { exact: true });
@@ -134,6 +135,51 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       stable(progressBefore, progressAfter, 'width', 'Progress link width', observed);
     } finally {
       releaseProgress.resolve();
+      await context.close();
+    }
+  });
+
+  await t.test('an unverified zero stays hidden, and an offline refresh can fall back to confirmed progress', async () => {
+    const { page, context, reload } = await app.session('refresh-progress-snapshot', { width: 1440, height: 900 });
+    const gated = Promise.withResolvers();
+    const stats = page.getByRole('link', { name: /day streak\. View progress$/ });
+    const placeholder = page.getByRole('link', { name: 'View progress', exact: true });
+    let mode = 'unavailable';
+    try {
+      await context.route('**/api/progress', async (route) => {
+        if (mode === 'unavailable') {
+          await route.fulfill({ status: 503, json: { error: 'offline' } });
+          return;
+        }
+        if (mode === 'held') await gated.promise;
+        await route.fulfill({ json: { progress: mode === 'empty' ? {} : progress } });
+      });
+      const response = await page.goto('/', { waitUntil: 'commit' });
+      assert.doesNotMatch(await response.text(), /0 XP, 0-day streak/);
+      await page.getByRole('link', { name: 'Start practice', exact: true }).waitFor();
+      await placeholder.waitFor();
+      assert.equal(await stats.count(), 0, 'a failed first request does not display zero');
+
+      mode = 'empty';
+      await reload();
+      await page.getByRole('link', { name: '0 XP, 0-day streak. View progress', exact: true }).waitFor();
+
+      mode = 'held';
+      await Promise.all([
+        page.waitForRequest((request) => new URL(request.url()).pathname === '/api/progress'),
+        page.reload({ waitUntil: 'commit' })
+      ]);
+      await placeholder.waitFor();
+      assert.equal(await stats.count(), 0, 'a previously cached zero does not flash before refresh finishes');
+      gated.resolve();
+      const nonzero = page.getByRole('link', { name: '1 XP, 0-day streak. View progress', exact: true });
+      await nonzero.waitFor();
+
+      mode = 'unavailable';
+      await reload();
+      await nonzero.waitFor();
+    } finally {
+      gated.resolve();
       await context.close();
     }
   });

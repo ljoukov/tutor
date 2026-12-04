@@ -53,6 +53,8 @@ export function createProgress() {
 	let pending = $state.raw<PracticeAttempt[]>([]);
 	let syncStatus = $state<SyncStatus>('local');
 	let progressReady = $state(false);
+	let hasProgressSnapshot = $state(false);
+	let initialSyncFinished = $state(false);
 	let now = $state.raw(new Date());
 	let celebration = $state.raw<SolveCelebration | null>(null);
 	let lastSubmission = $state.raw<PracticeAttempt | null>(null);
@@ -79,6 +81,7 @@ export function createProgress() {
 			if (!next[questionId] || record.attempts >= next[questionId].attempts) next[questionId] = record;
 		}
 		remote = next;
+		hasProgressSnapshot = true;
 	}
 
 	function mergeQueue(queued: PracticeAttempt[]) {
@@ -143,6 +146,7 @@ export function createProgress() {
 			if (signal.aborted) return;
 			updateCache(saved);
 			progressReady = true;
+			initialSyncFinished = true;
 
 			for (const attempt of pending) {
 				if (signal.aborted) return;
@@ -172,7 +176,10 @@ export function createProgress() {
 			if (!signal.aborted) syncStatus = 'offline';
 		} finally {
 			current.busy = false;
-			if (!signal.aborted) progressReady = true;
+			if (!signal.aborted) {
+				progressReady = true;
+				initialSyncFinished = true;
+			}
 			if (!signal.aborted && current.syncAgain) {
 				current.syncAgain = false;
 				void sync();
@@ -183,12 +190,15 @@ export function createProgress() {
 	function restore() {
 		try {
 			const cached = localStorage.getItem(scope.cacheKey);
-			remote = JSON.parse(cached ?? '{}') as ProgressMap;
-			progressReady = cached !== null || scope.accountId === null;
+			const saved = JSON.parse(cached ?? 'null') as ProgressMap | null;
+			const valid = saved !== null && typeof saved === 'object' && !Array.isArray(saved);
+			hasProgressSnapshot = valid;
+			remote = valid ? saved : {};
 		} catch {
 			remote = {};
-			progressReady = scope.accountId === null;
+			hasProgressSnapshot = false;
 		}
+		progressReady = hasProgressSnapshot || scope.accountId === null;
 		pending = browserQueue(scope.queuePrefix);
 		void sync();
 	}
@@ -203,6 +213,8 @@ export function createProgress() {
 		lastSubmission = null;
 		syncStatus = 'local';
 		progressReady = false;
+		hasProgressSnapshot = false;
+		initialSyncFinished = false;
 		if (started) { recommendations.setAccount(accountId); restore(); }
 	}
 
@@ -260,6 +272,7 @@ export function createProgress() {
 		get now() { return now; },
 		get progress() { return progress; },
 		get progressReady() { return progressReady; },
+		get activityKnown() { return initialSyncFinished && hasProgressSnapshot && syncStatus !== 'locked'; },
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },
 		refreshRecommendation: recommendations.refresh,
