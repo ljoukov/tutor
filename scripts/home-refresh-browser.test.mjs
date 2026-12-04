@@ -94,7 +94,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
         const recordedAt = new Date(today - Math.floor(index / 2) * 86_400_000).toISOString();
         return [id, addAttempt(undefined, { ...attempt(id), recordedAt, utcOffsetMinutes: 0 })];
       }));
-      const progressLink = page.getByRole('link', { name: /^(View progress|.*day streak\. View progress)$/ });
+      const progressLink = page.getByRole('link', { name: /^(View progress\. Stats loading|.*day streak\. View progress)$/ });
       let hold = false;
       await context.route('**/api/progress', async (route) => {
         if (hold) await releaseProgress.promise;
@@ -117,7 +117,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       const before = await nav.getByRole('link', { name: 'Practice', exact: true }).boundingBox();
       const ask = page.getByRole('button', { name: 'Ask', exact: true });
       const askBefore = await ask.boundingBox();
-      assert.equal(await progressLink.getAttribute('aria-label'), 'View progress');
+      assert.equal(await progressLink.getAttribute('aria-label'), 'View progress. Stats loading');
       const progressBefore = await progressLink.boundingBox();
       releaseProgress.resolve();
       const plural = progressLink.getByText('12 days', { exact: true });
@@ -143,7 +143,8 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
     const { page, context, reload } = await app.session('refresh-progress-snapshot', { width: 1440, height: 900 });
     const gated = Promise.withResolvers();
     const stats = page.getByRole('link', { name: /day streak\. View progress$/ });
-    const placeholder = page.getByRole('link', { name: 'View progress', exact: true });
+    const placeholder = page.getByRole('link', { name: 'View progress. Stats loading', exact: true });
+    const unavailable = page.getByRole('link', { name: 'View progress. Stats unavailable', exact: true });
     let mode = 'unavailable';
     try {
       await context.route('**/api/progress', async (route) => {
@@ -157,7 +158,8 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       const response = await page.goto('/', { waitUntil: 'commit' });
       assert.doesNotMatch(await response.text(), /0 XP, 0-day streak/);
       await page.getByRole('link', { name: 'Start practice', exact: true }).waitFor();
-      await placeholder.waitFor();
+      await unavailable.waitFor();
+      assert.equal(await unavailable.getByText('—', { exact: true }).filter({ visible: true }).count(), 2);
       assert.equal(await stats.count(), 0, 'a failed first request does not display zero');
 
       mode = 'empty';

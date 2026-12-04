@@ -5,6 +5,7 @@ Follow [docs/PROBLEM_FORMULATION.md](docs/PROBLEM_FORMULATION.md) when adding or
 # Loading and layout
 
 - Render navigation and the page shell before independent data arrives. Keep pending, loaded, and error content in the same layout slots, sized for the text and controls they hold.
+- Distinguish pending and unavailable data from a confirmed empty result. Use placeholders while loading and keep verified, account-scoped cached values available when live sync fails.
 - For changes to delayed content near the top of the page, verify a full reload at narrow and desktop widths with delayed data. Use Chrome layout-shift events and check that existing navigation and controls keep their positions.
 
 # BIO releases

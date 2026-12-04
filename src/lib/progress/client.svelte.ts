@@ -272,7 +272,10 @@ export function createProgress() {
 		get now() { return now; },
 		get progress() { return progress; },
 		get progressReady() { return progressReady; },
-		get activityKnown() { return initialSyncFinished && hasProgressSnapshot && syncStatus !== 'locked'; },
+		get activityStatus() {
+			if (!initialSyncFinished) return 'loading';
+			return hasProgressSnapshot && syncStatus !== 'locked' ? 'ready' : 'unavailable';
+		},
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },
 		refreshRecommendation: recommendations.refresh,
