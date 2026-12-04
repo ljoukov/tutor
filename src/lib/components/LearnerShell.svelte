@@ -57,5 +57,5 @@
   .app.timed { --app-header-height: calc(52px + var(--focus-extra, 0px)); }
   main { min-width: 0; }
   .workspace main { min-height: calc(100dvh - var(--app-header-height)); }
-  @media (min-width: 1180px) { .page-shell.open { padding-inline-end: var(--ask-width); } }
+  @media (min-width: 1180px) { .workspace .page-shell.open { padding-inline-end: var(--ask-width); } }
 </style>

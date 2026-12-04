@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { startAskFixture } from './ask-browser-fixture.mjs';
+
+function box(page, name) {
+  return page.getByRole('link', { name, exact: true }).boundingBox();
+}
+
+async function shifts(page) {
+  return page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return window.homeLayoutShifts;
+  });
+}
+
+function stable(before, after, axis, label, observed) {
+  assert.ok(Math.abs(before[axis] - after[axis]) <= 1,
+    `${label} moved from ${before[axis]} to ${after[axis]}. Layout shifts: ${JSON.stringify(observed)}`);
+}
+
+async function recordLayoutShifts(page) {
+  await page.addInitScript(() => {
+    window.homeLayoutShifts = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries().filter((event) => !event.hadRecentInput)) {
+        window.homeLayoutShifts.push({
+          value: entry.value,
+          sources: entry.sources.map((source) => source.node?.nodeName + '.' + (source.node?.className ?? ''))
+        });
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+}
+
+test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const { addAttempt } = await app.loadModule('/src/lib/progress/model.ts');
+  const { chooseNextExercise } = await app.loadModule('/src/lib/curriculum/next-exercise.ts');
+  const now = new Date().toISOString();
+  const attempt = (questionId) => ({
+    questionId, attemptId: randomUUID(), recordedAt: now, passed: true, passedCases: 4, totalCases: 4
+  });
+  const first = { ...attempt('next-ticket'), assessment: { mode: 'check', assistance: 'none' } };
+  const progress = { 'next-ticket': addAttempt(undefined, first) };
+  const recommendation = { questionId: 'score-after-each-round', basedOnAttemptId: first.attemptId, reason: 'Practise a running total.' };
+
+  await t.test('a slow, long recommendation leaves the phone navigation in place', async () => {
+    const { page, context } = await app.session('refresh-mobile', { width: 320, height: 844 });
+    const releaseProgress = Promise.withResolvers();
+    const releaseRecommendation = Promise.withResolvers();
+    try {
+      assert.equal(chooseNextExercise(progress, recommendation).question.id, recommendation.questionId);
+      await recordLayoutShifts(page);
+      await context.route('**/api/progress', async (route) => {
+        await releaseProgress.promise;
+        await route.fulfill({ json: { progress } });
+      });
+      await context.route('**/api/recommendations', async (route) => {
+        await releaseRecommendation.promise;
+        await route.fulfill({ json: { recommendation, pending: false } });
+      });
+      await page.goto('/', { waitUntil: 'commit' });
+      await page.getByText('Finding your next problem…').waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const before = await box(page, 'Browse topics');
+      releaseProgress.resolve();
+      await page.getByRole('link', { name: 'Continue practice' }).waitFor();
+      const during = await box(page, 'Browse topics');
+      releaseRecommendation.resolve();
+      await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).waitFor();
+      const after = await box(page, 'Browse topics');
+      const observed = await shifts(page);
+      stable(before, during, 'y', 'Browse topics during progress loading', observed);
+      stable(before, after, 'y', 'Browse topics after recommendation', observed);
+    } finally {
+      releaseProgress.resolve();
+      releaseRecommendation.resolve();
+      await context.close();
+    }
+  });
+
+  await t.test('restoring Ask and the streak leaves the desktop content and header in place', async () => {
+    const account = 'refresh-desktop';
+    const { page, context, visit } = await app.session(account, { width: 1440, height: 900 });
+    const releaseProgress = Promise.withResolvers();
+    try {
+      const loaded = { ...progress, 'longest-run': addAttempt(undefined, attempt('longest-run')) };
+      let hold = false;
+      await context.route('**/api/progress', async (route) => {
+        if (hold) await releaseProgress.promise;
+        await route.fulfill({ json: { progress: loaded } });
+      });
+      await visit('/');
+      await page.evaluate(() => document.fonts.ready);
+      const closed = await box(page, 'Browse topics');
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Ask', exact: true }).waitFor();
+      await page.waitForFunction((key) => sessionStorage.getItem(key) === '1', 'bio:ask:open:' + account);
+      await page.evaluate((key) => localStorage.removeItem(key), 'bio-tutor:account:v2:' + account + ':progress');
+      await recordLayoutShifts(page);
+      hold = true;
+      await page.reload({ waitUntil: 'commit' });
+      await page.getByRole('dialog', { name: 'Ask', exact: true }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const nav = page.getByRole('navigation', { name: 'Main navigation', exact: true });
+      const before = await nav.getByRole('link', { name: 'Practice', exact: true }).boundingBox();
+      const ask = page.getByRole('button', { name: 'Ask', exact: true });
+      const askBefore = await ask.boundingBox();
+      releaseProgress.resolve();
+      await page.getByRole('link', { name: '2 XP, 1-day streak. View progress' }).waitFor();
+      const after = await nav.getByRole('link', { name: 'Practice', exact: true }).boundingBox();
+      const askAfter = await ask.boundingBox();
+      const restored = await box(page, 'Browse topics');
+      const observed = await shifts(page);
+      stable(closed, restored, 'x', 'Home with Ask restored', observed);
+      stable(before, after, 'x', 'Primary navigation', observed);
+      stable(askBefore, askAfter, 'x', 'Ask control', observed);
+    } finally {
+      releaseProgress.resolve();
+      await context.close();
+    }
+  });
+
+  await t.test('loading the web fonts leaves the header controls and Home navigation in place', async () => {
+    const { page, context } = await app.session('refresh-fonts', { width: 1440, height: 900 });
+    const releaseFonts = Promise.withResolvers();
+    const isHomeFont = (url) => /(?:instrument-sans|newsreader)-latin-wght-normal\.woff2$/.test(url.pathname);
+    try {
+      const chrome = await context.newCDPSession(page);
+      const events = [];
+      chrome.on('PerformanceTimeline.timelineEventAdded', ({ event }) => events.push(event));
+      await chrome.send('PerformanceTimeline.enable', { eventTypes: ['layout-shift'] });
+      await context.route(isHomeFont, async (route) => {
+        await releaseFonts.promise;
+        await route.continue();
+      });
+      await Promise.all([
+        page.waitForRequest((request) => isHomeFont(new URL(request.url()))),
+        page.goto('/', { waitUntil: 'commit' })
+      ]);
+      await page.getByRole('link', { name: 'Start practice' }).waitFor();
+      const ask = page.getByRole('button', { name: 'Ask', exact: true });
+      const before = await box(page, 'Browse topics');
+      const askBefore = await ask.boundingBox();
+      releaseFonts.resolve();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      stable(before, await box(page, 'Browse topics'), 'y', 'Home navigation after fonts', events);
+      stable(askBefore, await ask.boundingBox(), 'x', 'Ask after fonts', events);
+    } finally {
+      releaseFonts.resolve();
+      await context.close();
+    }
+  });
+});

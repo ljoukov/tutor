@@ -223,7 +223,7 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') dismiss(e); }} onfocus={() => { if (ask.open && mounted) void chat.refresh(); }} />
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-<dialog id="bio-ask" bind:this={dialog} aria-label="Ask" oncancel={dismiss} onclick={backdrop}>
+<dialog id="bio-ask" class:overlay={!questionId && !written} bind:this={dialog} aria-label="Ask" oncancel={dismiss} onclick={backdrop}>
   <div class="heading">
     <span class="symbol"><MessageCircle size={18} aria-hidden="true" /></span>
     <h2 tabindex="-1" bind:this={heading}>{title}</h2>
@@ -292,6 +292,7 @@
   .subject { border-bottom: 1px solid var(--line); color: var(--muted); padding: .4rem .95rem; font-size: .85rem; }
   @media (min-width: 1180px) {
     dialog { inset: var(--app-header-height) 0 0 auto; width: var(--ask-width); height: calc(100dvh - var(--app-header-height)); max-height: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+    dialog.overlay { box-shadow: -.55rem 0 1.5rem #0002; }
   }
   @media (any-pointer: coarse) { .heading button { width: 44px; height: 44px; } .toolbar button,.more { min-height:44px; } }
 </style>

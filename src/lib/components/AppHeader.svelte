@@ -153,6 +153,7 @@
   .ask, summary { display: inline-flex; min-height: 40px; align-items: center; gap: .38rem; color: inherit; font-size: .86rem; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
   .ask { min-height: 34px; padding-inline: .65rem; border: 1px solid var(--line); border-radius: .42rem; background: transparent; color: var(--sage); }
   .workspace .ask { color: var(--editor-pass); border-color: var(--editor-line); }
+  header:not(.workspace) button.ask { inline-size: 4.25rem; justify-content: center; }
   .ask:hover, .ask[aria-expanded='true'] { background: var(--sage-soft); }
   .ask:disabled { color: var(--muted); cursor: default; background: transparent; }
   .ask :global(.status-spin) { animation: paper-status-spin .85s linear infinite; }
@@ -165,6 +166,11 @@
   .dropdown a { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
   .dropdown a:hover { background: var(--hover); }
   .practice-actions { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.25rem; }
+  @media (min-width: 1001px) {
+    header:not(.workspace, .sitting) .bar { display: grid; grid-template-columns: 1fr auto 1fr; column-gap: 1rem; }
+    .wordmark { justify-self: start; }
+    .primary a { inline-size: 6.85rem; justify-content: center; padding-inline: .25rem; }
+  }
   @media (max-width: 1000px) {
     .bar { display: grid; grid-template-columns: minmax(0,1fr) auto; width: calc(100% - 1.4rem); height: auto; gap: .18rem .4rem; padding-top: .33rem; }
     .primary { grid-column: 1/-1; grid-row: 2; width: 100%; justify-content: space-between; margin: 0; }

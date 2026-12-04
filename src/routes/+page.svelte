@@ -40,19 +40,24 @@
     <p class="greeting"><DailyWelcome fallback="British Informatics Olympiad · Round 1" /></p>
     <h1>BIO practice</h1>
   </header>
-  {#if opening}
-    <section class="continue pending" aria-label="Next problem">
+  <section class="continue" class:pending={opening} aria-label={opening || !primary ? 'Next problem' : undefined}
+    aria-labelledby={!opening && primary ? 'next-title' : undefined}>
+    {#if opening}
       <LoadingStatus label="Finding your next problem…" />
-    </section>
-  {:else if primary}
-    <section class="continue" aria-labelledby="next-title">
-      <div>
-        {#if primary.context}<p>{primary.context}</p>{/if}
-        <div class="rated-title"><h2 id="next-title">{primary.heading}</h2><DifficultyLabel difficulty={primary.difficulty} /></div>
+    {:else if primary}
+      <div class="card-details">
+        <div class="problem-context">
+          {#if primary.context}<p>{primary.context}</p>{/if}
+          <DifficultyLabel difficulty={primary.difficulty} />
+        </div>
+        <h2 id="next-title" title={primary.heading}>{primary.heading}</h2>
       </div>
       <a class="button start" href={primary.href}>{primary.label}<ArrowRight size={17} aria-hidden="true" /></a>
-    </section>
-  {/if}
+    {:else}
+      <h2>Pick a problem</h2>
+      <a class="button start" href="/curriculum?view=bank">Problem bank<ArrowRight size={17} aria-hidden="true" /></a>
+    {/if}
+  </section>
   <HomeDestinations />
   {#if preview?.example}
     <WorkedExample example={preview.example} previewHref={preview.href} />
@@ -62,16 +67,18 @@
 <style>
   .home { max-width: 55rem; padding-block: clamp(1.65rem, 5vh, 3.4rem) 3rem; }
   header { margin-bottom: clamp(1.4rem, 3vw, 2.1rem); }
-  .greeting { min-height: 1.55em; margin: 0 0 .55rem; line-height: 1.55; color: var(--muted); }
+  .greeting { margin: 0 0 .55rem; line-height: 1.55; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   h1 { font-size: clamp(2.5rem, 2.15rem + 2vw, 3.55rem); }
-  .continue { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; min-block-size: clamp(7rem, 10vw, 8rem); padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--hero-line); border-radius: .7rem; background: var(--hero); }
-  .continue p { margin-bottom: .35rem; color: var(--hero-muted); font-size: .92rem; }
-  .rated-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem; }
-  h2 { font-size: clamp(1.65rem, 1.45rem + 1vw, 2.15rem); }
+  .continue { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; block-size: 9rem; padding: 1.15rem clamp(1.15rem, 3vw, 2rem); border: 1px solid var(--hero-line); border-radius: .7rem; background: var(--hero); }
+  .card-details { min-inline-size: 0; }
+  .problem-context { display: flex; align-items: baseline; gap: .65rem; min-height: 1.26rem; margin-bottom: .35rem; }
+  .problem-context p { color: var(--hero-muted); font-size: .92rem; line-height: 1.35; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: clamp(1.65rem, 1.45rem + 1vw, 2.15rem); }
   .start { flex: none; gap: .65rem; min-height: 44px; background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .start:hover { background: var(--accent-hover); }
   @media (max-width: 540px) {
-    .continue { align-items: start; flex-direction: column; min-block-size: 10.1rem; }
+    .continue { align-items: start; flex-direction: column; gap: .65rem; block-size: 11.35rem; }
+    .card-details { max-inline-size: 100%; }
     .continue.pending { justify-content: center; }
   }
 </style>
