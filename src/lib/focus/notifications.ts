@@ -143,12 +143,13 @@ export function rememberDeparture(id: string | null) {
 	}).catch(() => {});
 }
 
-export async function disconnectReminders(account: string) {
+export async function disconnectReminders(account: string, stillDisabled: () => boolean) {
 	rememberDeparture(null);
 	await reminderRequest(account, 'disable');
+	if (!stillDisabled()) return;
 	try {
 		const worker = await navigator.serviceWorker.getRegistration('/');
 		const subscription = await worker?.pushManager?.getSubscription();
-		await subscription?.unsubscribe();
+		if (stillDisabled()) await subscription?.unsubscribe();
 	} catch { /* The persisted opt-out also suppresses a queued notification while offline. */ }
 }

@@ -265,3 +265,34 @@ test('the Enable tap starts PushManager.subscribe before yielding user activatio
 	permissionState = 'default';
 	assert.equal(await requestReminders(),'default');
 });
+
+test('a delayed disable leaves the shared browser subscription alone after the setting changes', async (t) => {
+	const { disconnectReminders } = await import('../src/lib/focus/notifications.ts');
+	const pending = Promise.withResolvers();
+	const received = [];
+	let unsubscribed = 0;
+	let disabled = true;
+	const worker = { pushManager: { getSubscription: async () => ({ unsubscribe: async () => { unsubscribed++; } }) } };
+	const replacements = {
+		location: { pathname: '/progress' },
+		navigator: { serviceWorker: { getRegistration: async () => worker } },
+		fetch: async (_url, options) => {
+			received.push([options.headers['x-bio-account'], JSON.parse(options.body).action]);
+			await pending.promise;
+			return Response.json({ supported: true });
+		}
+	};
+	for (const [name, value] of Object.entries(replacements)) {
+		const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+		Object.defineProperty(globalThis, name, { value, configurable: true });
+		t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);
+	}
+	const first = disconnectReminders('previous-account', () => disabled);
+	disabled = false;
+	pending.resolve();
+	await first;
+	assert.deepEqual(received, [['previous-account', 'disable']]);
+	assert.equal(unsubscribed, 0);
+	await disconnectReminders('current-account', () => true);
+	assert.equal(unsubscribed, 1);
+});

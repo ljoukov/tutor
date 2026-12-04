@@ -59,16 +59,18 @@ class Focus {
     const tab = this.tab;
     this.settingError = '';
     if (this.enabled) {
+      const preference = this.key('reminders');
+      const stillDisabled = () => tab === this.tab && !this.enabled && readPreference(preference) !== '1';
       this.requesting = 'disable';
       this.enabled = false;
       this.pushReady = false;
-      writePreference(this.key('reminders'), null);
+      writePreference(preference, null);
       this.cancelAlarm();
       this.settings = false;
       this.settingFeedback = 'Practice reminders disabled.';
       void closeReminder().catch(() => {});
       try {
-        if (this.account) await disconnectReminders(this.account);
+        if (this.account) await disconnectReminders(this.account, stillDisabled);
       } finally { if (tab === this.tab) this.requesting = null; }
       return;
     }
