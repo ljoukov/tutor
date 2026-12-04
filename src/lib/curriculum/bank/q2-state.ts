@@ -9,9 +9,16 @@ export const q2StateBank: PracticeQuestion[] = [
 		difficulty: "Core",
 		marks: 3,
 		adaptive: { skillId: "ordered-state", role: "prerequisite", context: "receipt-strip" },
-		prompt: `A receipt kiosk keeps a pile with the latest receipt on top.
+		prompt: `A receipt kiosk starts with an empty pile. Process the commands in order.
 
-Read an integer n (1 to 500), followed by n command lines. + x adds a receipt numbered x (1 to 999) on top. - removes the top receipt if there is one. ? prints the top number, or EMPTY if the pile is empty. Printed receipts stay on the pile. Numbers may repeat. There is at least one ? command.`,
+- \`+ x\` puts receipt \`x\` on top of the pile.
+- \`-\` removes the top receipt if the pile is non-empty.
+- \`?\` looks at the top receipt and leaves the pile unchanged.`,
+		input: "The first line contains the number of commands `n`. Each of the next `n` lines contains one command in the format above.",
+		output: "For each `?`, print the number on the top receipt on its own line. Print `EMPTY` if the pile is empty.",
+		constraints: `- \`1 ≤ n ≤ 500\`
+- \`1 ≤ x ≤ 999\`. Receipt numbers may repeat.
+- There is at least one \`?\` command.`,
 		examples: [{ input: "5\n+ 6\n+ 9\n-\n?\n?", output: "6\n6", explanation: "The second receipt is removed. The first receipt remains in place after both lookups." }],
 		tests: [
 			{ input: "1\n?", output: "EMPTY" },
@@ -32,9 +39,19 @@ Read an integer n (1 to 500), followed by n command lines. + x adds a receipt nu
 		difficulty: "Core",
 		marks: 6,
 		adaptive: { skillId: "ordered-state", role: "check", context: "museum-drawer" },
-		prompt: `A long drawer opens at both ends. AL x adds catalogue number x immediately inside its left end. AR x adds x immediately inside its right end. L removes the leftmost number and R removes the rightmost. Either removal leaves the drawer unchanged if empty.
+		prompt: `A museum drawer is initially empty and opens at both ends. Process the commands in order.
 
-Read an integer n (1 to 1,000), followed by n command lines. Each x is an integer from 1 to 999, and duplicates are allowed. Print one line per removal, giving the number removed or EMPTY. The drawer starts empty and there is at least one removal.`,
+- \`AL x\` adds catalogue number \`x\` to the left end.
+- \`AR x\` adds \`x\` to the right end.
+- \`L\` removes the number at the left end.
+- \`R\` removes the number at the right end.
+
+A removal from an empty drawer leaves it empty.`,
+		input: "The first line contains the number of commands `n`. Each of the next `n` lines contains one command in the format above.",
+		output: "For each `L` or `R`, print the number removed on its own line, or `EMPTY` if the drawer was empty.",
+		constraints: `- \`1 ≤ n ≤ 1,000\`
+- \`1 ≤ x ≤ 999\`. Catalogue numbers may repeat.
+- There is at least one removal.`,
 		examples: [{ input: "6\nAR 4\nAR 7\nAL 3\nL\nR\nL", output: "3\n7\n4", explanation: "The drawer is [3, 4, 7] before the first removal. The removals take 3, then 7, then 4." }],
 		tests: [
 			{ input: "2\nL\nR", output: "EMPTY\nEMPTY" },
@@ -55,9 +72,15 @@ Read an integer n (1 to 1,000), followed by n command lines. Each x is an intege
 		difficulty: "Core",
 		marks: 6,
 		adaptive: { skillId: "ordered-state", role: "check", context: "crate-hoist" },
-		prompt: `Two stacks of crates are called A and B. A hoist can move several crates at once. It lifts them as one block and puts that block on top of the other stack, with the same crate at the top.
-
-The first two input lines give A and B from bottom to top. Each contains 1 to 20 uppercase letters, or - for an empty stack. Letters can repeat. Next read n (0 to 100), then n lines, each AB k or BA k, where k is from 0 to 40. Move up to k of the top crates in the indicated direction. If fewer than k are available, lift all of them. Print the final A and B on separate lines in the same format.`,
+		prompt: "A hoist moves crates between stacks `A` and `B`. In one move it lifts the top `k` crates as a single block and places that block on top of the destination stack. The block keeps its order. If the source contains fewer than `k` crates, move everything available. A move with `k = 0` leaves both stacks unchanged.",
+		input: `1. The initial stack \`A\` as a string from bottom to top, or \`-\` if it is empty.
+2. The initial stack \`B\` in the same format.
+3. The number of moves \`n\`.
+4. The next \`n\` lines each contain \`AB k\` to move from \`A\` to \`B\`, or \`BA k\` for the reverse.`,
+		output: "Print the final stacks `A` and `B` on two lines, in that order. For each stack, print its letters from bottom to top, or `-` if it is empty.",
+		constraints: `- Each non-empty initial stack contains 1 to 20 uppercase letters. Letters may repeat.
+- \`0 ≤ n ≤ 100\`
+- \`0 ≤ k ≤ 40\``,
 		examples: [{ input: "ABC\nD\n2\nAB 2\nBA 1", output: "AC\nDB", explanation: "The top block BC moves intact from ABC onto D. B is then DBC. Moving one crate back puts C on A." }],
 		tests: [
 			{ input: "A\n-\n0", output: "A\n-" },
@@ -79,9 +102,16 @@ The first two input lines give A and B from bottom to top. Each contains 1 to 20
 		difficulty: "Stretch",
 		marks: 12,
 		adaptive: { skillId: "ordered-state", role: "application", context: "return-desk" },
-		prompt: `People wait at a return desk. WAIT x joins ticket x at the back. If x is already waiting, its place stays the same. LEAVE x removes x wherever it is waiting. If it was not waiting, nothing happens. CALL serves and removes the ticket that has waited the longest since it last joined.
+		prompt: `A return desk starts with nobody in the queue. Process the commands in order.
 
-Read n (1 to 10,000), then n command lines. Ticket numbers are integers from 1 to 10,000. The desk starts empty and there is at least one CALL. Print the number served at each CALL on a new line. Print EMPTY on that line if nobody is waiting.`,
+- \`WAIT x\` adds ticket \`x\` to the back if it is absent. A ticket already waiting keeps its place.
+- \`LEAVE x\` removes ticket \`x\` wherever it is in the queue. If it is absent, the queue stays as it is.
+- \`CALL\` serves and removes the ticket at the front, if there is one.`,
+		input: "The first line contains the number of commands `n`. Each of the next `n` lines contains one command in the format above.",
+		output: "For each `CALL`, print the ticket number served on a new line. Print `EMPTY` if nobody was waiting.",
+		constraints: `- \`1 ≤ n ≤ 10,000\`
+- \`1 ≤ x ≤ 10,000\`
+- There is at least one \`CALL\`.`,
 		examples: [{ input: "7\nWAIT 9\nWAIT 4\nLEAVE 9\nWAIT 9\nWAIT 4\nCALL\nCALL", output: "4\n9", explanation: "9 leaves and rejoins behind 4. Repeating WAIT 4 does not move 4 to the back." }],
 		tests: [
 			{ input: "1\nCALL", output: "EMPTY" },
@@ -102,9 +132,19 @@ Read n (1 to 10,000), then n command lines. Ticket numbers are integers from 1 t
 		difficulty: "Stretch",
 		marks: 12,
 		adaptive: { skillId: "ordered-state", role: "application", context: "peg-loop" },
-		prompt: `A marker points to one peg in a ring. You are given its starting letters in clockwise order, starting at the marked peg.
+		prompt: `A marker points to one peg in a circular row of labelled pegs. The peg immediately clockwise of the last is the first. Process the commands in order.
 
-The first line contains 1 to 26 distinct lowercase letters. Next read n (0 to 100), then n commands. F k moves the marker k pegs clockwise, with negative k meaning anticlockwise (−1,000 to 1,000). I x puts letter x immediately clockwise of the marked peg without moving the marker. An inserted letter is always absent from the ring. D removes the marked peg and moves the marker to its clockwise successor, unless there is only one peg, in which case D does nothing. Print the final clockwise order starting at the marked peg.`,
+- \`F k\` moves the marker \`k\` steps clockwise. A negative \`k\` means anticlockwise and zero leaves it in place.
+- \`I x\` inserts peg \`x\` immediately clockwise of the marker, leaving the marker on its current peg.
+- \`D\` removes the marked peg and moves the marker to its clockwise neighbour. If there is only one peg, leave it marked.`,
+		input: `1. The initial peg labels in clockwise order, beginning at the marked peg.
+2. The number of commands \`n\`.
+3. The next \`n\` lines each contain \`F k\`, \`I x\` or \`D\`.`,
+		output: "Print the final peg labels as one string in clockwise order, beginning at the marked peg.",
+		constraints: `- The initial ring contains 1 to 26 distinct lowercase English letters.
+- \`0 ≤ n ≤ 100\`
+- \`−1,000 ≤ k ≤ 1,000\`
+- Every inserted label \`x\` is a lowercase English letter absent from the ring at that point.`,
 		examples: [{ input: "abcd\n3\nF 2\nI x\nD", output: "xdab", explanation: "F 2 puts the marker at c. Then x is inserted between c and d. Removing c moves the marker to x." }],
 		tests: [
 			{ input: "a\n2\nF -1000\nD", output: "a" },
@@ -126,9 +166,16 @@ The first line contains 1 to 26 distinct lowercase letters. Next read n (0 to 10
 		difficulty: "Stretch",
 		marks: 18,
 		adaptive: { skillId: "ordered-state", role: "transfer", context: "margin-editor" },
-		prompt: `A narrow writing strip begins empty, with a caret at the beginning. I x types one lowercase letter at the caret and moves it just after that letter. L moves the caret one character left if possible. R moves it one character right if possible. D erases the character immediately to the left of the caret if there is one, leaving the caret one position to the left.
+		prompt: `A line of text begins empty with the caret at position zero. The caret sits between characters, or at either end of the line.
 
-Read n (1 to 12,000), followed by n command lines. Print the finished text (or - if empty), then the number of characters left of the caret, on a new line.`,
+- \`I x\` inserts letter \`x\` at the caret, then leaves the caret immediately after the new letter.
+- \`L\` crosses one character to the left if possible.
+- \`R\` crosses one character to the right if possible.
+- \`D\` erases the character immediately to the left of the caret if there is one, moving the caret one position left.`,
+		input: "The first line contains the number of commands `n`. Each of the next `n` lines contains one command in the format above.",
+		output: "On the first line, print the final text, or `-` if it is empty. On the second line, print the number of characters to the left of the caret.",
+		constraints: `- \`1 ≤ n ≤ 12,000\`
+- Each \`x\` is one lowercase English letter.`,
 		examples: [{ input: "4\nI a\nI c\nL\nI b", output: "abc\n2", explanation: "Typing a and c gives ac. Moving left leaves the caret between them. Typing b fills that gap." }],
 		tests: [
 			{ input: "2\nD\nR", output: "-\n0" },
@@ -150,9 +197,17 @@ Read n (1 to 12,000), followed by n command lines. Print the finished text (or -
 		difficulty: "Stretch",
 		marks: 18,
 		adaptive: { skillId: "ordered-state", role: "transfer", context: "sound-takes" },
-		prompt: `A sound editor builds a recording from takes. N x appends a take numbered x and discards everything that could have been restored. U takes the final take out of the recording, keeping it available for restoration. R restores the most recently removed take to the end. U on an empty recording and R when nothing can be restored have no effect. A ? command asks for the number of the final take currently in the recording.
+		prompt: `A sound editor starts with an empty recording and no removed takes. Process the commands in order.
 
-Read n (1 to 10,000), then n command lines. Numbers x are integers from 1 to 9,999 and can repeat. Print the answer to each ? on a separate line, using EMPTY when appropriate. There is at least one ? command.`,
+- \`N x\` adds take \`x\` to the end of the recording and discards all takes waiting to be restored.
+- \`U\` takes the final take out of the recording and keeps it available for restoration. On an empty recording, nothing happens.
+- \`R\` puts the most recently removed take still available back at the end. If none are available, nothing happens.
+- \`?\` looks at the final take in the recording and leaves it in place.`,
+		input: "The first line contains the number of commands `n`. Each of the next `n` lines contains one command in the format above.",
+		output: "For each `?`, print the number of the final take on a new line, or `EMPTY` if the recording is empty.",
+		constraints: `- \`1 ≤ n ≤ 10,000\`
+- \`1 ≤ x ≤ 9,999\`. Takes with the same number may appear more than once.
+- There is at least one \`?\` command.`,
 		examples: [{ input: "6\nN 8\nN 5\nU\nU\nR\n?", output: "8", explanation: "Undo removes 5 then 8. One restore brings back 8, the most recently removed take." }],
 		tests: [
 			{ input: "3\nU\nR\n?", output: "EMPTY" },
@@ -173,9 +228,15 @@ Read n (1 to 10,000), then n command lines. Numbers x are integers from 1 to 9,9
 		difficulty: "Core",
 		marks: 3,
 		adaptive: { skillId: "rules-and-ties", role: "prerequisite", context: "ticket-gate" },
-		prompt: `A ticket gate holds a nonnegative credit. On B it adds 2 credits. On R it resets the credit to zero. On S it opens if the current credit is at least 3 and uses exactly 3 credits. An unsuccessful opening uses no credit.
+		prompt: `A ticket gate has a credit balance. Process its commands from left to right.
 
-Read the initial credit (0 to 100) on the first line and a string of 1 to 100 commands on the second. The string contains at least one S. Print Y for every successful S and N for every unsuccessful S, as one string. On the next line print the remaining credit.`,
+- \`B\` adds 2 credits.
+- \`R\` resets the balance to zero.
+- \`S\` tries to open the gate. If the balance is at least 3, open it and deduct 3 credits. Otherwise keep the gate closed and leave the balance unchanged.`,
+		input: "The first line contains the initial credit balance. The second line contains the command string, using `B`, `R` and `S` with no spaces.",
+		output: "On the first line, print `Y` for each successful `S` and `N` for each unsuccessful `S`, in order and with no spaces. On the second line, print the final credit balance.",
+		constraints: `- The initial credit is from 0 to 100.
+- The command string has 1 to 100 characters and includes at least one \`S\`.`,
 		examples: [{ input: "3\nSBSBS", output: "YNY\n1", explanation: "The first opening succeeds and leaves zero. One bonus does not buy the second opening. After one more bonus, the final opening succeeds and leaves one." }],
 		tests: [
 			{ input: "0\nS", output: "N\n0" },
@@ -197,9 +258,14 @@ Read the initial credit (0 to 100) on the first line and a string of 1 to 100 co
 		difficulty: "Core",
 		marks: 6,
 		adaptive: { skillId: "rules-and-ties", role: "check", context: "storehouse-heater" },
-		prompt: `A heater switches on at or below a lower temperature and switches off at or above a higher one. A reading between the thresholds leaves it as it was.
+		prompt: "A storehouse heater checks each new temperature reading in order. At or below its lower threshold, it is switched on. At or above its higher threshold, it is switched off. A reading strictly between the thresholds leaves the current state unchanged.",
+		input: `The first line contains the lower threshold, the higher threshold, and the initial state, separated by spaces. The state is \`Y\` for on or \`N\` for off.
 
-The first line gives the lower threshold, the higher threshold and the initial state (Y or N). The thresholds are distinct, lower first. The second line lists 1 to 100 space-separated temperature readings. Temperatures and thresholds are integers from −50 to 50. Print the heater state after every reading as a string of Y and N.`,
+The second line contains the temperature readings in order, separated by spaces.`,
+		output: "Print one character per reading, without spaces, giving the state just after that reading. Use `Y` for on and `N` for off.",
+		constraints: `- All temperatures and thresholds are integers from −50 to 50.
+- The lower threshold is strictly less than the higher one.
+- There are 1 to 100 readings.`,
 		examples: [{ input: "0 3 N\n1 0 2 3 2", output: "NYYNN", explanation: "A reading of 1 leaves it off. At 0 it switches on, and 2 keeps it on. At 3 it switches off, and 2 keeps it off." }],
 		tests: [
 			{ input: "-50 50 Y\n-50 0 50 1 -49", output: "YYNNN" },
@@ -221,9 +287,19 @@ The first line gives the lower threshold, the higher threshold and the initial s
 		difficulty: "Core",
 		marks: 6,
 		adaptive: { skillId: "rules-and-ties", role: "check", context: "snack-counter" },
-		prompt: `A snack stall displays its items in numbered slots. A customer chooses the most expensive item they can afford that is still in stock. Among items at that price they choose the one with the most units left. If still tied, they pick the lowest slot number. Each purchase removes one unit.
+		prompt: `Customers buy snacks from slots numbered from \`1\` to \`n\`. Process the customers in their arrival order. A customer considers only slots with at least one unit left whose price is at most their budget.
 
-The first line gives n and m, the numbers of slots (1 to 10) and customers (1 to 100). The next n lines give the price (1 to 100) and stock (0 to 100) of each slot. The last line gives m budgets (0 to 100) in arrival order. Print the selected slot numbers, separated by spaces, using 0 for a customer who buys nothing.`,
+1. Choose the highest price among those slots.
+2. Among slots at that price, choose the one with the most units left.
+3. If they still tie, choose the lowest slot number.
+
+A purchase removes one unit from the chosen slot. With no eligible slot, the customer leaves without buying.`,
+		input: `1. Two integers \`n\` and \`m\` give the numbers of slots and customers.
+2. The next \`n\` lines each give two integers, price and starting stock. The first of these lines describes slot \`1\`.
+3. The last line gives \`m\` space-separated budgets in arrival order.`,
+		output: "Print `m` space-separated integers on one line, one per customer in arrival order. Give the chosen slot number, or `0` if the customer bought nothing.",
+		constraints: `- \`1 ≤ n ≤ 10\`, \`1 ≤ m ≤ 100\`
+- Prices are from 1 to 100. Stock counts and budgets are from 0 to 100.`,
 		examples: [{ input: "3 3\n8 2\n8 2\n2 5\n8 8 3", output: "1 2 3", explanation: "Slot 1 starts tied with slot 2 on price and stock. After one sale from slot 1, slot 2 has more stock at the same price. The third customer can only afford slot 3." }],
 		tests: [
 			{ input: "1 3\n10 1\n9 10 10", output: "0 1 0" },
@@ -244,9 +320,15 @@ The first line gives n and m, the numbers of slots (1 to 10) and customers (1 to
 		difficulty: "Stretch",
 		marks: 12,
 		adaptive: { skillId: "rules-and-ties", role: "application", context: "repair-benches" },
-		prompt: `A workshop has identical benches numbered 1 to b. Jobs are assigned in input order. Each job can start at its arrival time or when a bench becomes free, whichever is later. For the current job, find the earliest possible start on any bench. If more than one bench can start it at that time, choose the lowest bench number. The chosen bench stays occupied until the job finishes. Starting exactly when the previous job finishes is allowed.
+		prompt: `A workshop has \`b\` benches, all free at time zero. Assign jobs in input order. A job assigned to a particular bench starts at the later of its arrival time and that bench’s next free time.
 
-Read b and n on the first line (1 ≤ b ≤ 12, 1 ≤ n ≤ 300). Each of the next n lines gives an arrival time (0 to 10,000) and a positive duration (1 to 100). Arrival times never decrease, and jobs arriving together follow input order. Print one line per job with its bench number and finish time, separated by a space.`,
+Choose the bench where the job can start earliest. If several permit the same start time, choose the lowest bench number, even if another bench has been free longer. The job finishes after its stated duration. Another job may start on that bench at exactly the finish time.`,
+		input: `The first line contains \`b\` and \`n\`, the numbers of benches and jobs. Bench numbers run from \`1\` to \`b\`.
+
+Each of the next \`n\` lines contains the job’s arrival time and duration. Arrival times are non-decreasing. Jobs that arrive together follow input order.`,
+		output: "For each job, in its input order, print the bench number and finish time separated by a space, on a new line.",
+		constraints: `- \`1 ≤ b ≤ 12\`, \`1 ≤ n ≤ 300\`
+- Arrival times are integers from 0 to 10,000. Durations are integers from 1 to 100.`,
 		examples: [{ input: "2 3\n0 2\n0 2\n1 4", output: "1 2\n2 2\n1 6", explanation: "The first two jobs start immediately on benches 1 and 2. The third waits for time 2, when either bench can start it, and takes bench 1." }],
 		tests: [
 			{ input: "1 3\n0 3\n1 2\n3 1", output: "1 3\n1 5\n1 6" },
@@ -267,9 +349,16 @@ Read b and n on the first line (1 ≤ b ≤ 12, 1 ≤ n ≤ 300). Each of the ne
 		difficulty: "Stretch",
 		marks: 12,
 		adaptive: { skillId: "rules-and-ties", role: "application", context: "handicap-heats" },
-		prompt: `Teams compete two at a time. The team with fewer points going into a heat wins. If tied on points, the team with more previous wins wins. If tied on both, the lower team number wins. After a heat, the winner gains 3 points and one win. The other team gains 1 point.
+		prompt: `Teams start with zero points and zero wins. Process the heats in order. For each heat, compare the two teams’ records before changing either one.
 
-Read the number of teams n (2 to 30) and heats m (1 to 200). The next m lines each contain two different team numbers from 1 to n. All scores and wins start at zero. Print the winner numbers in heat order, separated by spaces. On a second line print the final scores in team number order.`,
+1. The team with fewer points wins.
+2. If they have equal points, the team with more previous wins wins.
+3. If both records are tied, the lower team number wins.
+
+The winner gains 3 points and one win. The other team gains 1 point.`,
+		input: "The first line contains `n` and `m`, the numbers of teams and heats. Each of the next `m` lines contains two distinct team numbers from `1` to `n`.",
+		output: "On the first line, print the `m` space-separated winner numbers in heat order. On the second line, print the `n` space-separated final point totals in team-number order.",
+		constraints: "`2 ≤ n ≤ 30` and `1 ≤ m ≤ 200`.",
 		examples: [{ input: "2 2\n1 2\n2 1", output: "1 2\n4 4", explanation: "Team 1 wins the initial tie and goes to 3 points. Team 2 has only 1 point before the second heat, so wins the next heat." }],
 		tests: [
 			{ input: "3 1\n3 2", output: "2\n0 3 1" },
@@ -291,9 +380,19 @@ Read the number of teams n (2 to 30) and heats m (1 to 200). The next m lines ea
 		difficulty: "Stretch",
 		marks: 18,
 		adaptive: { skillId: "rules-and-ties", role: "transfer", context: "water-ration" },
-		prompt: `A village has several water tanks. Each delivery must come entirely from one tank. Among tanks that can fill the request, use the one that has already supplied the least water. Resolve a tie by taking the tank with the most water remaining. If still tied choose the lowest tank number. If no tank has enough, skip that delivery.
+		prompt: `A village fills each delivery entirely from one tank. Initially no tank has supplied any water. For each request, consider only tanks holding at least the requested volume.
 
-Read n and m, the number of tanks (1 to 30) and requests (1 to 1,000). The second line gives n starting volumes (0 to 10,000); the third gives m positive request sizes (1 to 10,000), in order. Print the tank numbers used, separated by spaces, with - for a skipped delivery. On the next line print the remaining tank volumes in index order.`,
+1. Choose the tank that has supplied the least water so far.
+2. If several have supplied the same amount, choose the one with the most water left.
+3. If they still tie, choose the lowest tank number.
+
+Deduct the requested volume from that tank and add it to the amount that tank has supplied. Skip the request if no tank can fill it.`,
+		input: `1. Two integers \`n\` and \`m\` give the numbers of tanks and requests.
+2. \`n\` space-separated starting volumes in tank-number order, from \`1\` to \`n\`.
+3. \`m\` space-separated request sizes, in the order to process them.`,
+		output: "On the first line, print the selected tank number for every request, separated by spaces. Use `-` for a skipped request. On the second line, print the space-separated remaining volumes in tank-number order.",
+		constraints: `- \`1 ≤ n ≤ 30\`, \`1 ≤ m ≤ 1,000\`
+- Starting volumes are from 0 to 10,000. Requested volumes are from 1 to 10,000.`,
 		examples: [{ input: "2 2\n5 8\n2 3", output: "2 1\n2 6", explanation: "The tanks have supplied nothing at first. Tank 2 has more water, so it fills the first request. Tank 1 then has supplied less than tank 2 and fills the second request." }],
 		tests: [
 			{ input: "1 3\n3\n2 2 1", output: "1 - 1\n0" },
@@ -316,9 +415,17 @@ Read n and m, the number of tanks (1 to 30) and requests (1 to 1,000). The secon
 		difficulty: "Stretch",
 		marks: 18,
 		adaptive: { skillId: "rules-and-ties", role: "transfer", context: "claim-log" },
-		prompt: `A depot records parcels by ID. FIND x w at minute t records parcel x as available from minute t up to but excluding minute t + w. It replaces any earlier record for x. DROP x removes the entry if present. CLAIM x at minute t succeeds if the depot has x and its availability has not expired. On success the entry is removed.
+		prompt: `A depot initially holds no parcels. Each log entry records a command at minute \`t\`.
 
-Read n (1 to 5,000) and then n log lines. Each starts with a time from 0 to 10,000 and one command, with x an integer from 1 to 1,000 and w from 1 to 1,000. Times never decrease. Process lines at the same time in input order. There is at least one CLAIM. Print YES or NO on a new line for each CLAIM.`,
+- \`FIND x w\` records parcel \`x\` as available from minute \`t\` through minute \`t + w - 1\`. This replaces any previous record for \`x\`.
+- \`DROP x\` removes the record for \`x\` if present.
+- \`CLAIM x\` succeeds only if \`x\` is available at minute \`t\`. A successful claim removes the record.
+
+Process the entries in the given order, including entries with equal times.`,
+		input: "The first line contains the number of entries `n`. Each of the next `n` lines has one of the forms `t FIND x w`, `t DROP x` or `t CLAIM x`. The times are non-decreasing.",
+		output: "For each `CLAIM`, print `YES` if it succeeds or `NO` otherwise, on a new line.",
+		constraints: `- \`1 ≤ n ≤ 5,000\`. At least one entry is a \`CLAIM\`.
+- \`0 ≤ t ≤ 10,000\`, \`1 ≤ x ≤ 1,000\`, \`1 ≤ w ≤ 1,000\``,
 		examples: [{ input: "4\n2 FIND 8 3\n5 CLAIM 8\n6 FIND 8 1\n6 CLAIM 8", output: "NO\nYES", explanation: "A parcel found at minute 2 with a window of 3 has expired at minute 5. The new record created next minute can be claimed immediately." }],
 		tests: [
 			{ input: "1\n0 CLAIM 1", output: "NO" },
@@ -339,9 +446,10 @@ Read n (1 to 5,000) and then n log lines. Each starts with a time from 0 to 10,0
 		difficulty: "Core",
 		marks: 3,
 		adaptive: { skillId: "grid-rules", role: "prerequisite", context: "glazed-edges" },
-		prompt: `A baker coats the sides of square pastries. Only the exposed sides are coated: a side shared with another pastry cannot be reached. A side next to empty space or outside the tray is exposed.
-
-Read the tray height and width (each 1 to 40). The following lines give its rows with # for a pastry and . for an empty square. Print the number of exposed sides.`,
+		prompt: "A baker coats the exposed sides of pastries arranged in a rectangular tray. Each pastry occupies one square and has four sides. A side is exposed if the square across it is empty or outside the tray. Two pastries that touch only at a corner leave all their sides exposed to one another.",
+		input: "The first line contains the tray height `h` and width `w`. Each of the next `h` lines contains `w` characters. `#` marks a pastry and `.` an empty square.",
+		output: "Print the total number of exposed sides.",
+		constraints: "`1 ≤ h, w ≤ 40`.",
 		examples: [{ input: "2 2\n##\n.#", output: "8", explanation: "Three pastries contribute twelve sides before adjacency. Two shared edges remove four sides." }],
 		tests: [
 			{ input: "1 1\n.", output: "0" },
@@ -363,9 +471,10 @@ Read the tray height and width (each 1 to 40). The following lines give its rows
 		difficulty: "Core",
 		marks: 6,
 		adaptive: { skillId: "grid-rules", role: "check", context: "aisle-lamps" },
-		prompt: `An indoor map uses L for a lamp, # for a wall and . for an empty floor square. Each lamp sends light north, south, east and west. Light continues past other lamps and stops at a wall or at the edge. Count the empty floor squares reached by one or more lamps.
-
-Read the height and width (each 1 to 40), followed by the map rows. Print the count.`,
+		prompt: "Each lamp on a floor map sends light along its row and column, in both directions. A ray passes through empty squares and other lamps. It ends at the first wall in its direction, or at the edge of the map. Count the empty floor squares reached by at least one ray.",
+		input: "The first line contains the map height `h` and width `w`. Each of the next `h` lines contains `w` characters. `L` marks a lamp, `#` a wall, and `.` an empty floor square.",
+		output: "Print the number of distinct empty floor squares reached by light.",
+		constraints: "`1 ≤ h, w ≤ 40`.",
 		examples: [{ input: "3 4\nL.#.\n....\n..L.", output: "6", explanation: "The top-left lamp lights three floor squares. The bottom lamp lights four, including the bottom-left square already lit by the first lamp. That makes six distinct squares." }],
 		tests: [
 			{ input: "1 1\nL", output: "0" },
@@ -387,9 +496,21 @@ Read the height and width (each 1 to 40), followed by the map rows. Print the co
 		difficulty: "Core",
 		marks: 6,
 		adaptive: { skillId: "grid-rules", role: "check", context: "mirror-tiles" },
-		prompt: `A beam visits square cells. A dot lets it travel straight. A wall # stops it immediately. A mirror / turns N to E, E to N, S to W and W to S. A mirror \\ turns N to W, W to N, S to E and E to S. After visiting a cell, move one square in the resulting direction.
+		prompt: `A beam moves one cell at a time on a rectangular board. It first visits the given starting cell, travelling in the given direction. At each visited cell, apply its rule before moving to the next cell.
 
-Read a height and width (each 1 to 30), then the board rows, and then the starting row, column and direction (N, E, S or W). Row and column numbers are one-based. The beam visits the starting square before it moves. Print STOP r c at a wall, EXIT r c d if it leaves from cell r c in direction d, or LOOP if it never stops or leaves.`,
+- \`.\` keeps the direction unchanged.
+- \`#\` stops the beam immediately.
+- \`/\` swaps north with east and south with west.
+- \`\\\` swaps north with west and south with east.`,
+		input: `1. Two integers \`h\` and \`w\` give the board’s height and width.
+2. The next \`h\` lines each contain \`w\` tile characters, using the four symbols above.
+3. The final line gives the starting row, column and direction, separated by spaces. Rows count down from the top and columns count from the left, starting at 1. Directions are \`N\`, \`E\`, \`S\` or \`W\`.`,
+		output: `Print exactly one line.
+
+- \`STOP r c\` if cell \`(r, c)\` is the wall that stops the beam.
+- \`EXIT r c d\` if the beam leaves the board. Give the last cell inside the board and the direction \`d\` in which the beam leaves it.
+- \`LOOP\` if the beam continues forever.`,
+		constraints: "`1 ≤ h, w ≤ 30`. The starting cell is inside the board.",
 		examples: [{ input: "2 2\n./\n..\n1 1 E", output: "EXIT 1 2 N", explanation: "The beam travels east through the first dot and turns north when it visits the slash." }],
 		tests: [
 			{ input: "1 1\n#\n1 1 W", output: "STOP 1 1" },
@@ -412,9 +533,20 @@ Read a height and width (each 1 to 30), then the board rows, and then the starti
 		difficulty: "Stretch",
 		marks: 12,
 		adaptive: { skillId: "grid-rules", role: "application", context: "clay-hoppers" },
-		prompt: `A tray contains fixed shelves, shown as #, and empty cells, shown as dots. A new clay bead enters the top row at its chosen column. If the entry cell is already occupied, discard the bead. Otherwise it tries to move to the cell below, then the cell below-left, then below-right, taking the first empty in-bounds choice. If none is available, it settles where it is. A settled bead (o) blocks later beads just like a shelf.
+		prompt: `Drop clay beads into a rectangular tray, one at a time. Each bead enters the top row at the specified column. If the entry cell is occupied, discard that bead.
 
-Read the height and width (each 1 to 20), then the tray rows. The last line gives 1 to 300 starting column numbers, space-separated and one-based. Process the beads in that order. Print the final tray followed by the number of discarded beads on a new line.`,
+After entry, try the following moves in order and take the first available one.
+
+1. One row down, in the same column.
+2. One row down and one column left.
+3. One row down and one column right.
+
+A move is available if its destination is empty and inside the tray. Repeat until no move is available, then leave that bead where it is. Shelves and settled beads both block movement.`,
+		input: `The first line contains the height \`h\` and width \`w\`. Each of the next \`h\` lines contains \`w\` characters, using \`#\` for a fixed shelf and \`.\` for an empty cell.
+
+The final line gives the space-separated entry columns in drop order. Column 1 is at the left edge.`,
+		output: "Print the `h` final tray rows using `o` for a settled bead and preserving `#` and `.`. On the next line, print the number of discarded beads.",
+		constraints: "`1 ≤ h, w ≤ 20`. There are 1 to 300 beads, and all entry columns are from `1` to `w`.",
 		examples: [{ input: "2 3\n...\n.#.\n2 2 2", output: ".o.\no#o\n0", explanation: "The first bead enters in the middle. The shelf below it blocks the direct move, so it takes the lower left. The second bead takes the lower right. The third settles above the shelf." }],
 		tests: [
 			{ input: "1 1\n.\n1 1 1", output: "o\n2" },
@@ -437,9 +569,10 @@ Read the height and width (each 1 to 20), then the tray rows. The last line give
 		difficulty: "Stretch",
 		marks: 12,
 		adaptive: { skillId: "grid-rules", role: "application", context: "pond-drainage" },
-		prompt: `A liner map has dots for bare ground and hashes for covered ground. Rain can move between bare squares sharing an edge. A bare square has a drain if it can reach the outer edge of the map this way. Each connected group of bare squares without a drain forms its own pond.
-
-Read the height and width (each 1 to 50), then the map rows. Print the number of ponds and the size in squares of the largest pond, separated by a space. The largest size is 0 when there are no ponds.`,
+		prompt: "Rain flows between bare squares that share a side. A connected group of bare squares forms a pond if none of its squares touches the outer edge of the map. Contact at a corner alone does not connect two squares.",
+		input: "The first line contains the map height `h` and width `w`. Each of the next `h` lines contains `w` characters. `.` marks a bare square and `#` marks a covered square.",
+		output: "Print two space-separated integers on one line. Give the number of ponds, then the number of squares in the largest pond. If there are no ponds, print `0 0`.",
+		constraints: "`1 ≤ h, w ≤ 50`.",
 		examples: [{ input: "3 6\n######\n#..#.#\n######", output: "2 2", explanation: "The two adjacent dots make one pond. The solitary dot to their right is a different pond." }],
 		tests: [
 			{ input: "1 1\n.", output: "0 0" },
@@ -461,9 +594,12 @@ Read the height and width (each 1 to 50), then the map rows. Print the number of
 		difficulty: "Stretch",
 		marks: 18,
 		adaptive: { skillId: "grid-rules", role: "transfer", context: "sorting-tray-tilts" },
-		prompt: `A sorting tray contains walls (#), labelled pieces (uppercase letters), and empty squares (dots). A tilt sends every piece as far as possible in one direction. Pieces cannot pass each other, pass through a wall, or leave the tray. Letters may repeat.
-
-Read the height and width (each 1 to 35), then the tray rows. The final line contains 1 to 100 tilts: U towards the top, D towards the bottom, L towards the left and R towards the right. Apply them one at a time in order and print the tray after the last tilt.`,
+		prompt: "A tray contains labelled pieces and fixed walls. On each tilt, all pieces slide as far as possible in the tilt direction. A piece stays inside the tray and cannot pass another piece or a wall. Pieces within the same wall-bounded section keep their relative order. Apply each tilt to the arrangement left by the preceding one.",
+		input: `1. Two integers \`h\` and \`w\` give the tray’s height and width.
+2. The next \`h\` lines each contain \`w\` characters. \`#\` is a wall, \`.\` is empty, and each uppercase letter is a piece. Labels may repeat.
+3. The final line is a string of tilts with no spaces. \`U\` is towards the top, \`D\` the bottom, \`L\` the left, and \`R\` the right.`,
+		output: "Print the `h` rows of the final tray, using the same characters as in the input.",
+		constraints: "`1 ≤ h, w ≤ 35`. There are 1 to 100 tilts.",
 		examples: [{ input: "2 6\n.C.#A.\n.#B.D.\nR", output: "..C#.A\n.#..BD", explanation: "In the first row C slides right against the wall while A slides to the right edge in the other compartment. The second row has a different wall position, so its pieces move within its own compartments." }],
 		tests: [
 			{ input: "1 1\n.\nUDLR", output: "." },
@@ -485,9 +621,10 @@ Read the height and width (each 1 to 35), then the tray rows. The final line con
 		difficulty: "Stretch",
 		marks: 18,
 		adaptive: { skillId: "grid-rules", role: "transfer", context: "roof-views" },
-		prompt: `A surveyor can look into each row from either end, and into each column from either end. In any of these views a roof is visible if no earlier roof in that view is at least as high. A roof visible from several directions is still one roof.
-
-Read the height and width of the neighbourhood (each 1 to 40). Each following row gives space-separated roof heights (0 to 100) from left to right. Print the count of distinct visible roofs.`,
+		prompt: "A surveyor looks along each row from the left and right, and along each column from the top and bottom. From a given edge, a roof is visible if it is strictly taller than every roof before it in that view. The first roof in a view is always visible. Count each roof once if it is visible in any view.",
+		input: "The first line contains the neighbourhood height `h` and width `w`. Each of the next `h` lines contains `w` space-separated integer heights, ordered from left to right.",
+		output: "Print the number of distinct roofs that are visible from at least one edge.",
+		constraints: "`1 ≤ h, w ≤ 40`. Heights range from 0 to 100.",
 		examples: [{ input: "3 3\n5 4 5\n4 1 4\n5 4 5", output: "8", explanation: "All boundary roofs are visible from an edge. The centre roof is shorter than the roof next to it on every side." }],
 		tests: [
 			{ input: "1 1\n0", output: "1" },

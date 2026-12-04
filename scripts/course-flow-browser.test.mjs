@@ -116,6 +116,48 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
     } finally { await context.close(); }
   });
 
+  await t.test('problem statements keep rules, contracts and worked examples readable on phone and desktop', async () => {
+    const mobile = await browser.newContext({ baseURL: origin, ...phone });
+    const desktop = await browser.newContext({ baseURL: origin, viewport: { width: 1440, height: 980 }, colorScheme: 'dark' });
+    try {
+      await Promise.all([mobile, desktop].map((context) => addAccount(context, 'statement-' + randomUUID())));
+      const page = await mobile.newPage();
+      await page.goto('/practice/score-after-each-round');
+      const statement = page.getByRole('article', { name: 'Running Sum of 1d Array' });
+      await statement.getByRole('heading', { name: 'Input', level: 2 }).waitFor();
+      assert.deepEqual(
+        await statement.getByRole('heading', { level: 2 }).allTextContents(),
+        ['Input', 'Output', 'Constraints', 'Example 1', 'Example 2', 'Sources']
+      );
+      assert.equal(await statement.getByRole('listitem').filter({ hasText: 'Line 2 contains exactly' }).count(), 1);
+      assert.equal(await statement.getByText(/adding 0 leaves/).count(), 1);
+      assert.deepEqual(await statement.getByRole('region', { name: 'Example cases' }).locator('pre').allTextContents(),
+        ['4\n5 -7 0 9', '5 -2 -2 7', '4\n1 2 3 4', '1 3 6 10']);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+      const widePage = await desktop.newPage();
+      await widePage.goto('/practice/tile-address');
+      const grid = widePage.getByRole('article', { name: 'Tile address' });
+      await grid.getByRole('heading', { name: 'Constraints', exact: true }).waitFor();
+      assert.match(await grid.locator('pre').first().textContent(), /A\s+B\s+C[\s\S]*G\s+H\s+I/);
+      assert.ok(await grid.locator('math').count());
+      assert.ok(await widePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+      await widePage.goto('/text/reason-flood-fill-bridge');
+      const textPrompt = widePage.getByRole('article');
+      await textPrompt.getByRole('heading', { name: 'Joining four regions' }).waitFor();
+      assert.ok(await textPrompt.locator('#text-prompt').textContent());
+
+      await widePage.goto('/practice/next-ticket?mode=check');
+      const check = widePage.getByRole('article', { name: 'Next ticket' });
+      const examples = check.getByRole('region', { name: 'Example cases' });
+      await examples.waitFor();
+      assert.equal(await examples.locator('.trace').count(), 0);
+    } finally {
+      await Promise.all([desktop.close(), mobile.close()]);
+    }
+  });
+
   await t.test('signed-in answers, selected part and marks survive refresh on a phone', {
     skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback Firestore emulator.'
   }, async () => {

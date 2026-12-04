@@ -13,6 +13,21 @@ test('the optional bank extends every skill while the guided path stays small', 
   assert.equal(allIds.size, questions.length);
   assert.equal(skills.length, 15);
 
+  for (const question of questions) {
+    for (const section of ['prompt', 'input', 'output']) {
+      assert.ok(question[section]?.trim(), question.id + ' needs ' + section);
+    }
+    assert.ok(question.examples[0]?.explanation?.trim(), question.id + ' needs a worked example');
+    assert.ok(question.tests.length, question.id + ' needs grading tests');
+    const outputs = new Map();
+    for (const { input, output } of [...question.examples, ...question.tests]) {
+      const key = input.replaceAll('\r\n', '\n').replace(/\n$/, '');
+      const expected = output.replaceAll('\r\n', '\n').trimEnd();
+      if (outputs.has(key)) assert.equal(expected, outputs.get(key), question.id + ' has conflicting outputs');
+      outputs.set(key, expected);
+    }
+  }
+
   for (const skill of skills) {
     assert.ok(guidedExercises(skill.id).length <= 3, skill.id);
     const extra = bank.filter(({ adaptive }) => adaptive.skillId === skill.id);

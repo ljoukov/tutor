@@ -105,7 +105,7 @@ export const early: Record<string, [string, string]> = {
 		'There are 138 qualifying starting numbers. A number is counted once even when more than one multiplier works.'
 	],
 	'2010-q2b': [
-		'Start the die at the centre, in its standard orientation and heading upwards. If it travels straight to the right and crosses the edge on move six, how many numberings of the visited squares are possible?',
+		'Start the die at the centre in its default orientation and heading north. It rolls right on every move, crossing the right edge on move six. How many ways can the squares touched before the crossing be numbered initially?',
 		'There are 32 possible assignments. Only squares touched before the crossing contribute.'
 	],
 	'2010-q2c': [
@@ -193,7 +193,7 @@ export const early: Record<string, [string, string]> = {
 		'Yes. Single nonzero digits form a connected system even without passing through zero, and zero can connect to a nonzero digit. A change to one digit is valid with the others left in place. Replace digits successively, preserving a nonzero leading digit.'
 	],
 	'2013-q1b': [
-		'Two 24-hour clocks start at midnight and are checked hourly. One is accurate and the other gains fewer than 20 whole minutes hourly. Which gains allow their first observed match to show a time other than midnight?',
+		'Two 24-hour clocks start at midnight and are checked hourly, beginning an hour later. One is accurate and the other gains a whole number of minutes from 0 through 19 per hour. List all gains for which the first observed match shows something other than midnight.',
 		'The possibilities are 0, 8, 9, 16 and 18 minutes per hour. Zero earns a separate mark.'
 	],
 	'2013-q1c': [
@@ -213,7 +213,7 @@ export const early: Record<string, [string, string]> = {
 		'The encoding is abcdghiJNot. The upper-case letters J and N mark the bright lights. The other listed lights are dim.'
 	],
 	'2013-q3c': [
-		'From the unlocked board, count increasing triples of distinct buttons whose presses keep every light below bright.',
+		'Start with all lights off. Press three distinct buttons once each, in alphabetical order. How many choices of three buttons ensure that no light becomes bright at any point?',
 		'There are 598 triples. Alphabetical ordering means each set of three buttons is counted once.'
 	],
 	'2013-q3d': [
@@ -225,7 +225,7 @@ export const early: Record<string, [string, string]> = {
 		'The count is 23. Each sieve step removes entries by their current position in the surviving list.'
 	],
 	'2014-q1c': [
-		'Let X be the billionth lucky number. For each integer 2 through X, output the nearest strictly lower and strictly higher lucky numbers. Count distinct output pairs.',
+		'Let $X$ be the billionth lucky number. For each integer from 2 through $X$, form a pair consisting of the largest lucky number strictly below it and the smallest lucky number strictly above it. How many distinct pairs are formed?',
 		'There are 1,999,999,998 pairs. A value between adjacent lucky numbers and a value equal to a lucky number produce different kinds of pairs.'
 	],
 	'2014-q2b': [
@@ -261,7 +261,7 @@ export const early: Record<string, [string, string]> = {
 		'The word has even length because each block is paired with an equal block on the other side. It has one partition: any partition with more than two blocks would yield an odd three-block partition by merging all interior blocks. A two-block partition must split the word in half.'
 	],
 	'2015-q2b': [
-		'Set the Battleships generator parameters a, c, m, r to 2, 3, 17, 0. Which four distinct coordinates occur in step 2?',
+		'Set the Battleships generator to $a=2$, $c=3$, $m=17$ and $r=0$. Which four distinct starting coordinates occur when you take coordinates from the first update of each attempt?',
 		'They are (3,0), (4,0), (8,0) and (7,0). All four are required, in any order.'
 	],
 	'2015-q2c': [
@@ -277,7 +277,7 @@ export const early: Record<string, [string, string]> = {
 		'Its rank is 10. Equal letters represent indistinguishable works for this ordering.'
 	],
 	'2015-q3c': [
-		'Two consecutive gallery arrangements differ at every position. Could the following arrangement also differ everywhere from its predecessor? Explain.',
+		'Any number of artists may exhibit. Two consecutive gallery arrangements differ at every position. Can the next arrangement exist and also differ at every position from the one immediately before it? Justify your answer.',
 		'No. Changing the leading letter at a lexicographic successor requires a decreasing suffix and resets the suffix to increasing order. For the next step to do this again every suffix letter would have to be equal. In that case a full change has already taken the two-letter arrangement to its final ordering.'
 	]
 };

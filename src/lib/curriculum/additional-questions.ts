@@ -6,11 +6,10 @@ export const additionalQuestions: PracticeQuestion[] = [
 		id: 'deck-translator',
 		unitId: 'state-simulation',
 		title: 'Deck Translator',
-		prompt: `Two rows contain the same distinct uppercase letters in different orders. Use them to translate a message, one letter at a time.
-
-For each letter, rotate both rows left by the same number of positions until that letter is first in the top row. Append the first letter of the bottom row to your output. Then rotate the top row left once and swap the first and last letters of the bottom row. Keep both changed rows for the next letter.
-
-Input consists of three lines: the top row, the bottom row, and the message. Each row has 2 to 26 letters. The message contains 1 to 200 letters chosen from the rows. Print the translated message on one line.`,
+		prompt: 'Two rows contain the same set of distinct uppercase letters. Translate a message one letter at a time using the current state of the rows:\n\n1. Rotate both rows left by the same amount until the message letter is first in the top row. In a left rotation, the first letter wraps around to the end.\n2. Append the first letter of the bottom row to the translation.\n3. Rotate the top row left once more. Swap the first and last letters of the bottom row.\n\nKeep both updated rows for the next message letter.',
+		input: '- Line 1 contains the starting letters of the top row.\n- Line 2 contains the starting letters of the bottom row.\n- Line 3 contains the message. Every message letter appears in both rows.',
+		output: 'Print the translated message as one line of uppercase letters, with no spaces.',
+		constraints: '- Each row contains 2 to 26 distinct uppercase English letters. The rows start with the same letters in different orders.\n- The message contains 1 to 200 letters.',
 		marks: 5,
 		skill: 'Sequence simulation',
 		difficulty: 'Core',
@@ -29,7 +28,7 @@ Input consists of three lines: the top row, the bottom row, and the message. Eac
 		sourceRefs: [paperReference(2026, 'Q2(a)')],
 		examples: [{
 			input: 'ABC\nBCA\nCAB', output: 'ACA',
-			explanation: 'The first C moves the rows to CAB and ABC, so the first output letter is A. Update the rows to ABC and CBA before processing the next letter.'
+			explanation: 'For `C`, rotate the rows to `CAB` and `ABC`, giving `A`. The updates leave `ABC` and `CBA`. The next letter, `A`, is already first and gives `C`. The updates now leave `BCA` and `ABC`, so `B` gives `A`.'
 		}],
 		tests: [
 			{ input: 'ABC\nBCA\nCAB', output: 'ACA' },
@@ -43,11 +42,10 @@ Input consists of three lines: the top row, the bottom row, and the message. Eac
 		id: 'board-claims',
 		unitId: 'state-simulation',
 		title: 'Board Claims',
-		prompt: `Red and blue paint edges on a rectangular grid. All edges start unpainted. A command specifies a cell, one of its four edges, and the new colour. The command replaces any earlier colour on that edge.
-
-An interior edge belongs to both adjoining cells. For example, painting the east edge of one cell also paints the west edge of its neighbour. An edge on the outside of the board belongs to a single cell. A cell goes to whichever colour has more of its edges. Ties remain unclaimed.
-
-The first line gives rows, columns, and the number of commands. There are 1 to 40 rows and columns and 0 to 200 commands. Each following line gives a colour (R or B), a zero-based row, a zero-based column, and a direction (N, E, S, or W). Print the number of red cells followed by the number of blue cells.`,
+		prompt: 'Red and blue paint edges of the cells on a rectangular board. The edges start unpainted. Each command paints one edge, replacing any colour already there. An interior edge is shared by both adjacent cells, regardless of which cell was named in the command.\n\nAfter all the commands, a cell belongs to the colour that has more of its four edges. Unpainted edges contribute to neither colour. A tied cell is unclaimed.',
+		input: '- Line 1 contains the row count `h`, column count `w` and number of commands `n`, separated by spaces.\n- Each of the next `n` lines contains four space-separated fields: a colour (`R` for red or `B` for blue), the cell’s row and column, and the edge direction (`N`, `E`, `S` or `W`). The top-left cell is at row 0, column 0.',
+		output: 'Print the number of red cells and then the number of blue cells, separated by a space on one line.',
+		constraints: '- `1 ≤ h, w ≤ 40`.\n- `0 ≤ n ≤ 200`.\n- Each command names a cell inside the board.',
 		marks: 5,
 		skill: 'Grid state and shared edges',
 		difficulty: 'Core',
@@ -80,11 +78,10 @@ The first line gives rows, columns, and the number of commands. There are 1 to 4
 		id: 'safe-regions',
 		unitId: 'grid-graphs',
 		title: 'Safe Regions',
-		prompt: `A map consists of red cells (R), blue cells (B), and walls (#). A region contains all the coloured cells that can reach one another through horizontal or vertical steps. Steps can cross between colours. Walls block movement.
-
-A region is safe for red if every cell in it is red. The same rule applies to blue. A region containing both colours scores for neither side.
-
-The first line gives the height and width, each between 1 and 80. The next lines give the rows with no spaces between characters. Print the number of safe red regions followed by the number of safe blue regions.`,
+		prompt: 'A region contains all the coloured cells reachable from one another by moving horizontally or vertically. You may move between colours but cannot step through walls. A region is safe for red when every cell in it is red, and safe for blue when every cell is blue. Count the safe regions for each colour.',
+		input: '- Line 1 contains the map height `h` and width `w`, separated by a space.\n- Each of the next `h` lines contains `w` characters with no spaces: `R` for red, `B` for blue and `#` for a wall.',
+		output: 'Print the number of safe red regions and then the number of safe blue regions, separated by a space on one line.',
+		constraints: '`1 ≤ h, w ≤ 80`.',
 		marks: 5,
 		skill: 'Flood fill',
 		difficulty: 'Core',
@@ -118,11 +115,10 @@ The first line gives the height and width, each between 1 and 80. The next lines
 		id: 'tray-transfers',
 		unitId: 'grid-graphs',
 		title: 'Tray Transfers',
-		prompt: `Three trays hold labelled counters in stacks. Each tray holds at most three counters. A move takes the top counter from a nonempty tray and sets it on top of a different tray that has room.
-
-Input gives the starting arrangement on the first line and the goal on the second. Each arrangement has three space-separated tokens, in tray order. A token lists the counter labels from bottom to top, or is a single hyphen if the tray is empty. There are 1 to 9 distinct uppercase labels and the goal uses the same labels as the start.
-
-Print the fewest moves needed to reach the goal. Print -1 if the goal is unreachable.`,
+		prompt: 'Three trays hold stacks of labelled counters. A move lifts the top counter from a nonempty tray and places it on top of a different tray. Each tray can hold at most three counters. Find the fewest moves to change the start arrangement into the goal arrangement.',
+		input: '- Line 1 contains the starting arrangement.\n- Line 2 contains the goal arrangement.\n\nEach line has three space-separated entries in tray order. An entry lists the counter labels from bottom to top, or is `-` when the tray is empty.',
+		output: 'Print the minimum number of moves as a single integer, or `-1` if the goal is unreachable.',
+		constraints: 'There are 1 to 9 counters, each labelled by a different uppercase English letter. Both arrangements contain the same counters and respect the tray capacities.',
 		marks: 5,
 		skill: 'Breadth-first search on states',
 		difficulty: 'Stretch',
@@ -156,11 +152,10 @@ Print the fewest moves needed to reach the goal. Print -1 if the goal is unreach
 		id: 'joined-tiles',
 		unitId: 'enumeration-search',
 		title: 'Joined Tiles',
-		prompt: `Two tile patterns are drawn on separate grids. Move the second pattern by a whole number of rows and columns. A placement is valid when the patterns have no occupied cell in common and at least one cell from the first pattern shares a full edge with a cell from the second.
-
-Count distinct combined shapes. A shape is the set of occupied cells after joining, regardless of which pattern supplied each cell. Translating the entire shape does not make it distinct. Keep the original orientation of each pattern when placing it, and treat differently oriented combined shapes as distinct.
-
-For each of the two patterns, read a line giving its height and width (between 1 and 5), then the grid rows. A # marks an occupied cell and a . marks an empty cell. Each pattern has at least one occupied cell and its occupied cells are edge-connected. Print the number of distinct combined shapes.`,
+		prompt: 'Join two patterns by sliding the second one by a whole number of rows and columns. Keep both patterns in their given orientations. A placement is valid if the patterns do not overlap and an occupied cell in the first pattern shares an edge with an occupied cell in the second.\n\nCount the distinct combined shapes, ignoring which pattern supplied each cell. Two results are the same if sliding one makes its occupied cells match the other. Rotating or reflecting a shape does not count as sliding it.',
+		input: 'The input gives the first pattern, followed by the second. Each pattern starts with a line containing the height `h` and width `w`, separated by a space. The next `h` lines each contain `w` characters with no spaces: `#` marks an occupied cell and `.` marks an empty one.',
+		output: 'Print the number of distinct combined shapes as a single integer.',
+		constraints: '- `1 ≤ h, w ≤ 5` for each pattern.\n- Each pattern has at least one occupied cell. All occupied cells of a pattern connect by shared edges.',
 		marks: 5,
 		skill: 'Enumeration and normalisation',
 		difficulty: 'Stretch',
@@ -193,9 +188,10 @@ For each of the two patterns, read a line giving its height and width (between 1
 		id: 'one-rise-numbers',
 		unitId: 'dynamic-programming',
 		title: 'One-Rise Numbers',
-		prompt: `A rise occurs when a digit is strictly larger than the digit immediately before it. For example, 55241 has just one rise, from 2 to 4. Equal neighbouring digits do not count.
-
-Read a single integer N, where 0 ≤ N ≤ 10^18. Print how many positive integers from 1 through N have exactly one rise in their ordinary decimal representation. Do not count leading zeros as digits.`,
+		prompt: 'A rise occurs when a digit is strictly greater than the digit immediately to its left. Count the positive integers up to and including `n` that have exactly one rise in their ordinary decimal digits. Leading zeroes are never part of a number’s digits.',
+		input: 'One line with the integer upper bound `n`.',
+		output: 'Print the count as a single integer.',
+		constraints: '`n` is between 0 and 10¹⁸, inclusive.',
 		marks: 5,
 		skill: 'Digit dynamic programming',
 		difficulty: 'Stretch',
@@ -214,7 +210,7 @@ Read a single integer N, where 0 ≤ N ≤ 10^18. Print how many positive intege
 		sourceRefs: [paperReference(2026, 'Q3(a)')],
 		examples: [{
 			input: '25', output: '11',
-			explanation: 'There are eight rises from 12 through 19 and three more at 23, 24, and 25.'
+			explanation: 'The numbers `12` through `19` each rise from 1 to their second digit. The numbers `23`, `24` and `25` do the same from 2. That gives 8 + 3 = 11 numbers.'
 		}],
 		tests: [
 			{ input: '25', output: '11' },
@@ -229,9 +225,10 @@ Read a single integer N, where 0 ≤ N ≤ 10^18. Print how many positive intege
 		id: 'word-rank',
 		unitId: 'greedy-ranking',
 		title: 'Word Rank',
-		prompt: `Build words from A, B, C, D, and E. The letters have scores 1 through 5, respectively. The score of a word is the sum of its letter scores. Two neighbouring letters must always be different.
-
-Read a valid word of 1 to 12 letters. Among all valid words with the same score, sort the words alphabetically and print the position of the given word. The first word has position 1. The other words in the sorted list may have any length.`,
+		prompt: 'A valid word uses only `A`, `B`, `C`, `D` and `E`, with no two consecutive letters equal. These letters have scores 1, 2, 3, 4 and 5 respectively. A word’s score is the sum of its letter scores. Sort all the words of the same score as the given word in lexicographic order, including words of different lengths. Find the position of the given word in that list, counting from 1.',
+		input: 'One line with a valid word.',
+		output: 'Print the one-based position of the given word as a single integer.',
+		constraints: 'The given word contains 1 to 12 letters.',
 		marks: 5,
 		skill: 'Lexicographic ranking with counting',
 		difficulty: 'Stretch',
@@ -264,9 +261,10 @@ Read a valid word of 1 to 12 letters. Among all valid words with the same score,
 		id: 'first-parking-list',
 		unitId: 'greedy-ranking',
 		title: 'First Parking List',
-		prompt: `A line of numbered bays starts empty. Cars arrive in order: car 1, then car 2, and so on. A car starts looking at its preferred bay and parks in the first open bay at or to the right of it. A car passes every bay to the left of its preference without looking.
-
-Read one line containing the cars in their final bay order from left to right. It is a permutation of 1 through N, where N is between 1 and 26. Print one line with the preferred bay for every car, in arrival order, that produces this arrangement. Number bays from 1. If several preference lists work, print the lexicographically smallest list: at the first position where two lists differ, prefer the smaller integer.`,
+		prompt: 'A row of parking bays starts empty. The bays are numbered from 1 at the left. Cars arrive in order of their number, beginning with car 1. Each car begins at its preferred bay and parks at the first open bay at or to its right.\n\nGiven the final arrangement, find the lexicographically smallest preference list that produces it. Compare lists at the first car whose preferences differ and choose the smaller bay number there.',
+		input: 'One line with the car numbers in final bay order from left to right, separated by spaces. The cars are a permutation of `1` through `n`, where `n` is the number of integers on that line.',
+		output: 'Print `n` space-separated preferred bay numbers on one line, in car arrival order.',
+		constraints: '`1 ≤ n ≤ 26`.',
 		marks: 6,
 		skill: 'Greedy reconstruction',
 		difficulty: 'Core',

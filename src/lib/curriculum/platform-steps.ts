@@ -14,7 +14,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'cf-144a-arrival-of-the-general', after: 'shortest-checkout', unitId: 'state-simulation', title: 'Arrival of the General',
 		skill: 'Choose among tied endpoints and count adjacent swaps',
-		prompt: 'A line is ready for inspection when its first person has the greatest height in the line and its last person has the smallest height. More than one person can share either height. In one second you may exchange two neighbours.\n\nRead N (2 to 100), then N space-separated heights (1 to 100) in order from front to back. Print the fewest seconds needed.',
+		prompt: 'A line is ready for inspection when a tallest person stands at the front and a shortest person stands at the back. Several people may be tied for either height. Each second, you may swap two neighbours. Find the fewest seconds needed to make the line ready.',
+		input: '- Line 1 contains the number of people `n`.\n- Line 2 contains `n` space-separated integer heights in order from front to back.',
+		output: 'Print the minimum number of seconds as a single integer.',
+		constraints: '- `2 ≤ n ≤ 100`.\n- Each height is between 1 and 100, inclusive.',
 		difficulty: 'Core',
 		hints: ['Which of several equally tall people can reach the front fastest?', 'If the shortest and tallest people pass each other, how much progress can that one exchange make?'],
 		rubric: ['Handle ties at both ends', 'Account for a pair that crosses', 'Recognise a line that is already ready'],
@@ -28,7 +31,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'lc-1275-tic-tac-toe', after: 'shortest-checkout', unitId: 'state-simulation', title: 'Find Winner on a Tic Tac Toe Game',
 		skill: 'Distinguish a win, a draw and an unfinished game',
-		prompt: 'Start with an empty three-by-three board. The first move belongs to A, the second to B, then the players alternate. A player wins by owning a complete row, column or either long diagonal. Play stops immediately at a win or when the board fills.\n\nRead the number of moves (1 to 9). Each following line contains the row and column of an empty square, both numbered from 0 to 2. The moves form a legal game. Print A or B if there is a winner, Draw for a full board without a winner, or Pending for an unfinished game.',
+		prompt: 'Players A and B alternate moves on an initially empty three-by-three board. A moves first. On a move, the player takes an empty square. A player wins as soon as they own every square in a row, column or either long diagonal. If the board fills without a winner, the game is a draw.',
+		input: '- Line 1 contains the number of moves `n`.\n- The next `n` lines give the moves in order. Each contains two space-separated integers, the row and then the column of the chosen square. The top-left square is row 0, column 0.',
+		output: 'Print one of the following on a single line:\n\n- `A` or `B` if that player won.\n- `Draw` if the board is full without a winner.\n- `Pending` if the game is unfinished.',
+		constraints: '- `1 ≤ n ≤ 9`.\n- Rows and columns are numbered 0 to 2. The moves are legal and game play ends at the first win or when the board is full.',
 		difficulty: 'Core',
 		hints: ['Who owns the third square in the list of moves?', 'A move fills the last empty square and completes a line. What should the game report?'],
 		rubric: ['Track ownership in alternating turn order', 'Check straight lines in all four directions', 'Distinguish a draw from an unfinished game'],
@@ -48,11 +54,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'lc-733-flood-fill', after: 'one-ink-tick', unitId: 'grid-graphs', title: 'Flood Fill',
 		skill: 'Find every cell in one connected colour region', difficulty: 'Core',
-		prompt: `A pixel is joined to the pixel above, below, left or right when they have the same colour. A paint tool recolours the selected pixel and every pixel reachable from it by such joins. All other pixels keep their colours.
-
-	Read the height h and width w on the first line (1 to 50 each). The next h lines each give w space-separated pixel colours. The last line gives the selected row, selected column and replacement colour, in that order. Rows start at 0 at the top, and columns start at 0 at the left. The selection is inside the image. All colours are integers from 0 to 65,535 inclusive.
-
-	Print the resulting image in h lines, with the w colours on each line separated by spaces.`,
+		prompt: 'A paint tool starts at a selected pixel. It paints that pixel and every pixel reachable from it by stepping up, down, left or right through pixels of the selected pixel’s original colour. The remaining pixels keep their original colours.',
+		input: '- Line 1 contains the image height `h` and width `w`, separated by a space.\n- Each of the next `h` lines contains `w` space-separated integer colours.\n- The last line contains three space-separated integers: the selected row, the selected column and the replacement colour. The top-left pixel is at row 0, column 0.',
+		output: 'Print the resulting image as `h` lines, with exactly `w` space-separated colours on each line.',
+		constraints: '- `1 ≤ h, w ≤ 50`.\n- The selected pixel is inside the image.\n- All colour values are between 0 and 65,535, inclusive.',
 		hints: ['Which colour determines membership in the region before you start painting?', 'Can a chain of edge-neighbours reach a matching pixel on the other side of a different colour?'],
 		rubric: ['Follows paths through cells of the original colour across shared edges', 'Handles a selection already painted the replacement colour', 'Prints the entire image with other regions intact'],
 		relatedPaper: paperReference(2025, 'Q2(a)'),
@@ -76,11 +81,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'lc-394-decode-string', after: 'partner-bracket', unitId: 'parsing', title: 'Decode String',
 		skill: 'Expand nested repetitions while preserving the text around them', difficulty: 'Stretch',
-		prompt: `In an encoded message, a lowercase letter stands for itself. A positive integer followed by square brackets repeats everything inside those brackets that many times. Repetitions can contain further repetitions. For example, 2[z]x stands for zzx.
-
-	Read one line of 1 to 30 characters containing only lowercase English letters, decimal digits and square brackets. Every count is between 1 and 300 inclusive, and occurs immediately before its opening bracket. Brackets match and the message is valid. The decoded message contains at most 10,000 letters.
-
-	Print the decoded message on one line, without spaces or brackets.`,
+		prompt: 'Decode a message made of lowercase letters and repetitions. A letter stands for itself. An expression of the form `k[text]` stands for `k` copies of the text inside the brackets. The bracketed text can contain more repetitions. Join neighbouring pieces in their original order.',
+		input: 'One line containing the encoded message, using only lowercase English letters, decimal digits and square brackets. The message is valid.',
+		output: 'Print the decoded message on one line, with no separators between the letters.',
+		constraints: '- The encoded message contains 1 to 30 characters.\n- Each repetition count is between 1 and 300, inclusive.\n- The decoded message contains at most 10,000 letters.',
 		hints: ['When an inner bracket closes, which repeat count belongs to it?', 'What must survive while you decode a bracketed group that follows some ordinary letters?'],
 		rubric: ['Reads a complete decimal count before its group', 'Expands nested groups from the inside out', 'Preserves the order of literal text and consecutive groups'],
 		relatedPaper: paperReference(2024, 'Q2(a)'),
@@ -102,7 +106,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'cf-633a-ebony-and-ivory', after: 'bell-events', unitId: 'enumeration-search',
 		title: 'Ebony and Ivory', skill: 'Find a nonnegative combination of two step sizes', difficulty: 'Core',
-		prompt: 'Starting at zero, each move adds either a or b to your total. You may use each move any number of times, including zero. Can you finish on exactly c?\n\nRead three space-separated integers a, b and c on one line. Both move sizes are between 1 and 100 inclusive. The target c is between 1 and 10,000 inclusive. Print Yes if the target can be reached, or No otherwise.',
+		prompt: 'Starting at zero, add either of two fixed amounts on each move. You may use either amount any number of times, including zero. Decide whether you can reach the target exactly.',
+		input: 'One line with three space-separated integers `a`, `b` and `c`: the two amounts you can add and the target.',
+		output: 'Print `Yes` if the target is reachable, or `No` otherwise.',
+		constraints: '- `1 ≤ a, b ≤ 100`.\n- `1 ≤ c ≤ 10,000`.',
 		hints: ['If you use only the second move, which targets can you reach?', 'After choosing how many times to use the first move, what remains for the second?'],
 		rubric: ['Allows zero uses of either move', 'Checks for an exact nonnegative combination, even when both move sizes divide a common factor'],
 		source: { label: 'Codeforces 633A · Ebony and Ivory', url: 'https://codeforces.com/problemset/problem/633/A' },
@@ -118,7 +125,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'lc-494-target-sum', after: 'three-blue-flags', unitId: 'dynamic-programming',
 		title: 'Target Sum', skill: 'Count sign assignments that give the same total', difficulty: 'Core',
-		prompt: 'Put a plus or minus sign before every number in a sequence, keeping the numbers in their original order. Count the sign assignments that give the target total. Two assignments differ if a sign differs at any position, even on a zero.\n\nThe first line contains n and the target. The second line contains n space-separated nonnegative integers. There are 1 to 20 numbers. Each number is at most 1,000, their sum is at most 1,000, and the target lies between −1,000 and 1,000 inclusive. Print the number of matching assignments.',
+		prompt: 'Put either a plus or a minus sign before each value in a sequence. Count the assignments of signs for which the signed sum equals the target. Two assignments count separately if they give different signs to any position, including a position containing zero.',
+		input: '- Line 1 contains two space-separated integers: the number of values `n` and the target `t`.\n- Line 2 contains `n` space-separated nonnegative integers.',
+		output: 'Print the number of assignments that give the target as a single integer.',
+		constraints: '- `1 ≤ n ≤ 20`.\n- `−1,000 ≤ t ≤ 1,000`.\n- The sum of the original values is at most 1,000.',
 		hints: ['Can two different sign choices reach the same running total?', 'If four different prefixes reach one total, how many ways does that contribute when you give the next number a minus sign?'],
 		rubric: ['Gives every position exactly one sign', 'Adds all the ways to reach a total, including both sign choices for a zero'],
 		source: { label: 'LeetCode 494 · Target Sum', url: 'https://leetcode.com/problems/target-sum/' },
@@ -135,7 +145,10 @@ const entries: PlatformStep[] = [
 	{
 		id: 'lc-1284-minimum-flips', after: 'ring-lights', unitId: 'enumeration-search',
 		title: 'Minimum Number of Flips to Convert Binary Matrix to Zero Matrix', skill: 'Minimise moves across board configurations', difficulty: 'Stretch',
-		prompt: 'A board contains zeros and ones. Choose a cell to toggle it and every cell touching it along an edge. Each toggled zero becomes one and each toggled one becomes zero. Find the fewest moves needed to leave only zeros.\n\nRead the row count and column count on the first line. Both are between 1 and 3 inclusive. Each following line contains one row of space-separated zeros and ones. Print the minimum move count, or −1 if no sequence clears the board.',
+		prompt: 'A board contains zeroes and ones. On a move, choose a cell. Toggle that cell and each cell that shares an edge with it: a zero becomes a one, and a one becomes a zero. Find the fewest moves that make every cell zero.',
+		input: '- Line 1 contains the row count `h` and column count `w`, separated by a space.\n- Each of the next `h` lines contains `w` space-separated values, each `0` or `1`.',
+		output: 'Print the minimum number of moves as a single integer, or `-1` if the board cannot be cleared.',
+		constraints: '`1 ≤ h, w ≤ 3`.',
 		hints: ['Which cells change when you press a corner, and which change when you press the centre?', 'If two sequences of moves produce the same board, what information about the shorter sequence is useful?'],
 		rubric: ['Toggles only the chosen cell and its in-bounds edge neighbours', 'Distinguishes an already clear board from an unreachable one and finds the minimum for reachable boards'],
 		relatedPaper: paperReference(2013, 'Q3(a)'),

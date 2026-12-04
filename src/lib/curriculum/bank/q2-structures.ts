@@ -10,7 +10,13 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "prerequisite", context: "piecework-invoice" },
 		title: "Reel invoice",
 		skill: "Read mixed letter and number fields",
-		prompt: "A print shop charges different prices for labels A, B and C. Several reels may contain labels of the same kind.\n\nRead three space-separated prices for A, B and C on the first line, each an integer from 0 to 100. Read a comma-separated list of 1 to 1,000 reel records on the second line. A record is a letter A, B or C, a colon and one to three decimal digits giving the number of labels on the reel. There are no spaces in a record. Zero and leading zeroes are allowed.\n\nPrint the total price of all labels.",
+		prompt: "A print shop charges a price per label. Each reel contains labels of just one kind, `A`, `B` or `C`. The same kind can appear on several reels. Find the total cost of all the labels on the listed reels.",
+		input: `The first line gives three space-separated integers, the per-label prices for \`A\`, \`B\` and \`C\`, in that order.
+
+The second line is a comma-separated list of reel records. Each record contains a label kind, a colon, and the number of labels on that reel. For example, \`B:007\` is a reel with seven labels of kind \`B\`. The line contains no spaces.`,
+		output: "Print the total cost as one integer.",
+		constraints: `- Each price is from 0 to 100.
+- There are 1 to 1,000 records. Each count is written with 1 to 3 decimal digits. Zero and leading zeroes are allowed.`,
 		marks: 2,
 		difficulty: "Core",
 		hints: ["Choose the reel records first. Then look for the separator within each record."],
@@ -34,14 +40,23 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "check", context: "quoted-document" },
 		title: "Quoted delimiters",
 		skill: "Ignore punctuation inside a quoted field",
-		prompt: "A document uses (), [] and {} as brackets. Outside a quoted passage, an opening bracket must be closed by the matching type, with the last opening bracket closed first. A double quote starts a quoted passage. In a passage, a backslash makes the character immediately after it ordinary, and an unescaped double quote ends the passage. Everything in each quoted passage, including its delimiters, is ignored for bracket matching.\n\nRead one line of 1 to 100,000 printable ASCII characters. All quoted passages are complete. Outside a passage, a backslash is ordinary. Print the one-based position of the first closing bracket that cannot be matched. If there is no such closing bracket but an opening bracket remains at the end, print one more than the line length. Otherwise print 0.",
+		prompt: `Check the nesting of the bracket pairs \`()\`, \`[]\` and \`{}\` in a document. A closing bracket matches only if the most recent still-open bracket is of the same type.
+
+A double quote starts a quoted passage. Inside a passage, a backslash makes the next character ordinary, and a double quote ends the passage only if it has not been escaped. Ignore everything in each passage for bracket matching, including its quotes. Outside a passage, a backslash has no special meaning.`,
+		input: "One line of printable ASCII characters. Every quoted passage has a closing quote.",
+		output: `Print one integer.
+
+- If a closing bracket fails to match, give the position of the first such bracket. Count all characters from 1, including spaces and quotes.
+- If all closing brackets match but some opening bracket remains unclosed, give one more than the line length.
+- If every bracket is matched, print \`0\`.`,
+		constraints: "The line contains 1 to 100,000 characters.",
 		marks: 4,
 		difficulty: "Core",
 		hints: ["Trace whether each character is inside quotes before deciding what it does."],
 		rubric: ["Keep the actual position even while skipping quoted characters.", "Distinguish an unexpected closer from an unfinished opening bracket."],
 		sourceRefs: [],
 		examples: [
-			{ input: "{[\"a)\"]}", output: "0", explanation: "The right parenthesis is inside the quotes. All three outer pairs match." },
+			{ input: "{[\"a)\"]}", output: "0", explanation: "The right parenthesis is inside the quotes and is ignored. The square and curly brackets outside the quotes both match." },
 		],
 		tests: [
 			{ input: "([)]", output: "3" },
@@ -60,7 +75,17 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "check", context: "sales-log" },
 		title: "Repeated sales",
 		skill: "Apply every surrounding repeat to a record",
-		prompt: "A sales log uses S v for a sale of value v, B k to start a block performed k times, and E to end the current block. If a repeated block contains another repeated block, all its contents are repeated as part of the outer block. A block repeated zero times contributes nothing.\n\nRead the number of lines L, from 1 to 100,000, followed by L log lines in one of the three forms above. Values v and repeat counts k are integers from 0 to 10^9. Each B has its matching E. A block may be empty. Print the total value of the sales modulo 1,000,000,007.",
+		prompt: `A sales log contains individual sales and blocks of repeated activity.
+
+- \`S v\` records a sale of value \`v\`.
+- \`B k\` starts a block whose contents are carried out \`k\` times.
+- \`E\` ends the innermost open block.
+
+A block can contain other blocks. Each repetition of an outer block includes all repetitions of its inner blocks. A block repeated zero times contributes zero.`,
+		input: "The first line contains the number of log lines `L`. Each of the next `L` lines contains `S v`, `B k` or `E`. Blocks are properly nested and may be empty.",
+		output: "Print the remainder when the total sales value is divided by `1,000,000,007`.",
+		constraints: `- \`1 ≤ L ≤ 100,000\`
+- Values \`v\` and repeat counts \`k\` are integers from 0 to $10^9$.`,
 		marks: 4,
 		difficulty: "Core",
 		hints: ["For a sale inside two blocks, how many times does each outer run execute it?"],
@@ -85,7 +110,18 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "application", context: "nested-exhibits" },
 		title: "Gallery labels",
 		skill: "Separate directly assigned items from descendants",
-		prompt: "A museum catalogue opens an exhibit with OPEN name, records an item with ITEM value, and closes the current exhibit with CLOSE. An exhibit can contain smaller exhibits. An item belongs directly to the most recently opened exhibit that is still open. An exhibit's score is the sum of its own direct item values.\n\nRead the number of catalogue lines L, from 2 to 20,000, then the lines in order. Every exhibit name is a distinct lowercase word of at most 15 letters. Each OPEN has a matching CLOSE, and each ITEM occurs inside an exhibit. Item values are integers from −1,000,000 to 1,000,000. An exhibit with no direct items scores zero.\n\nPrint the name and score of the highest-scoring exhibit. Among tied exhibits, use the one opened first.",
+		prompt: `A museum catalogue contains exhibits, which may themselves contain exhibits.
+
+- \`OPEN name\` opens an exhibit.
+- \`ITEM value\` attributes an item to the most recently opened exhibit that has yet to close.
+- \`CLOSE\` closes that same innermost exhibit.
+
+An exhibit scores the sum of the values attributed directly to it. The scores of exhibits inside it are counted separately. An exhibit with no direct items scores zero.`,
+		input: "The first line contains the number of catalogue lines `L`. Each of the next `L` lines is in one of the three forms above. Every `OPEN` has a matching `CLOSE`, and every `ITEM` occurs inside an exhibit.",
+		output: "Print the name and score of the highest-scoring exhibit, separated by a space. If several exhibits have that score, choose the one opened first.",
+		constraints: `- \`2 ≤ L ≤ 20,000\`
+- Each exhibit name is a distinct lowercase English word of 1 to 15 letters.
+- Each item value is an integer from −1,000,000 to 1,000,000.`,
 		marks: 6,
 		difficulty: "Stretch",
 		hints: ["Give an item to one exhibit. Think about which exhibit becomes current after CLOSE."],
@@ -109,7 +145,14 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "application", context: "compressed-colour-swatches" },
 		title: "Swatch checksum",
 		skill: "Summarise repeated digit groups without expanding them",
-		prompt: "A swatch is written as a compact string. A digit 0 to 9 represents itself. A group written (W){K} represents K copies of the decoded contents W, with no separators. W can contain digits and more groups. For example, 8(03){2} represents 80303.\n\nRead one valid swatch string of at most 10,000 characters, with no spaces. Every group and the whole swatch contain at least one element before decoding. Repeat counts K are integers from 1 to 10^9. Groups can nest to depth 100. The decoded string can be far longer than the input.\n\nStarting with a plus sign, alternately add and subtract the digits of the decoded swatch. Print the result modulo 1,000,000,007, as a nonnegative integer.",
+		prompt: `A swatch encodes a string of digits. Each digit stands for itself. A group \`(W){K}\` stands for \`K\` consecutive copies of the decoded contents \`W\`. Groups can contain other groups. For example, \`8(03){2}\` decodes to \`80303\`.
+
+Find the alternating sum of the decoded digits. Add the first digit, subtract the second, add the third and continue alternating across the whole string.`,
+		input: "One valid swatch with no spaces. Each group’s contents and the whole swatch contain at least one element.",
+		output: "Print the alternating sum modulo `1,000,000,007` as an integer from `0` to `1,000,000,006`, including when the sum is negative.",
+		constraints: `- The encoded swatch has at most 10,000 characters.
+- Repeat counts are integers from 1 to $10^9$.
+- Groups nest to depth at most 100. The decoded string can be much longer than the input.`,
 		marks: 6,
 		difficulty: "Stretch",
 		hints: ["After a group with an odd number of digits, which sign will the next digit receive?"],
@@ -134,7 +177,17 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "transfer", context: "theatre-cues" },
 		title: "Stage cues",
 		skill: "Follow temporary cue changes across scenes",
-		prompt: "A theatre console starts with every cue at value zero. A script may temporarily change what the console does during a scene. ENTER starts a scene with the settings in effect at that moment. Until its matching LEAVE, the script may set new values and enter smaller scenes. A LEAVE restores all the settings that were in effect just before that scene's ENTER. A SET outside all scenes stays in effect until changed.\n\nRead a number L from 1 to 30,000, followed by L lines. Each line is ENTER, LEAVE, SET name value or PLAY name. Every ENTER has a matching LEAVE. Names are lowercase words of at most 15 letters. SET changes that cue to the stated integer value from −1,000,000 to 1,000,000. Each PLAY contributes the cue's value at that point.\n\nPrint the sum of the contributions of all PLAY commands.",
+		prompt: `A theatre console has named cues, all initially zero. It runs a script from the first line to the last.
+
+- \`ENTER\` begins a scene with the current cue values.
+- \`LEAVE\` ends the innermost open scene and restores every cue’s value from just before that scene’s \`ENTER\`.
+- \`SET name value\` changes the value of one cue. A change outside any scene stays in effect until the cue changes again.
+- \`PLAY name\` contributes the cue’s current value to the total and leaves it unchanged.`,
+		input: "The first line contains the number of script lines `L`. Each of the next `L` lines has one of the four forms above. Scenes are properly nested and every `ENTER` has a matching `LEAVE`.",
+		output: "Print the sum of the contributions from all `PLAY` commands. If there are none, print `0`.",
+		constraints: `- \`1 ≤ L ≤ 30,000\`
+- Cue names are lowercase English words of 1 to 15 letters.
+- Values are integers from −1,000,000 to 1,000,000.`,
 		marks: 8,
 		difficulty: "Stretch",
 		hints: ["Trace one cue from before ENTER to just after the next LEAVE."],
@@ -159,7 +212,14 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "nested-input", role: "transfer", context: "municipal-service-file" },
 		title: "Service loads",
 		skill: "Recover dependency boundaries from a file",
-		prompt: "A service manager keeps records for a network of departments. Every department has a weight. A department is overloaded if the total weight of all departments beneath it exceeds its own weight. Its excess is the difference between these two amounts. A department with no departments beneath it cannot be overloaded.\n\nRead L, the number of records, from 1 to 20,000. The first record describes the top department. A department's record is a line containing its weight and its number of direct reports. The weight is an integer from 1 to 1,000,000. Immediately after the record come the complete records for each direct report in order, including all of that report's own departments, before the next direct report begins. The input describes exactly one network.\n\nPrint the number of overloaded departments and the largest excess, separated by a space. Print 0 as the largest excess if there are none.",
+		prompt: `Departments are arranged in a hierarchy. Each department has its own weight and may have departments reporting directly to it. Count both direct reports and all departments below those reports when finding the total weight beneath a department. The department’s own weight is excluded from that total.
+
+A department is overloaded if the total weight beneath it is strictly greater than its own weight. Its excess is the total beneath it minus its own weight.`,
+		input: `The first line contains the number of records \`L\`. Each of the next \`L\` lines gives one department’s weight and number of direct reports, separated by a space.
+
+The first record is for the top department. After each department’s line come the full records for each of its direct reports in turn. A report’s entire hierarchy is listed before the next report starts. The records describe exactly one hierarchy.`,
+		output: "Print two integers on one line, separated by a space. Give the number of overloaded departments, then the greatest excess. If there are none, print `0 0`.",
+		constraints: "`1 ≤ L ≤ 20,000`. Each weight is an integer from 1 to 1,000,000.",
 		marks: 8,
 		difficulty: "Stretch",
 		hints: ["Find the end of the first direct report, including everything beneath it."],
@@ -184,7 +244,13 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "prerequisite", context: "timetable-route" },
 		title: "Shuttle stations",
 		skill: "Trace a route and count distinct visits",
-		prompt: "A shuttle follows a fixed sign at each station. The sign may send it back to a station it has already visited, or leave it at the same station. Moving according to one sign counts as one move even if the station does not change.\n\nRead N S K. There are N stations, numbered from 1 to N, and the shuttle starts at station S. Read N space-separated destination numbers, in station order. N is between 1 and 1,000 and K is between 0 and 1,000.\n\nPrint the final station after K moves and the number of distinct stations the shuttle has visited, including the start.",
+		prompt: "A shuttle moves between numbered stations. Each station has a sign giving the next station. The shuttle follows the sign at its current station on each move. A sign may point back to the same station, which still uses up one move.",
+		input: `The first line contains \`N S K\`, the number of stations, the starting station and the number of moves.
+
+The second line contains \`N\` space-separated destination numbers. The \`i\`th number is the destination on the sign at station \`i\`. Stations are numbered from \`1\` to \`N\`.`,
+		output: "Print two space-separated integers. Give the station after `K` moves, then the number of distinct stations visited, including the starting station.",
+		constraints: `- \`1 ≤ N ≤ 1,000\`, \`0 ≤ K ≤ 1,000\`
+- \`S\` and all destinations are from 1 to \`N\`.`,
 		marks: 2,
 		difficulty: "Core",
 		hints: ["Write down the station number after each move. Which collection would let you count each station once?"],
@@ -208,7 +274,17 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "check", context: "rotating-dial-pairs" },
 		title: "Paired dials",
 		skill: "Recognise a repeated pair rather than a repeated value",
-		prompt: "Two dials display values a and b. One tick replaces both values with b and the remainder of (p × a + q × b + 1) divided by M, in that order. Both new values are computed from the old pair.\n\nRead M p q, then the initial values a b on the second line and the target u v on the third. M is from 2 to 120. Each of p, q, a, b, u and v is from 0 to M−1. Print the first tick at which the dials display the target pair. The initial display is tick 0. Print −1 if the target never appears.",
+		prompt: `Two dials display a pair of numbers. If the current pair is $(a,b)$, one tick changes it to
+
+$$(b,\\ (p a + q b + 1) \\bmod M).$$
+
+Both new values are computed from the old display. Find the first tick when the display matches a target pair.`,
+		input: `1. Three integers \`M p q\`, giving the modulus and the two coefficients.
+2. The initial pair \`a b\`.
+3. The target pair \`u v\`.`,
+		output: "Print the first tick number with the target pair. The initial display is tick `0`. If the target never appears, print `-1`.",
+		constraints: `- \`2 ≤ M ≤ 120\`
+- Each of \`p\`, \`q\`, \`a\`, \`b\`, \`u\` and \`v\` is from \`0\` to \`M − 1\`.`,
 		marks: 4,
 		difficulty: "Core",
 		hints: ["Does seeing the same left dial twice mean the next full display will be the same?"],
@@ -232,7 +308,11 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "check", context: "parallel-printing-presses" },
 		title: "Seal press timings",
 		skill: "Combine two periodic schedules",
-		prompt: "Two presses are connected to the same bell. The first press rings at times A, A+P, A+2P, and so on. The second rings at B, B+Q, B+2Q, and so on. If both ring at the same instant, the bell sounds once and the instant also counts as a double ring.\n\nRead A P B Q T on one line. A, B and T are integers from 1 to 10^12. The periods P and Q are integers from 1 to 25. Consider positive times up to and including T. Print the total number of times the bell sounds, then the number of double rings.",
+		prompt: "Two presses are connected to the same bell. The first rings at times `A`, `A + P`, `A + 2P` and so on. The second rings at `B`, `B + Q`, `B + 2Q` and so on. If both presses ring at the same time, the bell sounds once and that time counts as a double ring.",
+		input: "One line contains `A P B Q T`, five space-separated integers. `A` and `B` are the first ring times, `P` and `Q` the respective periods, and `T` the final time to count.",
+		output: "Print two space-separated integers on one line. Give the number of times the bell sounds, then the number of double rings, counting times from 1 through `T` inclusive.",
+		constraints: `- \`A\`, \`B\` and \`T\` are from 1 to $10^{12}$.
+- \`P\` and \`Q\` are from 1 to 25.`,
 		marks: 4,
 		difficulty: "Core",
 		hints: ["First work out when each press begins. A matching remainder alone may place a ring before a press starts."],
@@ -257,7 +337,15 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "application", context: "locked-workshop-grid" },
 		title: "Sweeper endpoint",
 		skill: "Keep the command position in the returning state",
-		prompt: "A sweeper repeats the same sequence of directions. Its floor is a rectangular grid. A dot means an open square and # means a blocked square. Every command tries to move the sweeper one square in the given direction. When a square is blocked or outside the floor, the sweeper stays put but still uses the command. After the final command in the sequence, go back to the first.\n\nRead H W K, then the starting row and column on a second line, using zero-based numbering. The next H lines are the floor plan and the last line is a string of 1 to 40 directions using N, E, S and W. H and W are from 1 to 30, K is from 0 to 10^18 and the starting square is open.\n\nPrint the row and column after K commands.",
+		prompt: "A sweeper follows a repeating command string on a rectangular floor. Each command attempts to move it one square north (`N`), east (`E`), south (`S`) or west (`W`). If the destination is outside the floor or blocked, the sweeper stays put and consumes the command anyway. After the last character of the string, the next command comes from the first.",
+		input: `1. Three integers \`H W K\` give the floor height, width and number of commands to apply.
+2. Two integers give the starting row and column. Rows count down from the top and columns count from the left, starting at zero.
+3. The next \`H\` lines each contain \`W\` characters. \`.\` marks an open square and \`#\` a blocked one.
+4. The final line contains the command string.`,
+		output: "Print the row and column of the sweeper after `K` commands, in that order, separated by a space. Use the same coordinate numbering as in the input.",
+		constraints: `- \`1 ≤ H, W ≤ 30\` and $0 \\le K \\le 10^{18}$
+- The start is open and inside the floor.
+- The command string contains 1 to 40 characters from \`N\`, \`E\`, \`S\` and \`W\`.`,
 		marks: 6,
 		difficulty: "Stretch",
 		hints: ["If the sweeper comes back to a square, what else must match before the future repeats?"],
@@ -281,7 +369,15 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "application", context: "expiring-maintenance-beacons" },
 		title: "Maintenance beacons",
 		skill: "Keep expiry and recharge events consistent",
-		prompt: "A depot has N beacons. Beacon i stays lit for Dᵢ seconds from its last charge, then goes out. All beacons are charged at time 0. A recharge can happen whether the chosen beacon is lit or out, and replaces its previous expiry with a new one.\n\nRead N M, where N and M are from 1 to 30,000. Read the N positive integer durations Dᵢ on the second line. The next M lines give a time t and a one-based beacon number. Durations and times are at most 10^12, and times are nonnegative and given in nondecreasing order. At each listed event, count the beacons still lit immediately before recharging the specified beacon. If a beacon expires at exactly that time, it is already out. At tied times, handle the events in the listed order.\n\nPrint the sum of the counts at the M events.",
+		prompt: `All beacons are charged at time zero. A beacon charged at time \`t\` remains lit up to but excluding \`t\` plus its duration. A recharge immediately replaces its previous expiry time, whether the beacon was lit or out.
+
+For each recharge, count the lit beacons just before applying that recharge. A beacon expiring at that event’s time is already out. Process events with the same time in input order, so each can see earlier recharges from that same time.`,
+		input: `1. Two integers \`N M\` give the numbers of beacons and recharge events.
+2. \`N\` space-separated durations, in beacon-number order from \`1\` to \`N\`.
+3. The next \`M\` lines each give an event time and a beacon number. Event times are non-decreasing.`,
+		output: "Print the sum of the lit-beacon counts across all `M` events.",
+		constraints: `- \`1 ≤ N, M ≤ 30,000\`
+- Durations are integers from 1 to $10^{12}$. Event times are integers from 0 to $10^{12}$.`,
 		marks: 6,
 		difficulty: "Stretch",
 		hints: ["If you recharge a beacon that is still lit, what should happen to its earlier expected expiry?"],
@@ -306,7 +402,15 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "transfer", context: "ferry-groups-and-tides" },
 		title: "Tidal ferry boarding",
 		skill: "Predict boarding across changing departures",
-		prompt: "Groups wait at a ferry terminal in a fixed initial order. On a departure, the ferry takes whole groups from the front, stopping at the first group that would exceed its passenger limit. Groups already on board cannot board twice on the same departure. When the ferry returns, the groups it took join the back of the queue in the order they boarded. If the first group is too large, the ferry departs empty and the queue stays as it was.\n\nRead N P K, followed by the N group sizes on the second line and P passenger limits on the third. The ferry uses the first limit for its first departure, the next limit for its second, and returns to the first after using the last. N is from 1 to 100, P is from 1 to 8, K is from 0 to 10^18, and all sizes and limits are from 1 to 100,000.\n\nPrint the total number of passenger boardings over the first K departures, counting repeat trips separately.",
+		prompt: `Groups queue for a ferry. At each departure, take whole groups from the front while they fit within that departure’s passenger limit. Stop at the first group that would exceed the limit, even if a later group is smaller. Each group boards at most once per departure. If the first group cannot fit, the ferry leaves empty.
+
+After every departure, the groups that boarded join the back of the queue in boarding order. The ferry uses the passenger limits in the given order, returning to the first limit after the last one.`,
+		input: `1. Three integers \`N P K\` give the number of groups, number of passenger limits and number of departures.
+2. \`N\` space-separated group sizes, starting from the front of the queue.
+3. \`P\` space-separated passenger limits, starting with the limit for departure 1.`,
+		output: "Print the total number of passengers boarded across the first `K` departures. Count each boarding, even when the same passengers travel again.",
+		constraints: `- \`1 ≤ N ≤ 100\`, \`1 ≤ P ≤ 8\`, and $0 \\le K \\le 10^{18}$
+- Each group size and passenger limit is from 1 to 100,000.`,
 		marks: 8,
 		difficulty: "Stretch",
 		hints: ["Record what the line and passenger limit look like just before each departure."],
@@ -331,7 +435,14 @@ export const q2StructuresBank: PracticeQuestion[] = [
 		adaptive: { skillId: "repeat-state", role: "transfer", context: "circular-reservoir-lamps" },
 		title: "Reservoir lamps",
 		skill: "Predict final lamps and a cumulative total",
-		prompt: "A circular line of lamps flashes once at the end of each day. To decide whether lamp i will flash, look at its left neighbour, itself and its right neighbour on the previous day. Write these three states as a binary number from 0 to 7, with the left neighbour as the most significant bit. Use that number to select the new state from a rule of eight digits in order from 0 to 7. Compute every lamp's new state from the previous day, including when the first and last lamps are neighbours.\n\nRead N K, where N is from 1 to 12 and K is from 0 to 10^18. The second line gives the N states on day zero and the third line gives the eight rule digits, both as strings of 0s and 1s. A 1 means the lamp flashes that day.\n\nPrint the states after K days as a string, then the total flashes on days 1 through K, separated by a space. Day zero is excluded from the total.",
+		prompt: `Lamps form a ring, so the first lamp’s left neighbour is the last lamp, and the last lamp’s right neighbour is the first. For each new day, take the previous day’s states of a lamp’s left neighbour, the lamp itself, and its right neighbour. Read them as three bits from most to least significant. The resulting number from 0 to 7 selects the new state from the given rule.
+
+For example, the bits \`101\` select entry 5, the sixth character of the rule. Compute every lamp’s new state using the previous day’s states before changing any lamp. State \`1\` means a lamp flashes that day.`,
+		input: `1. Two integers \`N K\` give the number of lamps and the number of days to simulate.
+2. A string of \`N\` zeros or ones gives the states on day zero, in ring order.
+3. A string of eight zeros or ones gives the rule entries in order from 0 to 7.`,
+		output: "On one line, print the state string after day `K`, then the total number of flashes on days 1 through `K`, separated by a space. For `K = 0`, print the starting state and `0`.",
+		constraints: "`1 ≤ N ≤ 12` and $0 \\le K \\le 10^{18}$.",
 		marks: 8,
 		difficulty: "Stretch",
 		hints: ["List a few whole daily readings alongside the total flashes so far."],

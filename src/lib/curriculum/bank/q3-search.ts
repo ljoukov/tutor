@@ -13,9 +13,10 @@ export const q3SearchBank: PracticeQuestion[] = [
 		difficulty: "Core",
 		marks: 3,
 		adaptive: { skillId: "shortest-routes", role: "prerequisite", context: "unobstructed-ray" },
-		prompt: `A trolley starts on square S. It can slide any positive number of squares in one straight direction along a row or column. It cannot enter or pass through a closed square.
-
-Read two integers H and W, each from 1 to 70. Then read H rows of W characters. S is the unique starting square, . is open, and # is closed. Print the number of different squares where the trolley could stop after one slide. Do not count S.`,
+		prompt: "A trolley starts on a marked square in a workshop. In a single slide it can move any positive distance along its row or column. It must stay inside the workshop and cannot enter or pass through a wall. Count the squares where it can stop after exactly one slide.",
+		input: "- The first line contains two space-separated integers `H W`, the height and width of the workshop.\n- Each of the next `H` lines contains `W` characters, with no spaces. `S` is the single starting square, `.` is open floor and `#` is a wall.",
+		output: "Print the number of reachable stopping squares. The starting square does not count.",
+		constraints: "`1 ≤ H, W ≤ 70`",
 		hints: [
 			"What is the first square in each of the four directions?",
 			"Once a closed square is reached, can any square beyond it be a destination?",
@@ -48,9 +49,10 @@ Read two integers H and W, each from 1 to 70. Then read H rows of W characters. 
 		difficulty: "Core",
 		marks: 5,
 		adaptive: { skillId: "shortest-routes", role: "check", context: "directed-transit" },
-		prompt: `Night buses on this network travel between named stops in one direction. Each bus ride takes you from one stop to the next stop on that route. Routes may share stops and stop pairs.
-
-Read N M S T on the first line. There are N stops numbered 1 to N, M one-way rides, a starting stop S and a destination T. Each of the next M lines gives A B for a ride from A to B. Here 1 ≤ N ≤ 3000 and 0 ≤ M ≤ 12000. Print the fewest rides needed, 0 if S equals T, or −1 if there is no journey.`,
+		prompt: "A night bus network offers one-way rides between numbered stops. You can transfer at any stop, and a ride always takes you along exactly one listed connection. Find the fewest rides needed to reach your destination.",
+		input: "- The first line contains four space-separated integers `N M S T`, the number of stops, the number of rides in the network, your starting stop and your destination.\n- Each of the next `M` lines contains two space-separated stop numbers `A B`, describing a ride from `A` to `B`. Taking that ride in reverse requires a separate connection.",
+		output: "Print the minimum number of rides. Print `0` if `S = T`, or `-1` if `T` is unreachable.",
+		constraints: "- `1 ≤ N ≤ 3,000`\n- `0 ≤ M ≤ 12,000`\n- All stops are numbered from `1` to `N`.",
 		hints: [
 			"How many rides have you used when you first reach a stop one edge from S?",
 			"Can a route back to a stop improve the first distance you found by searching one ride at a time?",
@@ -83,9 +85,10 @@ Read N M S T on the first line. There are N stops numbered 1 to N, M one-way rid
 		difficulty: "Core",
 		marks: 5,
 		adaptive: { skillId: "shortest-routes", role: "check", context: "two-dial-controls" },
-		prompt: `A lock has left and right dials numbered from 0 to M−1. Three buttons are available. One advances the left dial by one, one exchanges the two displayed values, and one advances both dials by one. Advancing from M−1 wraps to zero.
-
-Read M A B C D. Here 2 ≤ M ≤ 200, and A, B, C and D are valid dial positions. The lock starts at (A, B) and must reach (C, D). Print the smallest number of button presses.`,
+		prompt: "A lock has a left and a right dial. Each displays a value from `0` to `M − 1`. You can press any of three buttons.\n\n- Advance the left dial by 1.\n- Swap the displayed values.\n- Advance both dials by 1.\n\nAdvancing from `M − 1` wraps the dial back to `0`. Find the fewest presses that give the target display.",
+		input: "One line with five space-separated integers `M A B C D`. The starting display is left `A`, right `B`. The target is left `C`, right `D`.",
+		output: "Print the minimum number of presses. Print `0` if the dials already show the target.",
+		constraints: "- `2 ≤ M ≤ 200`\n- `0 ≤ A, B, C, D < M`",
 		hints: [
 			"Could two settings with the same left value have different possibilities on the next press?",
 			"What settings can you make in exactly one press from the current one?",
@@ -118,9 +121,10 @@ Read M A B C D. Here 2 ≤ M ≤ 200, and A, B, C and D are valid dial positions
 		difficulty: "Stretch",
 		marks: 8,
 		adaptive: { skillId: "shortest-routes", role: "application", context: "competing-exits" },
-		prompt: `Each patient walks by the shortest available route to any exit. Patients can pass through each other's starting squares. They move simultaneously, so the evacuation is complete when the last patient reaches an exit.
-
-Read H W, then H rows of W characters. The grid contains # for a wall, . for an open square, E for an exit and P for a patient. Walk only between squares sharing a side. Here 1 ≤ H,W ≤ 80, and there is at least one exit. Print −1 if any patient cannot reach an exit. Otherwise print the largest of the patients' shortest walking distances, or 0 if there are no patients.`,
+		prompt: "Patients in a clinic walk to any exit by moving between squares that share an edge. Each move is one step and walls are impassable. Everyone starts at the same time. Patients can share squares and routes without delay. Each patient takes a shortest route to an exit. Find how many steps it takes for the last patient to reach an exit.",
+		input: "- The first line contains two space-separated integers `H W`, the height and width of the clinic.\n- Each of the next `H` lines contains `W` characters, with no spaces. `#` is a wall, `.` is open floor, `P` is a patient, and `E` is an exit. There is at least one exit.",
+		output: "Print the number of steps. Print `0` if there are no patients, or `-1` if any patient cannot reach an exit.",
+		constraints: "`1 ≤ H, W ≤ 80`",
 		hints: [
 			"Could a single search begin at all the exits at once?",
 			"Which of the patient distances determines the completion time?",
@@ -153,9 +157,10 @@ Read H W, then H rows of W characters. The grid contains # for a wall, . for an 
 		difficulty: "Stretch",
 		marks: 8,
 		adaptive: { skillId: "shortest-routes", role: "application", context: "gate-budget" },
-		prompt: `A visitor has a pass that allows them to enter a shutter square once. Entering any G square uses the pass, even if the visitor entered that same square earlier. The visitor can leave a shutter normally. Walls cannot be entered.
-
-Read H W, then H rows of width W. The rows contain . for open floor, # for a wall, G for a shutter, and exactly one each of S and T for the start and end. A move goes to one side-sharing square. Here 1 ≤ H,W ≤ 70. Print the minimum number of moves from S to T, or −1 if there is no route with at most one shutter entry.`,
+		prompt: "You need to walk from the entrance to the destination. Each step goes to a square sharing an edge with your current square. Walls are impassable.\n\nYou have a pass that pays for one entry into a shutter square. Leaving a shutter uses no pass. Entering any shutter again would require a second pass, even if it is the shutter you entered before. Find the shortest walk using at most one shutter entry.",
+		input: "- The first line contains two space-separated integers `H W`, the height and width of the grid.\n- Each of the next `H` lines contains `W` characters, with no spaces. `S` is the single entrance, `T` is the single destination, `.` is open floor, `G` is a shutter and `#` is a wall.",
+		output: "Print the minimum number of steps, or `-1` if the destination is unreachable with the pass.",
+		constraints: "`1 ≤ H, W ≤ 70`",
 		hints: [
 			"What is different about reaching a square with the pass spent or still available?",
 			"How many versions of each open square do you need to remember?",
@@ -189,9 +194,10 @@ Read H W, then H rows of width W. The rows contain . for open floor, # for a wal
 		difficulty: "Stretch",
 		marks: 10,
 		adaptive: { skillId: "shortest-routes", role: "transfer", context: "directed-permutations" },
-		prompt: `A locker label strip holds N distinct capital letters. You may choose three consecutive letters from it. If the first comes alphabetically before the third, you may move that first letter to the end of the chosen triple, leaving all other positions unchanged. The two end letters of the entire strip may instead be swapped if the left end comes alphabetically after the right end.
-
-The first input line is the initial strip. The second is the requested strip, using exactly the same letters once each. Here 3 ≤ N ≤ 7. Print the least number of operations needed, or −1 if the requested strip is unattainable.`,
+		prompt: "A strip holds distinct capital letters. In one move, you can do either of the following.\n\n- Choose three consecutive letters. If the first comes alphabetically before the third, move the first letter to the end of the triple. For example, `ACB` becomes `CBA`. Leave every other position unchanged.\n- Swap the first and last letters of the whole strip if the first comes alphabetically after the last.\n\nFind the fewest moves needed to obtain a given target strip.",
+		input: "Two lines giving the starting strip and target strip, in that order. Both have the same set of distinct capital letters and contain no spaces.",
+		output: "Print the minimum number of moves. Print `0` if the strips are identical, or `-1` if the target is unreachable.",
+		constraints: "Each strip has between 3 and 7 letters inclusive.",
 		hints: [
 			"Can the goal be reached by going through a strip that looks less sorted?",
 			"Which information lets you tell whether the next operation is legal?",
@@ -224,9 +230,10 @@ The first input line is the initial strip. The second is the requested strip, us
 		difficulty: "Stretch",
 		marks: 10,
 		adaptive: { skillId: "shortest-routes", role: "transfer", context: "boarding-cost" },
-		prompt: `A mountain shuttle uses red and blue cable lines. A connection is either red or blue and can be used in both directions. The first cabin is free to board. After that, a passenger changes cabin exactly when the colour of the next connection differs from that of the previous one. Passengers may take any number of connections.
-
-Read N M S T, where stations are numbered from 1 to N, S is the departure and T the destination. Then read M triples A B C for connections between stations A and B, with colour C equal to 1 or 2. There can be both colours between a pair of stations. Here 1 ≤ N ≤ 2000 and 0 ≤ M ≤ 8000. Print the least possible number of cabin changes, or −1 if no journey exists.`,
+		prompt: "Two kinds of cabin, red and blue, serve a mountain shuttle network. Each connection can be travelled both ways and uses a cabin of its own colour. Boarding at the starting stop costs no change. After that, count one change whenever the next connection uses a different colour from the one you have just ridden. Minimise changes along a route to the destination.",
+		input: "- The first line contains four space-separated integers `N M S T`, the number of stops, the number of connections, the starting stop and the destination.\n- Each of the next `M` lines contains three space-separated integers `A B C`, a two-way connection between stops `A` and `B`. A colour `C` of `1` means red, and `2` means blue. There may be several connections between the same stops.",
+		output: "Print the minimum number of colour changes. Print `0` if `S = T`, or `-1` if the destination is unreachable.",
+		constraints: "- `1 ≤ N ≤ 2,000`\n- `0 ≤ M ≤ 8,000`\n- Stops are numbered from `1` to `N`.",
 		hints: [
 			"Can the arrival colour change how expensive the next move is?",
 			"Which transitions add a change and which ones cost zero?",
@@ -259,9 +266,10 @@ Read N M S T, where stations are numbered from 1 to N, S is the departure and T 
 		difficulty: "Core",
 		marks: 3,
 		adaptive: { skillId: "enumerate", role: "prerequisite", context: "paired-labels" },
-		prompt: `Each item on a shelf has an integer label. Pick two different items. A pair qualifies if their labels differ by exactly D and their sum is divisible by K. Two qualifying pairs count as the same when they contain the same two labels, even when the items themselves differ or the labels appear in a different order.
-
-Read N D K, then N integers on the next line. Here 2 ≤ N ≤ 40, 0 ≤ D ≤ 40, 1 ≤ K ≤ 10 and labels are between −20 and 20. Print the number of distinct qualifying pairs.`,
+		prompt: "Each item on a shelf has an integer label. Choose two distinct items. Their labels must have an absolute difference of `D`, and their sum must be divisible by `K`. Count the possible pairs of labels. The order of the labels is immaterial, and different items can produce the same label pair.",
+		input: "- The first line contains three space-separated integers `N D K`, the number of items, the required absolute difference and the divisor.\n- The second line contains the `N` space-separated item labels.",
+		output: "Print the number of different qualifying label pairs.",
+		constraints: "- `2 ≤ N ≤ 40`\n- `0 ≤ D ≤ 40` and `1 ≤ K ≤ 10`\n- Every label is between `-20` and `20` inclusive.",
 		hints: [
 			"How can you write the two labels in a consistent order?",
 			"What is required to make a pair when D is zero?",
@@ -294,9 +302,10 @@ Read N D K, then N integers on the next line. Here 2 ≤ N ≤ 40, 0 ≤ D ≤ 4
 		difficulty: "Core",
 		marks: 5,
 		adaptive: { skillId: "enumerate", role: "check", context: "cyclic-identification" },
-		prompt: `Bracelets are recorded as strings of capital letters. The record can start at any bead and can read around the bracelet in either direction. Two records describe the same design if one can become the other by changing the starting bead, the reading direction, or both.
-
-Read N L, followed by N lines of L letters each. Here 1 ≤ N ≤ 100 and 1 ≤ L ≤ 25. Print the number of distinct designs recorded.`,
+		prompt: "Each bracelet record lists its bead colours in order around the bracelet. You can read a bracelet from any bead and in either direction. Two records describe the same design if changing the starting bead, the direction, or both makes them match. Count the different designs.",
+		input: "- The first line contains two space-separated integers `N L`, the number of records and the number of beads in each bracelet.\n- Each of the next `N` lines contains one record of `L` uppercase letters without spaces.",
+		output: "Print the number of distinct bracelet designs.",
+		constraints: "- `1 ≤ N ≤ 100`\n- `1 ≤ L ≤ 25`",
 		hints: [
 			"What happens if each record is represented by the alphabetically first view of its bracelet?",
 			"Do periodic strings such as ABAB have as many different views as their length?",
@@ -310,7 +319,7 @@ Read N L, followed by N lines of L letters each. Here 1 ≤ N ≤ 100 and 1 ≤ 
 		examples: [{
 			input: "5 4\nABCD\nBCDA\nADCB\nAABB\nABAB",
 			output: "3",
-			explanation: "ABCD, BCDA and ADCB describe the same bracelet. AABB and ABAB each match neither that bracelet nor each other.",
+			explanation: "ABCD, BCDA and ADCB describe the same bracelet. `AABB` and `ABAB` have the same bead counts, but only `AABB` has equal neighbours, so they contribute two more designs.",
 		}],
 		tests: [
 			{ input: "4 1\nA\nB\nA\nB", output: "2" },
@@ -329,9 +338,10 @@ Read N L, followed by N lines of L letters each. Here 1 ≤ N ≤ 100 and 1 ≤ 
 		difficulty: "Core",
 		marks: 5,
 		adaptive: { skillId: "enumerate", role: "check", context: "three-person-roster" },
-		prompt: `A repair team needs exactly three people. To qualify, the team must cover each of three skills at least once. Two teams are different if the identities of their people differ. The order in which people are chosen is immaterial.
-
-Read N with 3 ≤ N ≤ 30. Then read N three-character lines. The jth character is 1 when that person has skill j, or 0 otherwise. Print the number of qualifying teams.`,
+		prompt: "A repair team needs exactly three different people and must cover all three skills. A person can have any combination of these skills. A team qualifies when at least one member has skill 1, at least one has skill 2 and at least one has skill 3. Count unordered teams. Two people with the same skills are still different people.",
+		input: "- The first line contains the number of people `N`.\n- Each of the next `N` lines contains one person's skills as three digits with no spaces. From left to right, each digit is `1` if the person has that skill and `0` otherwise.",
+		output: "Print the number of qualifying teams.",
+		constraints: "`3 ≤ N ≤ 30`",
 		hints: [
 			"How can you visit each set of three people exactly once?",
 			"If two people have identical skills, can they belong to different teams?",
@@ -364,9 +374,10 @@ Read N with 3 ≤ N ≤ 30. Then read N three-character lines. The jth character
 		difficulty: "Stretch",
 		marks: 8,
 		adaptive: { skillId: "enumerate", role: "application", context: "free-polyominoes" },
-		prompt: `A painted scrap is a maximal group of # squares joined along full edges. Other squares are blank. Two scraps share a design if moving, rotating by a multiple of 90 degrees or reflecting one scrap can make its squares coincide exactly with those of the other. Diagonal contact alone does not join scraps.
-
-Read H W, then H rows of W characters made of # and dots. Here 1 ≤ H,W ≤ 50. Print the number of distinct designs, or zero if there are no painted squares.`,
+		prompt: "A painted scrap is a maximal group of painted squares connected along their edges. Squares touching at only a corner belong to different scraps unless joined by other squares.\n\nTwo scraps share a design if one can be moved, rotated by a multiple of 90 degrees, flipped over, or transformed by combining these operations so that its painted squares coincide exactly with the other's. Count the different designs.",
+		input: "- The first line contains two space-separated integers `H W`, the grid height and width.\n- Each of the next `H` lines contains `W` characters, with no spaces. `#` marks a painted square and `.` marks a blank square.",
+		output: "Print the number of distinct scrap designs. Print `0` if the grid has no painted squares.",
+		constraints: "`1 ≤ H, W ≤ 50`",
 		hints: [
 			"How can every scrap be shifted to a shared reference position?",
 			"Which rotated or reflected view can represent all scraps with the same design?",
@@ -399,9 +410,9 @@ Read H W, then H rows of W characters made of # and dots. Here 1 ≤ H,W ≤ 50.
 		difficulty: "Stretch",
 		marks: 8,
 		adaptive: { skillId: "enumerate", role: "application", context: "duplicate-letter-arrangements" },
-		prompt: `A museum has one placard per letter in a given word. All placards must be used, and adjacent placards must show different letters. Placards showing the same letter are indistinguishable.
-
-Read a word of 1 to 8 capital letters. Print the number of different valid displays. On a second line print the first valid display in standard alphabetical order, or NONE if there are no valid displays.`,
+		prompt: "A museum has one placard for each letter in a given word. Arrange all the placards in a row so that adjacent letters always differ. Identical letters are interchangeable, so count each resulting word once. Find both the number of possible words and the one that comes first alphabetically.",
+		input: "One line with a word of 1 to 8 uppercase letters and no spaces.",
+		output: "Print the number of arrangements on the first line. On the second line print the alphabetically first arrangement, or `NONE` if the count is zero.",
 		hints: [
 			"Which choices should be tried only once when several placards have the same letter?",
 			"In which order could you explore choices so that the first complete display is the alphabetically first?",
@@ -435,9 +446,10 @@ Read a word of 1 to 8 capital letters. Print the number of different valid displ
 		difficulty: "Stretch",
 		marks: 10,
 		adaptive: { skillId: "enumerate", role: "transfer", context: "unlabelled-weight-groups" },
-		prompt: `Every fabric scrap has its own tag and a positive weight. Place every scrap into exactly one of three nonempty stacks. The three total weights must be equal. We only care about which tags are together. Changing the order of scraps within a stack or exchanging two entire stacks does not produce a different arrangement.
-
-Read N followed by the N weights on the next line, in tag order. Here 3 ≤ N ≤ 10 and each weight is between 1 and 12. Print the number of different arrangements.`,
+		prompt: "Each fabric scrap has its own tag and a positive weight. Divide them into exactly three nonempty stacks of equal total weight. Use every scrap once. Two arrangements are the same when they put the same groups of tags together, regardless of the order of the stacks or of scraps within a stack.",
+		input: "- The first line contains the number of scraps `N`.\n- The second line contains `N` space-separated weights. Each entry is a different scrap, even when weights match.",
+		output: "Print the number of different arrangements into three equal-weight stacks.",
+		constraints: "- `3 ≤ N ≤ 10`\n- Every weight is between 1 and 12 inclusive.",
 		hints: [
 			"What total must each individual stack have?",
 			"How many ways can the three completely filled stacks be renamed without changing the arrangement?",
@@ -471,9 +483,10 @@ Read N followed by the N weights on the next line, in tag order. Here 3 ≤ N �
 		difficulty: "Stretch",
 		marks: 10,
 		adaptive: { skillId: "enumerate", role: "transfer", context: "partial-order-schedules" },
-		prompt: `A rehearsal has N sessions named with the first N capital letters of the alphabet. All sessions must appear once, one at a time. The director gives rules such as A C, which means A must happen before C. There may be several legal schedules or no legal schedule.
-
-Read N M, with 1 ≤ N ≤ 8 and 0 ≤ M ≤ 28, followed by M lines with two different session letters. Print the total number of legal schedules. Then print, on a second line, their alphabetically first schedule as a string of letters, or NONE if there is no legal schedule.`,
+		prompt: "Schedule all `N` sessions in a single sequence, using each once. The sessions are named with the first `N` capital letters. Each rule gives a pair of sessions whose first session must come before the second. Other sessions can sit between them. Count the legal schedules and find the one that comes first alphabetically.",
+		input: "- The first line contains two space-separated integers `N M`, the number of sessions and rules.\n- Each of the next `M` lines contains two different session letters separated by a space, with the required earlier session first.",
+		output: "Print the number of legal schedules on the first line. On the second line print the alphabetically first schedule as a string without spaces, or `NONE` if the count is zero.",
+		constraints: "- `1 ≤ N ≤ 8`\n- `0 ≤ M ≤ 28`",
 		hints: [
 			"What must already have happened before a particular session is allowed next?",
 			"What happens if a group of sessions all require an earlier session in that same group?",
@@ -487,7 +500,7 @@ Read N M, with 1 ≤ N ≤ 8 and 0 ≤ M ≤ 28, followed by M lines with two di
 		examples: [{
 			input: "4 2\nA C\nB C",
 			output: "8\nABCD",
-			explanation: "C must appear after both A and B. D can be anywhere, so eight schedules qualify, and ABCD is first.",
+			explanation: "`A` and `B` can appear in either order before `C`. Inserting `D` in any of four positions gives eight schedules. `ABCD` comes first.",
 		}],
 		tests: [
 			{ input: "1 0", output: "1\nA" },

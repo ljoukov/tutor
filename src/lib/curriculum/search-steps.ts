@@ -5,9 +5,11 @@ const shortestRoutes: PracticeQuestion[] = [
 	{
 		id: 'tray-neighbours', unitId: 'grid-graphs', title: 'One slide',
 		skill: 'Generate legal neighbours of a board', marks: 4, difficulty: 'Core',
-		prompt: 'A tray has two rows of three squares. Read its six characters in row order: the tiles A, B, C, D and E, and one gap written _. A move slides one tile horizontally or vertically into the gap. Print all boards reachable in one move, on one line separated by spaces. Sort the boards alphabetically, treating _ as coming after E.',
+		prompt: "A tray has two rows of three squares. It holds five tiles labelled `A` through `E` and one gap. In one move, slide a tile that shares a horizontal or vertical edge with the gap into the gap. The tile's old square becomes the new gap.\n\nFind every board you can reach in exactly one move.",
+		input: "One line of six characters with no spaces. Read the top row from left to right, then the bottom row from left to right. The line contains each letter `A` through `E` once and one gap written `_`.",
+		output: "Print the reachable boards in the same six-character format, on one line separated by spaces. Sort them alphabetically using `A < B < C < D < E < _`.",
 		examples: [
-			{ input: '_ABCDE', output: 'A_BCDE CAB_DE', explanation: 'The rows are _AB and CDE. A can slide left into the gap, or C can slide up.' },
+			{ input: '_ABCDE', output: 'A_BCDE CAB_DE', explanation: 'The starting board has the gap at the top left.\n\n```text\n_ A B\nC D E\n```\n\nSlide `A` left to get `A_BCDE` or `C` up to get `CAB_DE`.' },
 			{ input: 'A_BCDE', output: 'AB_CDE ADBC_E _ABCDE', explanation: 'The gap touches A on the left, B on the right and D below. Each move starts from the original board.' }
 		],
 		tests: [
@@ -22,7 +24,10 @@ const shortestRoutes: PracticeQuestion[] = [
 	{
 		id: 'next-room-layer', unitId: 'grid-graphs', title: 'The next rooms',
 		skill: 'Expand one breadth-first search layer', marks: 4, difficulty: 'Core',
-		prompt: 'Rooms are numbered 1 to n. Read n and m, then a string of n letters giving their status. F means a room reached in the latest round, V means a room reached earlier and U means an unseen room. The next m lines each contain two room numbers joined by a two-way corridor. Some corridors may be listed twice. Which unseen rooms can you reach in one step from an F room? Print their numbers once each in increasing order, separated by spaces, or print NONE. There are 1 to 1,000 rooms and 0 to 5,000 corridor entries.',
+		prompt: "A search of a building proceeds in rounds. A room's status tells you when it was reached.\n\n- `F` means reached in the latest round.\n- `V` means visited in an earlier round.\n- `U` means unseen.\n\nFind the unseen rooms that can be reached by crossing one corridor from a room marked `F`. Every corridor is two-way.",
+		input: "- The first line contains two space-separated integers `n m`, the number of rooms and corridor entries. The rooms are numbered from `1` to `n`.\n- The second line contains a string of `n` status letters with no spaces, in room-number order.\n- Each of the next `m` lines contains two space-separated room numbers for one corridor. A corridor may be repeated.",
+		output: "Print the newly reached room numbers once each in increasing order, separated by spaces. Print `NONE` if there are none.",
+		constraints: "- `1 ≤ n ≤ 1,000`\n- `0 ≤ m ≤ 5,000`",
 		examples: [
 			{ input: '7 6\nVFFUUUU\n1 2\n1 3\n2 4\n3 4\n3 6\n6 7', output: '4 6', explanation: 'Rooms 2 and 3 both reach room 4. Room 3 also reaches room 6. Room 7 would take another step.' },
 			{ input: '3 2\nVFV\n1 2\n2 3', output: 'NONE', explanation: 'Both neighbours of room 2 have already been reached.' }
@@ -40,7 +45,10 @@ const shortestRoutes: PracticeQuestion[] = [
 	{
 		id: 'lc-841-keys-and-rooms', unitId: 'grid-graphs', title: 'Keys and Rooms',
 		skill: 'Follow directed links from a starting room', marks: 4, difficulty: 'Core',
-		prompt: 'Room 0 is open. Entering a room lets you pick up all its keys, and each key unlocks the room with that number. Can you enter every room? Read n, then one line per room, in order from 0 to n − 1. Each line starts with its key count, followed by those key numbers. A line containing only 0 means there are no keys inside. Print YES or NO. There are 2 to 1,000 rooms and 1 to 3,000 keys in total. The keys in any one room have distinct numbers.',
+		prompt: "Room `0` is open and all other rooms are locked. When you enter a room, you can collect its keys. A key labelled with a room number opens that room. Can you eventually enter every room?",
+		input: "- The first line contains the number of rooms `n`. The rooms are numbered from `0` to `n − 1`.\n- The next `n` lines are in room-number order. Each contains an integer `k` followed by `k` space-separated key numbers. A room with no keys is written as `0`.",
+		output: "Print `YES` if you can enter every room, or `NO` otherwise.",
+		constraints: "- `2 ≤ n ≤ 1,000`\n- There are between 1 and 3,000 keys in total. The keys in any one room have distinct numbers.",
 		examples: [
 			{ input: '4\n1 1\n1 2\n1 3\n0', output: 'YES', explanation: 'Room 0 gives you key 1. Room 1 holds key 2 and room 2 holds key 3, so the whole chain opens.' },
 			{ input: '4\n2 1 3\n3 3 0 1\n1 2\n1 0', output: 'NO', explanation: 'Rooms 1 and 3 can both be opened from room 0. The only key for room 2 is inside room 2 itself.' }
@@ -58,7 +66,10 @@ const shortestRoutes: PracticeQuestion[] = [
 	{
 		id: 'fewest-corridors', unitId: 'grid-graphs', title: 'Fewest corridors',
 		skill: 'Find a shortest distance through a graph with cycles', marks: 5, difficulty: 'Core',
-		prompt: 'Read the number of rooms n and corridors m. The next line gives the start and finish room numbers. Each of the next m lines describes one two-way corridor as two room numbers. Rooms are numbered 1 to n. Print the fewest corridors you must cross to reach the finish, or -1 if you cannot reach it. There are 1 to 5,000 rooms and 0 to 10,000 corridors.',
+		prompt: "Rooms in a building are connected by two-way corridors. You start in a given room and move along one corridor at a time. Find the fewest corridors you need to cross to reach the finish.",
+		input: "- The first line contains two space-separated integers `n m`, the number of rooms and corridors. The rooms are numbered from `1` to `n`.\n- The second line contains the start and finish room numbers, separated by a space.\n- Each of the next `m` lines contains two space-separated room numbers for one corridor.",
+		output: "Print the minimum number of corridors crossed. Print `0` if the start is the finish, or `-1` if the finish is unreachable.",
+		constraints: "- `1 ≤ n ≤ 5,000`\n- `0 ≤ m ≤ 10,000`",
 		examples: [
 			{ input: '6 6\n1 5\n1 2\n2 3\n3 4\n4 5\n1 6\n6 5', output: '2', explanation: 'Crossing from 1 to 6 and then to 5 takes two corridors. Going from 1 to 2 first takes four to reach 5 along that route.' },
 			{ input: '5 4\n2 5\n1 2\n2 3\n3 1\n4 5', output: '-1', explanation: 'From room 2 you can visit rooms 1 and 3, but none of those three rooms connects to rooms 4 or 5.' }
@@ -76,7 +87,10 @@ const shortestRoutes: PracticeQuestion[] = [
 	{
 		id: 'cf-520b-two-buttons', unitId: 'grid-graphs', title: 'Two Buttons',
 		skill: 'Find a shortest route between integer states', marks: 5, difficulty: 'Core',
-		prompt: 'A counter starts at n. Each press either doubles its value or subtracts one. Every displayed number must stay positive. Read n and the target m on one line. Print the fewest presses needed to display m. Both inputs are different and lie between 1 and 10,000.',
+		prompt: "A counter starts at a positive integer. One button doubles the displayed number. The other subtracts 1 and can only be pressed when the number is greater than 1. Find the fewest button presses needed to reach the target number.",
+		input: "One line with two space-separated integers `n m`, the starting value and the target value.",
+		output: "Print the minimum number of presses.",
+		constraints: "`n` and `m` are distinct and each is between 1 and 10,000 inclusive.",
 		examples: [
 			{ input: '4 6', output: '2', explanation: 'Subtract to get 3, then double to get 6. Neither single press from 4 gives 6.' },
 			{ input: '10 1', output: '9', explanation: 'Subtract nine times. A doubling would increase how far the counter must come back down.' }
@@ -93,7 +107,9 @@ const shortestRoutes: PracticeQuestion[] = [
 	{
 		id: 'tray-slide-distance', unitId: 'grid-graphs', title: 'The sliding tray',
 		skill: 'Search board arrangements without a list of edges', marks: 6, difficulty: 'Core',
-		prompt: 'Read a starting board and a target board on separate lines. Each is six characters long and gives the two rows of a three-column tray in row order. Each contains the tiles A to E once and one gap _. A move slides a tile from a horizontally or vertically adjacent square into the gap. Print the minimum number of moves from the starting board to the target, or -1 if it is unreachable.',
+		prompt: "A tray has two rows of three squares. It holds five tiles labelled `A` through `E` and one gap. In one move, slide a tile that shares a horizontal or vertical edge with the gap into the gap. The tile's old square becomes the new gap.\n\nFind the shortest sequence of moves that changes the starting board into the target board.",
+		input: "Two lines giving the starting board and the target board, in that order. Each line contains six characters without spaces, in top-row then bottom-row order, left to right. Each letter `A` through `E` occurs once per line, and `_` marks the gap.",
+		output: "Print the minimum number of moves. Print `0` for identical boards, or `-1` if the target is unreachable.",
 		examples: [
 			{ input: 'ABCDE_\nA_BDEC', output: '2', explanation: 'Slide C down to get AB_DEC, then B right to get A_BDEC. A single slide cannot move both tiles.' },
 			{ input: 'ABCDE_\nBACDE_', output: '-1', explanation: 'The target swaps just A and B while returning the gap to its starting square. It never appears among the boards reachable by legal slides.' }
@@ -113,7 +129,10 @@ const enumeration: PracticeQuestion[] = [
 	{
 		id: 'two-stamps', unitId: 'enumeration-search', title: 'Two stamps',
 		skill: 'Count pairs of different positions', marks: 3, difficulty: 'Core',
-		prompt: 'Read n and a target postage t, then n stamp values in a row. Count the ways to pick two different stamps with total value t. Each stamp is a separate object, even if others have its value. Picking the same two stamps in reverse order counts once. Print the count. There are 1 to 200 stamps with values from 1 to 100, and t is from 2 to 200.',
+		prompt: "You have a collection of stamps and need exactly two stamps whose values add to the target postage. Each stamp is a separate object, even when two stamps have the same value. Count the pairs of distinct stamps. Picking the same two stamps in the opposite order gives the same pair.",
+		input: "- The first line contains two space-separated integers `n t`, the number of stamps and the target postage.\n- The second line contains `n` space-separated stamp values.",
+		output: "Print the number of qualifying stamp pairs.",
+		constraints: "- `1 ≤ n ≤ 200`\n- `2 ≤ t ≤ 200`\n- Each stamp value is between 1 and 100 inclusive.",
 		examples: [
 			{ input: '4 5\n1 4 4 1', output: '4', explanation: 'Either of the two 1s can go with either of the two 4s, giving four choices.' },
 			{ input: '5 6\n3 3 1 5 3', output: '4', explanation: 'There are three ways to choose two of the three 3s, and one way to choose the 1 and the 5.' }
@@ -130,7 +149,10 @@ const enumeration: PracticeQuestion[] = [
 	{
 		id: 'stamp-value-pairs', unitId: 'enumeration-search', title: 'Pairs of stamp values',
 		skill: 'Deduplicate valid choices by their values', marks: 4, difficulty: 'Core',
-		prompt: 'Read n and a target postage t, then n stamp values. Choose two different stamps whose values add to t. Count how many different value pairs are possible. For example, using a 1 and a 4 always gives the same pair, whichever actual stamps you pick or whichever comes first. Print the count. There are 1 to 200 stamps with values from 1 to 100, and t is from 2 to 200.',
+		prompt: "You need two distinct stamps whose values add to the target postage. Count the different pairs of values you can make. A 1 and a 4 always make the same value pair, regardless of which stamp has each value or which stamp comes first. A pair such as `(3, 3)` requires two separate stamps worth 3.",
+		input: "- The first line contains two space-separated integers `n t`, the number of stamps and the target postage.\n- The second line contains `n` space-separated stamp values.",
+		output: "Print the number of qualifying value pairs.",
+		constraints: "- `1 ≤ n ≤ 200`\n- `2 ≤ t ≤ 200`\n- Each stamp value is between 1 and 100 inclusive.",
 		examples: [
 			{ input: '4 5\n1 4 4 1', output: '1', explanation: 'Four physical combinations work, but each gives the single value pair (1, 4).' },
 			{ input: '5 6\n3 3 1 5 3', output: '2', explanation: 'The possible value pairs are (1, 5) and (3, 3). The second is legal because there are at least two 3s.' }
@@ -147,7 +169,10 @@ const enumeration: PracticeQuestion[] = [
 	{
 		id: 'lc-90-subsets-ii', unitId: 'enumeration-search', title: 'Subsets II',
 		skill: 'Enumerate distinct subsets with repeated input values', marks: 5, difficulty: 'Core',
-		prompt: 'Read one line of 1 to 10 integers between −10 and 10. Choose as many of these entries as you like, including none. List all distinct selections by value. Each entry can be used once. Print one selection per line, with its values in increasing order (equal values may repeat). Print EMPTY for the empty selection. Output shorter selections first. Break ties by comparing the numbers from left to right and putting the smaller first at the first difference.',
+		prompt: "Choose any number of entries from a list, including none. You may use each entry once. If the same value occurs multiple times in the list, you may choose more than one copy. Selections with the same values and multiplicities count as one selection. List every distinct selection.",
+		input: "One line of space-separated integers, with no count before the list.",
+		output: "Print one selection per line, with its values in nondecreasing order and separated by spaces. Print `EMPTY` for the empty selection. Put shorter selections before longer ones. Compare selections of the same length from left to right, putting the smaller number first at the first difference.",
+		constraints: "The list contains between 1 and 10 values, each between `-10` and `10` inclusive.",
 		examples: [
 			{ input: '1 2 2', output: 'EMPTY\n1\n2\n1 2\n2 2\n1 2 2', explanation: 'You can use zero, one or two copies of 2. For each choice you may also take the 1, giving six selections.' },
 			{ input: '0', output: 'EMPTY\n0', explanation: 'Taking no entries and taking a single zero are different selections.' }
@@ -167,7 +192,10 @@ const enumeration: PracticeQuestion[] = [
 	{
 		id: 'bead-rings', unitId: 'enumeration-search', title: 'Bead rings',
 		skill: 'Choose a representative for a rotation', marks: 5, difficulty: 'Core',
-		prompt: 'Read n, followed by n lines describing bead rings. Each line lists the bead colours clockwise, beginning at an arbitrary bead. Rings count as the same design if rotating one gives the other. Turning a ring over is forbidden. Print the number of different designs. There are 1 to 200 rings. Each has the same length, from 1 to 20, and uses uppercase letters.',
+		prompt: "A ring is recorded by reading its bead colours clockwise, starting at any bead. Two records describe the same design if you can obtain one from the other by changing the starting bead. Keep the clockwise direction in both records. Count the different designs.",
+		input: "- The first line contains one integer `n`, the number of rings.\n- Each of the next `n` lines contains one ring, with its bead colours written as capital letters without spaces.",
+		output: "Print the number of distinct ring designs.",
+		constraints: "`1 ≤ n ≤ 200`. All rings have the same length, between 1 and 20 beads inclusive.",
 		examples: [
 			{ input: '5\nABCA\nBCAA\nCAAB\nAACB\nBBBB', output: '3', explanation: 'The first three strings are rotations of ABCA. The clockwise order AACB is different, and BBBB is a third design.' },
 			{ input: '4\nABAB\nBABA\nABBA\nBAAB', output: '2', explanation: 'ABAB and BABA alternate colours. ABBA and BAAB each have two adjacent As and give the other design.' }
@@ -187,7 +215,10 @@ const eventsAndConstraints: PracticeQuestion[] = [
 	{
 		id: 'bell-events', unitId: 'enumeration-search', title: 'When the bells ring',
 		skill: 'Merge two event streams and handle ties', marks: 4, difficulty: 'Core',
-		prompt: 'Bell A rings every a seconds, starting at time a. Bell B rings every b seconds, starting at time b. If both ring together, that is one event. Read a, b and k on one line. Print the time of the kth event followed by A, B or AB to show which bells ring. The intervals are between 1 and 1,000,000,000 seconds and k is between 1 and 100,000.',
+		prompt: "Bell `A` first rings at time `a` and then every `a` seconds. Bell `B` first rings at time `b` and then every `b` seconds. A time when either bell rings is an event. When both bells ring at the same time, count a single event. Find event `k` in time order, starting from event 1.",
+		input: "One line with three space-separated integers `a b k`.",
+		output: "Print the event time in seconds, a space, and `A`, `B` or `AB` to show which bells ring.",
+		constraints: "- `1 ≤ a, b ≤ 1,000,000,000`\n- `1 ≤ k ≤ 100,000`",
 		examples: [
 			{ input: '2 3 4', output: '6 AB', explanation: 'The first four event times are 2 (A), 3 (B), 4 (A) and 6 (both).' },
 			{ input: '3 5 2', output: '5 B', explanation: 'A rings at 3. B then rings at 5, before A rings again at 6.' }
@@ -204,7 +235,9 @@ const eventsAndConstraints: PracticeQuestion[] = [
 	{
 		id: 'ring-lights', unitId: 'enumeration-search', title: 'Lights on a ring',
 		skill: 'Try one free choice and propagate the forced presses', marks: 6, difficulty: 'Stretch',
-		prompt: 'Read a ring of 2 to 100,000 lamps as a string of digits, 1 for on and 0 for off. Pressing a lamp toggles it and its clockwise neighbour. The final lamp is next to the first. Find the fewest presses that turn all lamps off. Print -1 if it is impossible.',
+		prompt: "Lamps sit in a circle. Pressing a lamp toggles that lamp and its clockwise neighbour. One press changes each of those lamps from on to off or from off to on. The first lamp is the clockwise neighbour of the last. Find the fewest presses needed to turn every lamp off.",
+		input: "One line of 2 to 100,000 digits in clockwise order, without spaces. A `1` means on and a `0` means off.",
+		output: "Print the minimum number of presses. Print `0` if all lamps are already off, or `-1` if they cannot all be turned off.",
 		examples: [
 			{ input: '1100', output: '1', explanation: 'Pressing the first lamp turns off both lit lamps at once.' },
 			{ input: '1010', output: '2', explanation: 'Press the first lamp to get 0110, then the second to get 0000. One press cannot switch off two nonadjacent lamps.' }

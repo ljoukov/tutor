@@ -104,6 +104,9 @@ export async function coach(request: TutorPracticeRequest, signal: AbortSignal) 
 				title: question.title,
 				skill: question.skill,
 				prompt: question.prompt,
+				input: question.input,
+				output: question.output,
+				constraints: question.constraints,
 				publicExamples: question.examples,
 				hintDirection: question.hints
 			} : undefined,

@@ -1,11 +1,12 @@
 export const middleContext: Record<string, {rules: string; example?: string; diagram?: string; parts?: Record<string,string>}> = {
 	'2016-q1': {
-		rules: 'Start between 0/1 and 1/0. If the bounds are a/b and c/d, the current fraction is (a+c)/(b+d). For L, keep the lower bound and replace the upper bound by the current fraction. For R, replace the lower bound instead. Read choices from left to right. The empty path gives 1/1.',
-		example: 'R gives 2/1 between 1/1 and 1/0. Following it by L gives 3/2 between 1/1 and 2/1.'
+		rules: 'Start with lower bound `0/1`, upper bound `1/0` and current fraction `1/1`. Read the path from left to right.\n\n- `L` replaces the upper bound with the current fraction.\n- `R` replaces the lower bound with the current fraction.\n\nAfter each choice, if the bounds are $a/b$ and $c/d$, the new current fraction is $(a+c)/(b+d)$.',
+		example: '`R` gives `2/1` between `1/1` and `1/0`. Following it by `L` gives `3/2` between `1/1` and `2/1`.'
 	},
 	'2016-q2': {
-		rules: 'Everyone starts on an empty infinite square grid. Add one person per step. As long as a cell holds at least four people, remove four and send one to each edge-neighbour. Finish every cascade before the next addition. Additions take place inside a 5 by 5 window numbered 1–25 across rows from the top left. The input gives the first cell, the number of increments and the number of steps, followed by the increments (each 0–24). After each placement, add the next increment to the cell number, wrapping after 25 and cycling through the increments. Migration itself can pass through either side of the window boundary.',
-		example: 'From cell 24, successive increments 3 and 0 place the next two people at cells 2 and 2. These are placement sites before any migrations.'
+		rules: 'Start with an empty infinite square grid. Add one person per step. Whenever a cell holds at least four people, remove four and send one to each cell sharing an edge. Repeat until every cell has fewer than four people before starting the next step.\n\nNew arrivals are placed within a `5 × 5` window. Its cells are numbered `1` through `25`, left to right across each row and top to bottom. Migration can cross the window boundary in either direction.\n\nThe input has two lines.\n\n1. The first cell number, the number of increments, and the number of steps.\n2. The increments in order, each an integer from `0` through `24`.\n\nAfter each placement, add the next increment to the previous placement’s cell number, wrapping past `25` back to `1`. Cycle through the increment list as needed.',
+		example: 'Starting at cell `24` with successive increments `3` and `0`, the next two placements are at cell `2`. These are placement sites before any migrations.',
+		parts: { c: '```text\n1 0 1 0 0\n1 0 1 0 0\n1 0 0 0 0\n1 0 1 0 0\n1 0 0 0 0\n```' }
 	},
 	'2016-q3': {
 		rules: 'Use primes at most the given limit. Connect two distinct primes when their absolute difference is a power of two, including 1. A path is a sequence with no repeated prime, following a connection at every step. Its length counts primes, including both endpoints.',
@@ -42,8 +43,8 @@ export const middleContext: Record<string, {rules: string; example?: string; dia
 		example: 'After 88 comes 99, then 101. The spelling 010 cannot make 10 a palindrome.'
 	},
 	'2019-q2': {
-		rules: 'The explorer starts at (0,0) facing north, towards (0,1). Repeat the letters of its instruction string. First turn left or right by 90° for L or R, or keep the heading for F. Try the square ahead. If the trail occupies it, turn right 90° and try again, up to all four directions. The successful direction becomes the new heading. If all four are blocked the explorer stops. A move leaves a trail on the square just vacated. Label that square 1 and increase older ages by one after each move. A mark disappears when its age reaches the given lifetime.',
-		example: 'With a long-lived trail and instructions RF, the first two moves reach (1,0) and (2,0). The explorer faces east. Its starting cell now shows 2, and (1,0) shows 1.'
+		rules: 'The explorer starts at $(0,0)$ facing north, towards $(0,1)$. Repeat the instruction string as needed. An instruction turns the explorer left by 90° for `L`, right by 90° for `R`, or leaves the heading unchanged for `F`.\n\nTry moving to the square ahead. If it contains trail, turn right by 90° and try again. Stop entirely if all four directions are blocked. Otherwise move in the first available direction and keep that heading.\n\nAfter each successful move, place a trail mark of age `1` on the square just vacated and increase the age of each older mark by one. Discard marks that have reached the given lifetime. They still block the move on which they expire.',
+		example: 'With a long-lived trail and instructions `RF`, the first two moves reach $(1,0)$ and $(2,0)$. The explorer faces east. Its starting cell now shows age `2`, and $(1,0)$ shows age `1`.'
 	},
 	'2019-q3': {
 		rules: 'Arrange distinct lettered blocks in a line. No three letters in increasing alphabetical order may appear at increasing positions. The three positions can be separated by other blocks. Compare equal-length arrangements alphabetically at the first differing letter; positions in this order begin at 1.',

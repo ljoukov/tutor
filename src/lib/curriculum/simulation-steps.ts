@@ -6,6 +6,9 @@ interface Step {
 	title: string;
 	skill: string;
 	prompt: string;
+	input: string;
+	output: string;
+	constraints?: string;
 	example: [input: string, output: string, explanation: string];
 	publishedSample?: [input: string, output: string];
 	tests: [input: string, output: string][];
@@ -19,9 +22,12 @@ const stepsByTopic: Record<string, Step[]> = {
 	'ordered-state': [
 		{
 			id: 'numbered-dial', title: 'Numbered dial', skill: 'Wrap a position in either direction',
-			prompt: `The numbers on a dial run clockwise from 1 to n. Turning one click clockwise from n reaches 1. Turning one click anticlockwise from 1 reaches n.
-
-Read three space-separated integers on one line: the dial size n (1 to 100), the starting number (1 to n), and the number of clicks (−1,000 to 1,000). Positive clicks go clockwise, negative clicks go anticlockwise. Print the number under the pointer after the turn.`,
+			prompt: "A dial is numbered clockwise from `1` to `n`. One clockwise click from `n` reaches `1`, and one anticlockwise click from `1` reaches `n`. Find the number under the pointer after the specified turn.",
+			input: "One line contains three space-separated integers `n`, `s` and `k`, giving the dial size, the starting number and the signed number of clicks. Positive clicks are clockwise, negative clicks are anticlockwise, and zero means no movement.",
+			output: "Print the final number under the pointer.",
+			constraints: `- \`1 ≤ n ≤ 100\`
+- \`1 ≤ s ≤ n\`
+- \`−1,000 ≤ k ≤ 1,000\``,
 			example: ['5 2 -3', '4', 'From 2, the three anticlockwise clicks visit 1, 5 and 4.'],
 			tests: [['1 1 -1000', '1'], ['7 7 1', '1'], ['11 1 -1', '11'], ['8 6 0', '6'], ['6 4 18', '4'], ['9 8 -23', '3'], ['100 99 504', '3']],
 			hints: ['What follows 1 when the pointer moves anticlockwise?', 'Where does one complete turn leave the pointer?'],
@@ -29,9 +35,13 @@ Read three space-separated integers on one line: the dial size n (1 to 100), the
 		},
 		{
 			id: 'counter-queue', title: 'The counter queue', skill: 'Serve arrivals in their original order',
-			prompt: `An empty counter queue receives two kinds of event. ADD followed by a name puts that person at the back. CALL serves the person at the front. Calling an empty queue does nothing.
+			prompt: `A service counter starts with an empty queue. Process these events in order.
 
-Read the number of events (1 to 100) on the first line, followed by one event per line. A name is one uppercase word; names can repeat. Print the names served in order on one line, separated by spaces. If nobody was served, print NONE.`,
+- \`ADD name\` puts a person at the back. Different people may have the same name.
+- \`CALL\` serves and removes the person at the front. It has no effect when the queue is empty.`,
+			input: "The first line contains the number of events `n`. The next `n` lines contain one event each. Each name is a single uppercase word.",
+			output: "Print the names of everyone served, in order, separated by spaces on one line. Print `NONE` if nobody was served.",
+			constraints: "`1 ≤ n ≤ 100`",
 			example: ['6\nADD MIA\nADD RAVI\nCALL\nADD BO\nCALL\nCALL', 'MIA RAVI BO', 'The first call serves MIA. BO joins behind RAVI, so the last two calls serve RAVI and then BO.'],
 			tests: [['1\nCALL', 'NONE'], ['2\nADD AL\nADD JO', 'NONE'], ['3\nCALL\nADD BEA\nCALL', 'BEA'], ['4\nADD JO\nADD JO\nCALL\nCALL', 'JO JO'], ['5\nADD Z\nCALL\nCALL\nADD A\nCALL', 'Z A'], ['4\nADD Z\nADD A\nADD H\nCALL', 'Z']],
 			hints: ['When a new name arrives, which end of the queue changes?', 'Can a CALL when nobody is waiting affect a later arrival?'],
@@ -39,10 +49,11 @@ Read the number of events (1 to 100) on the first line, followed by one event pe
 		},
 		{
 			id: 'queue-in-ticks', title: 'Queue at the School', skill: 'Swap neighbouring pairs simultaneously',
-			prompt: `People in a queue have blue (B) or green (G) tickets. At a bell, each blue ticket immediately followed by a green ticket trades places with that green ticket. Decide all the swaps from the queue as it was just before the bell. A person can move only one place at a bell.
-
-Read the queue length n and the number of bells t on the first line (each from 1 to 50). The second line gives the n tickets, with the front at the left. Print the final queue as a string of B and G.`,
-			example: ['4 2\nBBGG', 'GBGB', 'After the first bell only the middle pair swaps, giving BGBG. The two BG pairs then swap together, giving GBGB.'],
+			prompt: "Everyone in a queue holds either a blue or a green ticket. At each bell, every adjacent pair with a blue ticket in front of a green ticket swaps places. Use the queue just before the bell to decide all swaps, then apply them simultaneously. Each person moves at most one place per bell.",
+			input: "The first line contains the queue length `n` and the number of bells `t`, separated by a space. The second line contains exactly `n` characters, each `B` for blue or `G` for green. The front of the queue is at the left.",
+			output: "Print the final queue as one string of `B`s and `G`s, with the front at the left.",
+			constraints: "`1 ≤ n, t ≤ 50`",
+			example: ['4 2\nBBGG', 'GBGB', 'Only the middle pair swaps at bell 1. At bell 2, the two `BG` pairs swap together.\n\n```text\nInitially  B B G G\nBell 1     B G B G\nBell 2     G B G B\n```'],
 			publishedSample: ['5 1\nBGGBG', 'GBGGB'],
 			tests: [['1 10\nG', 'G'], ['3 1\nBGG', 'GBG'], ['3 1\nBBG', 'BGB'], ['4 1\nBGBG', 'GBGB'], ['4 50\nBBGG', 'GGBB'], ['4 2\nGGBB', 'GGBB']],
 			hints: ['Which pairs have BG before the bell?', 'Check whether a ticket in your result has moved twice during the same bell.'],
@@ -51,9 +62,10 @@ Read the queue length n and the number of bells t on the first line (each from 1
 		},
 		{
 			id: 'cut-and-deal', title: 'Cut and deal', skill: 'Rotate a shrinking deck',
-			prompt: `A deck lies face down. Before each deal, move the top card to the bottom k times. Then remove the top card and record its letter. Continue until the deck is empty; use the same k for every deal.
-
-The first line is a string of 1 to 26 distinct uppercase letters, top card first. The second line gives k, from 0 to 100. Print the letters in the order dealt, without spaces.`,
+			prompt: "Before dealing a card, move the top card to the bottom `k` times, then remove the top card. Repeat this procedure with the remaining deck until it is empty. Use the same value of `k` each time.",
+			input: "The first line contains between 1 and 26 distinct uppercase letters, one per card, with the top card first. The second line contains `k`.",
+			output: "Print the letters in the order the cards are dealt, without spaces.",
+			constraints: "`0 ≤ k ≤ 100`",
 			example: ['ABCDE\n2', 'CAEBD', 'Two cuts change ABCDE to CDEAB. Deal C. Two more cuts change DEAB to ABDE, so deal A next.'],
 			tests: [['Z\n100', 'Z'], ['AGFD\n0', 'AGFD'], ['ABC\n1', 'BAC'], ['ABCD\n4', 'ACDB'], ['XYZ\n10', 'YZX'], ['ABCDE\n3', 'DCEBA']],
 			hints: ['After a card leaves, which card is on top?', 'What does a full rotation do when only two cards remain?'],
@@ -63,9 +75,9 @@ The first line is a string of 1 to 26 distinct uppercase letters, top card first
 	'rules-and-ties': [
 		{
 			id: 'quarter-turn-log', title: 'Quarter turns', skill: 'Update a heading after each turn',
-			prompt: `A signpost can point north (N), east (E), south (S) or west (W). Each R turns it a quarter turn clockwise; each L turns it a quarter turn anticlockwise. It stays in the same spot.
-
-Read the starting direction on the first line and a string of 1 to 100 turns on the second. Print the direction immediately after each turn, as one string. Leave out the starting direction.`,
+			prompt: "A signpost can point north, east, south or west. Each `R` turns it a quarter turn clockwise, and each `L` turns it a quarter turn anticlockwise. Record the direction after each turn.",
+			input: "The first line contains the starting direction as `N`, `E`, `S` or `W`. The second line contains between 1 and 100 turn commands as a string of `L`s and `R`s.",
+			output: "Print the recorded directions in one string of `N`, `E`, `S` and `W`, with no spaces. The starting direction is only printed if a turn produces it.",
 			example: ['W\nRRLLL', 'NENWS', 'From west, the two right turns point north then east. The three left turns point north, west and south.'],
 			tests: [['N\nL', 'W'], ['S\nR', 'W'], ['E\nRRRR', 'SWNE'], ['W\nLLLL', 'SENW'], ['S\nLRLR', 'ESES']],
 			hints: ['Put the four compass directions in clockwise order. Which one follows W?', 'Does the output include the direction before the first turn?'],
@@ -73,9 +85,13 @@ Read the starting direction on the first line and a string of 1 to 100 turns on 
 		},
 		{
 			id: 'shortest-checkout', title: 'Choose a checkout', skill: 'Resolve a tie in a fixed order',
-			prompt: `Each arriving shopper joins the shortest of checkout queues A, B and C. If two or three queues tie for shortest, choose the first tied queue in the priority order printed on the board. Nobody leaves during the arrivals.
-
-Read three space-separated numbers (0 to 100), giving the initial lengths of A, B and C. The next line contains A, B and C once each, in priority order. The last line gives the number of arrivals (1 to 100). Print the checkout chosen by each arrival as one string of letters.`,
+			prompt: "Each shopper joins the shortest of checkout queues `A`, `B` and `C`. If several queues tie for shortest, the shopper chooses the first of them in a given priority order. The chosen queue grows immediately. Nobody leaves during the arrivals.",
+			input: `- Line 1 contains the three initial queue lengths, in \`A\`, \`B\`, \`C\` order, separated by spaces.
+- Line 2 contains the three letters once each, with the highest priority first.
+- Line 3 contains the number of shoppers \`n\`.`,
+			output: "Print the `n` choices in arrival order as a string of checkout letters with no spaces.",
+			constraints: `- Each initial queue length is an integer from \`0\` to \`100\`.
+- \`1 ≤ n ≤ 100\``,
 			example: ['2 1 1\nCAB\n4', 'CBCA', 'B and C tie at 1, so C gets the first shopper. B is now shortest. All three then tie at 2, so C goes next; A wins the following tie with B.'],
 			tests: [['0 0 0\nABC\n4', 'ABCA'], ['0 0 0\nCBA\n6', 'CBACBA'], ['2 7 5\nBAC\n2', 'AA'], ['1 0 0\nACB\n1', 'C'], ['2 2 1\nBCA\n2', 'CB'], ['1 0 4\nBAC\n4', 'BBAB']],
 			hints: ['Which queues are eligible before priority is considered?', 'When does this shopper count towards the queue length?'],
@@ -85,9 +101,9 @@ Read three space-separated numbers (0 to 100), giving the initial lengths of A, 
 	'grid-rules': [
 		{
 			id: 'courier-returns', title: 'Robot Return to Origin', skill: 'Track horizontal and vertical movement separately',
-			prompt: `A courier starts at a depot on an endless square street grid. Each letter in the route is a single block of travel. U goes up the map, D down, L left and R right. These directions stay fixed on the map.
-
-Read a single route of 1 to 20,000 letters. Print YES if the final block is the depot and NO otherwise.`,
+			prompt: "A courier starts at a depot on an unbounded square grid. Each move is one square in a fixed direction. The direction does not depend on the previous move. Decide whether the courier ends at the depot.",
+			input: "One string of 1 to 20,000 move letters. Each is `U` (up), `D` (down), `L` (left) or `R` (right).",
+			output: "Print `YES` if the courier is back at the depot after the last move, or `NO` otherwise.",
 			example: ['RULDLR', 'YES', 'RU takes the courier one block right and one up. LD brings them home. The last two moves go one block left and straight back.'],
 			publishedSample: ['UD', 'YES'],
 			tests: [['D', 'NO'], ['LR', 'YES'], ['UURRDDL', 'NO'], ['LLRRDDUU', 'YES'], ['RRDD', 'NO'], ['U'.repeat(10000) + 'D'.repeat(10000), 'YES']],
@@ -97,9 +113,10 @@ Read a single route of 1 to 20,000 letters. Print YES if the final block is the 
 		},
 		{
 			id: 'open-neighbours', title: 'Open neighbours', skill: 'Check the four edges around one tile',
-			prompt: `A tile marked S sits on a rectangular board. Count how many open tiles share a side with S. Open tiles are dots (.) and walls are hashes (#). Diagonals do not share a side. There are no tiles beyond the board.
-
-Read the height and width (each 1 to 50) on the first line, separated by a space. The following lines give the board from top to bottom, one row of characters per line, with exactly one S. Print the count.`,
+			prompt: "On a rectangular board, count the open cells that share an edge with the starting cell `S`. A cell diagonally adjacent to `S` does not count, and there are no cells outside the board.",
+			input: "The first line contains the height `h` and width `w`, separated by a space. The next `h` lines are the rows from top to bottom, each with `w` characters. A dot `.` is an open cell, `#` is a wall, and exactly one cell is `S`.",
+			output: "Print the number of open neighbours of `S`.",
+			constraints: "`1 ≤ h, w ≤ 50`",
 			example: ['3 4\n..#.\n.S..\n.#..', '3', 'S has open tiles just above, to its left and to its right. Below it is a wall.'],
 			tests: [['1 1\nS', '0'], ['1 4\nS.#.', '1'], ['3 1\n.\nS\n.', '2'], ['2 2\nS#\n#.', '0'], ['3 3\n...\n.S.\n...', '4'], ['2 3\n..S\n...', '2']],
 			hints: ['Which neighbouring squares have the same row or the same column as S?', 'At a corner, how many board positions are you allowed to inspect?'],
@@ -107,9 +124,9 @@ Read the height and width (each 1 to 50) on the first line, separated by a space
 		},
 		{
 			id: 'drop-a-column', title: 'Drop a column', skill: 'Compact tiles while preserving their order',
-			prompt: `A vertical rack contains letter tiles and empty slots. All tiles fall as far down as they can. Tiles cannot pass each other.
-
-Read one line of 1 to 100 characters showing the rack from top to bottom. A dot (.) is empty; an uppercase letter is a tile. Print a string of the same length showing the rack after the tiles have fallen, still from top to bottom.`,
+			prompt: "A vertical rack contains letter tiles and empty slots. The tiles all fall as far down as they can without passing each other.",
+			input: "One line of 1 to 100 characters showing the rack from top to bottom. A dot `.` is an empty slot and an uppercase letter is a tile.",
+			output: "Print a string of the same length showing the rack after the fall, from top to bottom. Use `.` for each remaining empty slot.",
 			example: ['A..B.C.', '....ABC', 'C lands in the bottom slot, B rests on C, and A rests on B. The four empty slots are now at the top.'],
 			tests: [['.', '.'], ['A', 'A'], ['.....', '.....'], ['CBA', 'CBA'], ['..Z', '..Z'], ['Z..', '..Z'], ['B.A.B.', '...BAB']],
 			hints: ['Which two things stay the same when all the tiles fall?', 'If the rack has six slots and two tiles, where are its empty slots?'],
@@ -117,9 +134,10 @@ Read one line of 1 to 100 characters showing the rack from top to bottom. A dot 
 		},
 		{
 			id: 'one-ink-tick', title: 'One tick of ink', skill: 'Read neighbours before changing the board',
-			prompt: `Ink spreads across a sheet of square cells in ticks. A dry cell turns wet if it shared an edge with a wet cell at the start of the tick. Wet cells stay wet. All the changes for one tick take effect together.
-
-Read the height and width (each 1 to 50) on one line. The next lines give the sheet, with W for wet and a dot (.) for dry. Print the sheet after exactly one tick in the same format, without the dimensions.`,
+			prompt: "Ink spreads across a rectangular sheet in ticks. In one tick, every dry cell that shares an edge with a cell already wet turns wet. All changes happen simultaneously, and cells that were wet stay wet.",
+			input: "The first line contains space-separated height `h` and width `w`. The next `h` lines each contain `w` characters, with `W` for wet and `.` for dry.",
+			output: "Print the `h` rows after exactly one tick, in the same order and using the same symbols. Omit the dimensions.",
+			constraints: "`1 ≤ h, w ≤ 50`",
 			example: ['2 4\nW...\n...W', 'WW.W\nW.WW', 'The top-left W reaches one cell right and one down. The bottom-right W reaches one left and one up. Each newly wet cell must wait until the next tick to spread.'],
 			tests: [['1 1\n.', '.'], ['1 1\nW', 'W'], ['1 6\nW.....', 'WW....'], ['1 5\n....W', '...WW'], ['3 3\n...\n.W.\n...', '.W.\nWWW\n.W.'], ['2 3\nWWW\nWWW', 'WWW\nWWW'], ['2 3\n...\n...', '...\n...']],
 			hints: ['Which cells were already wet before any changes?', 'How far can a single drop travel in one tick?'],
@@ -129,7 +147,9 @@ Read the height and width (each 1 to 50) on one line. The next lines give the sh
 	'nested-input': [
 		{
 			id: 'deepest-brackets', title: 'Maximum Nesting Depth of the Parentheses', skill: 'Count how many pairs are open at once',
-			prompt: `Read a line of 1 to 100 digits, arithmetic signs (+, -, *, /) and balanced round brackets. A pair is open from its opening bracket until its closing bracket. Print the greatest number of pairs open at the same time. Ignore the values in the expression; if it contains no brackets, print 0.`,
+			prompt: "The nesting depth at a position is the number of opening brackets that have been read but whose closing brackets have yet to be read. Find the greatest such depth. Treat digits and operators as ordinary characters.",
+			input: "One line of 1 to 100 characters consisting of decimal digits, `+`, `-`, `*`, `/`, `(` and `)`. The brackets are balanced.",
+			output: "Print the maximum nesting depth. A line with no brackets has depth `0`.",
 			example: ['(8+(6*(4)))/(3)', '3', 'Three pairs are open around 4. All three have closed before the final pair around 3 begins.'],
 			publishedSample: ['(1+(2*3)+((8)/4))+1', '3'],
 			tests: [['24+7', '0'], ['()', '1'], ['(3)+(6)-(2)', '1'], ['((((8))))', '4'], ['7+(4)*((1)+(2))', '2'], ['((4))+((7/(9)))', '3'], ['('.repeat(50) + ')'.repeat(50), '50']],
@@ -139,7 +159,9 @@ Read the height and width (each 1 to 50) on one line. The next lines give the sh
 		},
 		{
 			id: 'partner-bracket', title: 'Find the partner', skill: 'Distinguish an inner closing bracket from its parent’s',
-			prompt: `The first line contains a balanced string of 2 to 1,000 square brackets and uppercase letters. Positions start at 1 and include letters. The second line gives the position of an opening bracket. Print the position of its matching closing bracket.`,
+			prompt: "Match each opening square bracket with the closing bracket that ends the same group. A nested group must close before its containing group. Find the closing bracket that matches a specified opening bracket.",
+			input: "The first line is a balanced string with 2 to 1,000 characters, each an uppercase letter or square bracket. The second line gives the position of an opening bracket. The first character is position `1` and letters count towards positions.",
+			output: "Print the one-based position of the matching closing bracket.",
 			example: ['[A[B]C][D]\n1', '7', 'The bracket at position 5 closes the group around B. Position 7 closes the group that began at position 1.'],
 			tests: [['[]\n1', '2'], ['[[]]\n2', '3'], ['[[]]\n1', '4'], ['AA[B]C[D]\n7', '9'], ['[[A][BCD]]\n5', '9'], ['AB[[C]][D]\n3', '7']],
 			hints: ['If another pair opens inside the chosen one, which must close first?', 'Which positions count when you pass a letter?'],
@@ -149,9 +171,11 @@ Read the height and width (each 1 to 50) on one line. The next lines give the sh
 	'repeat-state': [
 		{
 			id: 'follow-the-notes', title: 'Follow the notes', skill: 'Spot the first return to a visited position',
-			prompt: `Each locker contains a note naming the locker to visit next. Start at the given locker and keep following notes. Stop the instant you reach a locker you have already visited, even if it is not where you started.
-
-Read n and the starting locker on the first line (1 ≤ n ≤ 100). Lockers are numbered from 1 to n. The next line has n space-separated locker numbers: the first is the destination from locker 1, the second from locker 2, and so on. Print the first repeated locker number and the total number of moves made to reach it, separated by a space.`,
+			prompt: "Each locker holds a note giving the locker to visit next. Start at the specified locker and follow the notes until you first reach a locker you have already visited. The starting locker counts as visited before any move is made.",
+			input: "The first line contains the number of lockers `n` and the starting locker `s`. The second line has `n` space-separated integers. The integer at position `i` gives the destination written in locker `i`.",
+			output: "Print two space-separated integers, the first repeated locker and the number of moves made to reach it.",
+			constraints: `- \`1 ≤ n ≤ 100\`
+- Lockers are numbered from \`1\` to \`n\`. The starting locker and all destinations are valid locker numbers.`,
 			example: ['5 1\n3 2 4 5 4', '4 4', 'Starting at 1 takes zero moves. Four moves visit 3, 4, 5 and 4. This second visit to 4 ends the walk.'],
 			tests: [['1 1\n1', '1 1'], ['4 3\n2 3 4 1', '3 4'], ['4 2\n1 3 4 4', '4 3'], ['5 5\n3 3 2 1 1', '3 4'], ['3 2\n2 2 1', '2 1'], ['6 1\n2 3 4 5 6 4', '4 6']],
 			hints: ['Which locker has already been visited before the first move?', 'Does the repeated locker have to be the first locker?'],
@@ -159,9 +183,11 @@ Read n and the starting locker on the first line (1 ≤ n ≤ 100). Lockers are 
 		},
 		{
 			id: 'two-step-dial', title: 'Two-step dial', skill: 'Recognise a cycle in position and turn',
-			prompt: `A dial has positions 0 through n − 1 in clockwise order. Starting at 0, turn it a clicks clockwise, then b clicks clockwise, then a again, and so on. The state consists of the current position AND which turn is due next. The a-turn and b-turn have different names even when their sizes are equal.
-
-Read n, a and b on one line (1 ≤ n ≤ 100; 0 ≤ a, b ≤ 100). Print the number of turns until the starting state first returns: the pointer must be at 0 with the a-turn due next.`,
+			prompt: "A dial has `n` positions numbered clockwise from `0` to `n − 1`. Start at `0` and take alternating clockwise turns of `a` clicks and `b` clicks, beginning with the `a` turn. The two turn types are distinct even if their lengths are the same. Find the first return to position `0` with the `a` turn due next.",
+			input: "One line contains the space-separated integers `n`, `a` and `b`.",
+			output: "Print the number of turns taken to reach the starting state again. Count each turn even if it moves the pointer by zero clicks.",
+			constraints: `- \`1 ≤ n ≤ 100\`
+- \`0 ≤ a, b ≤ 100\``,
 			example: ['5 0 2', '10', 'The first turn leaves the pointer at 0, but the b-turn is due. After each pair of turns the pointer is at 2, 4, 1, 3 and finally 0, where the a-turn is due again.'],
 			tests: [['1 0 0', '2'], ['6 1 2', '4'], ['8 3 5', '2'], ['7 1 1', '14'], ['6 2 2', '6'], ['9 9 3', '6'], ['100 100 1', '200']],
 			hints: ['After an odd number of turns, which turn comes next?', 'At which moments can both parts of the starting state match?'],
@@ -169,9 +195,15 @@ Read n, a and b on one line (1 ≤ n ≤ 100; 0 ≤ a, b ≤ 100). Print the num
 		},
 		{
 			id: 'repeating-route', title: 'Robot Bounded In Circle', skill: 'Decide whether repeated commands stay within a bounded area',
-			prompt: `A floor sweeper starts at the origin of an unlimited square floor, pointing north. Its tape contains instructions: G moves it one square forwards, L turns it a quarter turn left and R turns it a quarter turn right. At the end, it restarts the tape from its current position and heading.
+			prompt: `A floor sweeper starts on an unbounded square grid, pointing north. It repeats the same tape of instructions forever, keeping its current position and direction between repetitions.
 
-Read the tape as a string of 1 to 100 instructions. Print YES if the sweeper stays within some fixed distance of its starting point however long it runs. Print NO if it eventually travels arbitrarily far away.`,
+- \`G\` moves it one square in the direction it faces.
+- \`L\` turns it a quarter turn anticlockwise.
+- \`R\` turns it a quarter turn clockwise.
+
+Decide whether its distance from the starting point remains bounded over the entire route.`,
+			input: "One string of 1 to 100 instructions, each `G`, `L` or `R`.",
+			output: "Print `YES` if there is a fixed distance beyond which the sweeper never travels, or `NO` otherwise.",
 			example: ['GGR', 'YES', 'The first pass takes the sweeper two squares north and turns it east. The next three passes draw the other three sides of a square; it then repeats that square.'],
 			publishedSample: ['GL', 'YES'],
 			tests: [['L', 'YES'], ['GGG', 'NO'], ['GLRG', 'NO'], ['GGLL', 'YES'], ['GRGRGRGR', 'YES'], ['GRRRR', 'NO'], ['LLGLL', 'NO'], ['GLG', 'YES']],

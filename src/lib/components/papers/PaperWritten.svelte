@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { noteAnswerEdit } from '#lib/activity/events.js';
+  import ProblemProse from '#lib/components/ProblemProse.svelte';
   import PythonScratchpad from '#lib/components/text/PythonScratchpad.svelte';
   import QuestionRules from '#lib/components/text/QuestionRules.svelte';
   import PartContext from '#lib/components/text/PartContext.svelte';
@@ -48,7 +49,7 @@
         <span>{part.marks} {part.marks === 1 ? 'mark' : 'marks'}</span>
       </div>
       {#if part.setup}<PartContext text={part.setup} />{/if}
-      <p id={id + '-prompt'}>{part.prompt}</p>
+      <div class="prompt"><ProblemProse text={part.prompt} id={id + '-prompt'} /></div>
       {#if rules}<QuestionRules {rules} {diagram} open={false} />{/if}
     </div>
     <div class="response">
@@ -81,7 +82,7 @@
   .heading {display:flex;align-items:baseline;gap:.6rem;}
   h3,label {margin:0;font:650 .95rem/1.4 'Instrument Sans Variable',sans-serif;}
   .heading span {font-size:.83rem;color:var(--muted);}
-  p {margin:.55rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;}
+  .prompt {margin:.55rem 0 0;}
   .response {flex:1;display:flex;flex-direction:column;gap:.45rem;min-height:12rem;padding:clamp(.85rem,2vw,1.3rem);}
   textarea,.submitted {flex:1;min-height:11rem;width:100%;padding:.65rem .75rem;background:var(--paper);border:1px solid var(--line);border-radius:.4rem;color:var(--ink);font:inherit;line-height:1.55;}
   textarea {resize:vertical;}

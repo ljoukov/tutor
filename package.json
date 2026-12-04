@@ -47,6 +47,8 @@
     "codemirror": "^6.0.2",
     "google-auth-library": "^11.3.4",
     "jose": "6.2.19",
+    "katex": "^0.19.1",
+    "marked": "^18.4.0",
     "pyodide": "^314.0.8",
     "web-push": "4.0.0",
     "workflow": "^5.8.2",

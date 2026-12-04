@@ -39,7 +39,11 @@ export interface PracticeQuestion {
 	id: string;
 	unitId: string;
 	title: string;
+	/** The task and its rules. Use the input and output fields for the wire format. */
 	prompt: string;
+	input: string;
+	output: string;
+	constraints?: string;
 	marks: number;
 	skill: string;
 	/** Position in the practice sequence; display ratings live in difficulty.ts. */

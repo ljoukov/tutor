@@ -1,12 +1,12 @@
 import { paperReference } from '../papers';
 import type { PracticeQuestion, Track } from '../types';
 
-type Case = [input: string, output: string];
+type Case = [input: string, output: string, explanation?: string];
 
 // Expected results were checked with independent Python implementations.
 const cases = {
 	'tagged-chip-score': [
-		["12 3\n2 4 6 6 8", "3"],
+		["12 3\n2 4 6 6 8", "3", "The two chips labelled 6 earn one point as a pair. The values 2, 4 and 6 add to 12, and either of the two 6s can be used. These choices earn two more points, for a total of 3."],
 		["7 2\n1 6 3 4", "2"],
 		["20 3\n4 4 4 4", "6"],
 		["14 2\n7 7 7 7", "12"],
@@ -15,7 +15,7 @@ const cases = {
 		["20 10\n2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2", "43911"],
 	],
 	'ring-exchange': [
-		["1 A\nA.AABBB", "AA.ABBB B"],
+		["1 A\nA.AABBB", "AA.ABBB B", "The vacancy is at position 1. The chosen move slides A from position 2 into position 1. Position 2 is now vacant, and the next player is B."],
 		["1 B\nA.AABBB", "ABAABB. A"],
 		["0 A\n.ABABAB", ".ABABAB A"],
 		["4 A\n.AAABBB", "B.AABBA A"],
@@ -25,7 +25,7 @@ const cases = {
 		["0 B\nABABAB.", "ABABAB. B"],
 	],
 	'rewritten-prefix-counts': [
-		["2 4\nPR", "1 0 2 1"],
+		["2 4\nPR", "1 0 2 1", "The first round turns `PR` into `QRRS`. The second gives `PRSRSSR`. Its first four characters are `PRSR`, containing one P, no Qs, two Rs and one S."],
 		["0 2\nSSQP", "0 0 0 2"],
 		["4 6\nQ", "0 1 3 2"],
 		["3 0\nRPQ", "0 0 0 0"],
@@ -35,7 +35,7 @@ const cases = {
 		["45 32000000001\nPRRS", "0 1 16000000001 15999999999"],
 	],
 	'prime-gap-pairs': [
-		["3\n26 0\n26 25\n13 13", "1\n3\n1"],
+		["3\n26 0\n26 25\n13 13", "1\n3\n1", "With a gap of 0, only (13, 13) works for 26. With a gap of 25, the pairs for 26 are (3, 23), (7, 19) and (13, 13). For 13, only (2, 11) works."],
 		["3\n4 0\n5 1\n5 0", "1\n1\n0"],
 		["3\n0 1\n3 6\n8 3", "0\n0\n1"],
 		["2\n20 30\n21 19", "2\n1"],
@@ -43,7 +43,7 @@ const cases = {
 		["2\n100000 100000\n99991 5000", "810\n0"],
 	],
 	'rotor-roundtrip': [
-		["0\nABCDEF\nABCDEF\nABCF", "DEFC"],
+		["0\nABCDEF\nABCDEF\nABCF", "DEFC", "Both orderings are `ABCDEF`, so adding and then subtracting the offset leaves each position unchanged. Only the reflector affects the letters. It sends `A` to `D`, `B` to `E`, `C` to `F`, and `F` to `C`."],
 		["5\nBDFACE\nFEABCD\nAAABF", "BFFFE"],
 		["1\nBDFACE\nFEABCD\nB", "F"],
 		["6\nFABDCE\nCDEBFA\nAAAAAAA", "DEEFBFD"],
@@ -51,8 +51,8 @@ const cases = {
 		["999999999999\nBDFACE\nFEABCD\nABCCCBABBAABDE", "BFEADDECCBCCEC"],
 	],
 	'shelf-cycle-distance': [
-		["ABCDEF", "0"],
-		["BCDAEF", "1"],
+		["ABCDEF", "0", "The items are already in the goal order, so no moves are needed."],
+		["BCDAEF", "1", "Rotate the first four items `BCDA` right by one step to get `ABCD`. The two items at the end stay in place."],
 		["ABDEFC", "1"],
 		["DCBAFE", "5"],
 		["FEDCBA", "5"],
@@ -60,7 +60,7 @@ const cases = {
 		["BADCFE", "7"],
 	],
 	'pattern-in-trail': [
-		["ANA\nBANANA", "4"],
+		["ANA\nBANANA", "4", "Numbering the letters of `BANANA` from 1, the four choices spelling `ANA` are (2, 3, 4), (2, 3, 6), (2, 5, 6) and (4, 5, 6)."],
 		["CAR\nCART", "1"],
 		["BBC\nBC", "0"],
 		["BEE\nBEBEBEEE", "19"],
@@ -69,7 +69,7 @@ const cases = {
 		["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "59870908646972742699313758"],
 	],
 	'one-click-fall': [
-		["3 3 1\nAAB\nBCB\nABC\nC\nA\nAC", "CAC\nBCA\nABC\n4"],
+		["3 3 1\nAAB\nBCB\nABC\nC\nA\nAC", "CAC\nBCA\nABC\n4", "The two As at the top left and the two Bs at the upper right are the only groups to remove, so the score grows by 2 × 2. Column 3 keeps its bottom C. Its feeder supplies A to the middle cell and C to the top cell."],
 		["2 2 3\nAB\nBA\nAC\nB", "AB\nBA\n0"],
 		["2 1 2\nA\nA\nBCB", "C\nB\n2"],
 		["3 2 4\nAB\nBA\nBA\nABC\nCAC", "CA\nBC\nBC\n20"],
@@ -77,7 +77,7 @@ const cases = {
 		["1 3 25\nAAA\nA\nA\nA", "AAA\n75"],
 	],
 	'rank-composition': [
-		["R\n1 2", "2"],
+		["R\n1 2", "2", "For total 3, the compositions in order are `1 1 1`, `1 2` and `2 1`. The input gives the second of those."],
 		["K\n7 31", "4 2 1"],
 		["R\n2 1", "3"],
 		["R\n1", "1"],
@@ -90,7 +90,7 @@ const cases = {
 		["K\n60 275226847611046", "4 4 4 4 4 4 4 4 4 4 4 4 4 4 4"],
 	],
 	'base-multiplier-catalogue': [
-		["10 125874", "2"],
+		["10 125874", "2", "In base 10, doubling 125874 gives 251748, which uses every original digit exactly once. The other permitted multipliers do not give a rearrangement."],
 		["10 1002", "NONE"],
 		["2 512", "NONE"],
 		["6 115", "NONE"],
@@ -102,8 +102,8 @@ const cases = {
 		["16 260", "4"],
 	],
 	'labelled-cube-walk': [
-		["2 2 0\n12\n30", "0 0 E 1"],
-		["2 2 1\n12\n30", "0 1 W 4"],
+		["2 2 0\n12\n30", "0 0 E 1", "There are zero steps, so the cube stays at row 0, column 0, facing east with 1 on top."],
+		["2 2 1\n12\n30", "0 1 W 4", "The first cell is 1 and the top is 1, so the new value is 2. Two clockwise quarter turns change east to west. Rolling west wraps to column 1 and puts the old east face, labelled 4, on top."],
 		["2 2 7\n12\n30", "1 0 W 6"],
 		["1 1 5\n0", "0 0 W 5"],
 		["1 3 8\n230", "0 0 W 3"],
@@ -111,7 +111,7 @@ const cases = {
 		["2 4 150\n0000\n3333", "1 3 N 4"],
 	],
 	'sealed-jugs': [
-		["4 9 6\n4 1 -1", "4"],
+		["4 9 6\n4 1 -1", "4", "Fill the second jug to 9, pour into the first until it holds 4, and empty the first. The second jug still holds 5. Pour into the first again. This leaves 4 and 1 in the first and second jugs, respectively, after four moves."],
 		["2 4 6\n1 -1 -1", "-1"],
 		["3 5 7\n0 0 0", "0"],
 		["7 11 13\n-1 11 -1", "1"],
@@ -126,7 +126,7 @@ type TrainingSpec = Omit<PracticeQuestion, 'id' | 'marks' | 'examples' | 'tests'
 };
 
 function training(year: number, track: Track, spec: TrainingSpec): PracticeQuestion {
-	const testCases = cases[spec.id].map(([input, output]) => ({ input, output }));
+	const testCases = cases[spec.id].map(([input, output, explanation]) => ({ input, output, ...(explanation && { explanation }) }));
 	return {
 		...spec,
 		marks: 4,
@@ -141,9 +141,18 @@ export const training2007To2010: PracticeQuestion[] = [
 		id: 'tagged-chip-score',
 		unitId: 'integer-arithmetic',
 		title: 'Tagged chip score',
-		prompt: `The first line contains a target T (1–500) and a group size K (1–18). The second line lists 1 to 18 chips, each tagged with a value from 1 to 50. Two chips at different positions are distinct even when their values match.
+		prompt: `Chips are laid out in a row. Each chip has a value. Find the score from these two rules:
 
-Award one point for each pair of equal-valued chips, and one point for each choice of exactly K chips whose values sum to T. A choice can contribute under both rules. Print the total score.`,
+- Earn one point for every pair of chips with the same value.
+- Earn one point for every choice of exactly \`K\` chips whose values sum to \`T\`.
+
+Chips at different positions are distinct, even if their values match. The order of the chips within a choice does not matter. If the same choice qualifies under both rules, earn a point under each.`,
+		input: `The first line contains two space-separated integers, the target \`T\` and the group size \`K\`.
+
+The second line contains the space-separated chip values.`,
+		output: "Print one integer, the total score.",
+		constraints: `- \`T\` is from 1 to 500 and \`K\` is from 1 to 18.
+- There are 1 to 18 chips. Each chip value is from 1 to 50.`,
 		skill: 'Count indexed subsets alongside equal-value pairs',
 		difficulty: 'Core',
 		hints: ['If 7 appears four times, how many ways can you choose two of those positions?', 'What changes if K is one, or K is larger than the number of available chips?'],
@@ -153,13 +162,26 @@ Award one point for each pair of equal-valued chips, and one point for each choi
 		id: 'ring-exchange',
 		unitId: 'state-simulation',
 		title: 'Ring exchange',
-		prompt: `The first line gives a number of turns (0–100) and the starting player A or B. The second line has seven characters: the centre at index 0 followed by six ring positions in clockwise order. It contains three As, three Bs and one dot for the vacancy.
+		prompt: `Six positions form a ring around a centre. Each player, \`A\` or \`B\`, has three tokens on the board. One position is vacant. The centre is position 0. The ring positions run clockwise from 1 to 6, so 1 and 6 are neighbours.
 
-A player moves one of their own tokens into the vacancy. A ring token can slide to a neighbouring ring vacancy, with positions 1 and 6 neighbours. A centre token can move to any ring vacancy. A ring token can move to the vacant centre only if at least one of its ring neighbours belongs to the other player.
+On a turn, the current player moves one of their own tokens into the vacancy. These moves are legal:
 
-On each turn, prefer a move that leaves the other player with no move. Otherwise prefer any move after which the other player cannot immediately leave you with no move. Otherwise consider every legal move. Within the best available category, choose the lowest source index. Alternate players after each move.
+- A ring token can move into either neighbouring ring position.
+- A centre token can move into any ring position.
+- A ring token can move into the centre if at least one of its ring neighbours holds an opponent's token.
 
-Before each requested move, if the player has no legal move, print LOSE and the player's letter. If a board and player recur before a requested move, print DRAW. Otherwise finish the requested moves and print the final board, a space, and the next player's letter.`,
+Of the legal moves, first consider those that leave the opponent with no legal move. If there are none, consider moves after which the opponent cannot win on their very next turn by leaving the current player without a legal move. If there are none of these either, consider all legal moves. From the chosen group, move the token with the lowest position number.
+
+Before each requested move, check whether the current player has a legal move, then whether the same board and current player have already occurred. If either check ends the game, stop. After a move, the turn passes to the other player.`,
+		input: `The first line contains the number of turns to play, followed by a space and the starting player, \`A\` or \`B\`.
+
+The second line contains seven characters. The first describes the centre and the others describe positions 1 through 6. A board contains three \`A\`s, three \`B\`s, and one \`.\` for the vacancy.`,
+		output: `Print one line:
+
+- If a player cannot make a requested move, print \`LOSE\` followed by a space and that player's letter.
+- If the same board and current player recur before a requested move, print \`DRAW\`.
+- If all requested moves are played, print the final board followed by a space and the next player's letter. A request for zero moves returns the starting board and player.`,
+		constraints: "The number of turns is from 0 to 100.",
 		skill: 'Enumerate tactical ring moves and detect repeated turn states',
 		difficulty: 'Stretch',
 		hints: ['On A.AABBB, where is the vacancy and which two A tokens can fill it?', 'Which moves are available to the other player on a candidate board?'],
@@ -169,9 +191,23 @@ Before each requested move, if the player has no legal move, print LOSE and the 
 		id: 'rewritten-prefix-counts',
 		unitId: 'dynamic-programming',
 		title: 'Rewritten prefix counts',
-		prompt: `The first line contains the number of rewrite rounds R (0–45) and a prefix length K (0–10^15). The second line is a nonempty starting string of up to 24 letters P, Q, R, or S.
+		prompt: `A string is rewritten in rounds. In each round, replace each letter using the following rules:
 
-In each round, simultaneously replace P with QR, Q with P, R with RS, and S with SR. The final string can be too large to write down. Print the counts of P, Q, R, S in its first K positions, in that order. If K exceeds the final length, count the entire string.`,
+- \`P\` becomes \`QR\`.
+- \`Q\` becomes \`P\`.
+- \`R\` becomes \`RS\`.
+- \`S\` becomes \`SR\`.
+
+A round rewrites exactly the letters that were in the string at its start, reading from left to right. For example, the string \`PQ\` becomes \`QRP\` in one round.
+
+After all rounds, count how often each letter appears in the first \`K\` characters. If the final string is shorter than \`K\`, count the entire string.`,
+		input: `The first line contains two space-separated integers, the number of rounds \`R\` and the prefix length \`K\`.
+
+The second line contains the starting string, made of the letters \`P\`, \`Q\`, \`R\` and \`S\`.`,
+		output: "Print four space-separated integers on one line. Give the counts for `P`, `Q`, `R` and `S`, in that order.",
+		constraints: `- \`R\` is from 0 to 45 and \`K\` is from 0 to 10¹⁵.
+- The starting string contains 1 to 24 letters.
+- The rewritten string may be too large to construct.`,
 		skill: 'Skip complete rewrite subtrees when counting a large prefix',
 		difficulty: 'Stretch',
 		hints: ['What information about the full expansion of a single letter would you need if the entire expansion fits in the prefix?', 'Can you recurse into just the letter whose expansion contains the end of the requested prefix?'],
@@ -181,7 +217,13 @@ In each round, simultaneously replace P with QR, Q with P, R with RS, and S with
 		id: 'prime-gap-pairs',
 		unitId: 'integer-arithmetic',
 		title: 'Prime pairs within a gap',
-		prompt: `The first line gives the number of queries Q (1–40). Each of the next Q lines gives a total T (0–100,000) and a maximum gap G (0–100,000). For each query, print the number of prime pairs p ≤ q with p + q = T and q − p ≤ G. Print one count per line. The two primes are allowed to be equal.`,
+		prompt: `For a total \`T\` and a maximum gap \`G\`, count pairs of primes whose sum is \`T\` and whose difference is at most \`G\`.
+
+Count an unordered pair once, so the smaller prime comes first. The two primes can be equal.`,
+		input: "The first line contains the number of queries `Q`. Each of the next `Q` lines contains two space-separated integers, `T` and `G`.",
+		output: "For each query, print the number of qualifying prime pairs on its own line, in input order.",
+		constraints: `- \`Q\` is from 1 to 40.
+- \`T\` and \`G\` are each from 0 to 100,000.`,
 		skill: 'Sieve once and test unordered prime complements',
 		difficulty: 'Core',
 		hints: ['When deciding whether a smaller prime p contributes, how many candidate values can q have?', 'What is special about a gap of zero?'],
@@ -191,11 +233,25 @@ In each round, simultaneously replace P with QR, Q with P, R with RS, and S with
 		id: 'rotor-roundtrip',
 		unitId: 'state-simulation',
 		title: 'Rotor round trip',
-		prompt: `Use the six-letter alphabet ABCDEF, with positions numbered 0 through 5. The first line gives the number of letters previously processed (0–10^12). The next two lines each give a permutation of ABCDEF, one for each rotor. The last line gives 1 to 200 letters to transform.
+		prompt: `Two rotors and a reflector transform a message using the alphabet \`ABCDEF\`. Number those letters from 0 to 5. Each rotor is described by an ordering of the six letters.
 
-A rotor with permutation P and offset d starts by looking up the letter P[(x + d) mod 6]. Convert that letter to its position in ABCDEF, subtract d, and wrap the result into 0 through 5. For the next letter, the first offset is the number already processed modulo 6, and the second offset is the integer quotient after dividing that count by 6, modulo 6.
+Suppose a letter enters a rotor at position \`x\`, the rotor ordering is \`P\`, and its offset is \`d\`. To pass forward through the rotor:
 
-Pass the position through rotor one, then rotor two. Reflect by exchanging A with D, B with E, and C with F. Walk back through the inverse of rotor two and then the inverse of rotor one, with the same offsets used on the outward journey. Increase the processed count after each letter. Print the transformed message.`,
+1. Take the letter at index \`(x + d) mod 6\` of \`P\`. Indexing starts at 0.
+2. Find this letter's position in \`ABCDEF\`.
+3. Subtract \`d\` from that position and wrap the result to the range 0 to 5.
+
+For a given message letter, let \`n\` be the number of letters already processed. The first rotor's offset is the remainder when \`n\` is divided by 6. The second is the remainder when the quotient of that division is divided by 6.
+
+Pass the letter forward through rotor 1, then rotor 2. The reflector exchanges \`A\` with \`D\`, \`B\` with \`E\`, and \`C\` with \`F\`. Then pass back through rotor 2 and rotor 1 using the inverse of each mapping, with the same offsets. An inverse mapping sends each output position back to its corresponding input position. Increase \`n\` after processing this letter.`,
+		input: `The first line contains \`n\`, the number of letters processed before the message.
+
+The second and third lines contain the orderings for rotor 1 and rotor 2 respectively. Each line is a permutation of \`ABCDEF\` with no spaces. The two orderings may be the same.
+
+The fourth line contains the message, a string using only \`A\` through \`F\`.`,
+		output: "Print the transformed message on one line with no spaces.",
+		constraints: `- The starting value of \`n\` is from 0 to 10¹².
+- The message has 1 to 200 letters.`,
 		skill: 'Track rotating bijections and reverse them after a fixed reflection',
 		difficulty: 'Stretch',
 		hints: ['Write down the effective six-entry permutation for one rotor under offset 5.', 'Given a rotor table from input positions to output positions, how can you build the table in the opposite direction?'],
@@ -205,7 +261,13 @@ Pass the position through rotor one, then rotor two. Reflect by exchanging A wit
 		id: 'shelf-cycle-distance',
 		unitId: 'grid-graphs',
 		title: 'Shelf cycle distance',
-		prompt: `Read a permutation of ABCDEF. One move rotates the first four positions by one place left or right, or rotates the last four positions by one place left or right. The two four-position sections overlap. All other positions are unchanged. Print the minimum number of moves needed to reach ABCDEF, or −1 if it is impossible.`,
+		prompt: `Six items labelled \`A\` through \`F\` sit on a shelf. The goal is to put them in the order \`ABCDEF\`.
+
+One move rotates either the first four positions or the last four positions one step left or right. In a left rotation the first item in the selected group moves to the end of that group. In a right rotation the last item moves to the start. The other two shelf positions stay unchanged.
+
+Find the fewest moves needed to arrange the shelf in the goal order.`,
+		input: "One line contains a permutation of `ABCDEF`.",
+		output: "Print the minimum number of moves, or `-1` if the goal is unreachable.",
 		skill: 'Find minimum moves over a graph of permutations',
 		difficulty: 'Stretch',
 		hints: ['Which positions move when you rotate the suffix of BCDAEF rather than its prefix?', 'How can you tell that you have reached an ordering in the fewest possible steps?'],
@@ -215,7 +277,13 @@ Pass the position through rotor one, then rotor two. Reflect by exchanging A wit
 		id: 'pattern-in-trail',
 		unitId: 'strings-digits',
 		title: 'Pattern in a trail',
-		prompt: `Read a nonempty uppercase pattern of at most 40 characters, then a nonempty uppercase trail of at most 90 characters. Print the number of ways to choose increasing trail indices that spell the pattern. Two choices using different indices count separately even when their letters are the same. The answer can exceed a 64-bit integer.`,
+		prompt: `A trail is a string of letters. Select some of its positions in left-to-right order to spell a given pattern. Selected positions may have other letters between them.
+
+Count every different choice of positions. Two choices can spell the same pattern using different occurrences of a repeated letter.`,
+		input: "The first line contains the pattern. The second line contains the trail. Both use uppercase letters `A` through `Z`.",
+		output: "Print the exact number of ways to spell the pattern, or `0` if there are none. The count can exceed a signed 64-bit integer.",
+		constraints: `- The pattern has 1 to 40 letters.
+- The trail has 1 to 90 letters.`,
 		skill: 'Count ordered subsequence matches with a prefix table',
 		difficulty: 'Core',
 		hints: ['Which earlier pattern prefix must already have matched before using the current trail letter as pattern letter i?', 'If you update one table for the current trail letter, in which direction can you avoid using that same letter twice?'],
@@ -225,11 +293,23 @@ Pass the position through rotor one, then rotor two. Reflect by exchanging A wit
 		id: 'one-click-fall',
 		unitId: 'state-simulation',
 		title: 'One-click fall',
-		prompt: `The first line contains the height H (1–8), width W (1–8) and number of rounds R (0–100). The next H lines are the board entries, from top to bottom, with W letters A, B, C, or D per row. Then read W nonempty feeder strings, one for each column from left to right. Feeder strings have at most eight letters from the same alphabet and repeat forever.
+		prompt: `A board is filled with letters. Identical letters that can reach one another through shared sides form a single group. Touching at a corner does not join two letters into a group.
 
-In each round, find every group of two or more equal letters connected horizontally or vertically on the current board. If there are none, stop without making more changes. Otherwise add the product of the group sizes to the score and remove all groups at once. The survivors slide down without swapping their order. Fill each column's gaps from the lowest empty cell upwards, taking one letter at a time from that column's feeder. Each feeder retains its position between rounds.
+Starting with a score of 0, repeat these steps for up to \`R\` rounds:
 
-Print the final H rows followed by the total score on its own line.`,
+1. Find the groups with at least two letters. Stop if there are none.
+2. Add the product of their sizes to the score. Remove all those groups at once.
+3. Let the surviving letters in each column fall to the bottom without changing their relative order.
+4. In each column, fill gaps from bottom to top using the next letters from its feeder.
+
+Each column has its own repeating feeder. Start at its first letter, return to the start when you reach the end, and keep its position between rounds.`,
+		input: `The first line contains the height \`H\`, width \`W\` and round limit \`R\`, separated by spaces.
+
+The next \`H\` lines each contain \`W\` letters, giving the board from top to bottom. The following \`W\` lines give the feeders from left to right, one string per column. The board and feeders use letters \`A\` through \`D\`.`,
+		output: "Print the final board as `H` rows, with no spaces within a row. Print the total score on a line below the board.",
+		constraints: `- \`H\` and \`W\` are from 1 to 8.
+- \`R\` is from 0 to 100.
+- Each feeder contains 1 to 8 letters.`,
 		skill: 'Combine components, simultaneous updates, gravity, and per-column state',
 		difficulty: 'Stretch',
 		hints: ['Could deleting a group while searching create new neighbours in the same round?', 'What order will feeder letters occupy after two gaps open in one column?'],
@@ -239,11 +319,15 @@ Print the final H rows followed by the total score on its own line.`,
 		id: 'rank-composition',
 		unitId: 'greedy-ranking',
 		title: 'Rank and recover a composition',
-		prompt: `A composition is a nonempty ordered list of 1s, 2s, and 4s. For each total from 1 through 60, order its compositions lexicographically with 1 before 2 before 4.
+		prompt: `A composition is a nonempty ordered list of parts, each equal to 1, 2 or 4. The total is the sum of the parts. For each total, arrange all its compositions in lexicographic order. Compare the first pair of differing parts using 1 before 2 before 4.
 
-Read a command R or K on the first line. For R, the second line is a composition and you should print its one-based rank among compositions of its total. For K, the second line contains a total N and a valid one-based rank K. Print the Kth composition for that total, with parts separated by spaces.
+Given a composition, find its position in the list for its total. Given a total and a position, recover the composition at that position. Positions start at 1.`,
+		input: `The first line contains a command, \`R\` or \`K\`.
 
-The ordered lists may be too numerous to enumerate.`,
+- For \`R\`, the second line contains the space-separated parts of a composition.
+- For \`K\`, the second line contains the total \`N\` and a valid position \`K\`, separated by a space.`,
+		output: "For `R`, print the one-based position of the composition. For `K`, print the parts of the requested composition on one line, separated by spaces.",
+		constraints: "Each total is from 1 to 60. The list of compositions can be too large to enumerate.",
 		skill: 'Use lexicographic block sizes to find or recover a one-based rank',
 		difficulty: 'Stretch',
 		hints: ['How many completions of a prefix depend only on the sum still to be made?', 'When recovering a composition, how does the desired rank change after skipping all candidates with next part 1?'],
@@ -253,7 +337,13 @@ The ordered lists may be too numerous to enumerate.`,
 		id: 'base-multiplier-catalogue',
 		unitId: 'integer-arithmetic',
 		title: 'Base multiplier catalogue',
-		prompt: `Read a base B (2–16) and a positive integer N (up to 10^12), both supplied in decimal. For each decimal multiplier k from 2 to B−1, compare the base-B digits of N with those of k×N. Accept a multiplier if both digit multisets are equal, including repeated and zero digits. Unsigned base-B expansions have no leading zeroes. Print all accepted multipliers in increasing decimal order, separated by spaces, or print NONE.`,
+		prompt: `Write a positive integer \`N\` in base \`B\`. Try each multiplier from 2 to \`B - 1\`. A multiplier qualifies when its product with \`N\`, written in base \`B\`, contains exactly the same digits with the same multiplicities as \`N\`.
+
+Digits may appear in a different order. Count every occurrence of a digit, including zero, and use representations without leading zeroes.`,
+		input: "The input is one line containing the base `B` and the positive integer `N`, separated by a space. Both are supplied in decimal.",
+		output: "Print the qualifying multipliers in increasing order, as space-separated decimal integers on one line. If none qualify, print `NONE`.",
+		constraints: `- \`B\` is from 2 to 16.
+- \`N\` is from 1 to 10¹².`,
 		skill: 'Compare counted digit signatures across bases and multipliers',
 		difficulty: 'Core',
 		hints: ['When dividing by B, which quantity gives you the lowest remaining digit?', 'If a product has another digit, what happens to the two signatures?'],
@@ -263,11 +353,24 @@ The ordered lists may be too numerous to enumerate.`,
 		id: 'labelled-cube-walk',
 		unitId: 'state-simulation',
 		title: 'Labelled cube walk',
-		prompt: `The first line gives the height H (1–12), width W (1–12), and number of steps (0–20,000). The following H lines consist of W digits in 0–3. A labelled cube starts at the top left, which is (0,0), with heading E. Its initial top, bottom, north, east, south, and west faces are 1, 6, 2, 4, 5, and 3.
+		prompt: `A cube rolls on a rectangular grid. Rows increase to the south and columns to the east. The cube starts at the top-left cell, \`(0, 0)\`, facing east.
 
-At each step add the current cell to the top label modulo 4 and write that value back to the cell. Turn the heading clockwise by that many quarter turns. Roll the cube one position in the resulting direction, so the old side facing the direction of travel becomes the new bottom. Wrap around the grid along either axis if needed.
+Initially, its faces have these labels:
 
-Print the final zero-based row, column, heading (N/E/S/W), and top label, separated by spaces.`,
+- Top and bottom: 1 and 6.
+- North, east, south and west: 2, 4, 5 and 3, respectively.
+
+At each step:
+
+1. Add the top face label to the current cell value. Reduce the sum modulo 4 and write the remainder in the cell.
+2. Turn the heading clockwise by that many quarter turns. This changes the direction of travel while the cube's faces retain their current orientation.
+3. Roll the cube one cell in the resulting direction. The old side facing the direction of travel becomes the new bottom. Wrap to the opposite edge if the move leaves the grid.`,
+		input: `The first line contains the height \`H\`, width \`W\` and number of steps, separated by spaces.
+
+The following \`H\` lines each contain \`W\` digits from 0 to 3, with no spaces, giving the initial grid from top to bottom.`,
+		output: "Print four space-separated values on one line: the final zero-based row and column, the heading (`N`, `E`, `S` or `W`), and the top face label.",
+		constraints: `- \`H\` and \`W\` are from 1 to 12.
+- The number of steps is from 0 to 20,000.`,
 		skill: 'Apply mutable grid turns, three-dimensional roll permutations, and wrapping',
 		difficulty: 'Stretch',
 		hints: ['When you roll east, which face becomes the top and which face stays facing north?', 'Separate the direction change from the cube rotation and from the movement on the board.'],
@@ -277,9 +380,16 @@ Print the final zero-based row, column, heading (N/E/S/W), and top label, separa
 		id: 'sealed-jugs',
 		unitId: 'grid-graphs',
 		title: 'Three-jug targets',
-		prompt: `The first line gives the capacities A, B, C of three fixed jugs, each between 1 and 25. The second line gives three target volumes for the same jugs. Each target is either within its jug's capacity, including zero, or −1 to allow any final volume in that jug.
+		prompt: `Three jugs of fixed capacities start empty. In one move you can:
 
-All jugs start empty. One move fills a jug to capacity, empties a jug, or pours from one jug into another until the source is empty or the destination is full. Print the minimum number of moves until all specified target volumes are met, or −1 if it is impossible.`,
+- Fill a jug to its capacity.
+- Empty a jug.
+- Pour from one jug into another until the source is empty or the destination is full, whichever happens first.
+
+Given target volumes for some or all of the jugs, find the fewest moves needed to reach them all at the same time. A target of \`-1\` puts no restriction on that jug.`,
+		input: "The first line contains the three capacities in jug order. The second line contains the three corresponding target volumes. Both lines contain three space-separated integers.",
+		output: "Print the minimum number of moves, or `-1` if the targets cannot be reached. Print `0` if the starting volumes already meet the targets.",
+		constraints: "Each capacity is from 1 to 25. Each target is either `-1` or an integer between zero and the corresponding capacity, inclusive.",
 		skill: 'Find shortest operation sequences with tuple states and multi-volume targets',
 		difficulty: 'Stretch',
 		hints: ['For a pour, which two limits determine the actual quantity moved?', 'How do you tell whether a tuple matches the requested targets when one entry is −1?'],

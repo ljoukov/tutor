@@ -18,13 +18,13 @@ export const foundationChecks: Record<string, CourseWrittenExercise[]> = {
 	'scan-input': [
 		{
 			id: 'foundation-run-trace', skill: 'Trace the current and best run',
-			prompt: 'Read the letters AABCCC from left to right. After each letter, write the length of the current run and the longest run seen so far.',
+			prompt: 'Read `AABCCC` one letter at a time, from left to right. A run is a sequence of consecutive copies of the same letter. The current run ends at the letter you have just read.\n\nAfter each of the six letters, give a pair: the current run length and the longest run length seen so far.',
 			answer: 'The pairs (current, best) are (1,1), (2,2), (1,2), (1,2), (2,2), (3,3). A change of letter resets the current run. It does not reset the best.',
 			source: paperReference(2020, 'Q1(a)').url
 		},
 		{
 			id: 'foundation-group-trace', skill: 'Find the last group',
-			prompt: 'Collect consecutive equal letters into groups in ABBCDD. Write the length and letter of each group.',
+			prompt: 'Split `ABBCDD` into groups of consecutive equal letters. Keep each group as long as possible, so two neighbouring groups always have different letters.\n\nList the groups from left to right, writing the length before the letter. For example, a group of three `X`s is written `3X`.',
 			answer: 'The groups are A, BB, C, DD. The output groups are 1A, 2B, 1C, 2D. The final DD group ends at the end of input, with no following letter to trigger it.',
 			source: paperReference(2020, 'Q1(a)').url
 		}
@@ -32,7 +32,7 @@ export const foundationChecks: Record<string, CourseWrittenExercise[]> = {
 	'integer-rules': [
 		{
 			id: 'foundation-rounding-trace', skill: 'Round at the right step',
-			prompt: 'Start at 11. Twice, increase the value by one tenth and round up to the next whole value. What happens if you round only after the second increase?',
+			prompt: 'Start with 11. To make an increase, add one tenth of the **current value**. Rounding up means taking the smallest whole number at least as large as the result.\n\n1. Increase and round up, then increase and round up again. Give the rounded value after each increase.\n2. Start over at 11 and make two increases, this time rounding up only at the end. Give the final rounded value.',
 			answer: 'The rounded steps are 13 and 15. Without rounding the first step, the final value before rounding is 13.31, which rounds up to 14.',
 			source: paperReference(2018, 'Q1(a)').url
 		}
@@ -40,7 +40,7 @@ export const foundationChecks: Record<string, CourseWrittenExercise[]> = {
 	'digits-and-symbols': [
 		{
 			id: 'foundation-digit-trace', skill: 'Separate a digit’s position from its value',
-			prompt: 'Write 10, 11, 12 and 13 without separators. Number the digits from 1. Which original number contains digit 6, and what is that digit?',
+			prompt: 'Write the decimal numbers `10`, `11`, `12` and `13` in order, without spaces. Starting at the left, number the digits from 1.\n\nWhat digit appears at position 6, and which of the four numbers did it come from?',
 			answer: 'The sequence is 10111213. Positions 5 and 6 came from 12, so digit 6 is 2.',
 			source: paperReference(2024, 'Q1(a)').url
 		}
@@ -48,7 +48,7 @@ export const foundationChecks: Record<string, CourseWrittenExercise[]> = {
 	'simultaneous-updates': [
 		{
 			id: 'foundation-pair-trace', skill: 'Read all pairs from the old row',
-			prompt: 'Start with 2, 5, 9. Replace the row with the absolute difference of each overlapping pair. Write the next row and then the one after it.',
+			prompt: 'Start with the row `2 5 9`. To build the next row, read neighbouring pairs from left to right. For each pair write the larger value minus the smaller one. Use the old row for every pair, so a number in the middle is used twice.\n\nWrite the next row, then apply the same rule to that row and write the result.',
 			answer: 'The old pairs are (2,5) and (5,9), so the new row is 3, 4. Its only pair gives 1. Both first-round differences use the original 5.',
 			source: paperReference(2017, 'Q1(a)').url
 		}
