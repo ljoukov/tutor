@@ -1,10 +1,18 @@
 import { spawnSync } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import adapter from '@sveltejs/adapter-vercel';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv } from 'vite';
 import { workflowPlugin } from 'workflow/sveltekit';
 import appPackage from './package.json' with { type: 'json' };
+import { pythonRuntimeAssets } from './src/lib/python/runtime-assets.ts';
+
+const require = createRequire(import.meta.url);
+const pythonRuntimeBytes = Object.fromEntries(pythonRuntimeAssets.map((asset) => [
+  asset, statSync(require.resolve(`pyodide/${asset}`)).size
+]));
 
 // Static Svelte tooling already holds the config loader. Starting the workflow
 // builder there would recursively await the same config and skip diagnostics.
@@ -20,7 +28,10 @@ function builtCommit() {
 export default defineConfig(({ mode }) => {
   const supervisor = loadEnv(mode, process.cwd(), 'SUPERVISOR_APP').SUPERVISOR_APP === '1';
   return {
-    define: { __BIO_BUILD__: JSON.stringify({ version: appPackage.version, builtAt: new Date().toISOString(), commit: builtCommit() }) },
+    define: {
+      __BIO_BUILD__: JSON.stringify({ version: appPackage.version, builtAt: new Date().toISOString(), commit: builtCommit() }),
+      __BIO_PYTHON_BYTES__: JSON.stringify(pythonRuntimeBytes)
+    },
     plugins: [
       sveltekit({
         preprocess: vitePreprocess(),

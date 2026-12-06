@@ -3,12 +3,14 @@
   import Laptop from '@lucide/svelte/icons/laptop';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
   import type { PythonRuntime } from '#lib/python/preferences.js';
+  import PythonRuntimeDownload from './PythonRuntimeDownload.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
   const settings = getPythonSettings();
   const id = $props.id();
   let dialog: HTMLDialogElement;
   let heading: HTMLElement;
+  let open = $state(false);
   let choice = $state<PythonRuntime>('browser');
   let changed = $state(false);
   let failed = $state(false);
@@ -19,6 +21,7 @@
     changed = false;
     failed = false;
     choice = settings.runtime;
+    open = true;
     dialog.showModal();
     heading.focus();
   }
@@ -34,9 +37,14 @@
     if (await settings.save(choice)) dialog.close();
     else failed = true;
   }
+
+  function close() {
+    open = false;
+    onclose();
+  }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={id} {onclose}>
+<dialog bind:this={dialog} aria-labelledby={id} onclose={close}>
   <h2 bind:this={heading} tabindex="-1" {id}>Settings</h2>
   <form onsubmit={save}>
     <fieldset disabled={settings.loading || settings.saving}>
@@ -48,9 +56,10 @@
       </label>
       <label class:selected={choice === 'browser'}>
         <Laptop size={20} aria-hidden="true" />
-        <span class="option"><strong>This browser</strong><small>Runs on this device after downloading Python</small></span>
+        <span class="option"><strong>This browser</strong><small>Runs on this device</small></span>
         <input type="radio" name={id + '-runtime'} value="browser" aria-label="This browser" checked={choice === 'browser'} onchange={() => choose('browser')} />
       </label>
+      {#if open && choice === 'browser' && !settings.loading}<PythonRuntimeDownload />{/if}
     </fieldset>
     <p class="status" class:failed role="status">{#if settings.loading}Loading settings…{:else if failed}Couldn’t save the setting. Try again.{/if}</p>
     <div class="actions">
