@@ -94,7 +94,7 @@ export class PythonRunner {
 }
 
 async function runRemote(code: string, cases: readonly PythonCase[], account: string, signal: AbortSignal) {
-	const unavailable = 'Daytona could not run Python. Try again or switch to This browser in Settings.';
+	const unavailable = 'Cloud Python is unavailable. Try again or switch to This browser in Settings.';
 	let response: Response;
 	try {
 		response = await fetch(resolve('/api/python/run'), {

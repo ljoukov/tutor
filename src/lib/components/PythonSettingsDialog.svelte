@@ -51,8 +51,8 @@
       <legend>Python runtime</legend>
       <label class:selected={choice === 'daytona'}>
         <Cloud size={20} aria-hidden="true" />
-        <span class="option"><strong>Daytona</strong><small>{settings.loading || settings.daytonaAvailable ? 'Runs online' : 'Currently unavailable'}</small></span>
-        <input type="radio" name={id + '-runtime'} value="daytona" aria-label="Daytona" checked={choice === 'daytona'} disabled={!settings.daytonaAvailable} onchange={() => choose('daytona')} />
+        <span class="option"><strong>Cloud</strong><small>{settings.loading || settings.daytonaAvailable ? 'Runs online' : 'Currently unavailable'}</small></span>
+        <input type="radio" name={id + '-runtime'} value="cloud" aria-label="Cloud" checked={choice === 'daytona'} disabled={!settings.daytonaAvailable} onchange={() => choose('daytona')} />
       </label>
       <label class:selected={choice === 'browser'}>
         <Laptop size={20} aria-hidden="true" />

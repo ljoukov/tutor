@@ -30,15 +30,15 @@ export async function reservePythonRun(account: string) {
 		const today = new Date(now).toISOString().slice(0, 10);
 		const active = ((global.get('active') ?? []) as Lease[]).filter((entry) => entry.until > now);
 		if (active.some((entry) => entry.account === account)) {
-			throw new PythonAdmissionError('busy', 'You already have a Daytona run in progress.');
+			throw new PythonAdmissionError('busy', 'You already have a cloud run in progress.');
 		}
 		if (active.length >= globalActiveLimit) {
-			throw new PythonAdmissionError('busy', 'Daytona is busy. Try again shortly.');
+			throw new PythonAdmissionError('busy', 'Cloud Python is busy. Try again shortly.');
 		}
 		const learnerRuns = learner.get('day') === today ? Number(learner.get('runs')) : 0;
 		const globalRuns = global.get('day') === today ? Number(global.get('runs')) : 0;
 		if (learnerRuns >= learnerDailyLimit || globalRuns >= globalDailyLimit) {
-			throw new PythonAdmissionError('rate_limited', 'Daytona’s daily run limit has been reached.');
+			throw new PythonAdmissionError('rate_limited', 'The daily limit for cloud runs has been reached.');
 		}
 		tx.set(globalUsage, { day: today, runs: globalRuns + 1, active: [...active, { id: leaseId, account, until: now + leaseDuration }] });
 		tx.set(learnerUsage, { day: today, runs: learnerRuns + 1 });

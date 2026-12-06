@@ -61,7 +61,9 @@ test('Python run validates identity and byte limits before contacting Daytona', 
 	assert.equal((await handlePythonRun(event({ json: { ...body, cases: Array(33).fill(body.cases[0]) } }), services)).status, 400);
 	assert.equal((await handlePythonRun(event({ json: { ...body, cases: [{ input: 'a'.repeat(768 * 1024), output: '' }] } }), services)).status, 400);
 	assert.equal((await handlePythonRun(event({ json: { ...body, code: 'å'.repeat(40 * 1024) } }), services)).status, 413);
-	assert.equal((await handlePythonRun(event(), { ...services, configured: () => false })).status, 503);
+	const unconfigured = await handlePythonRun(event(), { ...services, configured: () => false });
+	assert.equal(unconfigured.status, 503);
+	assert.deepEqual(await unconfigured.json(), { error: 'runner_unavailable', message: 'Cloud Python is unavailable right now.' });
 	assert.equal(reserved, 0);
 
 	const normal = await handlePythonRun(event(), services);
@@ -80,7 +82,7 @@ test('Python run validates identity and byte limits before contacting Daytona', 
 		...services, run: async () => { throw new DaytonaPythonError('unavailable', 'private upstream error'); }
 	});
 	assert.equal(unavailable.status, 503);
-	assert.doesNotMatch(await unavailable.text(), /private upstream error/);
+	assert.deepEqual(await unavailable.json(), { error: 'runner_unavailable', message: 'Cloud Python could not complete this run. Try again.' });
 	assert.equal(released, 2);
 
 	const controller = new AbortController();

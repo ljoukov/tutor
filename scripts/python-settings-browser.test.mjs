@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
-test('profile defaults to Daytona and a saved browser choice runs on the device', { timeout: 60_000 }, async (t) => {
+test('profile defaults to Cloud and a saved browser choice runs on the device', { timeout: 60_000 }, async (t) => {
   const app = await startAskFixture(t);
   const learner = 'learner-python-settings';
   const secondLearner = 'different-python-settings';
@@ -11,6 +11,8 @@ test('profile defaults to Daytona and a saved browser choice runs on the device'
   t.after(() => context.close());
   const firstRead = Promise.withResolvers();
   t.after(() => firstRead.resolve());
+  const cloudRun = Promise.withResolvers();
+  t.after(() => cloudRun.resolve());
   const localWorker = Promise.withResolvers();
   const settings = new Map();
   const runs = [];
@@ -29,13 +31,14 @@ test('profile defaults to Daytona and a saved browser choice runs on the device'
     await firstRead.promise;
     return route.fulfill({ json: { runtime: settings.get(account) ?? 'daytona', daytonaAvailable: true } });
   });
-  await context.route('**/api/python/run', (route) => {
+  await context.route('**/api/python/run', async (route) => {
     const request = route.request();
     assert.equal(request.headers()['x-bio-python-account'], learner);
     const { code, cases } = request.postDataJSON();
     assert.equal(code, 'print(int(input()) + 1)');
     assert.ok(cases.length > 0);
     runs.push(code);
+    await cloudRun.promise;
     return route.fulfill({ json: { results: cases.map(({ output }) => ({ status: 'passed', stdout: output + '\n', stderr: '', durationMs: 1 })) } });
   });
   await context.route('**/runtime/python-worker/*/runner.js', (route) => {
@@ -59,7 +62,8 @@ test('profile defaults to Daytona and a saved browser choice runs on the device'
   await loading.waitFor();
   firstRead.resolve();
   await loading.waitFor({ state: 'hidden' });
-  assert.equal(await dialog.getByRole('radio', { name: 'Daytona' }).isChecked(), true);
+  assert.equal(await dialog.getByRole('radio', { name: 'Cloud', exact: true }).isChecked(), true);
+  assert.equal(await dialog.getByText(/daytona/i).count(), 0);
   const bounds = await dialog.boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390);
   await page.keyboard.press('Escape');
@@ -74,6 +78,8 @@ test('profile defaults to Daytona and a saved browser choice runs on the device'
   const run = page.getByRole('button', { name: 'Run', exact: true });
   const passed = page.getByText(/^\d+\/\d+ examples passed$/);
   await run.click();
+  await page.getByText('Running in the cloud…', { exact: true }).waitFor();
+  cloudRun.resolve();
   await passed.waitFor();
   assert.equal(runs.length, 1);
   assert.equal(browserWorkers, 0);
@@ -98,7 +104,7 @@ test('profile defaults to Daytona and a saved browser choice runs on the device'
   await reload();
   await open();
   await dialog.getByText('Loading settings…').waitFor({ state: 'hidden' });
-  assert.equal(await dialog.getByRole('radio', { name: 'Daytona' }).isChecked(), true);
+  assert.equal(await dialog.getByRole('radio', { name: 'Cloud', exact: true }).isChecked(), true);
 });
 
 test('settings endpoint validates session, origin and account and merges a saved choice', {

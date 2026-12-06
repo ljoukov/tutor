@@ -149,7 +149,7 @@ test('an explicit Python download shows progress and serves a later browser run 
     page.goto('/practice/next-ticket')
   ]);
   await openSettings(page);
-  assert.equal(await dialog.getByRole('radio', { name: 'Daytona' }).isChecked(), true);
+  assert.equal(await dialog.getByRole('radio', { name: 'Cloud', exact: true }).isChecked(), true);
   assert.equal(await download.isVisible(), false);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await enterSolution(page);

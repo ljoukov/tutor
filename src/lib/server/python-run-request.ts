@@ -58,7 +58,7 @@ export async function handlePythonRun(
 	if (Buffer.byteLength(code) > maxCode || cases.some((item) => Buffer.byteLength(item.input) > maxInput || Buffer.byteLength(item.output) > maxOutput)) {
 		return problem('request_size', 'The Python run is too large.', 413);
 	}
-	if (!configured()) return problem('runner_unavailable', 'Daytona is unavailable right now.', 503);
+	if (!configured()) return problem('runner_unavailable', 'Cloud Python is unavailable right now.', 503);
 
 	const deadline = AbortSignal.timeout(deadlineMs);
 	const signal = AbortSignal.any([request.signal, deadline]);
@@ -80,14 +80,14 @@ export async function handlePythonRun(
 		return json({ results: results.map(({ status, stdout, stderr, durationMs }) => ({ status, stdout, stderr, durationMs })) }, { headers });
 	} catch (error) {
 		if (request.signal.aborted) return problem('cancelled', 'Run stopped.', 499);
-		if (deadline.aborted) return problem('runner_timeout', 'Daytona took too long to finish this run.', 504);
+		if (deadline.aborted) return problem('runner_timeout', 'This cloud run took too long. Try again.', 504);
 		if (error instanceof PythonAdmissionError) {
 			return problem(error.code, error.message, 429, error.code === 'busy' ? 3 : undefined);
 		}
 		if (error instanceof DaytonaPythonError && error.kind === 'busy') {
-			return problem('busy', 'Daytona is busy. Try again shortly.', 429, 3);
+			return problem('busy', 'Cloud Python is busy. Try again shortly.', 429, 3);
 		}
 		if (!(error instanceof DaytonaPythonError)) console.warn('Daytona Python run failed.');
-		return problem('runner_unavailable', 'Daytona could not complete this run. Try again.', 503);
+		return problem('runner_unavailable', 'Cloud Python could not complete this run. Try again.', 503);
 	}
 }

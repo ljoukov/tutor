@@ -82,7 +82,7 @@
     <span class="sr-only" id={uid}>Tab indents. Escape then Tab leaves the editor. Control or Command and Enter runs the program.</span>
   {/if}
   <label class="input"><span>Standard input</span><textarea rows="2" value={input} oninput={(event) => oninput(event.currentTarget.value)} spellcheck="false" autocapitalize="off"></textarea></label>
-    {#if phase || note}<p class="status" role="status">{phase === 'loading' ? 'Starting Python…' : phase === 'remote' ? 'Running on Daytona…' : phase ? 'Running…' : note}</p>{/if}
+    {#if phase || note}<p class="status" role="status">{phase === 'loading' ? 'Starting Python…' : phase === 'remote' ? 'Running in the cloud…' : phase ? 'Running…' : note}</p>{/if}
     {#if result}
       <div class="output" aria-live="polite">
         <strong>Output</strong><pre>{result.stdout || (result.stderr ? '—' : '(empty)')}</pre>
