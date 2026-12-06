@@ -2,14 +2,16 @@
   import { formatRunDuration, type PythonRunTiming } from './python/run-timing';
 
   let { timing }: { timing?: PythonRunTiming } = $props();
+  const network = $derived(formatRunDuration(timing?.networkMs));
   const startup = $derived(formatRunDuration(timing?.startupMs));
   const run = $derived(formatRunDuration(timing?.runMs));
 </script>
 
-{#if startup || run}
+{#if startup || run || network}
   <dl aria-label="Python timings">
     {#if startup}<div><dt>Startup</dt><dd>{startup}</dd></div>{/if}
     {#if run}<div><dt>Run</dt><dd>{run}</dd></div>{/if}
+    {#if network}<div><dt>Network</dt><dd>{network}</dd></div>{/if}
   </dl>
 {/if}
 

@@ -3,8 +3,11 @@ import { authSettings, getLearner } from '#lib/server/auth/session.js';
 import { authError, authRedirect, learnerReturnTo, returnPath, welcomePath } from '#lib/server/auth/response.js';
 import { isSupervisor, supervisorMode } from '#lib/server/supervisor-access.js';
 import { getSupervisor, supervisorAuthSettings } from '#lib/server/auth/supervisor.js';
+import { pythonServerTimingMetric } from '#lib/components/workbench/python/run-timing.js';
 
 export const handle: Handle = async ({ event, resolve }) => {
+	const route = event.route.id ?? event.url.pathname;
+	const pythonStarted = route === '/api/python/run' && event.request.method === 'POST' ? performance.now() : undefined;
 	if (supervisorMode) {
 		event.locals.authConfigured = Boolean(supervisorAuthSettings());
 		event.locals.user = await getSupervisor(event.cookies);
@@ -13,7 +16,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.authConfigured = Boolean(settings);
 		event.locals.user = settings ? getLearner(event.cookies, event.url, settings.secret) : null;
 	}
-	const route = event.route.id ?? event.url.pathname;
 	const supervisorRoute = route === '/supervisor' || route.startsWith('/supervisor/');
 	const authRoute = ['/auth/start', '/auth/continue', '/auth/logout'].includes(route);
 	if (!supervisorMode && supervisorRoute) return authError('Page not found.', 404);
@@ -38,5 +40,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 			return authRedirect(welcomePath(next));
 		}
 	}
-	return resolve(event);
+	if (pythonStarted === undefined) return resolve(event);
+	const response = await resolve(event);
+	if (response.ok) {
+		const duration = (performance.now() - pythonStarted).toFixed(2);
+		response.headers.append('Server-Timing', `${pythonServerTimingMetric};dur=${duration}`);
+	}
+	return response;
 };

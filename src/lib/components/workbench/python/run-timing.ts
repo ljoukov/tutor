@@ -1,6 +1,16 @@
 export interface PythonRunTiming {
+	networkMs?: number;
 	startupMs?: number;
 	runMs: number;
+}
+
+export const pythonServerTimingMetric = 'bio-python';
+const serverDurationPattern = new RegExp(`(?:^|,)\\s*${pythonServerTimingMetric};dur=(\\d+(?:\\.\\d+)?)(?=\\s*(?:,|$))`);
+
+export function estimateCloudNetworkMs(elapsedMs: number, serverTiming: string | null): number | undefined {
+	const serverMs = Number(serverTiming?.match(serverDurationPattern)?.[1]);
+	if (!Number.isFinite(elapsedMs) || !Number.isFinite(serverMs) || elapsedMs <= serverMs) return;
+	return elapsedMs - serverMs;
 }
 
 export function formatRunDuration(ms: number | undefined): string | undefined {

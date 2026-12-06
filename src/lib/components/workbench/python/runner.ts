@@ -2,7 +2,7 @@ import { resolve } from '$app/paths';
 import { version } from 'pyodide/package.json';
 import { normalizePythonOutput } from '#lib/python/output.js';
 import { pythonAccountHeader, type PythonRuntime } from '#lib/python/preferences.js';
-import type { PythonRunTiming } from './run-timing.js';
+import { estimateCloudNetworkMs, type PythonRunTiming } from './run-timing.js';
 
 export interface PythonCase {
 	input: string;
@@ -59,6 +59,7 @@ export class PythonRunner {
 		this.#currentRun = run;
 		let results: PythonCaseResult[] = [];
 		let startupMs: number | undefined;
+		let networkMs: number | undefined;
 
 		try {
 			onProgress?.({ phase: 'loading', done: 0, total: cases.length });
@@ -69,7 +70,7 @@ export class PythonRunner {
 			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
 			if (runtime === 'daytona' && account && cases.length) {
 				onProgress?.({ phase: 'remote', done: 0, total: cases.length });
-				({ results, startupMs } = await runRemote(code, cases, account, run.signal));
+				({ results, startupMs, networkMs } = await runRemote(code, cases, account, run.signal));
 			} else {
 				for (const test of cases) {
 					run.signal.throwIfAborted();
@@ -83,7 +84,7 @@ export class PythonRunner {
 			}
 			run.signal.throwIfAborted();
 			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
-			onTiming?.({ startupMs, runMs: results.reduce((total, result) => total + result.durationMs, 0) });
+			onTiming?.({ networkMs, startupMs, runMs: results.reduce((total, result) => total + result.durationMs, 0) });
 			return results;
 		} finally {
 			if (this.#currentRun === run) this.#currentRun = undefined;
@@ -101,22 +102,27 @@ export class PythonRunner {
 
 async function runRemote(code: string, cases: readonly PythonCase[], account: string, signal: AbortSignal) {
 	const unavailable = 'Cloud Python is unavailable. Try again or switch to This browser in Settings.';
+	const body = JSON.stringify({ code, cases });
+	const started = performance.now();
 	let response: Response;
 	try {
 		response = await fetch(resolve('/api/python/run'), {
 			method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(165_000)]),
 			headers: { 'content-type': 'application/json', [pythonAccountHeader]: account },
-			body: JSON.stringify({ code, cases })
+			body
 		});
 	} catch {
 		signal.throwIfAborted();
 		throw new Error(unavailable);
 	}
-	const payload = await response.json().catch(() => null) as {
+	const text = await response.text().catch(() => '');
+	const networkMs = estimateCloudNetworkMs(performance.now() - started, response.headers.get('server-timing'));
+	let payload: {
 		message?: unknown;
 		results?: RemoteCaseResult[];
 		startupMs?: unknown;
-	} | null;
+	} | null = null;
+	try { payload = JSON.parse(text); } catch { /* An invalid response is handled below. */ }
 	signal.throwIfAborted();
 	if (!response.ok) throw new Error(typeof payload?.message === 'string' ? payload.message : unavailable);
 	const results = payload?.results;
@@ -125,6 +131,7 @@ async function runRemote(code: string, cases: readonly PythonCase[], account: st
 	return {
 		results: results.map((result, index) => ({ ...result, input: cases[index].input, expected: cases[index].output })),
 		startupMs: typeof startupMs === 'number' && Number.isFinite(startupMs) && startupMs >= 0 ? startupMs : undefined,
+		networkMs
 	};
 }
 

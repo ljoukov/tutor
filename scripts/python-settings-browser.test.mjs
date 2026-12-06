@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
 test('profile defaults to Cloud and a saved browser choice runs on the device', { timeout: 60_000 }, async (t) => {
@@ -41,12 +42,16 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
     const firstRun = runs.length === 0;
     runs.push(code);
     await (firstRun ? cloudRun.promise : emptyTimingRun.promise);
-    return route.fulfill({ json: {
-      startupMs: firstRun ? 1_345 : 0,
-      results: cases.map(({ output }, index) => ({
-        status: 'passed', stdout: output + '\n', stderr: '', durationMs: firstRun && index === 0 ? 65_234 : 0
-      }))
-    } });
+    if (firstRun) await delay(360);
+    return route.fulfill({
+      ...(firstRun && { headers: { 'server-timing': 'other;dur=999999, bio-python;dur=250' } }),
+      json: {
+        startupMs: firstRun ? 134 : 0,
+        results: cases.map(({ output }, index) => ({
+          status: 'passed', stdout: output + '\n', stderr: '', durationMs: firstRun && index === 0 ? 65 : 0
+        }))
+      }
+    });
   });
   await context.route('**/runtime/python-worker/*/runner.js', (route) => {
     browserWorkers++;
@@ -85,16 +90,23 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
   const run = page.getByRole('button', { name: 'Run', exact: true });
   const passed = page.getByText(/^\d+\/\d+ examples passed$/);
   const timings = page.getByLabel('Python timings', { exact: true });
+  const network = timings.getByText('Network', { exact: true });
+  const timingValue = (label) => timings.getByText(label, { exact: true }).locator('..').locator('dd');
+  await run.evaluate((button) => button.addEventListener('click', () => performance.mark('cloud-run-click'), { capture: true, once: true }));
   await run.click();
   await page.getByText('Running in the cloud…', { exact: true }).waitFor();
   cloudRun.resolve();
   await passed.waitFor();
   assert.equal(runs.length, 1);
   assert.equal(browserWorkers, 0);
-  await timings.getByText('Startup', { exact: true }).waitFor();
-  assert.equal(await timings.getByText('1.3 s', { exact: true }).count(), 1);
-  assert.equal(await timings.getByText('Run', { exact: true }).count(), 1);
-  assert.equal(await timings.getByText('1 min 5 s', { exact: true }).count(), 1);
+  assert.equal(await timingValue('Startup').innerText(), '134 ms');
+  assert.equal(await timingValue('Run').innerText(), '65 ms');
+  const networkLabel = await timingValue('Network').innerText();
+  const parsed = /^(\d+(?:\.\d+)?) (ms|s)$/.exec(networkLabel);
+  assert.ok(parsed, `Expected a network duration, got ${networkLabel}`);
+  const networkMs = Number(parsed[1]) * (parsed[2] === 's' ? 1_000 : 1);
+  const elapsedMs = await page.evaluate(() => performance.measure('cloud-run-result', 'cloud-run-click').duration);
+  assert.ok(networkMs > 0 && networkMs < elapsedMs - 150, `Expected the network share of ${elapsedMs} ms, got ${networkLabel}`);
 
   await run.click();
   await page.getByText('Running in the cloud…', { exact: true }).waitFor();
@@ -114,6 +126,7 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
   await localWorker.promise;
   await passed.waitFor();
   await timings.getByText('Startup', { exact: true }).waitFor();
+  assert.equal(await network.count(), 0);
   assert.equal(runs.length, 2);
   assert.ok(browserWorkers > 0);
 

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'vite';
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+const authSecret = randomUUID();
 let vite;
 
 before(async () => {
+	Object.assign(process.env, { AUTH_SESSION_SECRET: authSecret, FIREBASE_AUTH_API_KEY: 'python-run-test', SUPERVISOR_APP: '0' });
 	if (emulator) {
 		assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
 		Object.assign(process.env, { GCP_PROJECT_ID: 'demo-bio-python-run', FIRESTORE_DATABASE_ID: 'tutor', FIRESTORE_SERVICE_ACCOUNT_JSON: '' });
@@ -97,6 +100,46 @@ test('Python run validates identity and byte limits before contacting Daytona', 
 	assert.equal(cancelled.status, 499);
 	assert.equal(released, 3);
 	await Promise.all(background);
+});
+
+test('successful Cloud Python POSTs append Server-Timing across authentication and resolution', async () => {
+	const { handle } = await vite.ssrLoadModule('/src/hooks.server.ts');
+	const { setLearner } = await vite.ssrLoadModule('/src/lib/server/auth/session.ts');
+	const stored = new Map();
+	let authStarted;
+	let responseReady;
+	const cookies = {
+		set: (name, value) => stored.set(name, value),
+		get: (name) => {
+			authStarted = performance.now();
+			return stored.get(name);
+		}
+	};
+	setLearner(cookies, url, authSecret, { id: 'learner-one', email: 'learner@example.test', name: 'Learner One' });
+	const makeEvent = (pathname, method) => {
+		const target = new URL(pathname, url);
+		return { cookies, url: target, route: { id: pathname }, request: new Request(target, { method }), locals: {} };
+	};
+	const resolve = async (event, status = 200) => {
+		assert.equal(event.locals.user.id, 'learner-one');
+		await delay(10);
+		const response = Response.json({ results: [success] }, { status, headers: { 'server-timing': 'other;dur=0.5' } });
+		responseReady = performance.now();
+		return response;
+	};
+	const response = await handle({ event: makeEvent(url.pathname, 'POST'), resolve });
+	const timing = /^other;dur=0\.5, bio-python;dur=(\d+\.\d{2})$/.exec(response.headers.get('server-timing'));
+	assert.ok(timing);
+	assert.ok(Number(timing[1]) >= responseReady - authStarted - 0.01);
+	assert.deepEqual(await response.json(), { results: [success] });
+	for (const [path, method, status] of [[url.pathname, 'GET', 200], [url.pathname, 'POST', 503], ['/api/session', 'POST', 200]]) {
+		const response = await handle({ event: makeEvent(path, method), resolve: event => resolve(event, status) });
+		assert.equal(response.headers.get('server-timing'), 'other;dur=0.5');
+	}
+	stored.clear();
+	const signedOut = await handle({ event: makeEvent(url.pathname, 'POST'), resolve: () => assert.fail('Unauthenticated request resolved.') });
+	assert.equal(signedOut.status, 401);
+	assert.equal(signedOut.headers.get('server-timing'), null);
 });
 
 test('Python run leases bound concurrency and UTC-day usage in Firestore', {
