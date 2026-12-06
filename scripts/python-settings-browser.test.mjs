@@ -104,13 +104,7 @@ test('profile defaults to Daytona and a saved browser choice runs on the device'
 test('settings endpoint validates session, origin and account and merges a saved choice', {
   skip: !process.env.FIRESTORE_EMULATOR_HOST && 'Requires a loopback Firestore emulator.'
 }, async (t) => {
-  const previous = process.env.DAYTONA_API_KEY;
-  process.env.DAYTONA_API_KEY = 'fixture-key-for-availability-only';
-  t.after(() => {
-    if (previous === undefined) delete process.env.DAYTONA_API_KEY;
-    else process.env.DAYTONA_API_KEY = previous;
-  });
-  const app = await startAskFixture(t, { localFirestore: true });
+  const app = await startAskFixture(t, { localFirestore: true, daytonaConfigured: true });
   const { getFirestore, learnerDocument } = await app.loadModule('/src/lib/server/firestore.ts');
   const db = getFirestore();
   t.after(() => db.terminate());

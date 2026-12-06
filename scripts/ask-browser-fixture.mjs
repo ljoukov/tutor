@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
 // Real sessions and rendered pages on loopback. Only the model and database transports are fixtures.
-export async function startAskFixture(t, { localFirestore = false, liveGrading = false } = {}) {
+export async function startAskFixture(t, { localFirestore = false, liveGrading = false, daytonaConfigured = false } = {}) {
   const secret = randomUUID();
   if (localFirestore) {
     assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? '', /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/);
@@ -16,7 +16,7 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
     process.env.GCP_WORKLOAD_IDENTITY_POOL_ID = '';
   }
   process.env.GCP_PROJECT_ID = localFirestore ? 'demo-bio-threads' : '';
-  process.env.DAYTONA_API_KEY = '';
+  process.env.DAYTONA_API_KEY = daytonaConfigured ? 'fixture-key-for-availability-only' : '';
   if (liveGrading) {
     assert.ok(localFirestore && process.env.LLM_AUTH_API_KEY, 'Live grading needs the local emulator and a scoped LLM Auth key.');
   } else {
