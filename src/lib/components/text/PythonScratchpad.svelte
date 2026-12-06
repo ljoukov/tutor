@@ -6,6 +6,8 @@
   import Square from '@lucide/svelte/icons/square';
   import type { RunContext } from '#lib/tutor/context.svelte.ts';
   import PythonEditor from '#lib/components/workbench/PythonEditor.svelte';
+  import RunTiming from '#lib/components/workbench/RunTiming.svelte';
+  import type { PythonRunTiming } from '#lib/components/workbench/python/run-timing.js';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from '#lib/components/workbench/python/runner.js';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
 
@@ -18,6 +20,7 @@
   const runner = new PythonRunner(getPythonSettings());
   let phase = $state<PythonProgress['phase'] | null>(null);
   let result = $state<PythonCaseResult | null>(null);
+  let timing = $state<PythonRunTiming>();
   let note = $state('');
   let snapshot = $state.raw<RunContext | null>(null);
   let version = 0;
@@ -27,6 +30,7 @@
     version++;
     runner.cancel();
     phase = null;
+    timing = undefined;
     note = 'Run stopped.';
   }
   onDestroy(() => { if (phase) noteStudyEvent('run', { outcome:'stopped' }); version++; runner.dispose(); });
@@ -41,12 +45,15 @@
     const current = ++version;
     const program = code;
     result = null;
+    timing = undefined;
     snapshot = null;
     note = '';
     phase = 'loading';
     try {
       const [finished] = await runner.run(program, [{input, output: ''}], (progress) => {
         if (version === current) phase = progress.phase;
+      }, (update) => {
+        if (version === current) timing = update;
       });
       if (version === current) {
         result = finished;
@@ -92,10 +99,11 @@
         {/if}
       </div>
     {/if}
+  {#if !phase}<RunTiming {timing} />{/if}
 </section>
 
 <style>
-  section { min-width: 0; border: 1px solid var(--editor-line); border-radius: .45rem; background: var(--editor-panel); color: var(--editor-ink); overflow: hidden; }
+  section { --run-timing-margin: 0 .7rem .6rem; min-width: 0; border: 1px solid var(--editor-line); border-radius: .45rem; background: var(--editor-panel); color: var(--editor-ink); overflow: hidden; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: .25rem .6rem; background: var(--editor-toolbar); border-bottom: 1px solid var(--editor-line); }
   header strong, label, .output strong { font-size: .86rem; }
   button { display: inline-flex; gap: .35rem; align-items: center; min-height: 32px; padding: 0 .6rem; border: 1px solid var(--editor-line); background: var(--editor-panel); border-radius: .3rem; color: var(--editor-ink); }

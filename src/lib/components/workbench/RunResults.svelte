@@ -5,9 +5,12 @@
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question';
   import type { PracticeAttempt } from '#lib/progress/model.ts';
   import type { PythonCaseResult, PythonProgress } from './python/runner';
+  import type { PythonRunTiming } from './python/run-timing';
+  import RunTiming from './RunTiming.svelte';
   import NextExercise from './NextExercise.svelte';
   interface Props {
     results: PythonCaseResult[];
+    timing?: PythonRunTiming;
     progress: PythonProgress | null;
     action: 'run' | 'submit';
     error: string;
@@ -19,7 +22,7 @@
     onNextSteps?: () => void;
     onAsk: (index: number, label: string) => void;
   }
-  let { results, progress, action, error, stale, stopped, ranCustom, submittedAttempt, nextStepsButton = $bindable(), onNextSteps, onAsk }: Props = $props();
+  let { results, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, nextStepsButton = $bindable(), onNextSteps, onAsk }: Props = $props();
   const paperLock = getPaperLock();
   const checkingPaper = $derived(paperLock.status === 'loading' && !paperLock.active);
   const showAsk = $derived(paperLock.allowsAssistance || checkingPaper);
@@ -121,6 +124,7 @@
       {@render resultField('Output', selected.stdout)}
     </dl>
   {/if}
+  {#if !progress}<RunTiming {timing} />{/if}
 </div>
 
 <style>

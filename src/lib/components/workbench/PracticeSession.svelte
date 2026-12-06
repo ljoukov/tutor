@@ -24,6 +24,7 @@
   import ProblemNavigation from './ProblemNavigation.svelte';
   import { getWorkspaceCommands } from './commands.svelte.ts';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
+  import type { PythonRunTiming } from './python/run-timing';
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
@@ -52,6 +53,7 @@
   const helpKey = $derived(practiceDraftKey + ':help');
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
+  let timing = $state<PythonRunTiming>();
   let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
   let celebrateOnSubmit = $state(false);
   let solveDialog: ReturnType<typeof SolveCelebration>;
@@ -183,7 +185,7 @@
     confirmingReset = false;
     if (confirmed) {
       setCode('');
-      lastRunCode = null; results = []; error = ''; consoleTab = 'cases';
+      lastRunCode = null; results = []; timing = undefined; error = ''; consoleTab = 'cases';
       await tick();
       document.getElementById(`${id}-code`)?.querySelector<HTMLElement>('.cm-content')?.focus();
     } else {
@@ -197,6 +199,7 @@
     runner.cancel();
     setProblemEvaluating(question.id, false);
     progress = null;
+    timing = undefined;
     stopped = true;
     error = 'Run stopped.';
   }
@@ -216,6 +219,7 @@
     error = '';
     stopped = false;
     results = [];
+    timing = undefined;
     lastRunCode = submittedCode;
     mobilePane = 'results';
     consoleTab = 'result';
@@ -223,7 +227,11 @@
     setProblemEvaluating(question.id, true);
     progress = { phase: 'loading', done: 0, total: cases.length };
     try {
-      const finished = await runner.run(submittedCode, cases, (update) => { if (version === runVersion) progress = update; });
+      const finished = await runner.run(submittedCode, cases, (update) => {
+        if (version === runVersion) progress = update;
+      }, (update) => {
+        if (version === runVersion) timing = update;
+      });
       if (version !== runVersion) return;
       results = finished;
       noteStudyEvent(next, { outcome: runOutcome(finished), cases: finished.length, failedCases: finished.filter((item) => item.status !== 'passed').length });
@@ -297,7 +305,7 @@
       </div>
       <div class="console-scroll">
         {#if consoleTab === 'result'}
-          <RunResults {results} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
+          <RunResults {results} {timing} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
             bind:nextStepsButton onNextSteps={accepted ? () => solveDialog.showNextSteps() : undefined} onAsk={askAboutResult} />
         {:else}
           <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />

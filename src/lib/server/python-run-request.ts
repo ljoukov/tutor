@@ -62,13 +62,14 @@ export async function handlePythonRun(
 
 	const deadline = AbortSignal.timeout(deadlineMs);
 	const signal = AbortSignal.any([request.signal, deadline]);
+	let startupMs: number | undefined;
 	try {
 		signal.throwIfAborted();
 		const execution = (async () => {
 			const release = await reserve(account);
 			try {
 				signal.throwIfAborted();
-				return await run(code, cases, signal);
+				return await run(code, cases, signal, (elapsedMs) => { startupMs = elapsedMs; });
 			} finally {
 				try { await release(); }
 				catch { console.warn('Python run slot release failed. The reservation will expire.'); }
@@ -77,7 +78,10 @@ export async function handlePythonRun(
 		waitUntil(execution.then(() => undefined, () => undefined));
 		const results = await execution;
 		if (results.length !== cases.length) throw new Error('Incomplete Python results.');
-		return json({ results: results.map(({ status, stdout, stderr, durationMs }) => ({ status, stdout, stderr, durationMs })) }, { headers });
+		return json({
+			startupMs,
+			results: results.map(({ status, stdout, stderr, durationMs }) => ({ status, stdout, stderr, durationMs }))
+		}, { headers });
 	} catch (error) {
 		if (request.signal.aborted) return problem('cancelled', 'Run stopped.', 499);
 		if (deadline.aborted) return problem('runner_timeout', 'This cloud run took too long. Try again.', 504);

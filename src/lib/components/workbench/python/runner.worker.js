@@ -103,6 +103,7 @@ async function start() {
 			failed = true;
 			stderr.write(encoder.encode('\nPython stopped unexpectedly.'));
 		}
+		const durationMs = performance.now() - started;
 
 		const limits = [];
 		if (stdout.exceededLimit) limits.push(`Output exceeded the ${maxOutputKiB} KiB limit.`);
@@ -112,7 +113,7 @@ async function start() {
 			stdout: stdout.text(),
 			stderr: limits.length ? [stderr.text(), ...limits].filter(Boolean).join('\n') : stderr.text(),
 			failed: failed || limits.length > 0,
-			durationMs: Math.round(performance.now() - started),
+			durationMs,
 		});
 	}, { once: true });
 

@@ -39,8 +39,11 @@ test('Python grading accepts BIO spacing and full-length text output', { timeout
       }]);
       const [limit] = await runner.run('print("L" * 70_000)', [{ input: '', output: '' }]);
       let readyAt;
+      let timing;
       const [timeout] = await runner.run('while True: pass', [{ input: '', output: '' }], ({ phase }) => {
         if (phase === 'running') readyAt ??= performance.now();
+      }, (value) => {
+        timing = value;
       });
       const afterReadyMs = performance.now() - readyAt;
       const interrupted = runner.run('print(1)', [{ input: '', output: '1' }]);
@@ -51,7 +54,7 @@ test('Python grading accepts BIO spacing and full-length text output', { timeout
         rail: rail[0].status,
         railLength: rail[0].stdout.trimEnd().length,
         limit: { status: limit.status, error: limit.stderr },
-        timeout: { status: timeout.status, durationMs: timeout.durationMs, afterReadyMs },
+        timeout: { status: timeout.status, durationMs: timeout.durationMs, afterReadyMs, timing },
         cancellation
       };
     });
@@ -64,6 +67,8 @@ test('Python grading accepts BIO spacing and full-length text output', { timeout
     assert.equal(results.timeout.durationMs, 2_000);
     assert.ok(results.timeout.afterReadyMs >= 1_950 && results.timeout.afterReadyMs < 4_000,
       `Expected the program's two-second timeout after startup, got ${results.timeout.afterReadyMs} ms.`);
+    assert.ok(results.timeout.timing?.startupMs > 0, 'Expected measured startup for a real Python worker.');
+    assert.equal(results.timeout.timing.runMs, results.timeout.durationMs);
     assert.equal(results.cancellation, 'AbortError');
   } finally {
     await context.close();
@@ -87,17 +92,17 @@ test('a cold Python runtime can still start after the old 25-second deadline', {
     const result = await page.evaluate(async () => {
       const { PythonRunner } = await import('/src/lib/components/workbench/python/runner.ts');
       const runner = new PythonRunner();
-      const startedAt = performance.now();
-      let readyAt;
-      const [submission] = await runner.run('print(int(input()) + 1)', [{ input: '41', output: '42' }], ({ phase }) => {
-        if (phase === 'running') readyAt ??= performance.now();
+      let timing;
+      const [submission] = await runner.run('print(int(input()) + 1)', [{ input: '41', output: '42' }], undefined, (value) => {
+        timing = value;
       });
-      return { ...submission, startupMs: readyAt - startedAt };
+      return { ...submission, timing };
     });
     assert.ok(delayed, 'Expected a request for the real Python WebAssembly asset.');
-    assert.ok(result.startupMs >= 27_000, `Expected a delayed Python startup, got ${result.startupMs} ms.`);
+    assert.ok(result.timing?.startupMs >= 27_000, `Expected a delayed Python startup, got ${result.timing?.startupMs} ms.`);
+    assert.equal(result.timing.runMs, result.durationMs);
     assert.equal(result.status, 'passed');
-    t.diagnostic(`Cold startup ${Math.round(result.startupMs)} ms, Python execution ${result.durationMs} ms.`);
+    t.diagnostic(`Cold startup ${Math.round(result.timing.startupMs)} ms, Python execution ${result.timing.runMs} ms.`);
   } finally {
     await context.close();
   }

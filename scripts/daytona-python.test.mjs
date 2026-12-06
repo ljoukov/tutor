@@ -27,6 +27,7 @@ test('Daytona runs one firewalled ephemeral sandbox per batch and cleans up', as
   await t.test('broker command is fixed and outputs use BIO grading rules', async t => {
     const calls = [];
     const uploaded = new Map();
+    let startupMs;
     const originalFetch = globalThis.fetch;
     t.after(() => { globalThis.fetch = originalFetch; });
     globalThis.fetch = async (url, options) => {
@@ -46,10 +47,12 @@ test('Daytona runs one firewalled ephemeral sandbox per batch and cleans up', as
       }
       if (url === control + '/' + sandbox.id) return Response.json(sandbox);
       if (url.startsWith(toolbox + '/files/upload-v2')) {
+        assert.equal(startupMs, undefined);
         uploaded.set(loc.searchParams.get('path'), await options.body.get('file').text());
         return new Response(null, { status: 201 });
       }
       if (url === toolbox + '/process/execute') {
+        assert.ok(Number.isFinite(startupMs) && startupMs >= 0);
         assert.deepEqual(JSON.parse(options.body), {
           command: 'if [ "$(id -u)" = 0 ]; then exec python3 -I -B /tmp/bio-python-runner.py; else exec sudo -n -- python3 -I -B /tmp/bio-python-runner.py; fi',
           timeout: 75
@@ -67,7 +70,7 @@ test('Daytona runs one firewalled ephemeral sandbox per batch and cleans up', as
       if (method === 'DELETE') return new Response(null, { status: 204 });
       throw new Error('Unexpected provider call');
     };
-    const results = await runDaytonaPython('student source', answer, new AbortController().signal);
+    const results = await runDaytonaPython('student source', answer, new AbortController().signal, elapsedMs => { startupMs = elapsedMs; });
     assert.deepEqual(results.map(item => item.status), ['passed', 'timeout']);
     assert.equal(results[0].stdout, '2\t 3\r\n');
     assert.equal(results[1].durationMs, 2000);

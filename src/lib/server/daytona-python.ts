@@ -147,13 +147,19 @@ async function removeSandbox(name: string) {
 	}
 }
 
-export async function runDaytonaPython(code: string, cases: readonly PythonCase[], signal: AbortSignal): Promise<PythonCaseResult[]> {
+export async function runDaytonaPython(
+	code: string,
+	cases: readonly PythonCase[],
+	signal: AbortSignal,
+	onStartup?: (startupMs: number) => void
+): Promise<PythonCaseResult[]> {
 	if (!daytonaPythonConfigured()) throw new DaytonaPythonError('unavailable');
 	if (cases.length < 1 || cases.length > maxCases) throw new DaytonaPythonError('failed');
 	signal.throwIfAborted();
 	const run = AbortSignal.any([signal, AbortSignal.timeout(140_000)]);
 	const name = 'bio-python-' + randomUUID();
 	try {
+		const started = performance.now();
 		const sandbox = await startedSandbox(name, run);
 		await Promise.all([
 			upload(sandbox, launcherPath, launcher, run),
@@ -161,6 +167,7 @@ export async function runDaytonaPython(code: string, cases: readonly PythonCase[
 				code: code.toWellFormed(), inputs: cases.map(item => item.input.toWellFormed())
 			}), run)
 		]);
+		onStartup?.(performance.now() - started);
 		const response = await providerRequest(sandbox + '/process/execute', run, jsonBody({
 			command: launcherCommand, timeout: executionSeconds
 		}));

@@ -108,6 +108,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
       await input.fill('6');
       await page.getByRole('button', {name:'Run',exact:true}).click();
       await page.getByText('42', {exact:true}).waitFor({timeout:60_000});
+      await page.getByLabel('Python timings', {exact:true}).getByText('Startup', {exact:true}).waitFor();
       await page.getByRole('button', {name:'Answer', exact:true}).click();
       assert.equal(await answer(page).inputValue(), text);
       await openScratch(page);
@@ -132,6 +133,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
       await openScratch(page);
       assert.equal((await scratchEditor(page).innerText()).trim(), '');
       assert.equal(await input.inputValue(), '');
+      assert.equal(await page.getByLabel('Python timings', {exact:true}).count(), 0);
       await askButton(page).click();
       const prompt = 'What should I compare in part C?';
       await message(page, prompt);

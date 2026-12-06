@@ -2,6 +2,7 @@ import { resolve } from '$app/paths';
 import { version } from 'pyodide/package.json';
 import { normalizePythonOutput } from '#lib/python/output.js';
 import { pythonAccountHeader, type PythonRuntime } from '#lib/python/preferences.js';
+import type { PythonRunTiming } from './run-timing.js';
 
 export interface PythonCase {
 	input: string;
@@ -51,11 +52,13 @@ export class PythonRunner {
 		code: string,
 		cases: readonly PythonCase[],
 		onProgress?: (progress: PythonProgress) => void,
+		onTiming?: (timing: PythonRunTiming) => void,
 	): Promise<PythonCaseResult[]> {
 		this.cancel();
 		const run = new AbortController();
 		this.#currentRun = run;
 		let results: PythonCaseResult[] = [];
+		let startupMs: number | undefined;
 
 		try {
 			onProgress?.({ phase: 'loading', done: 0, total: cases.length });
@@ -66,18 +69,21 @@ export class PythonRunner {
 			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
 			if (runtime === 'daytona' && account && cases.length) {
 				onProgress?.({ phase: 'remote', done: 0, total: cases.length });
-				results = await runRemote(code, cases, account, run.signal);
+				({ results, startupMs } = await runRemote(code, cases, account, run.signal));
 			} else {
 				for (const test of cases) {
 					run.signal.throwIfAborted();
-					const result = await runCase(code, test, run.signal, () => {
+					const result = await runCase(code, test, run.signal, (elapsedMs) => {
+						startupMs = (startupMs ?? 0) + elapsedMs;
 						onProgress?.({ phase: 'running', done: results.length, total: cases.length });
 					});
 					results.push(result);
 					onProgress?.({ phase: 'running', done: results.length, total: cases.length });
 				}
 			}
+			run.signal.throwIfAborted();
 			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
+			onTiming?.({ startupMs, runMs: results.reduce((total, result) => total + result.durationMs, 0) });
 			return results;
 		} finally {
 			if (this.#currentRun === run) this.#currentRun = undefined;
@@ -106,21 +112,30 @@ async function runRemote(code: string, cases: readonly PythonCase[], account: st
 		signal.throwIfAborted();
 		throw new Error(unavailable);
 	}
-	const payload = await response.json().catch(() => null) as { message?: unknown; results?: RemoteCaseResult[] } | null;
+	const payload = await response.json().catch(() => null) as {
+		message?: unknown;
+		results?: RemoteCaseResult[];
+		startupMs?: unknown;
+	} | null;
 	signal.throwIfAborted();
 	if (!response.ok) throw new Error(typeof payload?.message === 'string' ? payload.message : unavailable);
 	const results = payload?.results;
 	if (!Array.isArray(results) || results.length !== cases.length) throw new Error(unavailable);
-	return results.map((result, index) => ({ ...result, input: cases[index].input, expected: cases[index].output }));
+	const startupMs = payload?.startupMs;
+	return {
+		results: results.map((result, index) => ({ ...result, input: cases[index].input, expected: cases[index].output })),
+		startupMs: typeof startupMs === 'number' && Number.isFinite(startupMs) && startupMs >= 0 ? startupMs : undefined,
+	};
 }
 
 function runCase(
 	code: string,
 	test: PythonCase,
 	signal: AbortSignal,
-	onReady: () => void,
+	onReady: (startupMs: number) => void,
 ): Promise<PythonCaseResult> {
 	return new Promise((resolveResult, rejectResult) => {
+		const started = performance.now();
 		const worker = new Worker(resolve('/runtime/python-worker/[version]/[asset]', { version, asset: 'runner.js' }), {
 			type: 'module',
 			name: 'bio-tutor-python',
@@ -167,7 +182,7 @@ function runCase(
 				if (ready) return;
 				ready = true;
 				clearTimeout(timer);
-				onReady();
+				onReady(performance.now() - started);
 				try {
 					worker.postMessage({ code, input: test.input });
 				} catch (error) {

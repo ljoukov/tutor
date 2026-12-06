@@ -45,10 +45,11 @@ test('Python run validates identity and byte limits before contacting Daytona', 
 			reserved++;
 			return async () => { released++; };
 		},
-		run: async (code, cases, signal) => {
+		run: async (code, cases, signal, onStartup) => {
 			assert.equal(code, body.code);
 			assert.deepEqual(cases, [{ input: 'hello', output: 'hello' }]);
 			assert.equal(signal.aborted, false);
+			onStartup(1234.5);
 			return [{ ...success, input: cases[0].input, expected: cases[0].output }];
 		},
 		waitUntil: (promise) => { background.push(promise); }
@@ -69,7 +70,7 @@ test('Python run validates identity and byte limits before contacting Daytona', 
 	const normal = await handlePythonRun(event(), services);
 	assert.equal(normal.status, 200);
 	assert.match(normal.headers.get('cache-control'), /private.*no-store/);
-	assert.deepEqual(await normal.json(), { results: [success] });
+	assert.deepEqual(await normal.json(), { startupMs: 1234.5, results: [success] });
 	assert.equal(reserved, 1);
 	assert.equal(released, 1);
 

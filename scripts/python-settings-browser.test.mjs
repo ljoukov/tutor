@@ -12,7 +12,8 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
   const firstRead = Promise.withResolvers();
   t.after(() => firstRead.resolve());
   const cloudRun = Promise.withResolvers();
-  t.after(() => cloudRun.resolve());
+  const emptyTimingRun = Promise.withResolvers();
+  t.after(() => { cloudRun.resolve(); emptyTimingRun.resolve(); });
   const localWorker = Promise.withResolvers();
   const settings = new Map();
   const runs = [];
@@ -37,9 +38,15 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
     const { code, cases } = request.postDataJSON();
     assert.equal(code, 'print(int(input()) + 1)');
     assert.ok(cases.length > 0);
+    const firstRun = runs.length === 0;
     runs.push(code);
-    await cloudRun.promise;
-    return route.fulfill({ json: { results: cases.map(({ output }) => ({ status: 'passed', stdout: output + '\n', stderr: '', durationMs: 1 })) } });
+    await (firstRun ? cloudRun.promise : emptyTimingRun.promise);
+    return route.fulfill({ json: {
+      startupMs: firstRun ? 1_345 : 0,
+      results: cases.map(({ output }, index) => ({
+        status: 'passed', stdout: output + '\n', stderr: '', durationMs: firstRun && index === 0 ? 65_234 : 0
+      }))
+    } });
   });
   await context.route('**/runtime/python-worker/*/runner.js', (route) => {
     browserWorkers++;
@@ -77,12 +84,24 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
   await page.keyboard.insertText('print(int(input()) + 1)');
   const run = page.getByRole('button', { name: 'Run', exact: true });
   const passed = page.getByText(/^\d+\/\d+ examples passed$/);
+  const timings = page.getByLabel('Python timings', { exact: true });
   await run.click();
   await page.getByText('Running in the cloud…', { exact: true }).waitFor();
   cloudRun.resolve();
   await passed.waitFor();
   assert.equal(runs.length, 1);
   assert.equal(browserWorkers, 0);
+  await timings.getByText('Startup', { exact: true }).waitFor();
+  assert.equal(await timings.getByText('1.3 s', { exact: true }).count(), 1);
+  assert.equal(await timings.getByText('Run', { exact: true }).count(), 1);
+  assert.equal(await timings.getByText('1 min 5 s', { exact: true }).count(), 1);
+
+  await run.click();
+  await page.getByText('Running in the cloud…', { exact: true }).waitFor();
+  assert.equal(await timings.count(), 0);
+  emptyTimingRun.resolve();
+  await passed.waitFor();
+  assert.equal(await timings.count(), 0);
 
   await open();
   await dialog.getByRole('radio', { name: 'This browser' }).check();
@@ -94,7 +113,8 @@ test('profile defaults to Cloud and a saved browser choice runs on the device', 
   await run.click();
   await localWorker.promise;
   await passed.waitFor();
-  assert.equal(runs.length, 1);
+  await timings.getByText('Startup', { exact: true }).waitFor();
+  assert.equal(runs.length, 2);
   assert.ok(browserWorkers > 0);
 
   await reload();
