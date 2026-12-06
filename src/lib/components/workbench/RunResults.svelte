@@ -76,7 +76,7 @@
 
 <div class="results" aria-busy={!!progress}>
   {#if progress}
-    <p class="notice" role="status"><span class="activity" aria-hidden="true"></span>{progress.phase === 'loading' ? 'Starting Python…' : `Running ${progress.done}/${progress.total} cases…`}</p>
+    <p class="notice" role="status"><span class="activity" aria-hidden="true"></span>{progress.phase === 'loading' ? 'Starting Python…' : progress.phase === 'remote' ? 'Running on Daytona…' : `Running ${progress.done}/${progress.total} cases…`}</p>
   {:else if error}
     <div class="summary"><strong role="status" class:failure={!stopped}>{error}</strong>
       {#if !stopped && showAsk}{@render askButton(-1, 'Error', 'Ask about this error')}{/if}

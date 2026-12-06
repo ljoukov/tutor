@@ -120,7 +120,7 @@
           <span>Ask</span>
         </button>
       {/if}
-      <AccountMenu {user}>
+      <AccountMenu {user} learnerSettings>
         {#if paperLock.allowsAssistance && !workspace}<FocusMenu />{/if}
       </AccountMenu>
     </div>

@@ -11,6 +11,8 @@ export const variables = defineEnvVars({
 	LLM_AUTH_URL: optional,
 	LLM_AUTH_API_KEY: optional,
 	TUTOR_MODEL: optional,
+	DAYTONA_API_KEY: optional,
+	DAYTONA_TARGET: optional,
 	FIREBASE_AUTH_API_KEY: optional,
 	AUTH_SESSION_SECRET: optional,
 	GCP_PROJECT_ID: optional,

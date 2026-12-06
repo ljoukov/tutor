@@ -7,6 +7,7 @@
   import type { RunContext } from '#lib/tutor/context.svelte.ts';
   import PythonEditor from '#lib/components/workbench/PythonEditor.svelte';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from '#lib/components/workbench/python/runner.js';
+  import { getPythonSettings } from '#lib/python/settings.svelte.js';
 
   let { code, onchange, readonly = false, label = 'Python scratchpad', title = 'Python 3', input, oninput, onask }: {
     code: string; onchange: (value: string) => void; readonly?: boolean; label?: string; title?: string;
@@ -14,7 +15,7 @@
     onask?: (snapshot: RunContext) => void;
   } = $props();
   const uid = $props.id();
-  const runner = new PythonRunner();
+  const runner = new PythonRunner(getPythonSettings());
   let phase = $state<PythonProgress['phase'] | null>(null);
   let result = $state<PythonCaseResult | null>(null);
   let note = $state('');
@@ -81,7 +82,7 @@
     <span class="sr-only" id={uid}>Tab indents. Escape then Tab leaves the editor. Control or Command and Enter runs the program.</span>
   {/if}
   <label class="input"><span>Standard input</span><textarea rows="2" value={input} oninput={(event) => oninput(event.currentTarget.value)} spellcheck="false" autocapitalize="off"></textarea></label>
-    {#if phase || note}<p class="status" role="status">{phase === 'loading' ? 'Starting Python…' : phase ? 'Running…' : note}</p>{/if}
+    {#if phase || note}<p class="status" role="status">{phase === 'loading' ? 'Starting Python…' : phase === 'remote' ? 'Running on Daytona…' : phase ? 'Running…' : note}</p>{/if}
     {#if result}
       <div class="output" aria-live="polite">
         <strong>Output</strong><pre>{result.stdout || (result.stderr ? '—' : '(empty)')}</pre>

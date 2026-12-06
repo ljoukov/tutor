@@ -16,6 +16,7 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
     process.env.GCP_WORKLOAD_IDENTITY_POOL_ID = '';
   }
   process.env.GCP_PROJECT_ID = localFirestore ? 'demo-bio-threads' : '';
+  process.env.DAYTONA_API_KEY = '';
   if (liveGrading) {
     assert.ok(localFirestore && process.env.LLM_AUTH_API_KEY, 'Live grading needs the local emulator and a scoped LLM Auth key.');
   } else {

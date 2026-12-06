@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import { createServer } from 'vite';
+
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+let vite;
+
+before(async () => {
+	if (emulator) {
+		assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
+		Object.assign(process.env, { GCP_PROJECT_ID: 'demo-bio-python-run', FIRESTORE_DATABASE_ID: 'tutor', FIRESTORE_SERVICE_ACCOUNT_JSON: '' });
+	}
+	vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
+});
+
+after(() => vite?.close());
+
+const url = new URL('https://bio.example.test/api/python/run');
+const body = { code: 'print(input())', cases: [{ input: 'hello', output: 'hello', explanation: 'UI only' }] };
+const success = { status: 'passed', stdout: 'hello\n', stderr: '', durationMs: 8 };
+
+function event({ user = 'learner-one', json = body, signal, headers = {} } = {}) {
+	return {
+		url,
+		locals: { user: user ? { id: user } : null },
+		request: new Request(url, {
+			method: 'POST', signal, body: JSON.stringify(json),
+			headers: { 'x-bio-python-account': user, origin: url.origin, 'content-type': 'application/json', ...headers }
+		})
+	};
+}
+
+test('Python run validates identity and byte limits before contacting Daytona', async () => {
+	const { handlePythonRun } = await vite.ssrLoadModule('/src/lib/server/python-run-request.ts');
+	const { DaytonaPythonError } = await vite.ssrLoadModule('/src/lib/server/daytona-python.ts');
+	const { PythonAdmissionError } = await vite.ssrLoadModule('/src/lib/server/python-run-admission.ts');
+	const background = [];
+	let reserved = 0;
+	let released = 0;
+	const services = {
+		configured: () => true,
+		reserve: async (account) => {
+			assert.equal(account, 'learner-one');
+			reserved++;
+			return async () => { released++; };
+		},
+		run: async (code, cases, signal) => {
+			assert.equal(code, body.code);
+			assert.deepEqual(cases, [{ input: 'hello', output: 'hello' }]);
+			assert.equal(signal.aborted, false);
+			return [{ ...success, input: cases[0].input, expected: cases[0].output }];
+		},
+		waitUntil: (promise) => { background.push(promise); }
+	};
+	assert.equal((await handlePythonRun(event({ user: '' }), services)).status, 401);
+	assert.equal((await handlePythonRun(event({ headers: { origin: 'https://other.example.test' } }), services)).status, 403);
+	assert.equal((await handlePythonRun(event({ headers: { 'x-bio-python-account': 'learner-two' } }), services)).status, 409);
+	assert.equal((await handlePythonRun(event({ headers: { 'content-type': 'text/plain' } }), services)).status, 415);
+	assert.equal((await handlePythonRun(event({ json: { ...body, code: '  ' } }), services)).status, 400);
+	assert.equal((await handlePythonRun(event({ json: { ...body, cases: Array(33).fill(body.cases[0]) } }), services)).status, 400);
+	assert.equal((await handlePythonRun(event({ json: { ...body, cases: [{ input: 'a'.repeat(768 * 1024), output: '' }] } }), services)).status, 400);
+	assert.equal((await handlePythonRun(event({ json: { ...body, code: 'å'.repeat(40 * 1024) } }), services)).status, 413);
+	assert.equal((await handlePythonRun(event(), { ...services, configured: () => false })).status, 503);
+	assert.equal(reserved, 0);
+
+	const normal = await handlePythonRun(event(), services);
+	assert.equal(normal.status, 200);
+	assert.match(normal.headers.get('cache-control'), /private.*no-store/);
+	assert.deepEqual(await normal.json(), { results: [success] });
+	assert.equal(reserved, 1);
+	assert.equal(released, 1);
+
+	const busy = await handlePythonRun(event(), {
+		...services, reserve: async () => { throw new PythonAdmissionError('busy', 'Run already active.'); }
+	});
+	assert.equal(busy.status, 429);
+	assert.equal(busy.headers.get('retry-after'), '3');
+	const unavailable = await handlePythonRun(event(), {
+		...services, run: async () => { throw new DaytonaPythonError('unavailable', 'private upstream error'); }
+	});
+	assert.equal(unavailable.status, 503);
+	assert.doesNotMatch(await unavailable.text(), /private upstream error/);
+	assert.equal(released, 2);
+
+	const controller = new AbortController();
+	const cancelled = await handlePythonRun(event({ signal: controller.signal }), {
+		...services, run: async (_code, _cases, signal) => {
+			controller.abort();
+			signal.throwIfAborted();
+			throw new Error('Expected the client abort.');
+		}
+	});
+	assert.equal(cancelled.status, 499);
+	assert.equal(released, 3);
+	await Promise.all(background);
+});
+
+test('Python run leases bound concurrency and UTC-day usage in Firestore', {
+	skip: !emulator && 'Requires a loopback Firestore emulator.'
+}, async (t) => {
+	const { reservePythonRun } = await vite.ssrLoadModule('/src/lib/server/python-run-admission.ts');
+	const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
+	const db = getFirestore();
+	const global = db.collection('tutorRuntime').doc('daytonaPython');
+	const accounts = Array.from({ length: 5 }, () => randomUUID());
+	t.after(async () => {
+		await global.delete();
+		await Promise.all(accounts.map((id) => learnerDocument(db, id).collection('pythonRuntime').doc('usage').delete()));
+		await db.terminate();
+	});
+	await global.delete();
+	const first = await reservePythonRun(accounts[0]);
+	await assert.rejects(reservePythonRun(accounts[0]), { code: 'busy' });
+	const rest = [];
+	for (const account of accounts.slice(1, 4)) rest.push(await reservePythonRun(account));
+	await assert.rejects(reservePythonRun(accounts[4]), { code: 'busy' });
+	await first();
+	const last = await reservePythonRun(accounts[4]);
+	await last();
+	for (const release of rest) await release();
+
+	const today = new Date().toISOString().slice(0, 10);
+	const exhaustedDay = { day: today, runs: 300, active: [{ id: randomUUID(), account: accounts[0], until: Date.now() - 1 }] };
+	await global.set(exhaustedDay);
+	await assert.rejects(reservePythonRun(accounts[0]), { code: 'rate_limited' });
+	await global.update({ day: '2000-01-01' });
+	const fresh = await reservePythonRun(accounts[0]);
+	assert.equal((await global.get()).get('runs'), 1);
+	await fresh();
+	const learner = learnerDocument(db, accounts[0]).collection('pythonRuntime').doc('usage');
+	await learner.set({ day: today, runs: 75 });
+	await assert.rejects(reservePythonRun(accounts[0]), { code: 'rate_limited' });
+});

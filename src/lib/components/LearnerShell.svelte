@@ -9,6 +9,7 @@
   import ActivityTracker from '#lib/activity/ActivityTracker.svelte';
   import { provideProgress } from '#lib/progress/context.svelte.ts';
   import { provideFocus } from '#lib/focus/context.svelte.ts';
+  import { providePythonSettings } from '#lib/python/settings.svelte.ts';
   import PracticeFocus from './focus/PracticeFocus.svelte';
   import type { Learner } from '#lib/auth/types.js';
   import { watchLearnerSession } from '#lib/auth/browser-session.js';
@@ -17,6 +18,11 @@
 
   let { children, data, user }: { children: Snippet; data: LayoutServerData; user: Learner } = $props();
   const practice = provideProgress();
+  const pythonSettings = providePythonSettings();
+  $effect(() => {
+    const account = user.id;
+    return untrack(() => pythonSettings.bind(account));
+  });
   provideFocus();
   let focusHeight = $state(0);
   const ask = provideAsk();

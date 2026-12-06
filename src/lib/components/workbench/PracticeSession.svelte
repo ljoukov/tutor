@@ -10,6 +10,7 @@
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { getPythonSettings } from '#lib/python/settings.svelte.js';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import SolveCelebration from '#lib/components/SolveCelebration.svelte';
   import ExerciseDescription from './ExerciseDescription.svelte';
@@ -43,7 +44,7 @@
     return year === undefined || (paperLock.status === 'ready' && year !== paperLock.active?.year);
   }));
   const commands = getWorkspaceCommands();
-  const runner = new PythonRunner();
+  const runner = new PythonRunner(getPythonSettings());
 
   let editorCode = $state('');
   let assisted = $state(false);

@@ -1,0 +1,89 @@
+<script lang="ts">
+  import Cloud from '@lucide/svelte/icons/cloud';
+  import Laptop from '@lucide/svelte/icons/laptop';
+  import { getPythonSettings } from '#lib/python/settings.svelte.js';
+  import type { PythonRuntime } from '#lib/python/preferences.js';
+
+  let { onclose }: { onclose: () => void } = $props();
+  const settings = getPythonSettings();
+  const id = $props.id();
+  let dialog: HTMLDialogElement;
+  let heading: HTMLElement;
+  let choice = $state<PythonRuntime>('browser');
+  let changed = $state(false);
+  let failed = $state(false);
+
+  $effect(() => { if (!changed) choice = settings.runtime; });
+
+  export function show() {
+    changed = false;
+    failed = false;
+    choice = settings.runtime;
+    dialog.showModal();
+    heading.focus();
+  }
+
+  function choose(runtime: PythonRuntime) {
+    choice = runtime;
+    changed = true;
+    failed = false;
+  }
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (await settings.save(choice)) dialog.close();
+    else failed = true;
+  }
+</script>
+
+<dialog bind:this={dialog} aria-labelledby={id} {onclose}>
+  <h2 bind:this={heading} tabindex="-1" {id}>Settings</h2>
+  <form onsubmit={save}>
+    <fieldset disabled={settings.loading || settings.saving}>
+      <legend>Python runtime</legend>
+      <label class:selected={choice === 'daytona'}>
+        <Cloud size={20} aria-hidden="true" />
+        <span class="option"><strong>Daytona</strong><small>{settings.loading || settings.daytonaAvailable ? 'Runs online' : 'Currently unavailable'}</small></span>
+        <input type="radio" name={id + '-runtime'} value="daytona" aria-label="Daytona" checked={choice === 'daytona'} disabled={!settings.daytonaAvailable} onchange={() => choose('daytona')} />
+      </label>
+      <label class:selected={choice === 'browser'}>
+        <Laptop size={20} aria-hidden="true" />
+        <span class="option"><strong>This browser</strong><small>Runs on this device after downloading Python</small></span>
+        <input type="radio" name={id + '-runtime'} value="browser" aria-label="This browser" checked={choice === 'browser'} onchange={() => choose('browser')} />
+      </label>
+    </fieldset>
+    <p class="status" class:failed role="status">{#if settings.loading}Loading settings…{:else if failed}Couldn’t save the setting. Try again.{/if}</p>
+    <div class="actions">
+      <button type="button" class="cancel" onclick={() => dialog.close()}>Cancel</button>
+      <button type="submit" class="save" disabled={settings.loading || settings.saving || choice === settings.runtime || (choice === 'daytona' && !settings.daytonaAvailable)}>{settings.saving ? 'Saving…' : 'Save'}</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  dialog { width: min(25rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); margin: auto; padding: 1.4rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; box-shadow: var(--shadow); }
+  dialog::backdrop { background: #10171d72; }
+  h2 { margin: 0 0 .95rem; font-size: 1.65rem; }
+  h2:focus { outline: none; }
+  fieldset { display: grid; gap: .42rem; min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+  legend { padding: 0; margin: 0 0 .4rem; color: var(--muted); font-size: .88rem; font-weight: 620; }
+  label { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: .65rem; align-items: center; min-height: 54px; padding: .6rem .68rem; color: var(--ink); border: 1px solid var(--line); border-radius: .44rem; cursor: pointer; }
+  label.selected { border-color: var(--sage); background: var(--sage-soft); }
+  label:hover, label:focus-within { border-color: var(--link); }
+  label:has(input:disabled) { opacity: .62; cursor: default; }
+  label :global(svg) { color: var(--muted); }
+  .option { display: grid; min-width: 0; gap: .12rem; }
+  strong { font-size: .92rem; font-weight: 650; }
+  small { color: var(--muted); font-size: .82rem; }
+  input { margin: 0; accent-color: var(--sage); }
+  .status { min-block-size: 1.3rem; margin: .44rem 0 .2rem; color: var(--muted); font-size: .8rem; }
+  .failed { color: var(--editor-error); }
+  .actions { display: flex; justify-content: flex-end; gap: .55rem; }
+  button { min-height: 42px; padding: .45rem .9rem; border: 1px solid var(--line); border-radius: .4rem; cursor: pointer; font: inherit; font-size: .9rem; font-weight: 620; }
+  .cancel { background: var(--panel); color: var(--ink); }
+  .cancel:hover { background: var(--hover); }
+  .save { min-width: 6rem; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  button:disabled { opacity: .6; cursor: default; }
+  @media (max-width: 26rem) { dialog { padding: 1rem; } }
+  @media (any-pointer:coarse) { button { min-height: 44px; } }
+</style>

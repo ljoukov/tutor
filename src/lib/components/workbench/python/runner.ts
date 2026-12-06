@@ -1,5 +1,7 @@
 import { resolve } from '$app/paths';
 import { version } from 'pyodide/package.json';
+import { normalizePythonOutput } from '#lib/python/output.js';
+import { pythonAccountHeader, type PythonRuntime } from '#lib/python/preferences.js';
 
 export interface PythonCase {
 	input: string;
@@ -16,7 +18,7 @@ export interface PythonCaseResult {
 }
 
 export interface PythonProgress {
-	phase: 'loading' | 'running';
+	phase: 'loading' | 'running' | 'remote';
 	done: number;
 	total: number;
 }
@@ -26,17 +28,24 @@ type WorkerResponse =
 	| { type: 'failed' }
 	| { type: 'result'; stdout: string; stderr: string; failed: boolean; durationMs: number };
 
+type RunnerSettings = {
+	readonly accountId: string | null;
+	resolveRuntime(signal?: AbortSignal): Promise<PythonRuntime>;
+};
+
+type RemoteCaseResult = Omit<PythonCaseResult, 'input' | 'expected'>;
+
 // A cold worker fetches the interpreter and standard library before it can run.
 const startupTimeoutMs = 120_000;
 const executionTimeoutMs = 2_000;
 
-function normaliseOutput(output: string): string {
-	// Permit spacing between values while keeping line breaks and token order meaningful.
-	return output.replace(/\r\n/g, '\n').replace(/^[\t ]+|[\t ]+$/gm, '').replace(/[\t ]+/g, ' ').replace(/\n+$/, '');
-}
-
 export class PythonRunner {
 	#currentRun: AbortController | undefined;
+	readonly #settings?: RunnerSettings;
+
+	constructor(settings?: RunnerSettings) {
+		this.#settings = settings;
+	}
 
 	async run(
 		code: string,
@@ -46,18 +55,29 @@ export class PythonRunner {
 		this.cancel();
 		const run = new AbortController();
 		this.#currentRun = run;
-		const results: PythonCaseResult[] = [];
+		let results: PythonCaseResult[] = [];
 
 		try {
 			onProgress?.({ phase: 'loading', done: 0, total: cases.length });
-			for (const test of cases) {
-				run.signal.throwIfAborted();
-				const result = await runCase(code, test, run.signal, () => {
+			const settings = this.#settings;
+			const account = settings?.accountId;
+			const runtime = await settings?.resolveRuntime(run.signal);
+			run.signal.throwIfAborted();
+			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
+			if (runtime === 'daytona' && account && cases.length) {
+				onProgress?.({ phase: 'remote', done: 0, total: cases.length });
+				results = await runRemote(code, cases, account, run.signal);
+			} else {
+				for (const test of cases) {
+					run.signal.throwIfAborted();
+					const result = await runCase(code, test, run.signal, () => {
+						onProgress?.({ phase: 'running', done: results.length, total: cases.length });
+					});
+					results.push(result);
 					onProgress?.({ phase: 'running', done: results.length, total: cases.length });
-				});
-				results.push(result);
-				onProgress?.({ phase: 'running', done: results.length, total: cases.length });
+				}
 			}
+			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
 			return results;
 		} finally {
 			if (this.#currentRun === run) this.#currentRun = undefined;
@@ -71,6 +91,27 @@ export class PythonRunner {
 	dispose(): void {
 		this.cancel();
 	}
+}
+
+async function runRemote(code: string, cases: readonly PythonCase[], account: string, signal: AbortSignal) {
+	const unavailable = 'Daytona could not run Python. Try again or switch to This browser in Settings.';
+	let response: Response;
+	try {
+		response = await fetch(resolve('/api/python/run'), {
+			method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(165_000)]),
+			headers: { 'content-type': 'application/json', [pythonAccountHeader]: account },
+			body: JSON.stringify({ code, cases })
+		});
+	} catch {
+		signal.throwIfAborted();
+		throw new Error(unavailable);
+	}
+	const payload = await response.json().catch(() => null) as { message?: unknown; results?: RemoteCaseResult[] } | null;
+	signal.throwIfAborted();
+	if (!response.ok) throw new Error(typeof payload?.message === 'string' ? payload.message : unavailable);
+	const results = payload?.results;
+	if (!Array.isArray(results) || results.length !== cases.length) throw new Error(unavailable);
+	return results.map((result, index) => ({ ...result, input: cases[index].input, expected: cases[index].output }));
 }
 
 function runCase(
@@ -146,7 +187,7 @@ function runCase(
 			}
 			if (ready && data.type === 'result') {
 				const { stdout, stderr, failed, durationMs } = data;
-				const correct = normaliseOutput(stdout) === normaliseOutput(test.output);
+				const correct = normalizePythonOutput(stdout) === normalizePythonOutput(test.output);
 				finish({ stdout, stderr, durationMs, status: failed ? 'error' : correct ? 'passed' : 'wrong-answer' });
 			}
 		};

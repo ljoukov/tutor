@@ -4,11 +4,13 @@
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import LogOut from '@lucide/svelte/icons/log-out';
+  import Settings from '@lucide/svelte/icons/settings';
   import type { Snippet } from 'svelte';
   import type { Learner } from '#lib/auth/types.js';
   import ThemeControl from './ThemeControl.svelte';
+  import PythonSettingsDialog from './PythonSettingsDialog.svelte';
 
-  let { user, children }: { user: Learner; children?: Snippet } = $props();
+  let { user, children, learnerSettings = false }: { user: Learner; children?: Snippet; learnerSettings?: boolean } = $props();
   const build = $derived(page.data.build);
   const formatBuildDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const titleId = $props.id();
@@ -20,6 +22,7 @@
   let confirmation: HTMLDialogElement;
   let cancel: HTMLButtonElement;
   let appearance: ReturnType<typeof ThemeControl>;
+  let settingsDialog = $state<ReturnType<typeof PythonSettingsDialog>>();
   let copyStatus = $state<'idle' | 'copied' | 'failed'>('idle');
 
   async function copyAccount() {
@@ -47,6 +50,10 @@
     closeMenu();
     confirmation.showModal();
     cancel.focus();
+  }
+  function openSettings() {
+    closeMenu();
+    settingsDialog?.show();
   }
   afterNavigate(({ from }) => { if (from) closeMenu(); });
 </script>
@@ -80,6 +87,7 @@
       </span>
     </div>
     <div class="extras">
+      {#if learnerSettings}<button type="button" class="settings" onclick={openSettings}><Settings size={16} aria-hidden="true" />Settings</button>{/if}
       <ThemeControl bind:this={appearance} />
       {@render children?.()}
     </div>
@@ -90,6 +98,7 @@
     </div>
   </div>
 </details>
+{#if learnerSettings}{#key user.id}<PythonSettingsDialog bind:this={settingsDialog} onclose={() => trigger.focus()} />{/key}{/if}
 <dialog bind:this={confirmation} aria-labelledby={titleId} onclose={() => trigger.focus()}>
   <h2 id={titleId}>Log out?</h2>
   <p>{user.email}</p>
@@ -117,6 +126,8 @@
   .copy-status.failed { position: static; display: block; width: auto; height: auto; clip-path: none; padding: 0 .6rem .35rem; color: var(--editor-error); font-size: .8rem; }
   .extras { border-block-end: 1px solid var(--line); padding-block: .2rem; }
   button { cursor: pointer; font: inherit; }
+  .settings { display: flex; align-items: center; gap: .48rem; width: 100%; min-height: 40px; padding: .42rem .5rem; border: 0; border-radius: .3rem; text-align: start; background: transparent; color: inherit; font-size: .88rem; }
+  .settings:hover { background: var(--hover); }
   .logout { width: 100%; display: flex; align-items: center; gap: .5rem; margin-top: .18rem; padding: .5rem .6rem; min-height: 38px; color: var(--editor-error); background: transparent; border: 0; border-radius: .3rem; text-align: start; font-size: .9rem; font-weight: 620; }
   .logout:hover { background: var(--editor-error-bg); }
   .build { border-block-start: 1px solid var(--line); padding: .5rem .6rem .25rem; color: var(--muted); font-size: .72rem; }
