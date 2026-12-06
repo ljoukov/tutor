@@ -18,7 +18,7 @@
 	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 	const overview = $derived(progressOverview(practice.progress, practice.now));
 	const loading = $derived(!practice.progressReady);
-	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && Object.keys(practice.progress).length === 0);
+	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && practice.activityStatus === 'unavailable');
 
 	function paperHref(year: number, attempt: string) {
 		return resolve('/curriculum/papers/sit/[year]', { year: String(year) }) + '?' + new URLSearchParams({ attempt });

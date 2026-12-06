@@ -4,6 +4,7 @@
   import Flame from '@lucide/svelte/icons/flame';
   import Plus from '@lucide/svelte/icons/plus';
   import Trophy from '@lucide/svelte/icons/trophy';
+  import { bonusTarget, streakTarget } from '#lib/progress/activity.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   let { loading }: { loading: boolean } = $props();
@@ -11,7 +12,9 @@
   const active = $derived(practice.activity);
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const dateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  const goal = $derived(active.todaySolved === 0 ? '2 new solves for a streak day, 3 for bonus XP.'
+  const todayCredited = $derived(active.week.some((day) => day.date === active.today && day.credited));
+  const goal = $derived(todayCredited ? 'Streak credited today.'
+    : active.todaySolved === 0 ? '2 new solves for a streak day, 3 for bonus XP.'
     : active.todaySolved === 1 ? '1 more new problem for a streak day.'
     : active.todaySolved === 2 ? 'Streak day earned. One more for bonus XP.'
     : `${active.todaySolved} solved today · bonus XP earned.`);
@@ -31,12 +34,15 @@
     {#each active.week as day, i (day.date)}
       {@const current = !loading && day.date === active.today}
       {@const solved = loading ? 0 : day.solved}
-      {@const label = `${dateFormat.format(new Date(day.date + 'T12:00:00Z'))}${current ? ', today' : ''}, ${day.solved} solved${day.solved >= 2 ? ', streak day' : ''}${day.solved >= 3 ? ', bonus XP' : ''}`}
-      <li class:current class:partial={solved === 1} class:qualified={solved >= 2} title={loading ? undefined : label}>
+      {@const credited = !loading && day.credited}
+      {@const qualified = credited || solved >= streakTarget}
+      {@const bonus = solved >= bonusTarget}
+      {@const label = `${dateFormat.format(new Date(day.date + 'T12:00:00Z'))}${current ? ', today' : ''}, ${solved} solved${credited ? ', streak credited' : qualified ? ', streak day' : ''}${bonus ? ', bonus XP' : ''}`}
+      <li class:current class:partial={solved === 1} class:qualified title={loading ? undefined : label}>
         <span class="sr">{label}</span>
         <span class="day" aria-hidden="true">{weekdays[i]}</span>
         <span class="stamp" aria-hidden="true">
-          {#if solved >= 3}<Plus size={14} strokeWidth={3} />{:else if solved === 2}<Check size={14} strokeWidth={3} />{:else}<i></i>{/if}
+          {#if bonus}<Plus size={14} strokeWidth={3} />{:else if qualified}<Check size={14} strokeWidth={3} />{:else}<i></i>{/if}
         </span>
       </li>
     {/each}

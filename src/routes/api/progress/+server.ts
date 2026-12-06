@@ -2,7 +2,7 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { adaptiveExercise } from '#lib/curriculum/skills.js';
 import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.js';
-import { isProgressConfigured, readProgress, writeAttempt } from '#lib/server/progress-store.js';
+import { isProgressConfigured, readProgress, readStreakCredits, writeAttempt } from '#lib/server/progress-store.js';
 import { recommendationJobKey } from '#lib/server/recommendation-store.js';
 import { dispatchRecommendation } from '#lib/server/recommendation-dispatch.js';
 import type { RequestHandler } from './$types';
@@ -56,7 +56,8 @@ export const GET: RequestHandler = async (event) => {
 	const learner = identifyLearner(event);
 	if (learner instanceof Response) return learner;
 	try {
-		return json({ progress: await readProgress(learner) }, { headers: noStore });
+		const [progress, streakCredits] = await Promise.all([readProgress(learner), readStreakCredits(learner)]);
+		return json({ progress, ...(streakCredits.length > 0 && { streakCredits }) }, { headers: noStore });
 	} catch (error) {
 		return storageError(error);
 	}

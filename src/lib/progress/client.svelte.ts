@@ -13,6 +13,7 @@ function storageScope(accountId: string | null) {
 	return {
 		accountId,
 		cacheKey: key ? `${key}:progress` : 'bio-tutor:progress:v1',
+		streakCreditsKey: key ? `${key}:streak-credits` : null,
 		queuePrefix: key ? `${key}:attempt:` : 'bio-tutor:attempt:v1:',
 		cancel: new AbortController(),
 		busy: false,
@@ -48,8 +49,13 @@ function browserQueue(prefix: string): PracticeAttempt[] {
 	}
 }
 
+function creditDates(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter((date): date is string => typeof date === 'string') : [];
+}
+
 export function createProgress() {
 	let remote = $state.raw<ProgressMap>({});
+	let streakCredits = $state.raw<string[]>([]);
 	let pending = $state.raw<PracticeAttempt[]>([]);
 	let syncStatus = $state<SyncStatus>('local');
 	let progressReady = $state(false);
@@ -70,7 +76,7 @@ export function createProgress() {
 		}
 		return combined;
 	});
-	const activity = $derived(calculateActivity(progress, localDay(now)));
+	const activity = $derived(calculateActivity(progress, localDay(now), syncStatus === 'locked' ? [] : streakCredits));
 
 	function mergeSaved(saved: ProgressMap) {
 		now = new Date();
@@ -95,6 +101,8 @@ export function createProgress() {
 		try {
 			if (event.key === scope.cacheKey && event.newValue) {
 				mergeSaved(JSON.parse(event.newValue));
+			} else if (event.key === scope.streakCreditsKey) {
+				streakCredits = creditDates(JSON.parse(event.newValue ?? 'null'));
 			} else if (event.key.startsWith(scope.queuePrefix)) {
 				if (event.newValue) mergeQueue([JSON.parse(event.newValue)]);
 				else pending = pending.filter((attempt) => scope.queuePrefix + attempt.attemptId !== event.key);
@@ -142,8 +150,10 @@ export function createProgress() {
 				await updateStatus(response);
 				return;
 			}
-			const { progress: saved } = await response.json() as { progress: ProgressMap };
+			const { progress: saved, streakCredits: credits } = await response.json() as { progress: ProgressMap; streakCredits?: string[] };
 			if (signal.aborted) return;
+			streakCredits = creditDates(credits);
+			if (current.streakCreditsKey) store(current.streakCreditsKey, streakCredits.length ? streakCredits : undefined);
 			updateCache(saved);
 			progressReady = true;
 			initialSyncFinished = true;
@@ -198,6 +208,12 @@ export function createProgress() {
 			remote = {};
 			hasProgressSnapshot = false;
 		}
+		try {
+			const cached = scope.streakCreditsKey ? localStorage.getItem(scope.streakCreditsKey) : null;
+			streakCredits = creditDates(JSON.parse(cached ?? 'null'));
+		} catch {
+			streakCredits = [];
+		}
 		progressReady = hasProgressSnapshot || scope.accountId === null;
 		pending = browserQueue(scope.queuePrefix);
 		void sync();
@@ -208,6 +224,7 @@ export function createProgress() {
 		scope.cancel.abort();
 		scope = storageScope(accountId);
 		remote = {};
+		streakCredits = [];
 		pending = [];
 		celebration = null;
 		lastSubmission = null;

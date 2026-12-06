@@ -71,6 +71,25 @@ test('daily streak carries through an unfinished day and resets after a missed d
 	assert.equal(calculateActivity(progress, '2027-01-03').dailyStreak, 1);
 });
 
+test('incident credit bridges a missed day without changing solves or XP', () => {
+	const progress = {};
+	dayWith(progress, '2026-12-04', 2);
+	dayWith(progress, '2026-12-06', 1);
+	const today = '2026-12-06';
+	const credits = ['2026-12-05', '2026-12-05', '2026-11-31', '2026-12-07'];
+	const activity = calculateActivity(progress, today, credits);
+	assert.equal(activity.dailyStreak, 2);
+	assert.equal(activity.weeklyStreak, 1);
+	assert.equal(activity.points, 3);
+	assert.equal(activity.todaySolved, 1);
+	assert.equal(activity.bonusPoints, 0);
+	assert.deepEqual(activity.week[5], { date: '2026-12-05', solved: 0, credited: true });
+	assert.equal(calculateActivity({}, today, ['2026-12-05']).weeklyStreak, 1);
+	assert.equal(calculateActivity({}, today, ['2026-11-31', '2026-12-07']).weeklyStreak, 0);
+	dayWith(progress, '2026-12-05', 2);
+	assert.deepEqual(calculateActivity(progress, today, credits).week[5], { date: '2026-12-05', solved: 2, credited: false });
+});
+
 test('only accepted unassisted checks retain independent evidence, including offline arrivals', () => {
 	const early = { ...attempt('ticket', '2026-11-30T14:00:00.000Z'), assessment: { mode: 'check', assistance: 'none' } };
 	const late = { ...attempt('ticket', '2026-12-01T14:00:00.000Z'), assessment: { mode: 'check', assistance: 'none' } };

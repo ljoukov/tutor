@@ -1,7 +1,17 @@
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
+import { validStreakCreditDay } from '#lib/progress/activity.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { analysisJobDocument, enqueuePracticeAnalysis, recommendationJobKey } from './recommendation-store.js';
 export { isFirestoreConfigured as isProgressConfigured } from './firestore.js';
+
+export async function readStreakCredits(learnerId: string): Promise<string[]> {
+	const db = getFirestore();
+	const [learner] = await db.getAll(learnerDocument(db, learnerId), { fieldMask: ['streakCredits'] });
+	const credits: unknown = learner.get('streakCredits');
+	return credits && typeof credits === 'object' && !Array.isArray(credits)
+		? Object.keys(credits).filter(validStreakCreditDay).sort()
+		: [];
+}
 
 export async function readProgress(learnerId: string): Promise<ProgressMap> {
 	const db = getFirestore();

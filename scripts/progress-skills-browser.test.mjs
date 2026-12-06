@@ -20,6 +20,50 @@ function qSummary(page, track, covered, total) {
     .getByRole('link', { name: new RegExp(`^Q${track} .*, ${covered} of ${total} topics covered$`) });
 }
 
+test('a confirmed streak credit preserves the day without changing solves or XP', { timeout: 60_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const { page, context, visit, reload, switchAccount } = await app.session('streak-credit-owner', { width: 390, height: 844 });
+  const preserved = page.getByRole('link', { name: '0 XP, 1-day streak. View progress', exact: true });
+  const calendar = page.getByRole('list', { name: 'This week' });
+  const credited = calendar.locator('[title$=", 0 solved, streak credited"]');
+  let offline = false;
+  let locked = false;
+  try {
+    await page.clock.setFixedTime(new Date('2026-12-06T12:00:00Z'));
+    await context.route('**/api/progress', (route) => {
+      if (locked) return route.fulfill({ status: 409, json: { error: 'account_changed' } });
+      if (offline) return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+      const owner = route.request().headers()['x-bio-progress-account'] === 'streak-credit-owner';
+      return route.fulfill({ json: { progress: {}, ...(owner && { streakCredits: ['2026-12-05'] }) } });
+    });
+    await visit('/progress');
+    await preserved.waitFor();
+    await credited.waitFor();
+    assert.match(await credited.getAttribute('title'), /Saturday,? 5 December/);
+    assert.match(await credited.getAttribute('class'), /qualified/);
+    await page.getByText('0 coding problems solved', { exact: true }).waitFor();
+
+    offline = true;
+    await reload();
+    await preserved.waitFor();
+    await credited.waitFor();
+
+    locked = true;
+    await reload();
+    await page.getByRole('link', { name: 'View progress. Stats unavailable', exact: true }).waitFor();
+    assert.equal(await credited.count(), 0);
+
+    locked = false;
+    offline = false;
+    await switchAccount('streak-credit-other');
+    await reload();
+    await page.getByRole('link', { name: '0 XP, 0-day streak. View progress', exact: true }).waitFor();
+    assert.equal(await credited.count(), 0);
+  } finally {
+    await context.close();
+  }
+});
+
 test('Progress rewards topic coverage and Explore carries the selected topic', { timeout: 90_000 }, async (t) => {
   const app = await startAskFixture(t);
 

@@ -28,7 +28,13 @@ function currentStreak(periods: Set<string>, current: string, days: number) {
 	return streak;
 }
 
-export function calculateActivity(progress: ProgressMap, today: string) {
+export function validStreakCreditDay(day: string) {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+	const date = new Date(day + 'T00:00:00Z');
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+export function calculateActivity(progress: ProgressMap, today: string, streakCredits: readonly string[] = []) {
 	const counts = new Map<string, number>();
 	let solved = 0;
 	for (const record of Object.values(progress)) {
@@ -48,10 +54,17 @@ export function calculateActivity(progress: ProgressMap, today: string) {
 		}
 		if (count >= bonusTarget) bonusPoints += 1;
 	}
+	const creditedDays = new Set<string>();
+	for (const day of streakCredits) {
+		if (day > today || !validStreakCreditDay(day) || qualifyingDays.has(day)) continue;
+		creditedDays.add(day);
+		qualifyingDays.add(day);
+		qualifyingWeeks.add(monday(day));
+	}
 	const weekStart = monday(today);
 	const week = Array.from({ length: 7 }, (_, i) => {
 		const date = dayAfter(weekStart, i);
-		return { date, solved: counts.get(date) ?? 0 };
+		return { date, solved: counts.get(date) ?? 0, credited: creditedDays.has(date) };
 	});
 	return {
 		today, todaySolved: counts.get(today) ?? 0, points: solved + bonusPoints, bonusPoints,
