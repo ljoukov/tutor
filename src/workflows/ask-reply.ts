@@ -7,30 +7,49 @@ import { coach } from '../lib/server/tutor.js';
 import type { AskStreamEvent } from '../lib/tutor/protocol.js';
 
 type ReplyDelta = Extract<AskStreamEvent, { type: 'answer' | 'reasoning' }>;
+type Progress = ReplyDelta | Extract<AskStreamEvent, { type: 'thinking' }>;
+
+function sameBlock(previous: ReplyDelta | undefined, event: ReplyDelta) {
+	if (event.type === 'answer') return previous?.type === 'answer';
+	return previous?.type === 'reasoning' && previous.block === event.block;
+}
 
 async function generateAskReply(account: string, scope: string, threadId: string, turnId: string, lease: string) {
 	'use step';
 	const writer = getWritable<AskStreamEvent>().getWriter();
 	let buffered: ReplyDelta | undefined;
-	let lastWrite = 0;
+	let previous: ReplyDelta | undefined;
+	let writing: Promise<void> | undefined;
+	let flushTimer: ReturnType<typeof setTimeout> | undefined;
+	let sentAnswer = false;
 
-	async function flush() {
-		if (!buffered) return;
-		const event = buffered;
-		buffered = undefined;
-		await writer.write(event);
-		lastWrite = Date.now();
+	function flush() {
+		clearTimeout(flushTimer);
+		flushTimer = undefined;
+		if (buffered) {
+			writing = writer.write(buffered);
+			buffered = undefined;
+			// A timer can flush before generation yields another delta to await the write.
+			void writing.catch(() => {});
+		}
+		return writing;
 	}
 
-	async function publish(event: ReplyDelta) {
-		if (buffered?.type === 'answer' && event.type === 'answer'
-			|| buffered?.type === 'reasoning' && event.type === 'reasoning' && buffered.block === event.block) {
+	async function publish(event: Progress) {
+		if (event.type === 'thinking') {
+			await writer.write(event);
+			return;
+		}
+		if (event.type === 'answer') sentAnswer = true;
+		if (buffered && sameBlock(buffered, event)) {
 			buffered.delta += event.delta;
 		} else {
 			await flush();
 			buffered = { ...event };
 		}
-		if (Date.now() - lastWrite >= 45 || buffered.delta.length >= 280) await flush();
+		if (!sameBlock(previous, event) || buffered.delta.length >= 280) await flush();
+		else flushTimer ??= setTimeout(flush, 45);
+		previous = event;
 	}
 
 	try {
@@ -46,8 +65,10 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		await flush();
 		if (!await completeAskTurn(account, scope, threadId, turnId, lease, reply.text, reply.reasoning)) return;
 
+		if (!sentAnswer) await writer.write({ type: 'answer', delta: reply.text });
 		await writer.write({ type: 'finished', reply: reply.text, ...(reply.reasoning && { reasoning: reply.reasoning }) });
 	} catch (error) {
+		await flush()?.catch(() => {});
 		await failAskTurn(account, scope, threadId, turnId, lease).catch(() => {});
 		const message = error instanceof Error && error.message === 'paper-active'
 			? 'Ask opens after you finish your paper.' : 'Could not reply. Try again.';

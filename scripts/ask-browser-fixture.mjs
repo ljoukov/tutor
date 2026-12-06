@@ -80,6 +80,7 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
   const accounts = new Map();
   const progressByAccount = new Map();
   const posts = [];
+  const admissionGates = new Map();
   const gates = new Map();
   const fail = new Set();
 
@@ -151,6 +152,7 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
       if (route.request().method() === 'GET') return route.fulfill({ json: { status: 'ready' } });
       const request = route.request().postDataJSON();
       if (route.request().headers()['x-ask-account'] !== currentAccount) return route.fulfill({status:409, json:{message:'Account changed.'}});
+      await admissionGates.get(request.text)?.promise;
       posts.push(request);
       const data = collection(currentAccount, request.scope);
       const turns = data.threads.get(request.threadId) ?? [];
@@ -169,12 +171,17 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
       if (!existing?.bound || turn.status === 'failed') {
         const script = scripted.get(request.text);
         const stream = {
-          events: [...(script?.initial ?? [])], cutoff: script?.cutoff, finished: false,
+          events: [...(script?.initial ?? [{ type: 'thinking' }])], cutoff: script?.cutoff, finished: false,
           bound: !script?.unboundOnce || Boolean(existing), readers: new Set()
         };
         streams.set(key, stream);
         turn.status = 'pending';
         if (!stream.bound) return route.fulfill({ status: 202, json: { status: 'pending' } });
+        script?.ready.resolve((event) => {
+          assert.equal(stream.finished, false, 'Cannot emit after a terminal frame.');
+          stream.events.push(event);
+          for (const flush of stream.readers) flush();
+        });
         const gate = gates.get(request.text)?.promise;
         void (async () => {
           await gate;
@@ -207,14 +214,20 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
       reload: () => hydrated(() => page.reload()) };
   }
 
-  function hold(text) {
+  function gateAt(gates, text) {
     const gate = Promise.withResolvers();
     gates.set(text, gate);
     return () => { gates.delete(text); gate.resolve(); };
   }
   return {
-    browser, origin, session, posts, requests, hold,
+    browser, origin, session, posts, requests,
+    hold: (text) => gateAt(gates, text),
+    holdAdmission: (text) => gateAt(admissionGates, text),
     loadModule: (path) => vite.ssrLoadModule(path), failOnce: (text) => fail.add(text),
-    scriptAnswer: (text, stream) => scripted.set(text, stream)
+    scriptAnswer(text, stream) {
+      const ready = Promise.withResolvers();
+      scripted.set(text, { ...stream, ready });
+      return async (event) => (await ready.promise)(event);
+    }
   };
 }

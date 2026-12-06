@@ -21,6 +21,7 @@ class ApiError extends Error {
 }
 
 const reconnectDelays = [150, 300, 600, 1000, 1600, 2500, 4000, 6500];
+const admissionTimeoutMs = 20_000;
 
 interface AskCursor {
   threadId: string;
@@ -47,6 +48,8 @@ function streamEvent(line: string): AskStreamEvent {
   const text = (value: unknown): value is string => typeof value === 'string';
   const summaries = event?.reasoning;
   switch (event?.type) {
+    case 'thinking':
+      return { type: 'thinking' };
     case 'reasoning':
       if (Number.isInteger(event.block) && event.block >= 0 && event.block < 128 && text(event.delta)) return event;
       break;
@@ -161,8 +164,10 @@ export class SubjectChat {
   }
 
   private postTurn(threadId: string, turn: Turn, signal?: AbortSignal) {
+    const deadline = AbortSignal.timeout(admissionTimeoutMs);
     return fetch(resolve('/api/tutor'), {
-      method: 'POST', headers: { ...this.headers, 'Content-Type': 'application/json' }, signal,
+      method: 'POST', headers: { ...this.headers, 'Content-Type': 'application/json' },
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       body: JSON.stringify({ ...turn.request, scope: this.scope, turnId: turn.id, threadId, caseLabel: turn.caseLabel })
     });
   }
@@ -182,9 +187,20 @@ export class SubjectChat {
       replace = true;
     }
     browserValue('sessionStorage', this.prefix + ':selected', view.threadId);
-    const active = this.cursor?.threadId === thread.id
-      ? thread.turns.find((turn) => turn.id === this.cursor?.turnId && turn.status === 'pending') : undefined;
-    const received = view.turns.map((item) => item.status === 'pending' && item.id === active?.id ? active : this.localTurn(item));
+    const previous = new Map(thread.turns.map((turn) => [turn.id, turn]));
+    const active = this.cursor?.threadId === thread.id ? previous.get(this.cursor.turnId) : undefined;
+    const received = view.turns.map((item) => {
+      const shown = previous.get(item.id);
+      if (item.status === 'pending' && shown && shown === active && shown.status === 'pending') return shown;
+      const local = this.localTurn(item);
+      if (item.status === 'failed' && shown?.status === 'failed') {
+        // The completed failure record has no partial reply. Keep what this reader already received.
+        local.reply = shown.reply || local.reply;
+        local.reasoning = shown.reasoning ?? local.reasoning;
+        local.error = shown.error || local.error;
+      }
+      return local;
+    });
     const receivedIds = new Set(received.map((item) => item.id));
     // Preserve previously loaded pages. A local request can temporarily precede its Firestore write.
     const local = this.outbox(thread.id);
@@ -322,13 +338,15 @@ export class SubjectChat {
     void this.deliver(turn.id);
   }
 
-  async deliver(id: string) {
+  private async deliver(id: string) {
     const thread = this.thread;
     const turn = thread.turns.find((item) => item.id === id);
     if (!turn || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
     ++this.revision;
     this.writing = true;
     turn.status = 'pending';
+    turn.phase = 'connecting';
+    turn.interrupted = false;
     turn.error = '';
     turn.reply = '';
     turn.reasoning = undefined;
@@ -375,6 +393,18 @@ export class SubjectChat {
     }
   }
 
+  retry(id: string) {
+    const turn = this.thread.turns.find((item) => item.id === id);
+    if (!turn || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
+    if (turn.status === 'pending' && turn.interrupted) {
+      turn.interrupted = false;
+      this.error = '';
+      this.followPending();
+    } else if (turn.status === 'failed' && !this.busy) {
+      void this.deliver(id);
+    }
+  }
+
   private followPending() {
     const pending = this.thread.turns.find((turn) => turn.status === 'pending');
     if (!pending) {
@@ -382,7 +412,7 @@ export class SubjectChat {
       this.cursor = undefined;
       return;
     }
-    if (!this.following || this.destroyed || this.writing || this.availability !== 'ready') return;
+    if (pending.interrupted || !this.following || this.destroyed || this.writing || this.availability !== 'ready') return;
     if (this.cursor?.threadId !== this.thread.id || this.cursor.turnId !== pending.id) {
       this.abortReader();
       this.cursor = { threadId: this.thread.id, turnId: pending.id, index: 0 };
@@ -436,10 +466,15 @@ export class SubjectChat {
               cursor.index++;
               misses = 0;
               this.error = '';
-              if (event.type === 'answer') turn.reply += event.delta;
-              else if (event.type === 'reasoning') {
+              if (event.type === 'thinking') {
+                if (!turn.phase || turn.phase === 'connecting') turn.phase = 'thinking';
+              } else if (event.type === 'answer') {
+                turn.reply += event.delta;
+                if (event.delta.trim()) turn.phase = 'streaming';
+              } else if (event.type === 'reasoning') {
                 turn.reasoning ??= [];
                 turn.reasoning[event.block] = (turn.reasoning[event.block] ?? '') + event.delta;
+                if (turn.phase !== 'streaming' && event.delta.trim()) turn.phase = 'reasoning';
               } else {
                 settled = true;
                 if (event.type === 'finished') {
@@ -449,7 +484,8 @@ export class SubjectChat {
                   this.saveOutbox(cursor.threadId, this.outbox(cursor.threadId).filter((item) => item.id !== turn.id));
                 } else {
                   turn.status = 'failed';
-                  turn.error = event.message;
+                  turn.error = (turn.reply.trim() || turn.reasoning?.some((block) => block.trim())) && event.message === 'Could not reply. Try again.'
+                    ? 'Reply interrupted.' : event.message;
                 }
                 return false;
               }
@@ -472,7 +508,7 @@ export class SubjectChat {
             unsent.error = turn.error;
             this.saveOutbox(cursor.threadId, outbox);
           }
-        } else this.error = 'Connection lost. Try again to resume the reply.';
+        } else turn.interrupted = true;
       }
     } finally {
       if (this.reader === reader) this.reader = undefined;

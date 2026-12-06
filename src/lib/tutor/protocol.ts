@@ -44,6 +44,7 @@ export interface TutorTurnRequest extends TutorPracticeRequest {
 export type TutorResponse = { kind: 'hint' | 'answer'; text: string; reasoning?: string[] };
 export type TutorPending = { status: 'pending' };
 export type AskStreamEvent =
+  | { type: 'thinking' }
   | { type: 'reasoning'; block: number; delta: string }
   | { type: 'answer'; delta: string }
   | { type: 'finished'; reply: string; reasoning?: string[] }

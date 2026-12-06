@@ -29,6 +29,8 @@ export interface Turn {
   reply: string;
   reasoning?: string[];
   status: 'pending' | 'failed' | 'answered';
+  phase?: 'connecting' | 'thinking' | 'reasoning' | 'streaming';
+  interrupted?: boolean;
   error: string;
   caseLabel?: string;
   contextLabel?: string;

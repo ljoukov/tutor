@@ -253,8 +253,8 @@
     </section>
   {:else if mounted}
     {#if context}<div class="subject">{context}</div>{/if}
-    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} isExercise={!!questionId}
-      suggestion={suggested} run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.deliver(id)}
+    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} retryDisabled={chat.switching || chat.writing || chat.generationUnavailable} isExercise={!!questionId}
+      suggestion={suggested} run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.retry(id)}
       onReconnect={() => chat.connect()} onDraft={(value) => chat.draft(value)} hasEarlier={chat.beforeTurn !== null}
       loadingEarlier={chat.loadingEarlier} onEarlier={() => chat.earlier()} />
   {/if}

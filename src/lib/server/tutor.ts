@@ -14,7 +14,7 @@ const supportedModels = ['gpt-6.2-sol', 'gpt-6-luna'] as const;
 const output = z.object({ text: z.string() });
 const maxReplyLength = 12_000;
 const maxSummaryLength = 6000;
-type Publish = (event: Extract<AskStreamEvent, { type: 'answer' | 'reasoning' }>) => Promise<void>;
+type Publish = (event: Extract<AskStreamEvent, { type: 'thinking' | 'answer' | 'reasoning' }>) => Promise<void>;
 type CoachReply = {
 	kind: 'hint' | 'answer';
 	text: string;
@@ -92,6 +92,7 @@ async function siteReply(call: LlmTextRequest, publish?: Publish) {
 	const reasoning: string[] = [];
 	let summaryLength = 0;
 	try {
+		await publish?.({ type: 'thinking' });
 		for await (const event of response.events) {
 			if (event.type !== 'delta') continue;
 			if (event.channel === 'thought') {
@@ -106,6 +107,7 @@ async function siteReply(call: LlmTextRequest, publish?: Publish) {
 			}
 		}
 		const result = await response.result;
+		call.signal?.throwIfAborted();
 		const text = result.text.trim().slice(0, maxReplyLength);
 		if (result.blocked || !text) throw new Error('No Ask reply.');
 		return { text, reasoning: reasoning.map((block) => block.trimEnd()).filter((block) => block.trim()), result };
@@ -178,7 +180,7 @@ export async function coach(request: TutorPracticeRequest, signal: AbortSignal, 
 		...call, schema: output, openAiSchemaName: 'bio_coach_question',
 		instructions: call.instructions + ' Keep the entire reply under 40 words.'
 	} as const;
-	let { value, result } = await generateJson(guidedCall);
+	let [{ value, result }] = await Promise.all([generateJson(guidedCall), publish?.({ type: 'thinking' })]);
 	let text = plainReply(value.text);
 	const allowed = (reply: string) => acceptableReply(reply, Boolean(question || written))
 		&& (!written || isWrittenCue(reply, written.answer, [written.prompt, request.writtenAnswer, request.text, request.code, request.runOutput].join(' ')));

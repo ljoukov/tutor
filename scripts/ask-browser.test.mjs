@@ -196,6 +196,97 @@ test('saved Ask conversations', async (t) => {
     assert.equal(app.posts.filter((post) => post.text === text).length, 1);
   });
 
+  await t.test('Ask distinguishes connection, model wait, summary, answer stream and completion', async () => {
+    const { page, context, visit } = await app.session('ask-phases', { width: 390, height: 844 });
+    const chat = ask(page);
+    const text = 'How should I approach the first case?';
+    const summary = '**Checking the first case**';
+    const partial = 'Start by tracing the input.';
+    const ending = 'Compare the two outputs.';
+    const reply = partial + '\n\n' + ending;
+    const admit = app.holdAdmission(text);
+    const finish = app.hold(text);
+    const publish = app.scriptAnswer(text, { initial: [], reasoning: [summary], reply });
+    try {
+      await visit('/');
+      await chat.open();
+      const follow = page.waitForRequest((request) => request.url().includes('/api/tutor/stream?'));
+      await chat.send(text);
+      const connecting = chat.log.getByText('Connecting…', { exact: true });
+      const thinking = chat.log.getByText('Thinking…', { exact: true });
+      await connecting.waitFor();
+      assert.equal(await thinking.count(), 0);
+
+      admit();
+      await follow;
+      assert.equal(await connecting.isVisible(), true);
+      assert.equal(await thinking.count(), 0);
+      await publish({ type: 'thinking' });
+      await thinking.waitFor();
+      assert.equal(await connecting.count(), 0);
+
+      const summaryText = chat.log.getByText('Checking the first case', { exact: true });
+      await publish({ type: 'reasoning', block: 0, delta: summary });
+      await summaryText.waitFor();
+      assert.equal(await thinking.count(), 0);
+      assert.equal(await chat.log.getByText('Reasoning', { exact: true }).isVisible(), false);
+
+      await publish({ type: 'answer', delta: partial });
+      await chat.log.getByText(partial, { exact: true }).waitFor();
+      assert.equal(await chat.log.getByText(ending, { exact: true }).count(), 0);
+      assert.equal(await summaryText.isVisible(), true);
+
+      finish();
+      await chat.log.getByText(ending, { exact: true }).waitFor();
+      const disclosure = chat.log.locator('details').filter({ hasText: 'Reasoning' });
+      const disclosureButton = disclosure.locator('summary');
+      await disclosureButton.waitFor();
+      assert.equal(await disclosure.getAttribute('open'), null);
+      assert.equal(await summaryText.isVisible(), false);
+      await disclosureButton.click();
+      await summaryText.waitFor();
+      assert.equal(await chat.log.getByText(partial, { exact: true }).isVisible(), true);
+    } finally {
+      admit();
+      finish();
+      await context.close();
+    }
+  });
+
+  await t.test('a stopped reply keeps streamed text visible and Retry reuses the original turn', async () => {
+    const { page, context, visit } = await app.session('ask-partial-failure');
+    const chat = ask(page);
+    const text = 'What should I trace here?';
+    const partial = 'Track the value after each update.';
+    const reply = 'Try a two-step input by hand.';
+    const finish = app.hold(text);
+    const publish = app.scriptAnswer(text, { initial: [{ type: 'thinking' }], reply });
+    app.failOnce(text);
+    try {
+      await visit('/');
+      await chat.open();
+      await chat.send(text);
+      await publish({ type: 'answer', delta: partial });
+      const interruptedAnswer = chat.log.getByText(partial, { exact: true });
+      await interruptedAnswer.waitFor();
+      finish();
+      const retry = chat.log.getByRole('button', { name: 'Retry', exact: true });
+      await retry.waitFor();
+      assert.equal(await chat.log.getByText('Reply interrupted.', { exact: true }).isVisible(), true);
+      assert.equal(await interruptedAnswer.isVisible(), true);
+      await retry.click();
+      await chat.log.getByText(reply, { exact: true }).waitFor();
+      assert.equal(await interruptedAnswer.count(), 0);
+      const sent = app.posts.filter((item) => item.text === text);
+      assert.equal(sent.length, 2);
+      assert.equal(sent[0].turnId, sent[1].turnId);
+      assert.equal(await chat.log.getByText(text).count(), 1);
+    } finally {
+      finish();
+      await context.close();
+    }
+  });
+
   await t.test('an interrupted stream resumes at its cursor, and refresh replays only the saved turn', async () => {
     const { page, visit, reload } = await app.session('stream-reader', { width: 390, height: 844 });
     const chat = ask(page);
@@ -224,11 +315,11 @@ test('saved Ask conversations', async (t) => {
       const turnId = app.posts.find((post) => post.text === text).turnId;
       const offsets = () => app.requests.filter((request) => request.turnId === turnId).map((request) => request.startIndex);
       assert.deepEqual(offsets(), [0, 2]);
-      const disclosure = chat.log.locator('details').filter({ hasText: 'Reasoning' });
-      assert.deepEqual(await disclosure.locator('strong').allTextContents(), ['Checking details', 'Reviewing constraints', 'Finalizing answer']);
-      assert.deepEqual(await disclosure.locator('p').filter({ has: page.getByText('Reviewing constraints', { exact: true }) }).allTextContents(), ['Reviewing constraints']);
-      await disclosure.getByText(/Keeping \$n\$ as written\./).waitFor();
-      assert.equal(await disclosure.locator('math').count(), 0);
+      const summary = chat.log.locator('.reasoning-blocks');
+      assert.deepEqual(await summary.locator('strong').allTextContents(), ['Checking details', 'Reviewing constraints', 'Finalizing answer']);
+      assert.deepEqual(await summary.locator('p').filter({ has: page.getByText('Reviewing constraints', { exact: true }) }).allTextContents(), ['Reviewing constraints']);
+      await summary.getByText(/Keeping \$n\$ as written\./).waitFor();
+      assert.equal(await summary.locator('math').count(), 0);
       assert.equal(await chat.log.locator('math').count(), 1);
 
       await reload();
@@ -242,6 +333,55 @@ test('saved Ask conversations', async (t) => {
     await reload();
     await chat.log.getByText('Now compare the next case.', { exact: true }).waitFor();
     assert.equal(app.posts.filter((post) => post.text === text).length, 1);
+  });
+
+  await t.test('after the network stays down, Retry resumes the same reply from its last frame', async () => {
+    const { page, context, visit } = await app.session('manual-stream-reconnect');
+    const chat = ask(page);
+    const text = 'Can you give me a trace to try?';
+    const partial = 'Try tracing a two-step input.';
+    const ending = 'Write down the state after each step.';
+    const reply = partial + '\n\n' + ending;
+    const offsets = [];
+    let connectionRestored = false;
+    await page.route('**/api/tutor/stream?*', (route) => {
+      offsets.push(Number(new URL(route.request().url()).searchParams.get('startIndex')));
+      if (offsets.length === 1 || connectionRestored) return route.fallback();
+      return route.fulfill({ status: 503, json: { message: 'Stream unavailable.' } });
+    });
+    const finish = app.hold(text);
+    app.scriptAnswer(text, {
+      initial: [{ type: 'thinking' }, { type: 'answer', delta: partial }],
+      cutoff: 2,
+      reply
+    });
+    try {
+      await visit('/');
+      await chat.open();
+      await page.clock.install();
+      await chat.send(text);
+      const partialReply = chat.log.getByText(partial, { exact: true });
+      await partialReply.waitFor();
+      const interrupted = chat.log.getByText('Connection interrupted.', { exact: true });
+      for (let step = 0; step < 12 && !await interrupted.isVisible(); step++) {
+        await page.clock.runFor(7_000);
+      }
+      assert.equal(await interrupted.isVisible(), true, 'Expected recovery to stop after attempts at offsets ' + offsets.join(', '));
+      assert.equal(await partialReply.isVisible(), true);
+      assert.equal(offsets[0], 0);
+      assert.ok(offsets.length > 2 && offsets.slice(1).every((offset) => offset === 2));
+
+      connectionRestored = true;
+      await chat.log.getByRole('button', { name: 'Retry', exact: true }).click();
+      finish();
+      await chat.log.getByText(ending, { exact: true }).waitFor();
+      assert.equal(offsets.at(-1), 2);
+      assert.equal(await partialReply.count(), 1);
+      assert.equal(app.posts.filter((post) => post.text === text).length, 1);
+    } finally {
+      finish();
+      await context.close();
+    }
   });
 
   await t.test('a saved turn without a bound stream is re-admitted once with the same ID', async () => {
@@ -392,16 +532,16 @@ test('captured IOI Race provider stream renders and resumes on desktop and mobil
         await chat.open();
         await chat.send(text);
         await chat.log.locator('pre code').getByText(/best\[0\.\.K\]/).waitFor();
-        const disclosure = chat.log.locator('details').filter({ hasText: 'Reasoning' });
-        assert.deepEqual(await disclosure.locator('strong').allTextContents(), thought.map((text) => text.slice(2, -2)));
+        const summary = chat.log.locator('.reasoning-blocks');
+        assert.deepEqual(await summary.locator('strong').allTextContents(), thought.map((text) => text.slice(2, -2)));
         assert.ok(await chat.log.locator('math').count() > 0);
-        assert.equal(await disclosure.locator('math').count(), 0);
+        assert.equal(await summary.locator('math').count(), 0);
 
         const turnId = app.posts.at(-1).turnId;
         const offsets = () => app.requests.filter((request) => request.turnId === turnId).map((request) => request.startIndex);
         assert.deepEqual(offsets(), [0, 2]);
         if (captured) {
-          await disclosure.scrollIntoViewIfNeeded();
+          await summary.scrollIntoViewIfNeeded();
           await page.screenshot({ path: join(captured, name + '-reasoning.png') });
           await chat.log.locator('math').first().scrollIntoViewIfNeeded();
           await page.screenshot({ path: join(captured, name + '-math.png') });

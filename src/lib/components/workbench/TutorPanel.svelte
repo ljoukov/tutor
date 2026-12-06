@@ -4,18 +4,19 @@
   import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Terminal from '@lucide/svelte/icons/terminal';
-  import type { Conversation, RunContext } from '#lib/tutor/context.svelte.ts';
+  import type { Conversation, RunContext, Turn } from '#lib/tutor/context.svelte.ts';
   import type { TutorStatus } from '#lib/tutor/protocol.ts';
   import AskDictation from './AskDictation.svelte';
 
   type Availability = TutorStatus['status'] | 'idle' | 'loading' | 'error' | 'paper-active' | 'account-changed';
-  let { active, availability, errorMessage, thread, busy, isExercise, suggestion, run, signInHref, prepareSignIn,
+  let { active, availability, errorMessage, thread, busy, retryDisabled, isExercise, suggestion, run, signInHref, prepareSignIn,
     onSend, onRetry, onReconnect, onDraft, hasEarlier, loadingEarlier, onEarlier }: {
     active: boolean;
     availability: Availability;
     errorMessage: string;
     thread: Conversation;
     busy: boolean;
+    retryDisabled: boolean;
     isExercise: boolean;
     suggestion: string;
     run: RunContext | null;
@@ -39,7 +40,7 @@
   const visibleDraft = $derived(recording ? appendTranscript(thread.draft, voicePreview) : thread.draft);
   const hasHint = $derived(thread.turns.some((turn) => turn.request.action === 'hint' && turn.status === 'answered'));
   let lastAvailability: Availability | undefined;
-  let lastScroll: { thread: Conversation; first?: string; last?: string; status?: string; reply?: string; reasoning?: string; renderer: boolean } | undefined;
+  let lastScroll: { thread: Conversation; first?: string; last?: string; status?: string; notice?: string; reply?: string; reasoning?: string; renderer: boolean } | undefined;
   let following = true;
   let lastScrollTop = 0;
 
@@ -70,7 +71,7 @@
     if (!active || availability !== 'ready' || !area) { lastScroll = undefined; return; }
     const first = thread.turns[0]?.id;
     const newest = thread.turns.at(-1);
-    const current = { thread, first, last: newest?.id, status: newest?.status, reply: newest?.reply,
+    const current = { thread, first, last: newest?.id, status: newest?.status, notice: newest && turnNotice(newest), reply: newest?.reply,
       reasoning: newest?.reasoning?.join('\n\n'), renderer: !!Reply };
     const prior = lastScroll;
     lastScroll = current;
@@ -84,11 +85,20 @@
         if (previousFirst.isConnected && area === transcript) moveTranscript(area, area.scrollTop + previousFirst.getBoundingClientRect().top - top);
       });
     } else {
-      const follow = !sameThread || (following && (prior.last !== current.last || prior.status !== current.status ||
+      const follow = !sameThread || (following && (prior.last !== current.last || prior.status !== current.status || prior.notice !== current.notice ||
         prior.reply !== current.reply || prior.reasoning !== current.reasoning || prior.renderer !== current.renderer));
       if (follow) void tick().then(() => { if (area === transcript && active && following) moveTranscript(area, area.scrollHeight); });
     }
   });
+
+  function turnNotice(turn: Turn) {
+    if (turn.interrupted) return 'Connection interrupted.';
+    if (turn.status === 'failed') return turn.error || 'Reply interrupted.';
+    if (turn.status !== 'pending') return '';
+    if (turn.phase === 'thinking') return 'Thinking…';
+    if (!turn.phase || turn.phase === 'connecting') return 'Connecting…';
+    return '';
+  }
 
   function appendTranscript(draft: string, text: string) {
     if (!text.trim()) return draft;
@@ -143,6 +153,8 @@
         <button class="suggestion" type="button" disabled={busy || recording} onclick={() => send('ask', suggestion)}><CornerDownRight size={14} aria-hidden="true" />{suggestion}</button>
       {/if}
       {#each thread.turns as turn (turn.id)}
+        {@const notice = turnNotice(turn)}
+        {@const interrupted = turn.status === 'failed' || turn.interrupted}
         <div data-turn={turn.id}>
           {#if turn.contextLabel && !isExercise}<small class="turn-context">{turn.contextLabel}</small>{/if}
           {#if turn.caseLabel}
@@ -152,15 +164,17 @@
           {:else if turn.request.action === 'hint'}
             <p class="message student"><span class="sr-only">You: </span>Get a hint</p>
           {/if}
-          {#if turn.status === 'failed'}
-            <div class="error"><p role="status">{turn.error}</p><button type="button" disabled={busy || recording} onclick={() => onRetry(turn.id)}>Retry</button></div>
-          {:else if Reply}
+          {#if Reply}
             <Reply {turn} />
           {:else if turn.reply}
-            <p class="message" aria-busy={turn.status === 'pending'}><span class="sr-only">Reply: </span>{turn.reply}</p>
-          {:else}
-            <p class="notice" role="status">Thinking…</p>
+            <p class="message" aria-busy={turn.status === 'pending' && !turn.interrupted}><span class="sr-only">Reply: </span>{turn.reply}</p>
           {/if}
+          <div class="notice" class:error={interrupted} class:sr-only={!notice}>
+            <p role="status">{notice}</p>
+            {#if interrupted}
+              <button type="button" disabled={retryDisabled || recording || (busy && !turn.interrupted)} onclick={() => onRetry(turn.id)}>Retry</button>
+            {/if}
+          </div>
         </div>
       {/each}
       {#if errorMessage}<div class="error"><p role="status">{errorMessage}</p><button type="button" onclick={onReconnect}>Try again</button></div>{/if}
@@ -197,6 +211,8 @@
   .earlier { display: block; margin: 0 auto .8rem; color: var(--muted); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .notice, .error, .availability { font-size: .88rem; color: var(--muted); }
+  .notice { margin-block-end: .72rem; }
+  .notice p { margin: 0; }
   .error { display: flex; align-items: center; justify-content: flex-start; gap: .5rem; margin-block-end: .72rem; color: var(--editor-error); }
   .availability { padding: .9rem; }
   button, .login { display: inline-flex; gap: .4rem; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: .38rem; min-height: 35px; padding: .4rem .65rem; color: var(--ink); background: var(--panel); font: inherit; font-size: .82rem; cursor: pointer; }

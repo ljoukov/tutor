@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
   import type { Turn } from '#lib/tutor/context.svelte.ts';
 
   let { turn }: { turn: Turn } = $props();
-  const startsOpen = untrack(() => turn.status === 'pending');
+  const pending = $derived(turn.status === 'pending');
+  const receiving = $derived(pending && !turn.interrupted);
   const blocks = $derived(turn.reasoning?.filter((block) => block.trim()) ?? []);
 
   function reasoningMarkdown(block: string) {
@@ -16,23 +16,31 @@
   }
 </script>
 
+{#snippet summaryBlocks()}
+  <div class="reasoning-blocks" aria-busy={receiving}>
+    {#each blocks as block}
+      <ProblemProse text={reasoningMarkdown(block)} mode="reasoning" />
+    {/each}
+  </div>
+{/snippet}
+
 {#if blocks.length}
-  <details class="reasoning" open={startsOpen}>
-    <summary><ChevronRight size={14} aria-hidden="true" />Reasoning</summary>
-    <div class="reasoning-blocks" aria-busy={turn.status === 'pending' && !turn.reply}>
-      {#each blocks as block}
-        <ProblemProse text={reasoningMarkdown(block)} mode="reasoning" />
-      {/each}
+  {#if pending}
+    <div class="reasoning">
+      {@render summaryBlocks()}
     </div>
-  </details>
+  {:else}
+    <details class="reasoning">
+      <summary><ChevronRight size={14} aria-hidden="true" />Reasoning</summary>
+      {@render summaryBlocks()}
+    </details>
+  {/if}
 {/if}
 
 {#if turn.reply}
-  <div class="reply" aria-busy={turn.status === 'pending'}>
+  <div class="reply" aria-busy={receiving}>
     <span class="sr-only">Reply: </span><ProblemProse text={turn.reply} mode="reply" />
   </div>
-{:else if turn.status === 'pending' && !blocks.length}
-  <p class="notice" role="status">Thinking…</p>
 {/if}
 
 <style>
@@ -43,7 +51,6 @@
   details[open] summary :global(svg) { transform: rotate(90deg); }
   .reasoning-blocks { display: grid; gap: .55rem; margin: .14rem 0 .22rem .52rem; padding-inline-start: .7rem; border-inline-start: 1px solid var(--line); --problem-prose-size: .82rem; --problem-prose-block-gap: .28em; }
   .reply { min-inline-size: 0; margin-block-end: .75rem; --problem-prose-size: .91rem; }
-  .notice { margin-block-end: .75rem; color: var(--muted); font-size: .88rem; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (any-pointer: coarse) { summary { min-height: 44px; } }
 </style>
