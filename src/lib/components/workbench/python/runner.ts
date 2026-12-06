@@ -26,7 +26,8 @@ type WorkerResponse =
 	| { type: 'failed' }
 	| { type: 'result'; stdout: string; stderr: string; failed: boolean; durationMs: number };
 
-const startupTimeoutMs = 25_000;
+// A cold worker fetches the interpreter and standard library before it can run.
+const startupTimeoutMs = 120_000;
 const executionTimeoutMs = 2_000;
 
 function normaliseOutput(output: string): string {
@@ -84,7 +85,7 @@ function runCase(
 			name: 'bio-tutor-python',
 		});
 		let ready = false;
-		let timer = setTimeout(startupFailure, startupTimeoutMs);
+		let timer = setTimeout(() => startupFailure('Python took too long to start. Try again.'), startupTimeoutMs);
 
 		function cleanup() {
 			clearTimeout(timer);
@@ -97,9 +98,9 @@ function runCase(
 			resolveResult({ ...result, input: test.input, expected: test.output });
 		}
 
-		function startupFailure() {
+		function startupFailure(message = 'Python could not start. Try again.') {
 			cleanup();
-			rejectResult(new Error('Python could not start. Try again.'));
+			rejectResult(new Error(message));
 		}
 
 		function abort() {
