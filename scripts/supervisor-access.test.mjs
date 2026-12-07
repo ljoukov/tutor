@@ -144,15 +144,21 @@ test('supervisor HTML and page data require the separate verified Google session
         const back = page.getByRole('link', { name: 'Sample student' });
         await heading.waitFor();
         await opened.promise;
-        await page.getByRole('status', {name:'Loading history'}).waitFor();
+        await page.getByText('Loading history', { exact: true }).waitFor();
         await page.evaluate(() => document.fonts.ready);
         const before = await back.boundingBox();
+        const statement = page.getByRole('heading', { name: 'Problem statement' });
+        const statementBefore = await statement.boundingBox();
+        await page.evaluate(() => { window.replayShifts = []; });
         replayGate.resolve();
         const slider = page.getByRole('slider', { name: 'Timeline' });
         await slider.waitFor();
         assert.equal(await slider.inputValue(), '1');
         assert.equal(await page.locator('.selected p').first().textContent(), 'Accepted · 5/5 tests passed');
         assert.equal(await page.getByText('print(42)', {exact:true}).isVisible(), true);
+        assert.deepEqual(await back.boundingBox(), before);
+        assert.deepEqual(await statement.boundingBox(), statementBefore);
+        assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
         await slider.focus();
         await page.keyboard.press('ArrowRight');
         await page.getByText('Can I check the initial score?').waitFor();
@@ -161,8 +167,6 @@ test('supervisor HTML and page data require the separate verified Google session
         await page.getByText('Which round changes the total first?').waitFor();
         await page.keyboard.press('Home');
         await page.getByText('print(4)', {exact:true}).waitFor();
-        assert.deepEqual(await back.boundingBox(), before);
-        assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
       } finally {
         replayGate.resolve();
         queryProto.get = queryGet;

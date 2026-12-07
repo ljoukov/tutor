@@ -60,7 +60,8 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		if (!request) return;
 		if (await activePaperSitting(account)) throw new Error('paper-active');
 
-		const coaching = request.questionId || request.writtenId ? await askCoachingContext(account).catch(() => undefined) : undefined;
+		const problemId = request.questionId ?? request.writtenId;
+		const coaching = problemId ? await askCoachingContext(account, problemId).catch(() => undefined) : undefined;
 		const reply = await coach(request, AbortSignal.timeout(95_000), publish, coaching);
 		if (!reply) throw new Error('empty-reply');
 		if (await activePaperSitting(account)) throw new Error('paper-active');

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentReference } from '@google-cloud/firestore';
+import { adaptiveExercise } from '#lib/curriculum/skills.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import type { RecommendationAttempt, TextGrade } from '#lib/progress/text-completion.js';
 import { sessionAnalysisVersion } from '#lib/progress/session-analysis.js';
@@ -111,11 +112,14 @@ export async function readRecommendationState(account: string) {
 	return { recommendation: visible, pending };
 }
 
-export async function askCoachingContext(account: string) {
+export async function askCoachingContext(account: string, problemId: string) {
 	const { recommendation } = await readSessionAnalysis(account);
 	const analysis = recommendation?.analysis;
 	if (!analysis || Date.now() - Date.parse(analysis.covered.to) > 45 * 86_400_000) return undefined;
-	return { approach: analysis.coaching };
+	const role = adaptiveExercise(problemId)?.role;
+	const related = role === 'check' || role === 'transfer' ? undefined : analysis.findings.find((finding) =>
+		finding.kind === 'next-step' && finding.evidence.some((source) => source.problemId === problemId));
+	return { approach: analysis.coaching, ...(related && { relatedObservation: related.observation }) };
 }
 
 export async function claimDispatch(key: string, revision: string) {

@@ -1,5 +1,5 @@
 export const editSnapshotLimit = 6_000;
-export const submissionSnapshotLimit = 64_000;
+export const submissionSnapshotLimit = 64 * 1024;
 
 export interface WorkSnapshot {
   text: string;
