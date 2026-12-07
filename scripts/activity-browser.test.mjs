@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
-test('signed activity batches retry across refresh without sending editor or chat text', async (t) => {
+test('signed activity batches retry across refresh with practice checkpoints and without copying Ask messages', async (t) => {
   const app = await startAskFixture(t);
   const {page,context,visit,reload} = await app.session('telemetry-fixture');
   page.setDefaultTimeout(45_000);
@@ -28,6 +28,7 @@ test('signed activity batches retry across refresh without sending editor or cha
   assert.equal(edits[0].operations,1);
   assert.equal(edits[0].inserted,'private_example = input()'.length);
   assert.equal(edits[0].deleted,0);
+  assert.deepEqual(edits[0].snapshot, { text: 'private_example = input()' });
   assert.ok(batches[0].slices.some((s)=>s.mode==='editing'));
   await page.getByRole('button',{name:'Ask',exact:true}).click();
   const question = page.getByRole('textbox',{name:'Ask a question'});
@@ -46,6 +47,7 @@ test('signed activity batches retry across refresh without sending editor or cha
   await page.clock.runFor(22_000); await completed;
   const run=batches.flatMap((b)=>b.events).find((e)=>e.kind==='run');
   assert.equal(run.outcome,'syntax-error');
+  assert.equal(run.snapshot.text,'print(private_syntax_example');
   assert.ok(run.cases>0 && run.cases===run.failedCases);
   await visit('/text/foundation-run-trace');
   const answer = page.getByRole('textbox', { name: 'Your answer' });
@@ -60,8 +62,9 @@ test('signed activity batches retry across refresh without sending editor or cha
   assert.equal(changed.operations, 2);
   assert.equal(changed.inserted, 'private_written_example'.length + 3);
   assert.equal(changed.deleted, 6);
+  assert.deepEqual(changed.snapshot, { text: 'private_written_note' });
   assert.ok(answerBatch.slices.some((s) => s.resource === changed.resource && s.mode === 'editing'));
   assert.ok(answerBatch.slices.some((s) => s.resource === changed.resource && s.mode === 'thinking'));
   const serialized=JSON.stringify(batches);
-  assert.doesNotMatch(serialized,/private_example|private_chat_example|private_syntax_example|private_written_|https?:\/\/|clipboard|keydown/i);
+  assert.doesNotMatch(serialized,/private_chat_example|https?:\/\/|clipboard|keydown/i);
 });

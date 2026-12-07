@@ -6,21 +6,24 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import { activeSeconds, duration, moveDay, type StudentIdentity, type StudentReport } from '#lib/supervisor/report.js';
-	import { count, formatDay, offsetDescription, reportUrl } from './format.js';
+	import { count, formatDay, offsetDescription, problemUrl, reportUrl } from './format.js';
+	import LearningReview from './LearningReview.svelte';
+	import type { SupervisorAnalysis } from '#lib/server/supervisor-analysis.js';
 	import DayActivity from './DayActivity.svelte';
 	import ActivityTrend from './ActivityTrend.svelte';
 	import EventTimeline from './EventTimeline.svelte';
 	import ExerciseActivity from './ExerciseActivity.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
-	let { student, date, today, days, report }: {
+	let { student, date, today, days, report, analysis }: {
 		student: StudentIdentity;
 		date: string | null;
 		today: string | null;
 		days: 7 | 28;
 		report: Promise<StudentReport | null>;
+		analysis?: Promise<SupervisorAnalysis | null>;
 	} = $props();
-	const root = $derived('/supervisor/' + encodeURIComponent(student.uid));
+	const root = $derived('/student/' + encodeURIComponent(student.uid));
 	const rosterUrl = $derived('/supervisor' + (date ? '?date=' + date : ''));
 	const metrics = ['Active time', 'Code runs', 'Submissions', 'First solves'];
 	let loaded = $state.raw<{ request: typeof report; value: StudentReport | null }>();
@@ -89,6 +92,10 @@
 		<a class="back" href={rosterUrl}><ArrowLeft size={15} aria-hidden="true"/> Students</a>
 		<h1>{student.name}</h1>
 		{#if student.email}<p>{student.email}</p>{/if}
+		<div class="review-links">
+			{#if analysis}<a class="review-link" href="#learning-review">Learning review</a>{/if}
+			<a class="review-link" href={problemUrl(student.uid, 'general-ask', undefined, date)}>General Ask</a>
+		</div>
 	</header>
 	{@render dayPanel(detail)}
 	{#if detail === undefined}
@@ -110,16 +117,17 @@
 		</div>
 		{#if detail.exercises.length}
 			<div class="block">
-				{#key student.uid + ':' + detail.date}<ExerciseActivity exercises={detail.exercises} tracked={detail.day.trackedDays > 0}/>{/key}
+				{#key student.uid + ':' + detail.date}<ExerciseActivity uid={student.uid} date={detail.date} exercises={detail.exercises} tracked={detail.day.trackedDays > 0}/>{/key}
 			</div>
 		{/if}
 		<div class="block"><ReportTotals report={detail}/></div>
 		<div class="block">
-			{#key student.uid + ':' + detail.date}<EventTimeline events={detail.timeline}/>{/key}
+			{#key student.uid + ':' + detail.date}<EventTimeline uid={student.uid} date={detail.date} events={detail.timeline}/>{/key}
 		</div>
 	{:else}
 		<div class="empty"><p role="alert">Could not load student activity.</p><button class="button" type="button" onclick={() => invalidate('bio:supervisor-report')}>Try again</button></div>
 	{/if}
+	{#if analysis}<div class="block"><LearningReview {analysis} uid={student.uid} {date} /></div>{/if}
 </div>
 
 <style>
@@ -128,6 +136,8 @@
 	.back { display:inline-flex; align-items:center; gap:.35rem; min-height:36px; margin-bottom:.45rem; color:var(--link); font-size:.9rem; font-weight:600; text-decoration:none; }
 	.back:hover, .today:hover { text-decoration:underline; text-underline-offset:.2em; }
 	h1 { max-width:100%; overflow-wrap:anywhere; font-size:clamp(2.2rem,1.78rem + 1.9vw,3.25rem); }
+	.review-links { display:flex; flex-wrap:wrap; gap:.9rem; }
+	.review-link { display:inline-flex; min-height:36px; align-items:center; font-size:.9rem; color:var(--link); }
 	.identity p { overflow-wrap:anywhere; color:var(--muted); font-size:.96rem; line-height:1.5; margin-top:.35rem; }
 	.day { padding:clamp(.9rem,2.6vw,1.8rem); border:1px solid var(--hero-line); border-radius:.65rem; color:var(--hero-ink); background:var(--hero); }
 	.day-head, .date-controls, .date-controls form { display:flex; align-items:center; }

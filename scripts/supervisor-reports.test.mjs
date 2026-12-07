@@ -74,8 +74,8 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',180,2]]);
   const { render } = await server.ssrLoadModule('svelte/server');
   const { default: ExerciseActivity } = await server.ssrLoadModule('/src/lib/supervisor/report/ExerciseActivity.svelte');
-  assert.match(render(ExerciseActivity, { props: { exercises: result.exercises, tracked: true } }).body,
-    /href="https:\/\/bio\.eviworld\.com\/practice\/longest-run" target="_blank"/);
+  assert.match(render(ExerciseActivity, { props: { exercises: result.exercises, tracked: true, uid: student.uid, date } }).body,
+    /href="\/student\/[^/]+\/problem\/longest-run\?date=/);
   assert.equal(result.timeline.find((e) => e.id==='reason').detail,'Checked a reference');
   const answer = result.timeline.find((e) => e.id==='response');
   assert.equal(answer.label,'Edited an answer');

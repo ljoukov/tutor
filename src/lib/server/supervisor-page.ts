@@ -10,3 +10,9 @@ export function supervisorDate(user: Learner | null, url: URL) {
   if (date !== null && !validDate(date)) error(400, 'Choose a valid date');
   return date;
 }
+
+export function replaySelection(url: URL) {
+  const event = url.searchParams.get('event');
+  const page = Number(url.searchParams.get('page'));
+  return { event, page: Number.isSafeInteger(page) && page >= 0 ? page : 0 };
+}

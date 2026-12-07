@@ -26,6 +26,8 @@
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
   import type { PythonRunTiming } from './python/run-timing';
 
+  import { editSnapshotLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
+
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
   let { question, assessment, draftKey, practiceDraftKey, relatedText, onAttempt }: {
@@ -34,7 +36,7 @@
     draftKey: string;
     practiceDraftKey: string;
     relatedText: TextProblemLink[];
-    onAttempt?: (result: AttemptResult) => void;
+    onAttempt?: (result: AttemptResult, code: string) => void;
   } = $props();
   const id = $props.id();
   const ask = getAsk();
@@ -107,7 +109,7 @@
   });
   onDestroy(() => {
     if (progress) {
-      noteStudyEvent(action, { outcome: 'stopped' });
+      noteStudyEvent(action, { outcome: 'stopped', ...(lastRunCode !== null && { snapshot: workSnapshot(lastRunCode, editSnapshotLimit) }) });
       setProblemEvaluating(question.id, false);
     }
     runVersion++;
@@ -184,6 +186,7 @@
   async function finishReset(confirmed: boolean) {
     confirmingReset = false;
     if (confirmed) {
+      if (editorCode) noteStudyEvent('edit', { operations: 1, deleted: editorCode.length, snapshot: workSnapshot('', editSnapshotLimit) });
       setCode('');
       lastRunCode = null; results = []; timing = undefined; error = ''; consoleTab = 'cases';
       await tick();
@@ -194,7 +197,7 @@
     }
   }
   function stop() {
-    noteStudyEvent(action, { outcome: 'stopped' });
+    noteStudyEvent(action, { outcome: 'stopped', ...(lastRunCode !== null && { snapshot: workSnapshot(lastRunCode, editSnapshotLimit) }) });
     runVersion++;
     runner.cancel();
     setProblemEvaluating(question.id, false);
@@ -234,18 +237,24 @@
       });
       if (version !== runVersion) return;
       results = finished;
-      noteStudyEvent(next, { outcome: runOutcome(finished), cases: finished.length, failedCases: finished.filter((item) => item.status !== 'passed').length });
+
       if (next === 'submit') {
         const passedCases = finished.filter((item) => item.status === 'passed').length;
         onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length,
-          ...(assessment && { assessment: { mode: assessment, assistance: submittedAssistance } }) });
+          ...(assessment && { assessment: { mode: assessment, assistance: submittedAssistance } }) }, submittedCode);
         celebrateOnSubmit = paperLock.allowsAssistance;
         submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
       }
+      noteStudyEvent(next, {
+        outcome: runOutcome(finished), cases: finished.length,
+        failedCases: finished.filter((item) => item.status !== 'passed').length,
+        ...(next === 'submit' && submittedAttempt ? { attemptId: submittedAttempt.attemptId }
+          : { snapshot: workSnapshot(submittedCode, editSnapshotLimit) })
+      });
     } catch (cause) {
       if (version === runVersion) {
         error = cause instanceof Error ? cause.message : 'Python could not start. Try again.';
-        noteStudyEvent(next, { outcome: 'runner-error' });
+        noteStudyEvent(next, { outcome: 'runner-error', snapshot: workSnapshot(submittedCode, editSnapshotLimit) });
       }
     } finally {
       if (version === runVersion) {
@@ -295,7 +304,7 @@
           {/if}
         </div>
       </header>
-      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} onPaste={markAssisted} />
+      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} onPaste={markAssisted} captureWork />
     </div>
     <PaneDivider orientation="horizontal" label="Code height" firstPanel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
     <section class="console surface" id={`${id}-results`} aria-label="Test cases and results">

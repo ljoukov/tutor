@@ -3,6 +3,7 @@ import type { DocumentSnapshot } from '@google-cloud/firestore';
 import type { TutorPracticeRequest } from '#lib/tutor/protocol.js';
 import type { AskStoredTurn, AskThreadSummary, AskThreadView } from '#lib/tutor/threads.js';
 import { buildAskHistory } from '#lib/tutor/history.js';
+import { learnerAskScope } from './ask-evidence.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
 // Each scope has a stable empty starting point, even when two devices first open it together.
@@ -31,7 +32,7 @@ export class AskStoreError extends Error {
 }
 
 function scopeRef(account: string, scope: string) {
-	return learnerDocument(getFirestore(), account).collection('askScopes').doc(Buffer.from(scope).toString('base64url'));
+	return learnerAskScope(learnerDocument(getFirestore(), account), scope);
 }
 
 function activeThread(scope: DocumentSnapshot) {
@@ -232,6 +233,7 @@ async function finishTurn(account: string, scope: string, threadId: string, turn
 		}
 		tx.update(turn, {
 			status: reply === undefined ? 'failed' : 'answered', reply: reply ?? '', lease: null, leaseUntil: 0, runId: null,
+			...(reply !== undefined && { answeredAt: Date.now() }),
 			...(reply !== undefined && reasoning?.length && { reasoning })
 		});
 		tx.update(thread, { pendingId: null, pendingUntil: 0, updatedAt: Date.now() });

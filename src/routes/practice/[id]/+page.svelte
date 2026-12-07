@@ -12,7 +12,7 @@
 
 <div class="practice-frame">
   <StudyWorkbench question={data.question} assessment={data.assessment} relatedText={data.relatedText} accountId={page.data.user?.id ?? null}
-    onAttempt={(result) => practice.recordAttempt(data.question.id, result)} />
+    onAttempt={(result, code) => practice.recordAttempt(data.question.id, result, code)} />
 </div>
 
 <style>

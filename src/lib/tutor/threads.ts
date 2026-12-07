@@ -18,6 +18,7 @@ export interface AskStoredTurn {
 	reasoning?: string[];
 	status: 'pending' | 'failed' | 'answered';
 	createdAt: number;
+	answeredAt?: number;
 }
 
 export interface AskThreadView {

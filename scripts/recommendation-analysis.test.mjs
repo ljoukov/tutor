@@ -52,6 +52,23 @@ test('selects only available exercises and sends bounded evidence without accoun
   assert.equal(recommend.source, 'model');
 });
 
+test('grounds the private learning review in saved event links and caps confidence for one day', async () => {
+  const result = await analyzePractice(evidence, async ({ input }) => {
+    const payload = JSON.parse(input);
+    return { value: {
+      picks: [payload.candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace overlapping pairs.',
+      assessment: { summary: 'One day of practice shows early progress.', confidence: 'high',
+        findings: [{ kind: 'strength', observation: 'One earlier submission passed.', evidence: [payload.recentSubmissions[0].evidence] },
+          { kind: 'progress', observation: 'An unsupported observation.', evidence: ['invented'] }],
+        objective: 'Isolate how pairs share a middle element.', successCheck: 'Predict the pairs for a four-element row.',
+        coaching: 'trace' }
+    } };
+  });
+  assert.equal(result.analysis.confidence, 'low');
+  assert.deepEqual(result.analysis.findings.map(({ evidence }) => evidence[0].event), ['saved-' + completed.attemptId]);
+  assert.equal(result.analysis.covered.coding, 2);
+});
+
 test('rejects unknown, duplicate or completed picks and preserves the course fallback on retry', async () => {
   for (const picks of [['no-such-exercise'], ['longest-run'], ['look-and-say', 'look-and-say'], []]) {
     const result = await analyzePractice(evidence, async () => ({value:{picks,focus:'Indexing',rationale:'Check the boundary.'}}));

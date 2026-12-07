@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { DocumentReference } from '@google-cloud/firestore';
 import type { Learner } from '#lib/auth/types.js';
 import { activityKinds, activityModes, activityOutcomes, type ActivityBatch, type ActivityEvent, type ActivityMode } from '#lib/activity/types.js';
+import { editSnapshotLimit } from '#lib/activity/work-snapshot.js';
 import { findQuestion, papers } from '#lib/curriculum/index.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
@@ -38,7 +39,7 @@ const common = { id: z.uuid(), localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/
 const sliceSchema = z.strictObject({ ...common, from: timestamp, to: timestamp, mode: z.enum(activityModes), evaluating:z.literal(true).optional() });
 const delta = z.int().nonnegative().max(1_000_000).optional();
 const cases = z.int().nonnegative().max(500).optional();
-const eventSchema = z.strictObject({ ...common, at: timestamp, kind: z.enum(activityKinds), outcome: z.enum(activityOutcomes).optional(), inserted: delta, deleted: delta, operations: delta, cases, failedCases: cases });
+const eventSchema = z.strictObject({ ...common, at: timestamp, kind: z.enum(activityKinds), outcome: z.enum(activityOutcomes).optional(), inserted: delta, deleted: delta, operations: delta, cases, failedCases: cases, attemptId: z.uuid().optional(), snapshot: z.strictObject({ text: z.string().max(editSnapshotLimit), truncated: z.literal(true).optional() }).optional() });
 const batchSchema = z.strictObject({ slices: z.array(sliceSchema).max(maxBatch), events: z.array(eventSchema).max(maxBatch) });
 const runOutcomes = new Set(['passed', 'wrong-answer', 'syntax-error', 'runtime-error', 'timeout', 'stopped', 'runner-error']);
 const reasonOutcomes = new Set(['thinking', 'reference', 'break', 'other', 'distracted', 'paper']);
@@ -61,6 +62,12 @@ export function parseActivityBatch(body: unknown, now = Date.now()): ActivityBat
 	for (const event of events) {
 		if (event.at > latest || dayAt(event.at, event.offsetMinutes) !== event.localDate) return null;
 		if (event.kind !== 'edit' && event.kind !== 'answerEdit' && (event.inserted !== undefined || event.deleted !== undefined || event.operations !== undefined)) return null;
+		if (event.attemptId && (event.kind !== 'submit' || !exerciseFor(event.resource))) return null;
+		if (event.snapshot) {
+			const written = event.kind === 'answerEdit' && event.resource?.startsWith('written:');
+			const coding = (event.kind === 'edit' || event.kind === 'run' || event.kind === 'submit') && exerciseFor(event.resource);
+			if (!written && !coding) return null;
+		}
 		if (event.cases !== undefined || event.failedCases !== undefined) {
 			if (event.kind !== 'run' && event.kind !== 'submit') return null;
 			if (event.cases === undefined || event.failedCases === undefined || event.failedCases > event.cases) return null;

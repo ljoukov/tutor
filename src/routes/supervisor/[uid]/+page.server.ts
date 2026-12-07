@@ -1,13 +1,8 @@
-import { error } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
 import { supervisorDate } from '#lib/server/supervisor-page.js';
-import { supervisorReport } from '#lib/server/supervisor-reports.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url, params, depends }) => {
-  const date = supervisorDate(locals.user, url);
-  const days: 7 | 28 = url.searchParams.get('days') === '28' ? 28 : 7;
-  depends('bio:supervisor-report');
-  const detail = await supervisorReport(params.uid, date, days);
-  if (!detail) error(404, 'Student not found');
-  return { student: detail.student, today: detail.today, date, days, report: detail.report.catch(() => null) };
+export const load: PageServerLoad = ({ locals, params, url }) => {
+  supervisorDate(locals.user, url);
+  redirect(308, '/student/' + encodeURIComponent(params.uid) + url.search);
 };

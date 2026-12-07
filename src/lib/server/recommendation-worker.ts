@@ -1,3 +1,4 @@
+import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import { recommendationScope, type RecommendationEvidence } from '#lib/progress/recommendation.js';
@@ -16,17 +17,26 @@ export async function processRecommendationJob(key: string, revision: string, an
 	const trace = revision.slice(0, 8);
 	try {
 		const learner = learnerDocument(getFirestore(), state.account);
-		const [progress, recent, recentText, conversations, current, activity] = await Promise.all([
+		const [progress, recent, recentText, conversations, current, activity, legacyText] = await Promise.all([
 			readProgress(state.account),
-			learner.collection('attempts').orderBy('recordedAt', 'desc').limit(20).get(),
-			learner.collection('textCompletions').orderBy('recordedAt', 'desc').limit(6).get(),
+			learner.collection('attempts').orderBy('recordedAt', 'desc').limit(43).get(),
+			learner.collection('textAttempts').orderBy('recordedAt', 'desc').limit(16).get(),
 			recentAskEvidence(state.account, recommendationScope(state.attempt)),
 			recommendationDocument(getFirestore(), key).get(),
-			recommendationActivity(state.account, state.attempt.utcOffsetMinutes)
+			recommendationActivity(state.account, state.attempt.utcOffsetMinutes),
+			learner.collection('textCompletions').orderBy('recordedAt', 'desc').limit(16).get()
 		]);
+		const ids = new Set(recent.docs.slice(0, 16).map((doc) => doc.id));
+		if (!('kind' in state.attempt)) ids.add(state.attempt.attemptId);
+		const snapshots = ids.size ? await learner.firestore.getAll(...[...ids].map((id) => learner.collection('submissionCode').doc(id))) : [];
+		const texts = new Map([...recentText.docs, ...legacyText.docs].map((doc) => {
+			const completion = doc.data() as TextCompletion;
+			return [completion.attemptId, completion] as const;
+		}));
 		const evidence: RecommendationEvidence = {
 			attempt: state.attempt, progress, recentAttempts: recent.docs.map((d) => d.data() as PracticeAttempt),
-			recentText: recentText.docs.map((doc) => doc.data() as TextCompletion),
+			recentText: [...texts.values()].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 16),
+			submittedCode: new Map(snapshots.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data() as WorkSnapshot])),
 			conversations, activity, previous: current.get('recommendation')
 		};
 		let result;

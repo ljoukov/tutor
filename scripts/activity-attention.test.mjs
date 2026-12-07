@@ -6,7 +6,7 @@ import { actionSignal, noteAnswerEdit, runOutcome } from '../src/lib/activity/ev
 const start = 1_800_000_000_000;
 const state = { focused:true, leader:true, paused:false, lastAction:start, lastEdit:start, surface:'editor' };
 
-test('editing an answer reports only inserted and removed character counts', (t) => {
+test('editing an answer records text and inserted and removed character counts', (t) => {
   const target = new EventTarget();
   const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
   Object.defineProperty(globalThis, 'window', { configurable: true, value: target });
@@ -15,7 +15,7 @@ test('editing an answer reports only inserted and removed character counts', (t)
   target.addEventListener(actionSignal, (event) => received.push(event.detail));
   noteAnswerEdit('12 leaves', '30 leaves');
   noteAnswerEdit('30 leaves', '30 leaves');
-  assert.deepEqual(received, [{ kind: 'answerEdit', operations: 1, inserted: 2, deleted: 2 }]);
+  assert.deepEqual(received, [{ kind: 'answerEdit', operations: 1, inserted: 2, deleted: 2, snapshot: { text: '30 leaves' } }]);
 });
 
 test('editor input, quiet focus and idle time are mutually exclusive', () => {

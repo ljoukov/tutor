@@ -9,7 +9,7 @@
     assessment?: AssessmentMode | null;
     relatedText: TextProblemLink[];
     accountId?: string | null;
-    onAttempt?: (result: AttemptResult) => void;
+    onAttempt?: (result: AttemptResult, code: string) => void;
   } = $props();
   const practiceDraftKey = $derived(accountId === null
     ? `bio-tutor:python-draft:${question.id}`

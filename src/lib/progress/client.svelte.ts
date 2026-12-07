@@ -1,3 +1,4 @@
+import { submissionSnapshotLimit, workSnapshot, type WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { createRecommendations } from './recommendations.svelte.ts';
 import { resolve } from '$app/paths';
 import { calculateActivity, localDay, solveCelebration, type SolveCelebration } from './activity';
@@ -30,14 +31,16 @@ function store(key: string, value: unknown) {
 	}
 }
 
-function browserQueue(prefix: string): PracticeAttempt[] {
+type QueuedAttempt = PracticeAttempt & { sourceCode?: WorkSnapshot };
+
+function browserQueue(prefix: string): QueuedAttempt[] {
 	try {
-		const queued: PracticeAttempt[] = [];
+		const queued: QueuedAttempt[] = [];
 		for (let index = 0; index < localStorage.length; index++) {
 			const key = localStorage.key(index);
 			if (!key?.startsWith(prefix)) continue;
 			try {
-				const attempt = JSON.parse(localStorage.getItem(key) ?? 'null') as PracticeAttempt | null;
+				const attempt = JSON.parse(localStorage.getItem(key) ?? 'null') as QueuedAttempt | null;
 				if (attempt?.attemptId && attempt.questionId) queued.push(attempt);
 			} catch {
 				// Ignore only the damaged entry.
@@ -56,7 +59,7 @@ function creditDates(value: unknown): string[] {
 export function createProgress() {
 	let remote = $state.raw<ProgressMap>({});
 	let streakCredits = $state.raw<string[]>([]);
-	let pending = $state.raw<PracticeAttempt[]>([]);
+	let pending = $state.raw<QueuedAttempt[]>([]);
 	let syncStatus = $state<SyncStatus>('local');
 	let progressReady = $state(false);
 	let hasProgressSnapshot = $state(false);
@@ -90,7 +93,7 @@ export function createProgress() {
 		hasProgressSnapshot = true;
 	}
 
-	function mergeQueue(queued: PracticeAttempt[]) {
+	function mergeQueue(queued: QueuedAttempt[]) {
 		const known = new Set(pending.map((attempt) => attempt.attemptId));
 		const incoming = queued.filter((attempt) => !known.has(attempt.attemptId));
 		if (incoming.length) pending = [...pending, ...incoming];
@@ -268,7 +271,7 @@ export function createProgress() {
 		};
 	}
 
-	function recordAttempt(questionId: string, result: AttemptResult) {
+	function recordAttempt(questionId: string, result: AttemptResult, code?: string) {
 		now = new Date();
 		mergeQueue(browserQueue(scope.queuePrefix));
 		const firstSolve = syncStatus !== 'locked' && result.passed && !progress[questionId]?.solved;
@@ -277,8 +280,9 @@ export function createProgress() {
 			utcOffsetMinutes: -now.getTimezoneOffset()
 		};
 		lastSubmission = attempt;
-		pending = [...pending, attempt];
-		store(`${scope.queuePrefix}${attempt.attemptId}`, attempt);
+		const queued = code === undefined ? attempt : { ...attempt, sourceCode: workSnapshot(code, submissionSnapshotLimit) };
+		pending = [...pending, queued];
+		store(`${scope.queuePrefix}${attempt.attemptId}`, queued);
 		const reward = firstSolve ? solveCelebration(attempt.attemptId, questionId, activity) : null;
 		celebration = reward;
 		void sync();

@@ -28,9 +28,18 @@ export function offsetDescription(offset: number | null) {
 	return offset === null ? 'Device time zone unavailable' : 'Device time · ' + zoneLabel(offset);
 }
 
+export function problemUrl(uid: string, id: string, event?: string, date?: string | null, page?: number) {
+  const query = new URLSearchParams();
+  if (event) query.set('event', event);
+  if (date) query.set('date', date);
+  if (page) query.set('page', String(page));
+  const path = id === 'general-ask' ? '/ask' : '/problem/' + encodeURIComponent(id);
+  return '/student/' + encodeURIComponent(uid) + path + (query.size ? '?' + query : '');
+}
+
 export function reportUrl(uid: string, date: string | null, days: number) {
 	const query = new URLSearchParams();
 	if (date) query.set('date', date);
 	if (days !== 7) query.set('days', String(days));
-	return '/supervisor/' + encodeURIComponent(uid) + (query.size ? '?' + query.toString() : '');
+	return '/student/' + encodeURIComponent(uid) + (query.size ? '?' + query.toString() : '');
 }

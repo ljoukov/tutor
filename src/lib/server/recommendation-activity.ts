@@ -25,7 +25,7 @@ export async function recommendationActivity(account: string, offsetMinutes = 0,
 	const db = getFirestore();
 	const days = learnerDocument(db, account).collection('activityDays');
 	const local = now + offsetMinutes * 60_000;
-	const dates = [0, 1, 2].map((age) => new Date(local - age * dayMs).toISOString().slice(0, 10));
+	const dates = Array.from({ length: 28 }, (_, age) => age).map((age) => new Date(local - age * dayMs).toISOString().slice(0, 10));
 	const records = await db.getAll(...dates.map((date) => days.doc(date)));
 	const activity = new Map<string, ActivitySummary>();
 	for (const record of records) {

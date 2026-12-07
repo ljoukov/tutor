@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { basicSetup } from 'codemirror';
+  import { editSnapshotLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
   import { noteStudyEvent } from '#lib/activity/events.js';
   import { EditorView, keymap } from '@codemirror/view';
   import { EditorState } from '@codemirror/state';
@@ -9,9 +10,9 @@
   import { python } from '@codemirror/lang-python';
   import { tags } from '@lezer/highlight';
 
-  let { code, shortcutsId, onChange, onShortcut, onPaste }: {
+  let { code, shortcutsId, onChange, onShortcut, onPaste, captureWork = false }: {
     code: string; shortcutsId: string; onChange: (code: string) => void;
-    onShortcut: (event: KeyboardEvent) => void; onPaste?: () => void;
+    onShortcut: (event: KeyboardEvent) => void; onPaste?: () => void; captureWork?: boolean;
   } = $props();
   let mount: HTMLDivElement;
   let view = $state.raw<EditorView>();
@@ -77,7 +78,7 @@
               inserted += newEnd - newStart;
               deleted += oldEnd - oldStart;
             });
-            noteStudyEvent('edit', { operations: 1, inserted, deleted });
+            noteStudyEvent('edit', { operations: 1, inserted, deleted, ...(captureWork && { snapshot: workSnapshot(next, editSnapshotLimit) }) });
             onChange(next);
           }
         })

@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentReference } from '@google-cloud/firestore';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import type { RecommendationAttempt, TextGrade } from '#lib/progress/text-completion.js';
+import { sessionAnalysisVersion } from '#lib/progress/session-analysis.js';
 import type { PracticeRecommendation } from '#lib/progress/recommendation.js';
-import { getFirestore } from './firestore.js';
+import { getFirestore, learnerDocument } from './firestore.js';
 
 export interface SavedRecommendation extends PracticeRecommendation {
 	questionId: string | null;
@@ -16,6 +17,7 @@ export interface SavedRecommendation extends PracticeRecommendation {
 }
 
 export interface RecommendationState {
+	analysisVersion?: number;
 	revision: string;
 	latest: RecommendationAttempt;
 	pending: boolean;
@@ -57,27 +59,63 @@ export async function enqueuePracticeAnalysis(
 		.orderBy('recordedAt', 'desc').limit(1))).docs[0]?.data() as PracticeAttempt | undefined;
 	const newer = !latest || submitted.recordedAt > latest.recordedAt ||
 		(submitted.recordedAt === latest.recordedAt && submitted.attemptId >= latest.attemptId);
-	const createJob = (item: RecommendationAttempt) => tx.create(analysisJobDocument(db, key, item.attemptId), {
-		account, key, revision: item.attemptId, attempt: item, pending: true,
-		recoverAfter: 0, workLease: null, workUntil: 0, dispatchLease: null, failures: 0
-	});
+	const createJob = (item: RecommendationAttempt) => createAnalysisJob(tx, db, key, account, item.attemptId, item);
 	createJob(submitted);
 	if (newer || !header) {
 		const anchor = newer ? submitted : latest!;
-		tx.set(current, { revision: anchor.attemptId, latest: anchor, pending: true }, { mergeFields: ['revision', 'latest', 'pending'] });
+		tx.set(current, { revision: anchor.attemptId, latest: anchor, pending: true, analysisVersion: sessionAnalysisVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion'] });
 		// Upgrade old coding accounts when the first newly received item is older offline work.
 		if (!newer) createJob(anchor);
 	}
 }
 
-export async function readRecommendationState(account: string) {
+function createAnalysisJob(tx: Transaction, db: Firestore, key: string, account: string, revision: string, attempt: RecommendationAttempt) {
+	tx.create(analysisJobDocument(db, key, revision), {
+		account, key, revision, attempt, pending: true,
+		recoverAfter: 0, workLease: null, workUntil: 0, dispatchLease: null, failures: 0
+	});
+}
+
+/** Seed one analysis with the current prompt for accounts that already have saved work. */
+export async function refreshSessionAnalysis(account: string) {
+	const db = getFirestore();
 	const key = recommendationJobKey(account);
-	const state = (await recommendationDocument(getFirestore(), key).get()).data() as RecommendationState | undefined;
-	const recommendation = state?.recommendation;
-	return {
-		recommendation: recommendation?.questionId ? recommendation : null,
-		pending: state?.pending ?? false
-	};
+	const ref = recommendationDocument(db, key);
+	const existing = (await ref.get()).data() as RecommendationState | undefined;
+	if (existing?.analysisVersion === sessionAnalysisVersion) return null;
+	const learner = learnerDocument(db, account);
+	return db.runTransaction(async (tx) => {
+		const state = (await tx.get(ref)).data() as RecommendationState | undefined;
+		if (state?.analysisVersion === sessionAnalysisVersion) return null;
+		const candidates = state?.latest ? [state.latest] : (await Promise.all(['attempts', 'textCompletions'].map((name) =>
+			tx.get(learner.collection(name).orderBy('recordedAt', 'desc').limit(1))))).flatMap(({ docs }) =>
+				docs.map((doc) => doc.data() as RecommendationAttempt));
+		const latest = candidates.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt) || b.attemptId.localeCompare(a.attemptId))[0];
+		if (!latest) return null;
+		const revision = 'analysis-' + sessionAnalysisVersion + '-' + latest.attemptId;
+		createAnalysisJob(tx, db, key, account, revision, latest);
+		tx.set(ref, { revision, latest, pending: true, analysisVersion: sessionAnalysisVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion'] });
+		return revision;
+	});
+}
+
+export async function readSessionAnalysis(account: string) {
+	const state = (await recommendationDocument(getFirestore(), recommendationJobKey(account)).get()).data() as RecommendationState | undefined;
+	return { recommendation: state?.recommendation ?? null, pending: state?.pending ?? false };
+}
+
+export async function readRecommendationState(account: string) {
+	const { recommendation, pending } = await readSessionAnalysis(account);
+	if (!recommendation?.questionId) return { recommendation: null, pending };
+	const { analysis: _analysis, ...visible } = recommendation;
+	return { recommendation: visible, pending };
+}
+
+export async function askCoachingContext(account: string) {
+	const { recommendation } = await readSessionAnalysis(account);
+	const analysis = recommendation?.analysis;
+	if (!analysis || Date.now() - Date.parse(analysis.covered.to) > 45 * 86_400_000) return undefined;
+	return { approach: analysis.coaching };
 }
 
 export async function claimDispatch(key: string, revision: string) {

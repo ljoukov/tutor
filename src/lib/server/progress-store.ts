@@ -1,3 +1,4 @@
+import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
 import { validStreakCreditDay } from '#lib/progress/activity.js';
 import { getFirestore, learnerDocument } from './firestore.js';
@@ -48,7 +49,7 @@ export async function readProgress(learnerId: string): Promise<ProgressMap> {
 	return { ...progress, ...recovered };
 }
 
-export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promise<QuestionProgress> {
+export function writeAttempt(learnerId: string, attempt: PracticeAttempt, sourceCode?: WorkSnapshot): Promise<QuestionProgress> {
 	const db = getFirestore();
 	const learner = learnerDocument(db, learnerId);
 	const summary = learner.collection('questions').doc(attempt.questionId);
@@ -75,6 +76,7 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt): Promi
 		if (saved.exists) return previous!;
 		const next = addAttempt(previous, submitted);
 		transaction.create(event, submitted);
+		if (sourceCode) transaction.create(learner.collection('submissionCode').doc(attempt.attemptId), sourceCode);
 		transaction.set(summary, next);
 		return next;
 	});

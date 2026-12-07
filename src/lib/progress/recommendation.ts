@@ -1,3 +1,5 @@
+import type { WorkSnapshot } from '../activity/work-snapshot';
+import type { SessionAnalysis } from './session-analysis';
 import type { PracticeAttempt, ProgressMap } from './model';
 import type { RecommendationAttempt, TextCompletion } from './text-completion';
 
@@ -10,12 +12,15 @@ export interface PracticeRecommendation {
   focus: string;
   rationale: string;
   source: 'model' | 'fallback';
+  analysis?: SessionAnalysis;
 }
 
 export interface RecommendationConversation {
   scope: string;
   turns: {
     question: string;
+    turnId?: string;
+    createdAt?: number;
     reply: string;
     code?: string;
     runOutput?: string;
@@ -28,6 +33,7 @@ export interface RecommendationEvidence {
   attempt: RecommendationAttempt;
   progress: ProgressMap;
   recentAttempts: PracticeAttempt[];
+  submittedCode?: ReadonlyMap<string, WorkSnapshot>;
   recentText?: TextCompletion[];
   conversations: RecommendationConversation[];
   activity?: { questionId: string; runs: Record<string, number>; submissions: Record<string, number>; activeSeconds: number }[];

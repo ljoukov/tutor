@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { duration, type ExerciseActivity } from '#lib/supervisor/report.js';
-	import { count } from './format.js';
+	import { count, problemUrl } from './format.js';
 
-	let { exercises, tracked }: { exercises: ExerciseActivity[]; tracked: boolean } = $props();
+	let { exercises, tracked, uid, date }: { exercises: ExerciseActivity[]; tracked: boolean; uid: string; date: string } = $props();
 	let expanded = $state(false);
 	const visible = $derived(expanded ? exercises : exercises.slice(0, 5));
 	const mostFailures = $derived(exercises.reduce<ExerciseActivity | null>(
@@ -23,8 +23,7 @@
 		<tbody>
 			{#each visible as row (row.id)}
 				<tr>
-					<th scope="row"><a href={'https://bio.eviworld.com/practice/' + encodeURIComponent(row.id)} target="_blank" rel="noopener noreferrer"
-						aria-label={`${row.title} (opens in a new tab)`}>{row.title}</a></th>
+					<th scope="row"><a href={problemUrl(uid, row.id, undefined, date)}>{row.title}</a></th>
 					<td><span aria-hidden="true">Active time</span>{tracked ? duration(row.seconds) : '—'}</td>
 					<td><span aria-hidden="true">Runs</span>{tracked ? count(row.runs) : '—'}</td>
 					<td><span aria-hidden="true">Tests failed / run</span>{tracked ? count(row.failedCases) + ' / ' + count(row.cases) : '—'}</td>

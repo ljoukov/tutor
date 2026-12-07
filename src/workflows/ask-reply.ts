@@ -3,6 +3,7 @@ import {
 	attachAskRun, completeAskTurn, failAskTurn, readAskClaim
 } from '../lib/server/ask-store.js';
 import { activePaperSitting } from '../lib/server/paper-sittings.js';
+import { askCoachingContext } from '../lib/server/recommendation-store.js';
 import { coach } from '../lib/server/tutor.js';
 import type { AskStreamEvent } from '../lib/tutor/protocol.js';
 
@@ -59,7 +60,8 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		if (!request) return;
 		if (await activePaperSitting(account)) throw new Error('paper-active');
 
-		const reply = await coach(request, AbortSignal.timeout(95_000), publish);
+		const coaching = request.questionId || request.writtenId ? await askCoachingContext(account).catch(() => undefined) : undefined;
+		const reply = await coach(request, AbortSignal.timeout(95_000), publish, coaching);
 		if (!reply) throw new Error('empty-reply');
 		if (await activePaperSitting(account)) throw new Error('paper-active');
 		await flush();

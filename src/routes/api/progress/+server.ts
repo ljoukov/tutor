@@ -1,4 +1,7 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
+import { z } from 'zod';
+import { submissionSnapshotLimit } from '#lib/activity/work-snapshot.js';
+import { readJson } from '#lib/server/json-body.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { adaptiveExercise } from '#lib/curriculum/skills.js';
 import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.js';
@@ -8,6 +11,7 @@ import { dispatchRecommendation } from '#lib/server/recommendation-dispatch.js';
 import type { RequestHandler } from './$types';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const snapshotSchema = z.strictObject({ text: z.string().max(submissionSnapshotLimit), truncated: z.literal(true).optional() });
 const noStore = { 'cache-control': 'private, no-store' };
 
 function identifyLearner({ locals, request }: RequestEvent): string | Response {
@@ -71,19 +75,16 @@ export const POST: RequestHandler = async (event) => {
 	if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
 		return json({ error: 'content_type' }, { status: 415, headers: noStore });
 	}
-	if (Number(request.headers.get('content-length')) > 2_048) {
+	const maxBytes = submissionSnapshotLimit * 6 + 2048;
+	if (Number(request.headers.get('content-length')) > maxBytes) {
 		return json({ error: 'invalid_attempt' }, { status: 413, headers: noStore });
 	}
-	let attempt: PracticeAttempt | undefined;
+	const body = await readJson(request, maxBytes) as { sourceCode?: unknown } | null;
+	const attempt = validAttempt(body);
+	const code = snapshotSchema.optional().safeParse(body?.sourceCode);
+	if (!attempt || !code.success) return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
 	try {
-		const body = await request.text();
-		if (body.length <= 2_048) attempt = validAttempt(JSON.parse(body));
-	} catch {
-		return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
-	}
-	if (!attempt) return json({ error: 'invalid_attempt' }, { status: 400, headers: noStore });
-	try {
-		const progress = await writeAttempt(learner, attempt);
+		const progress = await writeAttempt(learner, attempt, code.data);
 		try {
 			await dispatchRecommendation(recommendationJobKey(learner), attempt.attemptId);
 		} catch {

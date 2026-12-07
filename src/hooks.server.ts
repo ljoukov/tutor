@@ -16,7 +16,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.authConfigured = Boolean(settings);
 		event.locals.user = settings ? getLearner(event.cookies, event.url, settings.secret) : null;
 	}
-	const supervisorRoute = route === '/supervisor' || route.startsWith('/supervisor/');
+	const supervisorRoute = route === '/supervisor' || route.startsWith('/supervisor/') || route.startsWith('/student/');
 	const authRoute = ['/auth/start', '/auth/continue', '/auth/logout'].includes(route);
 	if (!supervisorMode && supervisorRoute) return authError('Page not found.', 404);
 	if (supervisorMode) {

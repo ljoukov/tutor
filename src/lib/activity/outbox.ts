@@ -20,7 +20,15 @@ export function createActivityOutbox(account: string) {
 		let si = 0, ei = 0;
 		while (si < batch.slices.length || ei < batch.events.length) {
 			const slices = batch.slices.slice(si, si + 65);
-			const events = batch.events.slice(ei, ei + 65 - slices.length);
+			const events: ActivityBatch['events'] = [];
+			let size = 32 + slices.reduce((bytes, slice) => bytes + new TextEncoder().encode(JSON.stringify(slice)).length + 1, 0);
+			while (ei + events.length < batch.events.length && slices.length + events.length < 65) {
+				const event = batch.events[ei + events.length];
+				const bytes = new TextEncoder().encode(JSON.stringify(event)).length + 1;
+				if (size + bytes > 48 * 1024 && (slices.length || events.length)) break;
+				events.push(event);
+				size += bytes;
+			}
 			si += slices.length; ei += events.length;
 			// An immutable batch can be retried by another tab after a crash. The service deduplicates each record.
 			const key = prefix + Date.now() + ':' + crypto.randomUUID();

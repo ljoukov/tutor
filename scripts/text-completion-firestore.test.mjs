@@ -109,7 +109,9 @@ test('private text grading deduplicates model calls, stores feedback with the an
   await progress.writeAttempt(account,coding);
   assert.equal(await worker.processRecommendationJob(key,coding.attemptId, async evidence => {
     assert.deepEqual(evidence.attempt,coding);
-    assert.deepEqual(evidence.recentText,[revisited]);
+    assert.deepEqual(evidence.recentText[0],revisited);
+    assert.deepEqual(new Set(evidence.recentText.map(({ attemptId }) => attemptId)),
+      new Set([revisited.attemptId, changed.attemptId, saved.attemptId, offline.attemptId]));
     return recommendation;
   }), 'completed');
   const codingRecommendation = (await store.readRecommendationState(account)).recommendation;

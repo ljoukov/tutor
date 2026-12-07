@@ -1,6 +1,7 @@
+import { editSnapshotLimit, workSnapshot } from './work-snapshot.ts';
 import type { ActivityEvent, ActivityKind, ActivityOutcome } from './types';
 
-export type ActionDetail = Pick<ActivityEvent, 'outcome' | 'operations' | 'inserted' | 'deleted' | 'cases' | 'failedCases'>;
+export type ActionDetail = Pick<ActivityEvent, 'outcome' | 'operations' | 'inserted' | 'deleted' | 'cases' | 'failedCases' | 'snapshot' | 'attemptId'>;
 export const actionSignal = 'bio:practice-activity';
 export const evaluationSignal = 'bio:problem-evaluation';
 
@@ -18,14 +19,14 @@ export function noteAnswerEdit(before: string, after: string) {
 	let prefix = 0, suffix = 0;
 	while (prefix < limit && before[prefix] === after[prefix]) prefix++;
 	while (suffix < limit - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
-	noteStudyEvent('answerEdit', { operations: 1, inserted: after.length - prefix - suffix, deleted: before.length - prefix - suffix });
+	noteStudyEvent('answerEdit', { operations: 1, inserted: after.length - prefix - suffix, deleted: before.length - prefix - suffix, snapshot: workSnapshot(after, editSnapshotLimit) });
 }
 
 export function setPracticeBreak(paused: boolean) {
 	noteStudyEvent(paused ? 'breakStart' : 'breakEnd');
 }
 
-// Convert runner diagnostics locally. The code, error text and inputs never enter an activity batch.
+// Runner diagnostics are recorded as outcomes without error text or test inputs.
 export function runOutcome(cases: readonly {status: string; stderr: string}[], checkExpected = true): ActivityOutcome {
 	const failed = cases.find((item) => item.status === 'timeout') ?? cases.find((item) => item.status === 'error') ??
 		(checkExpected ? cases.find((item) => item.status === 'wrong-answer') : undefined);

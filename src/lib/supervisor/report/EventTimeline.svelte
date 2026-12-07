@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { localTime } from './format.js';
+	import { localTime, problemUrl } from './format.js';
 	import { zoneLabel, type TimelineEvent } from '#lib/supervisor/report.js';
 
-	let { events }: { events: TimelineEvent[] } = $props();
+	let { events, uid, date }: { events: TimelineEvent[]; uid: string; date: string } = $props();
 	const focusEvents = new Set(['Left BIO','Returned to BIO','Started a break','Ended a break','Reason for leaving']);
 	let filter = $state('all');
 	let limit = $state(12);
@@ -26,7 +26,9 @@
 					<time datetime={new Date(event.at).toISOString()} title={zoneLabel(event.offset)}>{localTime(event.at, event.offset)}</time>
 					<span class="event">
 						<strong>{event.label}</strong>
-						{#if event.subject}<span>{event.subject}</span>{/if}
+						{#if event.subject && event.problemId}
+							<a href={problemUrl(uid, event.problemId, event.id, date)}>{event.subject}</a>
+						{:else if event.subject}<span>{event.subject}</span>{/if}
 					</span>
 					{#if event.detail}<span class="detail">{event.detail}</span>{/if}
 				</li>

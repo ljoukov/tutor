@@ -8,7 +8,7 @@
   import type { PageProps } from './$types';
   let { data }: PageProps = $props();
   const label = $derived(data.date ? new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeZone:'UTC'}).format(new Date(data.date+'T12:00:00Z')) : 'Today');
-  function detail(uid: string) { return '/supervisor/'+encodeURIComponent(uid)+(data.date ? '?date='+data.date : ''); }
+  function detail(uid: string) { return '/student/'+encodeURIComponent(uid)+(data.date ? '?date='+data.date : ''); }
   function summarize(students: RosterStudent[]) {
     let active = 0, submissions = 0, solves = 0, tracked = false;
     for (const student of students) {

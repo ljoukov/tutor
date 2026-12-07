@@ -120,7 +120,7 @@ export function startActivity(account: string | null, getResource: () => string)
 	}
 	function action(event: Event) {
 		if (!(event instanceof CustomEvent) || !event.detail) return;
-		const { kind, outcome, cases, failedCases, inserted=0, deleted=0, operations=1 } = event.detail;
+		const { kind, outcome, cases, failedCases, snapshot, attemptId, inserted=0, deleted=0, operations=1 } = event.detail;
 		if (!activityKinds.includes(kind)) return;
 		const at = Date.now();
 		measure(at);
@@ -141,11 +141,15 @@ export function startActivity(account: string | null, getResource: () => string)
 				if (edit) pending.events.push(edit);
 				edit = {id:crypto.randomUUID(), at,...localStamp(at),resource,kind,operations:0,inserted:0,deleted:0};
 			}
+			edit.at = at;
+			if (snapshot && !resource.startsWith('paper-')) edit.snapshot = snapshot;
 			edit.operations! += operations;
 			edit.inserted! += inserted;
 			edit.deleted! += deleted;
 		} else {
-			add(kind,at, { outcome, cases, failedCases });
+			if (edit) { pending.events.push(edit); edit = undefined; }
+			add(kind, at, { outcome, cases, failedCases, attemptId, snapshot });
+			if (kind === 'submit') { seal(at); void outbox?.drain(); }
 			if (kind === 'askOpen' || kind === 'askTurn') {
 				state.surface = 'ask';
 				state.lastAction = at;

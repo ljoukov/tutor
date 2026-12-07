@@ -42,9 +42,10 @@ test('each saved submission gets one analysis and only the newest recorded attem
 	await Promise.all([
 		days.doc(day(0)).set({ resources: { 'look-and-say': { engagedSeconds: 123, runOutcomes: { 'syntax-error': 2 }, seconds: { idle: 999999 }, submitOutcomes: { passed: 1 } } } }),
 		days.doc(day(2)).set({ resources: { 'look-and-say': { engagedSeconds: 26, runOutcomes: { passed: 4 } } } }),
-		days.doc(day(3)).set({ resources: { 'look-and-say': { engagedSeconds: 88888 } } })
+		days.doc(day(3)).set({ resources: { 'look-and-say': { engagedSeconds: 10 } } }),
+		days.doc(day(28)).set({ resources: { 'look-and-say': { engagedSeconds: 88888 } } })
 	]);
-	await Promise.all([writeAttempt(account, early), writeAttempt(account, recent), writeAttempt(account, recent)]);
+	await Promise.all([writeAttempt(account, early), writeAttempt(account, recent, { text: 'print(3)' }), writeAttempt(account, recent, { text: 'print(3)' })]);
 	assert.equal((await readProgress(account))['look-and-say'].attempts, 1);
 	assert.equal((await store.readRecommendationState(account)).pending, true);
 	const due = await store.dueRecommendationJobs(key);
@@ -78,7 +79,8 @@ test('each saved submission gets one analysis and only the newest recorded attem
 	assert.equal(await processRecommendationJob(key, early.attemptId, reply), 'busy');
 	assert.equal(await processRecommendationJob(key, recent.attemptId, async (evidence) => {
 		assert.equal(evidence.attempt.questionId, recent.questionId);
-		assert.deepEqual(evidence.activity, [{ questionId: 'look-and-say', activeSeconds: 149, runs: { 'syntax-error': 2, passed: 4 }, submissions: { passed: 1 } }]);
+		assert.equal(evidence.submittedCode.get(recent.attemptId).text, 'print(3)');
+		assert.deepEqual(evidence.activity, [{ questionId: 'look-and-say', activeSeconds: 159, runs: { 'syntax-error': 2, passed: 4 }, submissions: { passed: 1 } }]);
 		assert.deepEqual(evidence.conversations.map(({ scope }) => scope).sort(), ['exercise/look-and-say', 'general', 'written/qa-part']);
 		assert.match(JSON.stringify(evidence.conversations), /Got 3/);
 		assert.match(JSON.stringify(evidence.conversations), /Check both endpoints/);

@@ -40,8 +40,8 @@ function sumInto(into: Totals, from: Totals) {
   for (const key of ['edits','inserted','deleted','submissions','accepted','solved','trackedDays', ...testCounts] as const) into[key] += from[key];
 }
 
-const eventLabels: Record<ActivityKind, string> = { edit:'Edited code', answerEdit:'Edited an answer', run:'Ran code', submit:'Submitted', askOpen:'Opened Ask', askTurn:'Asked a question', interruption:'Left BIO', return:'Returned to BIO', breakStart:'Started a break', breakEnd:'Ended a break', returnReason:'Reason for leaving' };
-const outcomeLabels: Record<ActivityOutcome, string> = { passed:'Passed', 'wrong-answer':'Wrong answer', 'syntax-error':'Syntax error', 'runtime-error':'Runtime error', timeout:'Timed out', stopped:'Stopped', 'runner-error':'Runner error', reference:'Checked a reference', paper:'Worked on paper', thinking:'Thinking', distracted:'Distracted', other:'Other', break:'Took a break' };
+export const eventLabels: Record<ActivityKind, string> = { edit:'Edited code', answerEdit:'Edited an answer', run:'Ran code', submit:'Submitted', askOpen:'Opened Ask', askTurn:'Asked a question', interruption:'Left BIO', return:'Returned to BIO', breakStart:'Started a break', breakEnd:'Ended a break', returnReason:'Reason for leaving' };
+export const outcomeLabels: Record<ActivityOutcome, string> = { passed:'Passed', 'wrong-answer':'Wrong answer', 'syntax-error':'Syntax error', 'runtime-error':'Runtime error', timeout:'Timed out', stopped:'Stopped', 'runner-error':'Runner error', reference:'Checked a reference', paper:'Worked on paper', thinking:'Thinking', distracted:'Distracted', other:'Other', break:'Took a break' };
 const pageNames: Record<string, string> = { home:'Practice',practice:'Practice',progress:'Progress',papers:'Paper practice',curriculum:'Explore' };
 function subject(resource?: string) {
   if (!resource) return null;
@@ -51,8 +51,15 @@ function subject(resource?: string) {
   const key = id ?? prefix;
   return findQuestion(key)?.title ?? findWrittenSubject(key)?.title ?? courseLessons.find((l) => l.id === key)?.title ?? pageNames[key] ?? null;
 }
+function problemFor(resource?: string) {
+  if (!resource) return;
+  const id = resource.replace(/^(?:practice|written):/, '');
+  return findQuestion(id) || findWrittenSubject(id) ? id : undefined;
+}
+
 function timelineEvent(event: ActivityEvent): TimelineEvent {
-  return { id:event.id, at:event.at, offset:event.offsetMinutes, label:eventLabels[event.kind], subject:subject(event.resource),
+  return { id:event.id, at:event.at, offset:event.offsetMinutes, label:eventLabels[event.kind], subject:subject(event.resource), problemId:problemFor(event.resource), kind:event.kind,
+    attemptId:event.attemptId, outcome:event.outcome,
     detail:event.outcome ? outcomeLabels[event.outcome] : (event.kind === 'edit' || event.kind === 'answerEdit') && event.operations ? `${event.operations} edit${event.operations === 1 ? '' : 's'}` : null };
 }
 
@@ -103,20 +110,21 @@ export async function supervisorRoster(requested: string | null, now = Date.now(
   return students.sort((a,b) => b.activeSeconds - a.activeSeconds || b.submissions - a.submissions || a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
 }
 
-export async function supervisorReport(uid: string, requested: string | null, days: 7 | 28, now = Date.now()) {
+export async function supervisorStudent(uid: string) {
   if (!validUser.test(uid)) return null;
   const db = getFirestore();
   const ref = learnerDocument(db, uid);
-  const profileRead = db.getAll(ref, { fieldMask: ['identity'] });
+  const [profile] = await db.getAll(ref, { fieldMask: ['identity'] });
+  if (!profile.exists && !(await ref.listCollections()).length) return null;
+  const student = identity(ref, profile.get('identity'));
+  return student ? { ref, student } : null;
+}
+
+export async function supervisorReport(uid: string, requested: string | null, days: 7 | 28, now = Date.now()) {
+  const profile = await supervisorStudent(uid);
+  if (!profile) return null;
+  const { ref, student } = profile;
   const activity = Promise.all([ref.collection('activityDays').get(), ref.collection('attempts').select(...attemptFields).get()]);
-  // The aggregates can fail before the initial identity read is available.
-  void activity.catch(() => {});
-  const [profile] = await profileRead;
-  if (!profile.exists) {
-    const [records, submissions] = await activity;
-    if (records.empty && submissions.empty && !(await ref.listCollections()).length) return null;
-  }
-  const student = identity(ref, profile.get('identity')); if (!student) return null;
   const report = activity.then(([records, submissions]) => buildReport(ref, student, requested, days, now, records, submissions));
   return { student, today: student.offset === null ? null : dayAt(now, student.offset), report };
 }
@@ -128,7 +136,7 @@ async function buildReport(
   const attempts = submissions.docs.map((doc) => doc.data() as PracticeAttempt).sort((a,b) => a.recordedAt.localeCompare(b.recordedAt));
   const offset = student.offset ?? attempts.at(-1)?.utcOffsetMinutes ?? null;
   const today = dayAt(now, offset ?? 0), date = requested ?? today;
-  const events = await ref.collection('activityEvents').where('localDate','==',date).select('id','at','offsetMinutes','kind','resource','outcome','operations').get();
+  const events = await ref.collection('activityEvents').where('localDate','==',date).select('id','at','offsetMinutes','kind','resource','outcome','operations','attemptId').get();
   const byDate = new Map<string, Totals>();
   const byExercise = new Map<string, ExerciseActivity>();
   function forExercise(resource: string) {
@@ -160,8 +168,18 @@ async function buildReport(
     }
     if (!firstRecordedDate || day.date < firstRecordedDate) firstRecordedDate = day.date;
   }
+  const written = await ref.collection('textAttempts').select('attemptId', 'questionId', 'recordedAt', 'utcOffsetMinutes', 'grade.verdict').get();
   const solved = new Set<string>();
   const timeline = events.docs.map((entry) => timelineEvent(entry.data() as ActivityEvent));
+  for (const doc of written.docs) {
+    const at = Date.parse(doc.get('recordedAt'));
+    const offset = (doc.get('utcOffsetMinutes') as number | undefined) ?? 0;
+    if (dayAt(at, offset) !== date) continue;
+    const problemId = doc.get('questionId') as string;
+    const verdict = doc.get('grade.verdict') as string | undefined;
+    timeline.push({ id:'written-' + doc.id, at, offset, label:'Checked answer', subject:subject(problemId), problemId,
+      detail:verdict ? verdict[0].toUpperCase() + verdict.slice(1) : 'Answer recorded' });
+  }
   // Use saved submissions as the source for attempts and first solves, including pre-telemetry practice.
   for (const attempt of attempts) {
     const key = localDate(attempt), day = on(key);
@@ -171,12 +189,14 @@ async function buildReport(
       const row = forExercise(attempt.questionId);
       if (row) { row.submissions++; if (attempt.passed) row.accepted++; }
       timeline.push({id:'saved-'+attempt.attemptId, at:Date.parse(attempt.recordedAt), offset:attempt.utcOffsetMinutes ?? 0,
-        label:attempt.passed ? 'Accepted submission' : 'Submitted', subject:subject(attempt.questionId), detail:`${attempt.passedCases}/${attempt.totalCases} tests passed`});
+        label:attempt.passed ? 'Accepted submission' : 'Submitted', subject:subject(attempt.questionId), problemId:attempt.questionId, attemptId:attempt.attemptId, detail:`${attempt.passedCases}/${attempt.totalCases} tests passed`});
     }
   }
   // Client submit events and saved submissions describe the same action; keep the richer result when both exist.
   const saved = timeline.filter((item) => item.id.startsWith('saved-'));
-  const deduped = timeline.filter((item) => item.id.startsWith('saved-') || item.label !== eventLabels.submit || !saved.some((record) => record.subject === item.subject && Math.abs(record.at-item.at)<10_000));
+  const deduped = timeline.filter((item) => item.kind !== 'submit' || !saved.some((record) =>
+    item.attemptId ? item.attemptId === record.attemptId :
+      item.outcome !== 'stopped' && item.outcome !== 'runner-error' && record.problemId === item.problemId && Math.abs(record.at - item.at) < 1500));
   const lifetime=empty(), period=empty(); for (const row of byDate.values()) sumInto(lifetime,row);
   const trend=Array.from({length:days},(_,i) => {
     const key=moveDay(date,i-days+1); const row=byDate.get(key) ?? empty(); sumInto(period,row);

@@ -1,3 +1,4 @@
+import type { CoachingApproach } from '#lib/progress/session-analysis.js';
 import { generateJson, streamText, type LlmTextRequest } from '@ljoukov/llm';
 import { z } from 'zod';
 import { LLM_AUTH_API_KEY, LLM_AUTH_URL, TUTOR_MODEL } from '$app/env/private';
@@ -117,7 +118,7 @@ async function siteReply(call: LlmTextRequest, publish?: Publish) {
 	}
 }
 
-export async function coach(request: TutorPracticeRequest, signal: AbortSignal, publish?: Publish): Promise<CoachReply | null> {
+export async function coach(request: TutorPracticeRequest, signal: AbortSignal, publish?: Publish, coaching?: { approach: CoachingApproach }): Promise<CoachReply | null> {
 	const question = request.questionId ? findQuestion(request.questionId) : undefined;
 	const written = request.writtenId ? findWrittenSubject(request.writtenId) : undefined;
 	const model = activeModel();
@@ -137,10 +138,12 @@ export async function coach(request: TutorPracticeRequest, signal: AbortSignal, 
 		speed: 'fast',
 		thinkingLevel: question || written ? 'low' : 'medium',
 		telemetry: false,
-		instructions: question ? instructions : written ? writtenInstructions : siteInstructions,
+		instructions: (question ? instructions : written ? writtenInstructions : siteInstructions) + (coaching
+			? ' A recent practice summary suggests a coaching approach. Apply it only if the current work supports it. Probe the first unresolved step, trace a small case, ask them to reflect on a choice, verify an edge or invariant, or fade support with an independent check, as indicated. Keep the question specific to the current work and leave the summary private.' : ''),
 		signal: AbortSignal.any([signal, AbortSignal.timeout(question || written ? 32_000 : 80_000)]),
 		input: JSON.stringify({
 			site: request.page ? siteContext(request) : undefined,
+			coaching,
 			written: written ? studentTextProblem(written) : undefined,
 			problemContext: written ? textProblemContext(written) : undefined,
 			exercise: question ? {

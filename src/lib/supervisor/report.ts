@@ -27,7 +27,7 @@ export interface Totals {
 }
 
 export interface TrendDay { date: string; activeSeconds: number; submissions: number; solved: number; recorded: boolean }
-export interface TimelineEvent { id: string; at: number; offset: number; label: string; subject: string | null; detail: string | null }
+export interface TimelineEvent { id: string; at: number; offset: number; label: string; subject: string | null; detail: string | null; problemId?: string; attemptId?: string; kind?: ActivityKind; outcome?: string }
 export interface ExerciseActivity {
   id: string;
   title: string;
