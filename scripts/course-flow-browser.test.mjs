@@ -131,10 +131,9 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await statement.getByRole('heading', { name: 'Input', level: 2 }).waitFor();
       assert.deepEqual(
         await statement.getByRole('heading', { level: 2 }).allTextContents(),
-        ['Input', 'Output', 'Constraints', 'Cloud Python limits', 'Example 1', 'Example 2', 'Sources']
+        ['Input', 'Output', 'Constraints', 'Runtime limits', 'Example 1', 'Example 2', 'Sources']
       );
-      await statement.getByText('2 seconds per test case · 512 MB memory', { exact: true }).waitFor();
-      await statement.getByText('Python standard library only.', { exact: true }).waitFor();
+      await statement.getByText('2 seconds per test case · 512 MB memory · Python standard library only', { exact: true }).waitFor();
       assert.equal(await statement.getByRole('listitem').filter({ hasText: 'Line 2 contains exactly' }).count(), 1);
       assert.equal(await statement.getByText(/adding 0 leaves/).count(), 1);
       assert.deepEqual(await statement.getByRole('region', { name: 'Example cases' }).locator('pre').allTextContents(),
@@ -145,8 +144,8 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await widePage.goto('/practice/tile-address');
       const grid = widePage.getByRole('article', { name: 'Tile address' });
       await grid.getByRole('heading', { name: 'Constraints', exact: true }).waitFor();
-      await grid.getByRole('heading', { name: 'Cloud Python limits', exact: true }).waitFor();
-      await grid.getByText('2 seconds per test case · 512 MB memory', { exact: true }).waitFor();
+      await grid.getByRole('heading', { name: 'Runtime limits', exact: true }).waitFor();
+      await grid.getByText('2 seconds per test case · 512 MB memory · Python standard library only', { exact: true }).waitFor();
       assert.match(await grid.locator('pre').first().textContent(), /A\s+B\s+C[\s\S]*G\s+H\s+I/);
       assert.ok(await grid.locator('math').count());
       assert.ok(await widePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
