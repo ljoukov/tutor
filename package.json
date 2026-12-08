@@ -1,6 +1,6 @@
 {
   "name": "bio-tutor",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -31,9 +31,12 @@
     "vite": "^8.4.1"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-python": "^6.2.1",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
     "@fontsource-variable/instrument-sans": "^5.3.0",
@@ -45,7 +48,6 @@
     "@lucide/svelte": "^1.87.0",
     "@vercel/functions": "^3.12.1",
     "@vercel/oidc": "^5.0.1",
-    "codemirror": "^6.0.2",
     "google-auth-library": "^11.3.4",
     "jose": "6.2.19",
     "katex": "^0.19.1",

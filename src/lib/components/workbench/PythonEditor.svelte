@@ -1,12 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { basicSetup } from 'codemirror';
   import { editSnapshotLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
   import { noteStudyEvent } from '#lib/activity/events.js';
-  import { EditorView, keymap } from '@codemirror/view';
+  import {
+    crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine,
+    highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection
+  } from '@codemirror/view';
   import { EditorState } from '@codemirror/state';
-  import { indentWithTab, isolateHistory } from '@codemirror/commands';
-  import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+  import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands';
+  import {
+    bracketMatching, defaultHighlightStyle, foldGutter, foldKeymap, HighlightStyle,
+    indentOnInput, indentUnit, syntaxHighlighting
+  } from '@codemirror/language';
+  import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+  import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+  import { lintKeymap } from '@codemirror/lint';
   import { python } from '@codemirror/lang-python';
   import { tags } from '@lezer/highlight';
 
@@ -16,6 +24,33 @@
   } = $props();
   let mount: HTMLDivElement;
   let view = $state.raw<EditorView>();
+
+  const editorSetup = [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightSpecialChars(),
+    history(),
+    foldGutter(),
+    drawSelection(),
+    dropCursor(),
+    EditorState.allowMultipleSelections.of(true),
+    indentOnInput(),
+    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+    bracketMatching(),
+    closeBrackets(),
+    rectangularSelection(),
+    crosshairCursor(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    keymap.of([
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      ...lintKeymap
+    ])
+  ];
 
   const theme = EditorView.theme({
     '&': { backgroundColor: 'var(--editor-bg)', color: 'var(--editor-ink)', height: '100%' },
@@ -30,7 +65,6 @@
     '.cm-matchingBracket': { backgroundColor: 'var(--editor-line)', outline: '1px solid var(--editor-muted)' },
     '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
     '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--editor-toolbar)', color: 'var(--editor-ink)', borderColor: 'var(--editor-line)' },
-    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--editor-selection)', color: 'var(--editor-ink)' },
     '.cm-searchMatch, .cm-selectionMatch': { backgroundColor: 'var(--editor-selection)', outlineColor: 'var(--editor-focus)' },
     '.cm-button, .cm-textfield': { color: 'var(--editor-ink)', background: 'var(--editor-panel)', borderColor: 'var(--editor-line)' },
     '.cm-foldPlaceholder': { color: 'var(--editor-muted)', background: 'var(--editor-active)', borderColor: 'var(--editor-line)' }
@@ -53,7 +87,7 @@
         EditorView.domEventHandlers({
           paste() { onPaste?.(); },
           keydown(event, editor) {
-            // Escape can also collapse a selection or close completions; keep its next Tab available for navigation.
+            // Leave the next Tab available for navigation even when Escape collapses a selection.
             if (event.key === 'Escape') editor.setTabFocusMode(2000);
             onShortcut(event);
             return event.defaultPrevented;
@@ -63,7 +97,7 @@
         EditorState.transactionExtender.of((change) =>
           change.isUserEvent('input.indent') || change.isUserEvent('delete.dedent')
             ? { annotations: isolateHistory.of('full') } : null),
-        basicSetup,
+        editorSetup,
         python(),
         indentUnit.of('    '),
         syntaxHighlighting(highlights),

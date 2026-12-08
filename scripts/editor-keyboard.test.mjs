@@ -47,6 +47,28 @@ test('Python editor', { timeout: 180_000 }, async (t) => {
     }
   });
 
+  await t.test('typing and Ctrl+Space do not offer code completions', async () => {
+    const { page, visit, context } = await app.session('no-completion');
+    try {
+      await page.clock.install();
+      await visit('/practice/longest-run');
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      const suggestions = page.locator('.cm-tooltip-autocomplete');
+      await editor.focus();
+      await page.keyboard.type('pri');
+      await page.clock.runFor(500);
+      assert.equal(await suggestions.count(), 0, 'Typing opens completion suggestions');
+
+      await page.keyboard.press('Control+Space');
+      await page.clock.runFor(500);
+      assert.equal(await suggestions.count(), 0, 'Ctrl+Space opens completion suggestions');
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await editor.locator('.cm-line').allTextContents(), ['pri', '']);
+    } finally {
+      await context.close();
+    }
+  });
+
   await t.test('Tab indents Python selections, undo restores them, and Escape then Tab leaves the editor', async () => {
     const { page, visit, context } = await app.session('keyboard', { width: 1200, height: 800 });
     try {
