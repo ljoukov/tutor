@@ -2,6 +2,7 @@ import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
 import { streakCreditDates } from '#lib/progress/activity.js';
 import { getFirestore, learnerDocument } from './firestore.js';
+import { prepareProblemSnapshots } from './problem-snapshots.js';
 import { analysisJobDocument, enqueuePracticeAnalysis, recommendationJobKey } from './recommendation-store.js';
 export { isFirestoreConfigured as isProgressConfigured } from './firestore.js';
 
@@ -11,11 +12,12 @@ export async function readStreakCredits(learnerId: string): Promise<string[]> {
 	return streakCreditDates(learner.get('streakCredits'));
 }
 
-export async function readProgress(learnerId: string): Promise<ProgressMap> {
+export async function readProgress(learnerId: string, { repairLegacy = true } = {}): Promise<ProgressMap> {
 	const db = getFirestore();
 	const learner = learnerDocument(db, learnerId);
 	const snapshot = await learner.collection('questions').get();
 	const progress: ProgressMap = Object.fromEntries(snapshot.docs.map((doc) => [doc.id, doc.data() as QuestionProgress]));
+	if (!repairLegacy) return progress;
 	// Older summaries kept the first perfect result received by the server, which can
 	// differ from the earliest submission when a device has an offline queue.
 	const legacy = snapshot.docs.filter((doc) => progress[doc.id].solved && !progress[doc.id].firstSolved);
@@ -68,9 +70,14 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt, source
 			for (const doc of history.docs) firstSolved = earliestSolve(firstSolved, doc.data() as PracticeAttempt);
 			if (firstSolved) previous = { ...previous, firstSolved };
 		}
-		const submitted = saved.exists ? saved.data() as PracticeAttempt : attempt;
+		const { problemSnapshot: pointer, ...facts } = attempt;
+		const observed = { id: facts.questionId, pointer, assessment: facts.assessment?.mode };
+		const problemForms = saved.exists ? undefined : await prepareProblemSnapshots(transaction, db, [observed]);
+		const problemSnapshot = problemForms?.pointerFor(observed);
+		const submitted = saved.exists ? saved.data() as PracticeAttempt : { ...facts, ...(problemSnapshot && { problemSnapshot }) };
 		await enqueuePracticeAnalysis(transaction, learner, learnerId, submitted);
 		if (saved.exists) return previous!;
+		problemForms?.write();
 		const next = addAttempt(previous, submitted);
 		transaction.create(event, submitted);
 		if (sourceCode) transaction.create(learner.collection('submissionCode').doc(attempt.attemptId), sourceCode);

@@ -14,6 +14,7 @@ interface TimedRecord {
 	/** Minutes east of UTC, as reported on the student's device. */
 	offsetMinutes: number;
 	resource?: string;
+	problemSnapshot?: string;
 }
 
 export interface ActivitySlice extends TimedRecord {
@@ -32,6 +33,7 @@ export interface ActivityEvent extends TimedRecord {
 	cases?: number;
 	failedCases?: number;
 	snapshot?: WorkSnapshot;
+	runOutput?: string;
 	attemptId?: string;
 }
 

@@ -1,4 +1,4 @@
-export const sessionAnalysisVersion = 2;
+export const sessionAnalysisVersion = 3;
 export const coachingApproaches = ['probe', 'trace', 'reflect', 'verify', 'fade-support'] as const;
 export type CoachingApproach = typeof coachingApproaches[number];
 

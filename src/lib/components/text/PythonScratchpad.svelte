@@ -5,15 +5,16 @@
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import type { RunContext } from '#lib/tutor/context.svelte.ts';
+  import { editSnapshotLimit, runDiagnosticLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
   import PythonEditor from '#lib/components/workbench/PythonEditor.svelte';
   import RunTiming from '#lib/components/workbench/RunTiming.svelte';
   import type { PythonRunTiming } from '#lib/components/workbench/python/run-timing.js';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from '#lib/components/workbench/python/runner.js';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
 
-  let { code, onchange, readonly = false, label = 'Python scratchpad', title = 'Python 3', input, oninput, onask }: {
+  let { code, onchange, readonly = false, captureWork = false, label = 'Python scratchpad', title = 'Python 3', input, oninput, onask }: {
     code: string; onchange: (value: string) => void; readonly?: boolean; label?: string; title?: string;
-    input: string; oninput: (value: string) => void;
+    input: string; oninput: (value: string) => void; captureWork?: boolean;
     onask?: (snapshot: RunContext) => void;
   } = $props();
   const uid = $props.id();
@@ -60,12 +61,15 @@
         const output = [`Input\n${finished.input || '(empty)'}`, `Output\n${finished.stdout || '(empty)'}`];
         if (finished.stderr) output.push(`Error\n${finished.stderr}`);
         snapshot = { label: 'Scratch run', code: program, runOutput: output.join('\n\n') };
-        noteStudyEvent('run', { outcome: runOutcome([finished], false) });
+        const outcome = runOutcome([finished], false);
+        noteStudyEvent('run', { outcome, ...(captureWork && { snapshot: workSnapshot(program, editSnapshotLimit),
+          ...(outcome !== 'passed' && { runOutput: (finished.stderr || snapshot.runOutput).slice(-runDiagnosticLimit) }) }) });
       }
     } catch (error) {
       if (version === current) {
         note = error instanceof Error ? error.message : 'Python could not start.';
-        noteStudyEvent('run', { outcome: 'runner-error' });
+        noteStudyEvent('run', { outcome: 'runner-error',
+          ...(captureWork && { runOutput: note.slice(0, runDiagnosticLimit), snapshot: workSnapshot(program, editSnapshotLimit) }) });
       }
     } finally { if (version === current) phase = null; }
   }

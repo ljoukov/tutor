@@ -16,6 +16,7 @@ export interface PracticeAttempt extends AttemptResult {
 	questionId: string;
 	attemptId: string;
 	recordedAt: string;
+	problemSnapshot?: string;
 	/** Minutes east of UTC on the device at submission. Older attempts have no offset. */
 	utcOffsetMinutes?: number;
 }

@@ -13,6 +13,7 @@ export interface TextCompletion {
 	questionId: string;
 	attemptId: string;
 	recordedAt: string;
+	problemSnapshot?: string;
 	answer: string;
 	grade?: TextGrade;
 	assessment?: (typeof textAssessments)[number];

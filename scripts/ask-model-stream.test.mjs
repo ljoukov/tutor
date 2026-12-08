@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { configureChatGptCodexProxy } from '@ljoukov/llm';
 import { createServer } from 'vite';
@@ -12,6 +13,18 @@ const providerEvents = (answer) => [
   { type: 'response.output_text.delta', delta: answer },
   complete
 ];
+const toolResponse = (...calls) => [
+  ...calls.map(([name, args, callId], outputIndex) => ({
+    type: 'response.output_item.done',
+    output_index: outputIndex,
+    item: { type: 'function_call', id: `fc_${callId}`, call_id: callId, name, arguments: JSON.stringify(args), status: 'completed' }
+  })),
+  complete
+];
+
+function providerResponse(events) {
+  return new Response(events.map(frame).join(''), { headers: { 'content-type': 'text/event-stream' } });
+}
 
 test('Ask emits a thinking frame for model calls and only publishes allowed content', { timeout: 15_000 }, async (t) => {
   const model = process.env.TUTOR_MODEL;
@@ -34,11 +47,9 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
       const modelRequest = JSON.parse(request.body);
       assert.equal(modelRequest.reasoning.summary, 'detailed');
       assert.equal(modelRequest.reasoning.effort, 'medium');
-      assert.equal(modelRequest.text?.format?.type, 'text', 'Ask uses the provider text response');
+      assert.equal(modelRequest.text?.format?.type ?? 'text', 'text', 'Ask uses the provider text response');
       await gate;
-      return new Response(events.map(frame).join(''), {
-        headers: { 'content-type': 'text/event-stream' }
-      });
+      return providerResponse(events);
     };
   }
 
@@ -70,6 +81,18 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   assert.equal(protectedReply.text, cue);
   assert.deepEqual(events, [{ type: 'thinking' }]);
 
+  const hintEvents = [];
+  globalThis.fetch = async (_url, request) => {
+    const payload = JSON.parse(request.body);
+    assert.deepEqual(payload.tools.map(({ name }) => name), ['read_problems']);
+    return providerResponse(providerEvents(cue));
+  };
+  const hint = await coach({ action: 'hint', questionId: 'longest-run' }, AbortSignal.timeout(5_000),
+    async (event) => { hintEvents.push(event); });
+  assert.equal(hint.kind, 'hint');
+  assert.equal(hint.text, cue);
+  assert.deepEqual(hintEvents, [{ type: 'thinking' }]);
+
   respond(providerEvents('BUG DETAILS'));
   const bug = await coach({ action:'ask', questionId:'longest-run', text:'The Submit button disappears sometimes.' }, AbortSignal.timeout(5_000));
   assert.equal(bug.text, 'Thanks for flagging that. The BIO team can review your report. What did you do just before it happened?');
@@ -88,25 +111,91 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   assert.match(joke.text, /^Back to the problem\./);
 
   events.length = 0;
-  const reference = 'Use the key to look up its value.\n\n```python\nfruit = {"pear": 2}\n```';
+  const reference = 'For a list, delete by index. For a dictionary, delete by key.\n\n```python\nfruit = {"pear": 2}\ndel fruit["pear"]\n```';
   const calls = [];
   globalThis.fetch = async (_url, request) => {
     const payload = JSON.parse(request.body);
     assert.equal(payload.reasoning.effort, 'medium');
-    assert.equal(payload.text?.format?.type, 'text');
-    calls.push(JSON.stringify(payload.input));
-    const content = calls.length === 1 ? 'PYTHON REFERENCE\ndictionary keys and values' : reference;
-    return new Response(providerEvents(content).map(frame).join(''), {
-      headers: { 'content-type': 'text/event-stream' }
-    });
+    assert.equal(payload.text?.format?.type ?? 'text', 'text');
+    calls.push(payload);
+    return providerResponse(calls.length === 1
+      ? toolResponse(['explain_concept', { topic: 'del a[b] in Python lists and dictionaries' }, 'call_del'])
+      : providerEvents(reference));
   };
-  const docs = await coach({ action:'ask', questionId:'bank-visitor-badges', code:'# student-draft-marker', text:'How do dictionaries work in Python?' },
+  const docs = await coach({ action:'ask', questionId:'bank-visitor-badges', code:'# student-draft-marker', text:'del a[b]' },
     AbortSignal.timeout(5_000), async (event) => { events.push(event); });
   assert.equal(docs.text, reference);
-  assert.match(calls[0], /student-draft-marker/);
-  assert.doesNotMatch(calls[1], /student-draft-marker|Visitor badges/);
-  assert.match(calls[1], /dictionary keys and values/);
+  assert.equal(docs.source, 'reference');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].tools.some(({ name }) => name === 'explain_concept'));
+  assert.match(JSON.stringify(calls[0].input), /student-draft-marker/);
+  assert.doesNotMatch(JSON.stringify(calls[1].input), /student-draft-marker|Visitor badges/);
+  assert.match(JSON.stringify(calls[1].input), /del a\[b\] in Python lists and dictionaries/);
+  assert.equal(calls[1].tools?.length ?? 0, 0);
   assert.deepEqual(events, [{ type: 'thinking' }, { type: 'answer', delta: reference }]);
+
+  const catalogCalls = [];
+  const catalogText = '**Market day** compares the total signed changes for each day. **Visitor badges** tracks people entering and leaving.';
+  function toolOutput(payload, id) {
+    const output = payload.input.find(({ type, call_id }) => type === 'function_call_output' && call_id === id);
+    assert.ok(output, `Missing output for ${id}`);
+    return JSON.parse(output.output);
+  }
+  globalThis.fetch = async (_url, request) => {
+    const payload = JSON.parse(request.body);
+    catalogCalls.push(payload);
+    assert.equal(payload.parallel_tool_calls, true);
+    if (catalogCalls.length === 1) {
+      const declared = new Map(payload.tools.map(({ name, parameters }) => [name, parameters]));
+      assert.deepEqual(Object.keys(declared.get('list_problems').properties), ['query', 'kind', 'offset']);
+      assert.deepEqual(Object.keys(declared.get('get_my_progress').properties), ['ids']);
+      assert.deepEqual(Object.keys(declared.get('list_my_attempts').properties), ['kind', 'problemId', 'cursor']);
+      const initial = JSON.stringify(payload.input);
+      assert.doesNotMatch(initial, /bank-club-budget|first-time solver|9876|takings/);
+      return providerResponse(toolResponse(
+        ['list_problems', { query: 'market day', kind: 'python', offset: 0 }, 'call_search_market'],
+        ['list_problems', { query: 'visitor badges', kind: 'python', offset: 0 }, 'call_search_badges']
+      ));
+    }
+    if (catalogCalls.length === 2) {
+      const market = toolOutput(payload, 'call_search_market');
+      const badges = toolOutput(payload, 'call_search_badges');
+      assert.equal(market.problems[0].id, 'bank-market-day');
+      assert.equal(badges.problems[0].id, 'bank-visitor-badges');
+      return providerResponse(toolResponse(
+        ['read_problems', { ids: [market.problems[0].id] }, 'call_read_market'],
+        ['read_problems', { ids: [badges.problems[0].id, 'foundation-run-trace'] }, 'call_read_badges'],
+        ['get_my_progress', { ids: [] }, 'call_progress']
+      ));
+    }
+    assert.equal(catalogCalls.length, 3);
+    const [market] = toolOutput(payload, 'call_read_market');
+    const [badges, written] = toolOutput(payload, 'call_read_badges');
+    assert.equal(market.title, 'Market day');
+    assert.match(market.prompt, /signed changes/);
+    assert.equal(market.url, '/practice/bank-market-day');
+    assert.match(badges.prompt, /badge/i);
+    for (const problem of [market, badges]) {
+      assert.ok(problem.examples?.length);
+      assert.ok(!('tests' in problem) && !('answer' in problem) && !('rubric' in problem));
+    }
+    assert.equal(written.kind, 'written');
+    assert.equal(written.url, '/text/foundation-run-trace');
+    assert.match(written.prompt, /AABCCC/u);
+    assert.ok(!('answer' in written) && !('tests' in written));
+    assert.equal(toolOutput(payload, 'call_progress').xp, 9876);
+    return providerResponse(providerEvents(catalogText));
+  };
+  const toolsUsed = [];
+  const catalogReply = await coach({
+    action: 'ask', page: 'practice', text: 'Compare Market day and Visitor badges. How much XP have I earned?',
+    solved: ['bank-club-budget'], activity: { points: 9876 }
+  }, AbortSignal.timeout(5_000), undefined, { onTool: (name, succeeded) => toolsUsed.push([name, succeeded]) });
+  assert.equal(catalogReply.text, catalogText);
+  assert.deepEqual(toolsUsed, [
+    ['list_problems', true], ['list_problems', true],
+    ['read_problems', true], ['read_problems', true], ['get_my_progress', true]
+  ]);
 
   events.length = 0;
   const encoder = new TextEncoder();
@@ -122,4 +211,77 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     if (event.type === 'answer') controller.error(new Error('Provider stopped mid-reply.'));
   }), /Provider stopped mid-reply/);
   assert.deepEqual(events, [{ type: 'thinking' }, { type: 'answer', delta: 'A partial answer' }]);
+});
+
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+test('Ask tools read the signed-in learner’s records and never expose another learner’s attempt', {
+  skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback emulator.',
+  timeout: 20_000
+}, async (t) => {
+  assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
+  const settings = {
+    GCP_PROJECT_ID: 'demo-bio-threads',
+    FIRESTORE_DATABASE_ID: 'tutor',
+    FIRESTORE_SERVICE_ACCOUNT_JSON: '',
+    GCP_WORKLOAD_IDENTITY_POOL_ID: ''
+  };
+  const saved = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, settings);
+  const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
+  t.after(async () => {
+    await vite.close();
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+  const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
+  const { askTools } = await vite.ssrLoadModule('/src/lib/server/ask-tools.ts');
+  const db = getFirestore();
+  const account = 'ask-agent-' + randomUUID();
+  const learner = learnerDocument(db, account);
+  const other = learnerDocument(db, 'ask-agent-other-' + randomUUID());
+  const otherId = randomUUID();
+  const questionId = 'bank-market-day';
+  const attempts = Array.from({ length: 17 }, (_, index) => ({
+    attemptId: randomUUID(), questionId,
+    recordedAt: new Date(Date.UTC(2026, 11, 8, 10, index)).toISOString(),
+    utcOffsetMinutes: 0, passed: index >= 15, passedCases: index >= 15 ? 5 : 2, totalCases: 5
+  }));
+  const latest = attempts.at(-1);
+  const batch = db.batch();
+  for (const attempt of attempts) batch.create(learner.collection('attempts').doc(attempt.attemptId), attempt);
+  batch.create(learner.collection('questions').doc(questionId), {
+    solved: true, attempts: attempts.length, best: latest, latest, firstSolved: attempts.at(-2)
+  });
+  batch.create(learner.collection('submissionCode').doc(latest.attemptId), { text: 'print("learner-work")' });
+  batch.create(other.collection('attempts').doc(otherId), { ...latest, attemptId: otherId });
+  batch.create(other.collection('submissionCode').doc(otherId), { text: 'print("outside-scope")' });
+  await batch.commit();
+
+  const request = { action: 'ask', page: 'progress', solved: [], activity: { points: 888 } };
+  const tools = askTools(request, AbortSignal.timeout(10_000), account);
+  const [progress, firstPage, filteredPage, own, unrelated] = await Promise.all([
+    tools.get_my_progress.execute({ ids: [questionId] }),
+    tools.list_my_attempts.execute({ kind: 'python', problemId: null, cursor: null }),
+    tools.list_my_attempts.execute({ kind: 'python', problemId: questionId, cursor: null }),
+    tools.read_my_attempt.execute({ kind: 'python', attemptId: latest.attemptId }),
+    tools.read_my_attempt.execute({ kind: 'python', attemptId: otherId })
+  ]);
+  assert.equal(progress.status, 'ok');
+  assert.equal(progress.solved, 1);
+  assert.equal(progress.problems[0].attempts, 17);
+  assert.notEqual(progress.activity.points, 888);
+  assert.equal(firstPage.status, 'ok');
+  assert.equal(firstPage.attempts.length, 15);
+  assert.equal(firstPage.attempts[0].id, latest.attemptId);
+  assert.deepEqual(filteredPage, firstPage);
+  assert.equal(own.work, 'print("learner-work")');
+  assert.deepEqual(unrelated, { status: 'not-found' });
+  const secondPage = await tools.list_my_attempts.execute({ kind: 'python', problemId: null, cursor: firstPage.nextCursor });
+  assert.deepEqual(secondPage.attempts.map(({ id }) => id), attempts.slice(0, 2).reverse().map(({ attemptId }) => attemptId));
+  assert.equal(secondPage.nextCursor, null);
+
+  await learner.collection('paperStatus').doc('active').set({ id: randomUUID(), year: 2026, deadline: Date.now() + 60_000 });
+  const locked = askTools(request, AbortSignal.timeout(5_000), account);
+  assert.deepEqual(await locked.read_my_attempt.execute({ kind: 'python', attemptId: latest.attemptId }), { status: 'paper-active' });
 });

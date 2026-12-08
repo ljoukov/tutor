@@ -10,12 +10,13 @@
   import { progressAccountHeader } from '#lib/progress/model.js';
   import type { TextCompletion } from '#lib/progress/text-completion.js';
 
-  let { account, questionId, answer, storageKey, draftStatus, onrestore, onrevise }: {
+  let { account, questionId, answer, storageKey, draftStatus, problemSnapshot, onrestore, onrevise }: {
     account: string; questionId: string; answer: string; storageKey: string; draftStatus: string;
+    problemSnapshot?: string;
     onrestore: (answer: string) => void; onrevise: () => void;
   } = $props();
 
-  type Submission = Pick<TextCompletion, 'questionId' | 'answer' | 'attemptId' | 'utcOffsetMinutes'> & { recordedAt?: string };
+  type Submission = Pick<TextCompletion, 'questionId' | 'answer' | 'attemptId' | 'utcOffsetMinutes' | 'problemSnapshot'> & { recordedAt?: string };
   const verdictLabels = { correct: 'Correct', partial: 'Partly correct', incorrect: 'Try again' } as const;
   const practice = getProgress();
   const controller = new AbortController();
@@ -76,7 +77,7 @@
     if (!text || loading || checking || wait || (isCurrent && grade)) return;
     const request = pending?.answer === text ? pending : {
       questionId, answer: text, attemptId: crypto.randomUUID(), recordedAt: new Date().toISOString(),
-      utcOffsetMinutes: -new Date().getTimezoneOffset()
+      utcOffsetMinutes: -new Date().getTimezoneOffset(), ...(problemSnapshot && { problemSnapshot })
     };
     retain(request);
     void send(request);

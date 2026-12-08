@@ -1,4 +1,6 @@
 export const editSnapshotLimit = 6_000;
+// Keep a failed run and its code together within one activity request.
+export const runDiagnosticLimit = 2_000;
 export const submissionSnapshotLimit = 64 * 1024;
 
 export interface WorkSnapshot {

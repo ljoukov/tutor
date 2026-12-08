@@ -27,7 +27,7 @@
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
   import type { PythonRunTiming } from './python/run-timing';
 
-  import { editSnapshotLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
+  import { editSnapshotLimit, runDiagnosticLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
@@ -158,8 +158,9 @@
     const half = Math.floor(limit / 2);
     return text.slice(0, half) + '\n…\n' + text.slice(-half);
   }
-  function caseText(index: number) {
+  function caseText(index: number, includeCase = true) {
     const result = results[index];
+    if (!includeCase) return [`${caseLabel(index)}: ${result.status}`, excerpt(result.stderr, 1700)].filter(Boolean).join('\n');
     return [`${caseLabel(index)}: ${result.status}`, `Input:\n${excerpt(result.input, 950)}`,
       `Expected:\n${excerpt(result.expected, 950)}`, `Output:\n${excerpt(result.stdout, 950)}`,
       excerpt(result.stderr, 1700)].filter(Boolean).join('\n');
@@ -245,16 +246,18 @@
         celebrateOnSubmit = paperLock.allowsAssistance;
         submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
       }
+      const failed = finished.findIndex((result) => result.status !== 'passed');
       noteStudyEvent(next, {
         outcome: runOutcome(finished), cases: finished.length,
         failedCases: finished.filter((item) => item.status !== 'passed').length,
+        ...(failed >= 0 && { runOutput: excerpt(caseText(failed, next === 'run'), runDiagnosticLimit - 4) }),
         ...(next === 'submit' && submittedAttempt ? { attemptId: submittedAttempt.attemptId }
           : { snapshot: workSnapshot(submittedCode, editSnapshotLimit) })
       });
     } catch (cause) {
       if (version === runVersion) {
         error = cause instanceof Error ? cause.message : 'Python could not start. Try again.';
-        noteStudyEvent(next, { outcome: 'runner-error', snapshot: workSnapshot(submittedCode, editSnapshotLimit) });
+        noteStudyEvent(next, { outcome: 'runner-error', runOutput: excerpt(error, runDiagnosticLimit - 4), snapshot: workSnapshot(submittedCode, editSnapshotLimit) });
       }
     } finally {
       if (version === runVersion) {

@@ -4,6 +4,7 @@ import { findWrittenSubject } from '#lib/curriculum/written.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 import { writtenPaperYear } from '#lib/tutor/written-location.js';
 import { getFirestore, learnerDocument } from './firestore.js';
+import { prepareProblemSnapshots } from './problem-snapshots.js';
 import { enqueuePracticeAnalysis } from './recommendation-store.js';
 import { gradeTextAnswer } from './text-grader.js';
 
@@ -22,7 +23,7 @@ export async function readTextCompletion(account: string, questionId: string): P
 	return record.data() as TextCompletion ?? null;
 }
 
-type Submission = Pick<TextCompletion, 'attemptId' | 'questionId' | 'answer' | 'utcOffsetMinutes'> & { recordedAt?: string };
+type Submission = Pick<TextCompletion, 'attemptId' | 'questionId' | 'answer' | 'utcOffsetMinutes' | 'problemSnapshot'> & { recordedAt?: string };
 type Claim = { saved: TextCompletion } | { pending: true } | { lease: string; attemptId: string; recordedAt: string };
 
 // Bound distinct paid work per account. Reopening a graded answer or retrying its receipt costs nothing.
@@ -49,10 +50,17 @@ export async function saveTextCompletion(account: string, input: Submission, gra
 	const paper = learner.collection('paperStatus').doc('active');
 	const quota = learner.collection('textGradingStatus').doc('usage');
 	async function recordGrade(tx: Transaction, completion: TextCompletion, previous?: TextCompletion) {
-		await enqueuePracticeAnalysis(tx, learner, account, completion);
-		tx.create(attempts.doc(completion.attemptId), completion);
-		if (!previous || completion.recordedAt > previous.recordedAt ||
-			(completion.recordedAt === previous.recordedAt && completion.attemptId >= previous.attemptId)) tx.set(latest, completion);
+		const observed = { id: completion.questionId, pointer: input.problemSnapshot };
+		const problemForms = await prepareProblemSnapshots(tx, db, [observed]);
+		const problemSnapshot = problemForms.pointerFor(observed);
+		const { problemSnapshot: _previousVersion, ...facts } = completion;
+		const recorded = { ...facts, ...(problemSnapshot && { problemSnapshot }) };
+		await enqueuePracticeAnalysis(tx, learner, account, recorded);
+		problemForms.write();
+		tx.create(attempts.doc(recorded.attemptId), recorded);
+		if (!previous || recorded.recordedAt > previous.recordedAt ||
+			(recorded.recordedAt === previous.recordedAt && recorded.attemptId >= previous.attemptId)) tx.set(latest, recorded);
+		return recorded;
 	}
 	const reserve = (): Promise<Claim> => db.runTransaction(async tx => {
 		const [memo, requested, original, lock] = await tx.getAll(reservation, request, attempts.doc(input.attemptId), paper);
@@ -77,10 +85,10 @@ export async function saveTextCompletion(account: string, input: Submission, gra
 			const calls = gradeSlots((await tx.get(quota)).get('calls') ?? [], now);
 			const replay: TextCompletion = { ...cached, attemptId:original.exists ? randomUUID() : input.attemptId,
 				recordedAt:submittedAt, ...(input.utcOffsetMinutes !== undefined && { utcOffsetMinutes:input.utcOffsetMinutes }) };
-			await recordGrade(tx, replay, previous);
+			const recorded = await recordGrade(tx, replay, previous);
 			tx.create(request, { digest, revision:replay.attemptId });
 			tx.set(quota, { calls });
-			return { saved:replay };
+			return { saved:recorded };
 		}
 		if (memo.get('until') > now) {
 			if (!requested.exists) tx.create(request, { digest, revision:memo.get('attemptId') });
@@ -105,14 +113,14 @@ export async function saveTextCompletion(account: string, input: Submission, gra
 		const completion: TextCompletion = { kind:'text', questionId:subject.id, answer, grade:result,
 			attemptId:claim.attemptId, recordedAt:claim.recordedAt,
 			...(input.utcOffsetMinutes !== undefined && { utcOffsetMinutes:input.utcOffsetMinutes }) };
-		await db.runTransaction(async tx => {
+		return await db.runTransaction(async tx => {
 			const [memo, record, lock] = await tx.getAll(reservation, latest, paper);
 			if (lock.get('deadline') > Date.now()) throw new TextCompletionError(423, 'paper_active');
 			if (memo.get('lease') !== claim.lease) throw new TextCompletionError(409, 'grading_pending', 3);
-			await recordGrade(tx, completion, record.data() as TextCompletion | undefined);
+			const recorded = await recordGrade(tx, completion, record.data() as TextCompletion | undefined);
 			tx.set(reservation, { complete:true, attemptId:claim.attemptId });
+			return recorded;
 		});
-		return completion;
 	} catch (error) {
 		await db.runTransaction(async tx => {
 			if ((await tx.get(reservation)).get('lease') === claim.lease) tx.update(reservation, { lease:null, until:0 });

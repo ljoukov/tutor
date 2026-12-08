@@ -12,6 +12,7 @@ import { recommendationScope, type PracticeRecommendation, type RecommendationEv
 import { coachingApproaches, type AnalysisSource, type SessionAnalysis } from '#lib/progress/session-analysis.js';
 import { summarizeSkills } from '#lib/progress/skill-progress.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
+import { investigateSessions, type SessionArchive } from './recommendation-agent.js';
 
 const analysisSchema = z.object({
   summary: z.string(), confidence: z.enum(['low', 'moderate', 'high']),
@@ -169,7 +170,7 @@ function buildAssessment(value: unknown, sources: Map<string, AnalysisSource>): 
 }
 
 /** Provider failures propagate to the durable retry. Invalid selections use the same candidates as the learner. */
-export async function analyzePractice(evidence: RecommendationEvidence, generate = generateJson): Promise<PracticeRecommendation> {
+export async function analyzePractice(evidence: RecommendationEvidence, generate?: typeof generateJson, archive?: SessionArchive): Promise<PracticeRecommendation> {
   const pool = candidates(evidence);
   const progress = course.flatMap(({ id }) => {
     const record = evidence.progress[id];
@@ -180,8 +181,11 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   const keys = new Map<string, string>();
   const reference = (source: AnalysisSource) => {
     const existing = keys.get(source.event);
-    if (existing) return existing;
-    const key = 'E' + (sources.size + 1);
+    if (existing) {
+      sources.set(existing, source);
+      return existing;
+    }
+    const key = 'E' + (keys.size + 1);
     keys.set(source.event, key);
     sources.set(key, source);
     return key;
@@ -234,10 +238,31 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   for (const key of sources.keys()) {
     if (!input.includes(JSON.stringify(key))) sources.delete(key);
   }
-  const { value } = await generate({
+  const signal = AbortSignal.timeout(150_000);
+  const { value } = generate ? await generate({
     provider: 'openai', access: 'subscription', model: 'gpt-6.2-sol', speed: 'standard',
     thinkingLevel: 'xhigh', thinkingLevelPolicy: 'strict', telemetry: false, schema,
-    signal: AbortSignal.timeout(150_000), openAiSchemaName: 'bio_practice_recommendation', instructions, input
+    signal, openAiSchemaName: 'bio_practice_recommendation', instructions, input
+  }) : await investigateSessions({
+    schema, instructions, signal, archive, reference,
+    inventory: {
+      current: {
+        id: evidence.attempt.questionId, at: evidence.attempt.recordedAt, evidence: payload.current.evidence,
+        ...('kind' in evidence.attempt ? { kind: 'written', verdict: evidence.attempt.grade?.verdict }
+          : { kind: 'python', passed: evidence.attempt.passed, cases: [evidence.attempt.passedCases, evidence.attempt.totalCases] }),
+        details: '/review/current.json'
+      },
+      skills: payload.skills, candidates: pool, priorAssessment: payload.priorAssessment,
+      reading: {
+        review: '/review',
+        ...(archive && { activity: '/activity', sessions: '/sessions', submissions: '/submissions', written: '/written', ask: '/ask', problems: '/problems' })
+      }
+    },
+    files: {
+      current: payload.current, progress: payload.progress, 'recent-submissions': payload.recentSubmissions,
+      'recent-written': payload.recentText, 'recent-activity': payload.recentActivity, 'recent-evaluations': payload.recentEvaluations,
+      'recent-ask': payload.conversations
+    }
   });
   const allowed = new Map(pool.map((item) => [item.id, item]));
   const { picks, focus, rationale } = value;

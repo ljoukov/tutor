@@ -62,15 +62,17 @@
   }
 
   function snapshot(run?: RunContext): Partial<TutorPracticeRequest> {
+    const utcOffsetMinutes = -new Date().getTimezoneOffset();
+    const problemSnapshot = (page.data as { problemSnapshot?: string }).problemSnapshot;
     if (questionId) {
-      return { questionId, code: (run?.code ?? exercise?.code ?? '').slice(0,12_000), runOutput: (run?.runOutput ?? exercise?.runOutput ?? '').slice(0,5000) };
+      return { questionId, utcOffsetMinutes, problemSnapshot, code: (run?.code ?? exercise?.code ?? '').slice(0,12_000), runOutput: (run?.runOutput ?? exercise?.runOutput ?? '').slice(0,5000) };
     }
     if (written) {
       const live = ask.written?.();
       const answer = live && live.writtenId === written.id ? live.answer : browserValue('localStorage', writtenDraftKey(account, written.id));
-      return { writtenId:written.id, writtenAnswer:answer.slice(0,6000), ...(run && { code:run.code, runOutput:run.runOutput }) };
+      return { writtenId:written.id, utcOffsetMinutes, problemSnapshot, writtenAnswer:answer.slice(0,6000), ...(run && { code:run.code, runOutput:run.runOutput }) };
     }
-    const location = { page: sitePage, topic: selectedTopic?.id, year: paperYear };
+    const location = { page: sitePage, topic: selectedTopic?.id, year: paperYear, utcOffsetMinutes };
     if (practice.activityStatus !== 'ready') return location;
     const solved = Object.entries(practice.progress).filter(([, item]) => item.solved).map(([id]) => id);
     const { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } = practice.activity;

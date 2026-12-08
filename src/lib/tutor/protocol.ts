@@ -20,10 +20,12 @@ export interface TutorPracticeRequest {
   action: TutorAction;
   questionId?: string;
   writtenId?: string;
+  problemSnapshot?: string;
   writtenAnswer?: string;
   page?: SitePage;
   topic?: string;
   year?: number;
+  utcOffsetMinutes?: number;
   solved?: string[];
   nextQuestionId?: string;
   activity?: { todaySolved: number; dailyStreak: number; weeklyStreak: number; points: number; bonusPoints: number };

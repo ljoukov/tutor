@@ -7,7 +7,8 @@ import { findQuestion, papers } from '#lib/curriculum/index.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { getFirestore, isFirestoreConfigured, learnerDocument } from './firestore.js';
-import { activityBucketSeconds, changeProblemSecond, evaluationExcludedFlag, prepareProblemTimeWrites, problemTimeResource, type ProblemTimeChanges } from './problem-time-store.js';
+import { activityBucketSeconds, changeProblemSecond, evaluationExcludedFlag, observeProblemFormulation, prepareProblemTimeWrites, problemTimeResource, type ProblemTimeChanges } from './problem-time-store.js';
+import { prepareProblemSnapshots, problemSnapshotPattern } from './problem-snapshots.js';
 
 const second = 1000;
 const bucketSeconds = activityBucketSeconds;
@@ -35,11 +36,12 @@ function knownResource(value: string) {
 
 const resource = z.string().max(100).refine(knownResource).optional();
 const timestamp = z.number().int().min(946684800000).max(timeLimit - 86400000);
-const common = { id: z.uuid(), localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), offsetMinutes: z.int().min(-maxOffset).max(maxOffset), resource };
+const common = { id: z.uuid(), localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), offsetMinutes: z.int().min(-maxOffset).max(maxOffset), resource,
+	problemSnapshot: z.string().regex(problemSnapshotPattern).optional() };
 const sliceSchema = z.strictObject({ ...common, from: timestamp, to: timestamp, mode: z.enum(activityModes), evaluating:z.literal(true).optional() });
 const delta = z.int().nonnegative().max(1_000_000).optional();
 const cases = z.int().nonnegative().max(500).optional();
-const eventSchema = z.strictObject({ ...common, at: timestamp, kind: z.enum(activityKinds), outcome: z.enum(activityOutcomes).optional(), inserted: delta, deleted: delta, operations: delta, cases, failedCases: cases, attemptId: z.uuid().optional(), snapshot: z.strictObject({ text: z.string().max(editSnapshotLimit), truncated: z.literal(true).optional() }).optional() });
+const eventSchema = z.strictObject({ ...common, at: timestamp, kind: z.enum(activityKinds), outcome: z.enum(activityOutcomes).optional(), inserted: delta, deleted: delta, operations: delta, cases, failedCases: cases, attemptId: z.uuid().optional(), runOutput: z.string().min(1).max(5000).optional(), snapshot: z.strictObject({ text: z.string().max(editSnapshotLimit), truncated: z.literal(true).optional() }).optional() });
 const batchSchema = z.strictObject({ slices: z.array(sliceSchema).max(maxBatch), events: z.array(eventSchema).max(maxBatch) });
 const runOutcomes = new Set(['passed', 'wrong-answer', 'syntax-error', 'runtime-error', 'timeout', 'stopped', 'runner-error']);
 const reasonOutcomes = new Set(['thinking', 'reference', 'break', 'other', 'distracted', 'paper']);
@@ -64,10 +66,12 @@ export function parseActivityBatch(body: unknown, now = Date.now()): ActivityBat
 		if (event.kind !== 'edit' && event.kind !== 'answerEdit' && (event.inserted !== undefined || event.deleted !== undefined || event.operations !== undefined)) return null;
 		if (event.attemptId && (event.kind !== 'submit' || !exerciseFor(event.resource))) return null;
 		if (event.snapshot) {
-			const written = event.kind === 'answerEdit' && event.resource?.startsWith('written:');
+			const written = (event.kind === 'answerEdit' || event.kind === 'run') && event.resource?.startsWith('written:');
 			const coding = (event.kind === 'edit' || event.kind === 'run' || event.kind === 'submit') && exerciseFor(event.resource);
 			if (!written && !coding) return null;
 		}
+		if (event.runOutput !== undefined && ((event.kind !== 'run' && event.kind !== 'submit') ||
+			!event.outcome || event.outcome === 'passed' || !runOutcomes.has(event.outcome))) return null;
 		if (event.cases !== undefined || event.failedCases !== undefined) {
 			if (event.kind !== 'run' && event.kind !== 'submit') return null;
 			if (event.cases === undefined || event.failedCases === undefined || event.failedCases > event.cases) return null;
@@ -275,6 +279,10 @@ export async function writeActivity(user: Learner, batch: ActivityBatch) {
 		}
 		const dirty = new Set<number>();
 		const problemChanges: ProblemTimeChanges = new Map();
+		const observed = (record: Pick<ActivityEvent, 'resource' | 'problemSnapshot'>) => ({
+			id: record.resource?.replace(/^(?:practice|written):/u, '') ?? '', pointer: record.problemSnapshot
+		});
+		const problemForms = await prepareProblemSnapshots(tx, db, [...events, ...slices.filter(({ problemSnapshot }) => problemSnapshot)].map(observed));
 		for (const slice of slices) {
 			const { first, end } = secondsIn(slice.from, slice.to);
 			// Waiting bridges a student's foreground session without charging active time. Use an
@@ -282,6 +290,8 @@ export async function writeActivity(user: Learner, batch: ActivityBatch) {
 			const rank = slice.evaluating ? modePriority.idle : modePriority[slice.mode];
 			const priority = slice.evaluating ? waitingPriority : rank;
 			const resource = rank >= modePriority.reading || rank === modePriority.idle ? problemTimeResource(slice.resource) : undefined;
+			const pointer = slice.problemSnapshot && problemForms.pointerFor(observed(slice));
+			if (resource && pointer) observeProblemFormulation(problemChanges, resource, pointer, first, end);
 			for (let i = first; i < end; i++) {
 				const key = bucketFor(i);
 				const bucket = buckets.get(key)!;
@@ -321,7 +331,12 @@ export async function writeActivity(user: Learner, batch: ActivityBatch) {
 		const writeProblemDays = await prepareProblemTimeWrites(tx, learner, problemChanges);
 		const identity = identityFor(user, learnerDoc.get('identity'), now);
 		for (const slice of slices) tx.create(receipt(slice.id), { at: slice.to });
-		for (const event of events) tx.create(eventRef(event.id), event);
+		for (const event of events) {
+			const problemSnapshot = problemForms.pointerFor(observed(event));
+			const { problemSnapshot: _supplied, ...facts } = event;
+			tx.create(eventRef(event.id), { ...facts, ...(problemSnapshot && { problemSnapshot }) });
+		}
+		problemForms.write();
 		for (const key of dirty) {
 			const bucket = buckets.get(key)!;
 			tx.set(bucketRef(key), bucket.resourceSlots ? bucket : { seconds: bucket.seconds });

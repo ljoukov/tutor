@@ -25,10 +25,12 @@ async function generateAskReply(account: string, scope: string, threadId: string
 	let writing: Promise<void> | undefined;
 	let flushTimer: ReturnType<typeof setTimeout> | undefined;
 	let sentAnswer = false;
+	let toolCalls = 0;
+	let toolFailures = 0;
 	const started = Date.now();
 	let runId: string | undefined;
 	let stage: 'claim' | 'paper-status' | 'model' | 'save-reply' | 'publish-reply' = 'claim';
-	const trace = () => ({ turnId, runId, elapsedMs: Date.now() - started });
+	const trace = () => ({ turnId, runId, elapsedMs: Date.now() - started, toolCalls, toolFailures });
 
 	function flush() {
 		clearTimeout(flushTimer);
@@ -71,8 +73,15 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		const problemId = request.questionId ?? request.writtenId;
 		const coaching = problemId ? await askCoachingContext(account, problemId).catch(() => undefined) : undefined;
 		stage = 'model';
-		const reply = await coach(request, AbortSignal.timeout(95_000), publish, coaching, (stage, error) => {
-			logAsk({ ...trace(), stage, outcome: stage === 'python-reference' ? 'failed' : 'recovered' }, error);
+		const reply = await coach(request, AbortSignal.timeout(95_000), publish, {
+			account, coaching, problemSnapshot: request.problemSnapshot,
+			onTool(_name, succeeded) {
+				toolCalls++;
+				if (!succeeded) toolFailures++;
+			},
+			observe(stage, error) {
+				logAsk({ ...trace(), stage, outcome: stage === 'concept-reference' ? 'failed' : 'recovered' }, error);
+			}
 		});
 		if (!reply) throw new Error('empty-reply');
 		stage = 'paper-status';

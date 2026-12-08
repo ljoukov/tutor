@@ -3,7 +3,7 @@ import { GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_POOL_ID } from '$app/env/private'
 import { googleWorkloadAuth } from './google-workload-auth.js';
 
 type Stage = 'admission' | 'workflow-start' | 'stream-open' | 'stream-read' | 'claim' | 'paper-status'
-	| 'model' | 'guided-format' | 'guided-rewrite' | 'python-reference' | 'save-reply' | 'publish-reply';
+	| 'model' | 'guided-format' | 'guided-rewrite' | 'concept-reference' | 'save-reply' | 'publish-reply';
 type AskEvent = {
 	stage: Stage;
 	outcome: 'answered' | 'fallback' | 'failed' | 'recovered';
@@ -11,6 +11,8 @@ type AskEvent = {
 	turnId?: string;
 	runId?: string;
 	model?: string;
+	toolCalls?: number;
+	toolFailures?: number;
 };
 let loggingAuth: ReturnType<typeof googleWorkloadAuth> | undefined;
 

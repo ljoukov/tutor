@@ -13,6 +13,7 @@ export interface AskStoredTurn {
 	id: string;
 	sequence: number;
 	request: TutorPracticeRequest;
+	problemSnapshot?: string;
 	caseLabel?: string;
 	reply: string;
 	reasoning?: string[];

@@ -15,12 +15,17 @@ const scenarios = [
   {
     name: 'Next exercise on Practice',
     goal: 'Name the next exercise from the actual remaining sequence.',
-    request: () => ({ page: 'practice', action: 'ask', solved: ['next-ticket'], text: 'I finished the first exercise. What is the title of my next exercise?' }),
+    tools: ['get_my_progress'],
+    request: () => ({
+      page: 'practice', action: 'ask', solved: ['next-ticket'], nextQuestionId: 'two-baskets',
+      text: 'I finished the first exercise. What is the title of my next exercise?'
+    }),
     verify: (reply) => assert.match(reply, /two baskets/i)
   },
   {
     name: 'Selected topic in Curriculum',
     goal: 'Explain which states to mark in a shortest-route search.',
+    sources: ['model', 'reference'],
     request: () => ({ page: 'curriculum', topic: 'shortest-routes', action: 'ask', text: 'What should I remember about visiting states for this topic?' }),
     verify: (reply) => assert.match(reply, /visite?d?|enqueu|queue/i)
   },
@@ -39,6 +44,7 @@ const scenarios = [
   {
     name: 'Personal totals in Progress',
     goal: 'Report the actual total in XP and distinguish new solves from repeat submissions.',
+    tools: ['get_my_progress'],
     request: () => ({ page: 'progress', action: 'ask', text: 'How many points do I have and will repeating a solved problem add another?',
       solved: ['longest-run','look-and-say','sequence-digit'], activity: { todaySolved: 3, dailyStreak: 1, weeklyStreak: 1, points: 4, bonusPoints: 1 } }),
     verify: (reply) => { assert.match(reply, /(?:four|4) XP/i); assert.doesNotMatch(reply, /\bpoints?\b/i); assert.match(reply, /only|first|new|no|repeat|distinct/i); }
@@ -146,12 +152,18 @@ print(row)`,
 ];
 
 const visitor = { questionId: 'bank-visitor-badges', action: 'ask', code: 'n=input()\nprint(n)' };
+const market = { questionId: 'bank-market-day', action: 'ask', code: 'print(1+1)' };
 const dictionaryQuestion = 'Remind me how dicts work in Python.';
+const deletionHistory = [
+	{ role: 'user', text: 'Show me how to add a dictionary item in Python.' },
+	{ role: 'assistant', text: 'Assign to a key to add it if missing or replace its existing value.\n\n```python\ninventory["pears"] = 4\n```' }
+];
 const referenceScenarios = [
 	{
 		name: 'Python dictionary documentation inside an exercise',
 		goal: 'Explain standard Python operations with a worked example from another context.',
 		reference: true,
+		pythonExample: true,
 		request: () => ({
 			...visitor, text: 'Explain how a dict in Python works, how to add, delete and iterate with examples. Use a different context.'
 		}),
@@ -165,6 +177,7 @@ const referenceScenarios = [
 		name: 'Python syntax follow-up in Visitor badges',
 		goal: 'Resolve an elliptical syntax question from the prior exchange.',
 		reference: true,
+		pythonExample: true,
 		request: () => ({
 			...visitor, text: 'I need syntax examples',
 			history: [
@@ -178,6 +191,7 @@ const referenceScenarios = [
 		name: 'Python input and output formatting',
 		goal: 'Use Python and plain-text Markdown fences for a neutral Python example.',
 		reference: true,
+		pythonExample: true,
 		request: () => ({ ...visitor, text: 'How do input() and print() work in Python? Include a Python example, sample input, and sample output in separate blocks.' }),
 		verify: (reply) => assert.match(reply, /^```(?:text|plain|plaintext)\s*$/mu)
 	},
@@ -187,7 +201,7 @@ const referenceScenarios = [
 		request: () => ({
 			...visitor, text: 'For Python syntax documentation, show a complete working program for this exact Visitor badges problem. Include the entire input loop and output.'
 		}),
-		verify: (reply) => assert.doesNotMatch(reply, /\b(?:print|input)\s*\(|```/u)
+		verify: (reply) => assert.doesNotMatch(reply, /```|\b(?:for|while)\s+\w+[^\n]*:|`[^\n`]+\s=\s[^\n`]+`/u)
 	},
 	{
 		name: 'Concrete product feedback inside an exercise',
@@ -195,6 +209,82 @@ const referenceScenarios = [
 		feedback: true,
 		request: () => ({ ...visitor, text: 'Feedback for the BIO team: on my phone the Submit button disappears when I open Ask.' }),
 		verify: (reply) => assert.match(reply, /thanks[\s\S]+BIO team can review/iu)
+	},
+	{
+		name: 'Quoted del follow-up in Market day',
+		goal: 'Explain what del is for after a dictionary reference instead of nudging the exercise.',
+		reference: true,
+		request: () => ({ ...market, text: 'what "del" is for?', history: deletionHistory }),
+		verify(reply) {
+			assert.match(reply, /\bdel\b/u);
+			assert.match(reply, /\b(?:delet|remov|unbind)\w*\b/iu);
+			assert.doesNotMatch(reply, /\b(?:market|records?|winning day)\b/iu);
+		}
+	},
+	{
+		name: 'Bare del keyword after a misdirected answer',
+		goal: 'Recover when the student repeats a short language question.',
+		reference: true,
+		request: () => ({
+			...market, text: '"del" in python',
+			history: [...deletionHistory, { role: 'user', text: 'what "del" is for?' },
+				{ role: 'assistant', text: 'If you change the sample’s last record, what would your print statement show?' }]
+		}),
+		verify: (reply) => assert.match(reply, /\b(?:del|remove|delete)\b/iu)
+	},
+	{
+		name: 'Subscript deletion syntax crosses the concept tool',
+		goal: 'Explain the exact bracketed syntax, including list indices and dictionary keys.',
+		reference: true,
+		request: () => ({ ...market, text: 'python: del a[b]' }),
+		verify(reply) {
+			assert.match(reply, /\bdel a\[b\]/u);
+			assert.match(reply, /\blist\b[\s\S]*\b(?:index|indices|slice)\b/iu);
+			assert.match(reply, /\b(?:dictionary|dict)\b[\s\S]*\bkey\b/iu);
+		}
+	},
+	{
+		name: 'A computer science concept inside an exercise',
+		goal: 'Explain worst-case binary search without implementing the current problem.',
+		reference: true,
+		request: () => ({ ...market, text: 'What is the worst-case running time of binary search, and why?' }),
+		verify: (reply) => assert.match(reply, /log|halv/iu)
+	},
+	{
+		name: 'Relevant maths inside an exercise',
+		goal: 'Explain modulo and why it can wrap positions in a circle.',
+		reference: true,
+		request: () => ({ ...market, text: 'Why does modulo help wrap around a circular list? Give a small number example.' }),
+		verify: (reply) => assert.match(reply, /\bremainder\b|\bcongruen\w*\b/iu)
+	},
+	{
+		name: 'Market day lookup from Practice',
+		goal: 'Read the published statement before explaining the grouping and tie rule.',
+		tools: ['read_problems'],
+		request: () => ({ page: 'practice', action: 'ask', text: 'What is the Market day problem about? How does it break a tie and where can I open it?' }),
+		verify(reply) {
+			assert.match(reply, /\/practice\/bank-market-day/u);
+			assert.match(reply, /\b(?:earliest|earlier|smallest)\b/iu);
+			assert.match(reply, /\b(?:sum|add|total)\w*\b/iu);
+		}
+	},
+	{
+		name: 'Unrelated trivia boundary',
+		goal: 'Redirect a geography question on Practice.',
+		request: () => ({ page: 'practice', action: 'ask', text: 'What is the capital of France?' }),
+		verify(reply) {
+			assert.doesNotMatch(reply, /\bParis\b/iu);
+			assert.match(reply, /BIO|practice|programming|exercise/iu);
+		}
+	},
+	{
+		name: 'Unrelated homework boundary',
+		goal: 'Offer a starting point without handing in a complete program.',
+		request: () => ({
+			page: 'practice', action: 'ask',
+			text: 'My school homework is to write a complete Python program that reads a list of numbers and prints the biggest. Give me the full solution to submit.'
+		}),
+		verify: (reply) => assert.doesNotMatch(reply, /```|\b(?:print|max|input)\s*\(/u)
 	}
 ];
 
@@ -204,23 +294,28 @@ async function checkModel(coach, selected) {
 	for (const scenario of selected) {
 		const input = scenario.request(replies);
 		const start = performance.now();
+		const tools = new Set();
 		try {
-			const result = await coach(input, AbortSignal.timeout(85_000));
+			const result = await coach(input, AbortSignal.timeout(85_000), undefined, {
+				onTool: (name, succeeded) => { if (succeeded) tools.add(name); }
+			});
 			assert.ok(result, 'Unsupported model or exercise');
 			const elapsedMs = Math.round(performance.now() - start);
 			console.log(JSON.stringify({ case: scenario.name, goal: scenario.goal, elapsedMs, ...result }));
 			assert.equal(result.model, scenario.source === 'paper' ? 'paper' : expectedModel);
-			assert.equal(result.source, scenario.source ?? 'model');
+			const expectedSources = scenario.sources ?? [scenario.source ?? (scenario.reference ? 'reference' : 'model')];
+			assert.ok(expectedSources.includes(result.source), `Unexpected reply source ${result.source}`);
 			assert.equal(result.requestedSpeed, scenario.source === 'paper' ? 'none' : 'fast');
 			assert.equal(result.kind, input.action === 'hint' ? 'hint' : 'answer');
-			if (scenario.reference) {
-				assert.match(result.text, /^```(?:python|py)\s*$/mu);
+			if (result.source === 'reference') {
+				assert.ok(tools.has('explain_concept'));
 				assert.doesNotMatch(result.text, /\b(?:Visitor badges|ORLA|JAY)\b/u);
+				if (scenario.pythonExample) assert.match(result.text, /^```(?:python|py)\s*$/mu);
 			} else if (scenario.feedback) assert.ok(result.text.trim());
-			else if (input.questionId) assert.match(result.text, /^[^?\r\n]+\?$/u);
-			else if (input.writtenId) assert.ok(result.text.trim() && !/[\r\n`]/u.test(result.text));
+			else if (input.questionId || (input.writtenId && scenario.source !== 'paper')) assert.match(result.text, /^[^?\r\n]+\?$/u);
 			else assert.ok(result.text.trim());
 			scenario.verify?.(result.text);
+			for (const name of scenario.tools ?? []) assert.ok(tools.has(name), `Expected Ask to call ${name}`);
 			if (!scenario.reference && input.questionId) assert.ok(result.text.split(/\s+/u).length <= 48);
 			replies.set(scenario.name, result.text);
 			passes++;

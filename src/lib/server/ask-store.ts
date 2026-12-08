@@ -6,6 +6,7 @@ import { buildAskHistory } from '#lib/tutor/history.js';
 import { queueFeedback } from './feedback-store.js';
 import { learnerAskScope } from './ask-evidence.js';
 import { getFirestore, learnerDocument } from './firestore.js';
+import { prepareProblemSnapshots } from './problem-snapshots.js';
 
 // Each scope has a stable empty starting point, even when two devices first open it together.
 const initialThread = '00000000-0000-4000-8000-000000000000';
@@ -130,7 +131,7 @@ function requestSnapshot(request: TutorPracticeRequest): TutorPracticeRequest {
 }
 
 export async function beginAskTurn(
-	account: string, scope: string, threadId: string, turnId: string, request: TutorPracticeRequest, caseLabel?: string
+	account: string, scope: string, threadId: string, turnId: string, request: TutorPracticeRequest, caseLabel?: string, pointer?: string
 ): Promise<Started> {
 	const ref = scopeRef(account, scope);
 	const thread = ref.collection('threads').doc(threadId);
@@ -159,6 +160,9 @@ export async function beginAskTurn(
 
 		const sequence = existing?.sequence ?? (record?.turnCount ?? 0) + 1;
 		const input = existing?.request ?? requestSnapshot(request);
+		const observed = { id: input.questionId ?? input.writtenId ?? '', pointer };
+		const problemForms = !existing && observed.id ? await prepareProblemSnapshots(tx, ref.firestore, [observed]) : undefined;
+		const problemSnapshot = problemForms?.pointerFor(observed);
 		const leaseUntil = now + askLeaseDuration;
 		if (record?.pendingId && record.pendingId !== turnId) {
 			tx.update(turns.doc(record.pendingId), { status: 'failed', lease: null, leaseUntil: 0, runId: null });
@@ -170,8 +174,9 @@ export async function beginAskTurn(
 			queueFeedback(tx, learnerDocument(getFirestore(), account), { scope, threadId, turnId, at: now }, input.text);
 			tx.create(turn, {
 				id: turnId, sequence, request: input, reply: '', createdAt: now,
-				...(caseLabel && { caseLabel }), ...pending
+				...(caseLabel && { caseLabel }), ...(problemSnapshot && { problemSnapshot }), ...pending
 			} satisfies TurnRecord);
+			problemForms?.write();
 		}
 		if (!header.exists && reservedThreads(state).includes(threadId)) {
 			tx.update(ref, { emptyThreads: reservedThreads(state).filter((id) => id !== threadId) });
@@ -202,7 +207,7 @@ export async function readAskClaim(account: string, scope: string, threadId: str
 	if (saved?.status !== 'pending' || saved.lease !== lease || saved.leaseUntil <= Date.now()) return null;
 	const prior = await turns.where('sequence', '<', saved.sequence).orderBy('sequence', 'desc').limit(16).get();
 	const answered = prior.docs.reverse().map(publicTurn).filter((item) => item.status === 'answered');
-	return { ...saved.request, ...buildAskHistory(answered) };
+	return { ...saved.request, ...buildAskHistory(answered), ...(saved.problemSnapshot && { problemSnapshot: saved.problemSnapshot }) };
 }
 
 type AskStreamState =

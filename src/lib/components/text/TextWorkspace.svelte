@@ -108,7 +108,7 @@
           <textarea id="text-answer" data-answer-editor bind:this={answer} readonly={!ready} maxlength="32000" aria-describedby="text-prompt" value={values.answer} oninput={(event) => update('answer',event.currentTarget.value)}></textarea>
           <div class="answer-actions">
             {#if ready && data.user && lock.allowsAssistance}
-              <TextCompletionControls account={data.user.id} questionId={subject.id} answer={values.answer} {storageKey} onrestore={restoreCompleted} onrevise={writeAnswer}
+              <TextCompletionControls account={data.user.id} questionId={subject.id} answer={values.answer} {storageKey} problemSnapshot={data.problemSnapshot} onrestore={restoreCompleted} onrevise={writeAnswer}
                 draftStatus={values.answer && values.answer.trim() !== completedAnswer ? (canSave ? 'Draft saved on this device' : 'Couldn’t save on this device') : ''} />
             {:else if !lock.active && (!ready || lock.status === 'loading')}
               <LoadingStatus label={!ready ? 'Loading your draft…' : 'Checking paper status…'} compact />
@@ -129,7 +129,7 @@
         </div>
         {#if scratchOpened}
           <div class="scratch" hidden={pane !== 'python'}>
-            <PythonScratchpad code={values.code} input={values.input} onchange={(value) => update('code',value)} oninput={(value) => update('input',value)}
+            <PythonScratchpad code={values.code} input={values.input} captureWork onchange={(value) => update('code',value)} oninput={(value) => update('input',value)}
               onask={lock.allowsAssistance ? (snapshot) => ask.aboutRun(snapshot) : undefined} />
             {#if !canSave}<p class="save">Couldn’t save on this device</p>{/if}
           </div>

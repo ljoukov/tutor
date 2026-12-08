@@ -7,10 +7,11 @@ import { safeCurriculumBankReturn } from '#lib/curriculum/navigation.js';
 import { skillById } from '#lib/curriculum/skills.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import { selectedWritten, studentTextProblem } from '#lib/server/selected-written.js';
+import { captureProblemScreen } from '#lib/server/problem-snapshots.js';
 import { writtenPaperYear } from '#lib/tutor/written-location.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, parent }) => {
+export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
   const status = writtenPaperYear(params.id) ? await (await parent()).paperStatus : undefined;
   const subject = selectedWritten(params.id, status ?? { activePaper: null, paperStatusUnavailable: true });
   if (!subject) error(404, 'Text problem not found');
@@ -62,6 +63,7 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
   const paperStatus = status ?? (hasGuardedNeighbors ? (await parent()).paperStatus : undefined);
   const textNavigation = paperStatus instanceof Promise ? paperStatus.then(nearby) : nearby(paperStatus);
   return { writtenSubject: studentTextProblem(subject), textContext, textBack,
+    problemSnapshot: locals.user ? captureProblemScreen({ id: subject.id }) : undefined,
     textNavigation,
     relatedHref: subject.relatedId ? '/text/' + encodeURIComponent(subject.relatedId) + '?' + query : null };
 };

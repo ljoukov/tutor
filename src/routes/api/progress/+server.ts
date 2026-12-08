@@ -8,6 +8,7 @@ import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model
 import { isProgressConfigured, readProgress, readStreakCredits, writeAttempt } from '#lib/server/progress-store.js';
 import { recommendationJobKey } from '#lib/server/recommendation-store.js';
 import { dispatchRecommendation } from '#lib/server/recommendation-dispatch.js';
+import { problemSnapshotPattern } from '#lib/server/problem-snapshots.js';
 import type { RequestHandler } from './$types';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -27,7 +28,7 @@ function identifyLearner({ locals, request }: RequestEvent): string | Response {
 
 function validAttempt(input: unknown): PracticeAttempt | undefined {
 	if (input === null || typeof input !== 'object') return;
-	const { questionId, attemptId, passedCases, totalCases, recordedAt, utcOffsetMinutes, assessment } = input as Partial<PracticeAttempt>;
+	const { questionId, attemptId, passedCases, totalCases, recordedAt, utcOffsetMinutes, assessment, problemSnapshot } = input as Partial<PracticeAttempt>;
 	if (typeof questionId !== 'string' || !findQuestion(questionId)) return;
 	if (typeof attemptId !== 'string' || !uuid.test(attemptId)) return;
 	if (typeof totalCases !== 'number' || !Number.isInteger(totalCases) || totalCases < 1 || totalCases > 250) return;
@@ -46,6 +47,7 @@ function validAttempt(input: unknown): PracticeAttempt | undefined {
 		totalCases,
 		recordedAt: new Date(Math.min(Date.parse(recordedAt), Date.now())).toISOString(),
 		...(utcOffsetMinutes !== undefined && { utcOffsetMinutes }),
+		...(typeof problemSnapshot === 'string' && problemSnapshotPattern.test(problemSnapshot) && { problemSnapshot }),
 		...(assessment && { assessment: { mode: assessment.mode, assistance: assessment.assistance } })
 	};
 }

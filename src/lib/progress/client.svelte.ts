@@ -271,14 +271,14 @@ export function createProgress() {
 		};
 	}
 
-	function recordAttempt(questionId: string, result: AttemptResult, code?: string) {
+	function recordAttempt(questionId: string, result: AttemptResult, code?: string, problemSnapshot?: string) {
 		now = new Date();
 		mergeQueue(browserQueue(scope.queuePrefix));
 		const milestone = nextSolveMilestone(activity);
 		const firstSolve = syncStatus !== 'locked' && result.passed && !progress[questionId]?.solved;
 		const attempt = {
 			...result, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
-			utcOffsetMinutes: -now.getTimezoneOffset()
+			utcOffsetMinutes: -now.getTimezoneOffset(), ...(problemSnapshot && { problemSnapshot })
 		};
 		lastSubmission = attempt;
 		const queued = code === undefined ? attempt : { ...attempt, sourceCode: workSnapshot(code, submissionSnapshotLimit) };

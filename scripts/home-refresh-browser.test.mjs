@@ -174,7 +174,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       await placeholder.waitFor();
       assert.equal(await stats.count(), 0, 'a previously cached zero does not flash before refresh finishes');
       gated.resolve();
-      const nonzero = page.getByRole('link', { name: '1 XP, 0-day streak. View progress', exact: true });
+      const nonzero = page.getByRole('link', { name: '1 XP, 1-day streak. View progress', exact: true });
       await nonzero.waitFor();
 
       mode = 'unavailable';

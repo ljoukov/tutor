@@ -58,3 +58,8 @@ export function findWrittenSubject(id: string | null | undefined): WrittenSubjec
 		relatedId: reference?.id, relatedLabel: reference?.title
 	};
 }
+
+export function writtenSubjects() {
+	return [...new Set([...originals.keys(), ...official.keys(), ...practice.keys()])]
+		.flatMap((id) => findWrittenSubject(id) ?? []);
+}

@@ -1,7 +1,7 @@
 import { editSnapshotLimit, workSnapshot } from './work-snapshot.ts';
 import type { ActivityEvent, ActivityKind, ActivityOutcome } from './types';
 
-export type ActionDetail = Pick<ActivityEvent, 'outcome' | 'operations' | 'inserted' | 'deleted' | 'cases' | 'failedCases' | 'snapshot' | 'attemptId'>;
+export type ActionDetail = Pick<ActivityEvent, 'outcome' | 'operations' | 'inserted' | 'deleted' | 'cases' | 'failedCases' | 'snapshot' | 'attemptId' | 'runOutput'>;
 export const actionSignal = 'bio:practice-activity';
 export const evaluationSignal = 'bio:problem-evaluation';
 

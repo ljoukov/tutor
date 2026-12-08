@@ -17,12 +17,13 @@
       default: return 'home';
     }
   });
+  const problemSnapshot = $derived((page.data as { problemSnapshot?: string }).problemSnapshot);
   let tracker = $state.raw<ReturnType<typeof startActivity>>();
   $effect(() => {
     const owner = account;
-    const current = untrack(() => startActivity(owner, () => resource));
+    const current = untrack(() => startActivity(owner, () => resource, () => problemSnapshot));
     tracker = current;
     return () => {current.stop(); tracker = undefined;};
   });
-  $effect(() => { void resource; tracker?.navigate(); });
+  $effect(() => { void resource; void problemSnapshot; tracker?.navigate(); });
 </script>

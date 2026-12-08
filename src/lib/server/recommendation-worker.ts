@@ -11,6 +11,7 @@ import { recommendationActivity } from './recommendation-activity.js';
 import { recentAskEvidence } from './recent-ask-evidence.js';
 import { analyzePractice, fallbackRecommendation } from './recommendation-analysis.js';
 import { claimRecommendationWork, recommendationDocument, saveRecommendationResult } from './recommendation-store.js';
+import { createSessionArchive } from './session-archive.js';
 
 export async function processRecommendationJob(key: string, revision: string, analyze = analyzePractice) {
 	const claim = await claimRecommendationWork(key, revision);
@@ -50,7 +51,7 @@ export async function processRecommendationJob(key: string, revision: string, an
 		};
 		let result;
 		try {
-			result = await analyze(evidence);
+			result = await analyze(evidence, undefined, createSessionArchive(learner));
 		} catch {
 			if (state.failures < 2) throw new Error('Analysis unavailable');
 			result = fallbackRecommendation(evidence);

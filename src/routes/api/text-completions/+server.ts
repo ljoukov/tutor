@@ -7,6 +7,7 @@ import { readJson } from '#lib/server/json-body.js';
 import { dispatchRecommendation } from '#lib/server/recommendation-dispatch.js';
 import { recommendationJobKey } from '#lib/server/recommendation-store.js';
 import { readTextCompletion, saveTextCompletion, TextCompletionError } from '#lib/server/text-completions.js';
+import { problemSnapshotPattern } from '#lib/server/problem-snapshots.js';
 import type { RequestHandler } from './$types';
 
 const headers = { 'cache-control': 'private, no-store' };
@@ -14,7 +15,8 @@ const fail = (error: string, status: number) => json({ error }, { status, header
 const submission = z.object({
 	questionId: z.string().max(120), attemptId: z.uuidv4(), answer: z.string().max(32000).refine(value => !!value.trim()),
 	utcOffsetMinutes: z.number().int().min(-840).max(840).optional(),
-	recordedAt: z.iso.datetime().optional(), assessment: z.enum(textAssessments).optional()
+	recordedAt: z.iso.datetime().optional(), assessment: z.enum(textAssessments).optional(),
+	problemSnapshot: z.string().regex(problemSnapshotPattern).optional()
 }).strict();
 
 function accountFor({ locals, request }: RequestEvent) {

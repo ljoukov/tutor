@@ -12,7 +12,7 @@ function surfaceFor(target: EventTarget | null): Surface {
 	return 'reading';
 }
 
-export function startActivity(account: string | null, getResource: () => string) {
+export function startActivity(account: string | null, getResource: () => string, getProblemSnapshot: () => string | undefined) {
 	const id = crypto.randomUUID();
 	const leaderKey = 'bio:activity:foreground:' + encodeURIComponent(account ?? 'guest');
 	const breakKey = 'bio:activity:break:' + encodeURIComponent(account ?? 'guest');
@@ -26,6 +26,7 @@ export function startActivity(account: string | null, getResource: () => string)
 	let pauseTime = Number(read(breakKey)) || 0;
 	const state: Attention = { focused:focused(), leader:false, paused:now-pauseTime < sessionGapMs, lastAction:now, lastEdit:0, surface:surfaceFor(document.activeElement) };
 	let resource = getResource();
+	let problemSnapshot = getProblemSnapshot();
 	let evaluating = false;
 	let last = now, lastSave = now;
 	let pending: ActivityBatch = {slices:[], events:[]};
@@ -40,7 +41,7 @@ export function startActivity(account: string | null, getResource: () => string)
 
 	function add(kind: ActivityKind, at: number, details: ActionDetail = {}) {
 		if (!outbox) return;
-		pending.events.push({id:crypto.randomUUID(), at, ...localStamp(at), resource, kind, ...details});
+		pending.events.push({id:crypto.randomUUID(), at, ...localStamp(at), resource, kind, ...(problemSnapshot && {problemSnapshot}), ...details});
 	}
 
 	function measure(at: number) {
@@ -53,12 +54,14 @@ export function startActivity(account: string | null, getResource: () => string)
 				const stamp = localStamp(start);
 				const prev = pending.slices.at(-1);
 				if (prev && prev.to === start && prev.mode === span.mode && !!prev.evaluating === waiting && prev.resource === resource &&
+						prev.problemSnapshot === problemSnapshot &&
 						prev.localDate === stamp.localDate && prev.offsetMinutes === stamp.offsetMinutes && prev.to-prev.from < 30_000) {
 					prev.to = Math.min(span.to,prev.from+30_000);
 					start = prev.to;
 				} else {
 					const to = Math.min(span.to,start+30_000);
-					pending.slices.push({id:crypto.randomUUID(),from:start,to,mode:span.mode,resource,...stamp,...(waiting && {evaluating:true})});
+					pending.slices.push({id:crypto.randomUUID(),from:start,to,mode:span.mode,resource,...stamp,
+						...(problemSnapshot && {problemSnapshot}), ...(waiting && {evaluating:true})});
 					start = to;
 				}
 			}
@@ -120,7 +123,7 @@ export function startActivity(account: string | null, getResource: () => string)
 	}
 	function action(event: Event) {
 		if (!(event instanceof CustomEvent) || !event.detail) return;
-		const { kind, outcome, cases, failedCases, snapshot, attemptId, inserted=0, deleted=0, operations=1 } = event.detail;
+		const { kind, outcome, cases, failedCases, snapshot, attemptId, runOutput, inserted=0, deleted=0, operations=1 } = event.detail;
 		if (!activityKinds.includes(kind)) return;
 		const at = Date.now();
 		measure(at);
@@ -139,7 +142,7 @@ export function startActivity(account: string | null, getResource: () => string)
 			if (!outbox) return;
 			if (!edit || edit.kind !== kind || edit.localDate !== localStamp(at).localDate || edit.resource !== resource) {
 				if (edit) pending.events.push(edit);
-				edit = {id:crypto.randomUUID(), at,...localStamp(at),resource,kind,operations:0,inserted:0,deleted:0};
+				edit = {id:crypto.randomUUID(), at,...localStamp(at),resource,kind, ...(problemSnapshot && {problemSnapshot}), operations:0,inserted:0,deleted:0};
 			}
 			edit.at = at;
 			if (snapshot && !resource.startsWith('paper-')) edit.snapshot = snapshot;
@@ -148,7 +151,7 @@ export function startActivity(account: string | null, getResource: () => string)
 			edit.deleted! += deleted;
 		} else {
 			if (edit) { pending.events.push(edit); edit = undefined; }
-			add(kind, at, { outcome, cases, failedCases, attemptId, snapshot });
+			add(kind, at, { outcome, cases, failedCases, attemptId, snapshot, runOutput });
 			if (kind === 'submit') { seal(at); void outbox?.drain(); }
 			if (kind === 'askOpen' || kind === 'askTurn') {
 				state.surface = 'ask';
@@ -215,10 +218,12 @@ export function startActivity(account: string | null, getResource: () => string)
 	return {
 		navigate() {
 			const next = getResource();
-			if (resource === next) return;
+			const nextSnapshot = getProblemSnapshot();
+			if (resource === next && problemSnapshot === nextSnapshot) return;
 			const at = Date.now();
 			measure(at); seal(at);
 			resource = next;
+			problemSnapshot = nextSnapshot;
 			evaluating = false;
 			state.surface = 'reading';
 			if (focused()) state.lastAction = at;

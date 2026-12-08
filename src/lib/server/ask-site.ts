@@ -22,10 +22,20 @@ export function pageSelection({ page, topic, year }: Pick<TutorPracticeRequest, 
   return {};
 }
 
-export function siteContext(request: TutorPracticeRequest) {
+export function sitePracticeProgress(request: TutorPracticeRequest) {
   const solved = request.solved && new Set(request.solved.filter((id) => findQuestion(id)));
   const next = solved && (practiceSequence.find(({ question }) => question.id === request.nextQuestionId && !solved.has(question.id))
     ?? practiceSequence.find(({ question }) => !solved.has(question.id)));
+  return {
+    solved: solved?.size, skills: skills.length,
+    todaySolved: request.activity?.todaySolved, dailyStreak: request.activity?.dailyStreak,
+    weeklyStreak: request.activity?.weeklyStreak, xp: request.activity?.points, bonusXp: request.activity?.bonusPoints,
+    nextTopic: next?.lesson ? skillById(next.lesson.id)?.title ?? next.lesson.title : next?.question.skill,
+    nextExercise: next && { id: next.question.id, title: next.question.title, url: '/practice/' + next.question.id }
+  };
+}
+
+export function siteContext(request: TutorPracticeRequest) {
   return {
     currentPage: request.page,
     sections: {
@@ -39,14 +49,7 @@ export function siteContext(request: TutorPracticeRequest) {
     focus: 'Progress has the activity details. Reminders are optional and pause during an intentional break. A reason on return is optional. Opening a reference or switching away does not establish why someone left.',
     recommendations: 'Start with a quick check. If help is used or the attempt is unsuccessful, BIO can suggest a worked example or a smaller step, followed by a fresh problem. A later mixed check asks the student to recognise the technique. Progress is based on observed checks, and every problem in the bank can be practised at any time.',
     tracks: bioTracks.map(({ number, title }) => ({ number, title, topics: skills.filter((skill) => skill.track === number).map((skill) => skill.title) })),
-    progress: {
-      solved: solved?.size, skills: skills.length,
-      todaySolved: request.activity?.todaySolved, dailyStreak: request.activity?.dailyStreak,
-      weeklyStreak: request.activity?.weeklyStreak, xp: request.activity?.points, bonusXp: request.activity?.bonusPoints,
-      nextTopic: next?.lesson ? skillById(next.lesson.id)?.title ?? next.lesson.title : next?.question.skill,
-      nextExercise: next?.question.title,
-      scoring: 'Each distinct problem first passed with Submit earns 1 XP. One first solve on a local calendar day qualifies that day. A third new solve on that day earns an extra 1 XP on top of its base 1 XP. The daily bonus is awarded once. A week counts when at least one day qualifies. Weeks begin on Monday.'
-    },
+    scoring: 'Each distinct problem first passed with Submit earns 1 XP. One first solve on a local calendar day qualifies that day. A third new solve on that day earns an extra 1 XP on top of its base 1 XP. The daily bonus is awarded once. A week counts when at least one day qualifies. Weeks begin on Monday.',
     ...pageSelection(request)
   };
 }

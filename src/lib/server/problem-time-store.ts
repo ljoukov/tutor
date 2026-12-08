@@ -24,20 +24,45 @@ interface DayChange {
 	resource: string;
 	day: number;
 	seconds: Map<number, number>; // 0 absent, 1 present only, 2 engaged
+	formulations?: Map<string, FormulationObservation>;
+}
+interface FormulationObservation {
+	pointer: string;
+	/** Observed bounds in absolute, half-open UTC seconds. */
+	first: number;
+	last: number;
 }
 export type ProblemTimeChanges = Map<string, DayChange>;
+
+function dayChange(changes: ProblemTimeChanges, resource: string, day: number) {
+	const key = resource + '/' + day;
+	let update = changes.get(key);
+	if (!update) { update = { resource, day, seconds: new Map() }; changes.set(key, update); }
+	return update;
+}
 
 export function changeProblemSecond(changes: ProblemTimeChanges, at: number, previous: string | undefined, wasEngaged: boolean, next: string | undefined, isEngaged: boolean) {
 	if (previous === next && wasEngaged === isEngaged) return;
 	const day = Math.floor(at / daySeconds);
-	function set(resource: string, state: number) {
-		const key = resource + '/' + day;
-		let update = changes.get(key);
-		if (!update) { update = { resource, day, seconds: new Map() }; changes.set(key, update); }
-		update.seconds.set(at % daySeconds, state);
-	}
+	const set = (resource: string, state: number) => dayChange(changes, resource, day).seconds.set(at % daySeconds, state);
 	if (previous && previous !== next) set(previous, 0);
 	if (next) set(next, isEngaged ? 2 : 1);
+}
+
+function addFormulation(versions: Map<string, FormulationObservation>, { pointer, first, last }: FormulationObservation) {
+	const previous = versions.get(pointer);
+	versions.set(pointer, { pointer, first: Math.min(first, previous?.first ?? first), last: Math.max(last, previous?.last ?? last) });
+}
+
+export function observeProblemFormulation(changes: ProblemTimeChanges, resource: string, pointer: string, first: number, last: number) {
+	for (let start = first; start < last;) {
+		const day = Math.floor(start / daySeconds);
+		const end = Math.min(last, (day + 1) * daySeconds);
+		const update = dayChange(changes, resource, day);
+		update.formulations ??= new Map();
+		addFormulation(update.formulations, { pointer, first: start, last: end });
+		start = end;
+	}
 }
 
 function bitmap(value?: Uint8Array): Buffer {
@@ -65,6 +90,11 @@ function spans(day: number, mask: Buffer): SecondRange[] {
 	if (open !== -1) ranges.push([open, start + daySeconds]);
 	return ranges;
 }
+
+export function recordedProblemSpan(day: number, present?: Uint8Array, engaged?: Uint8Array): ProblemSpanDay {
+	return { day, present: spans(day, bitmap(present)), engaged: spans(day, bitmap(engaged)) };
+}
+
 function dayDoc(learner: DocumentReference, resource: string, day: number) {
 	return learner.collection('problemTimes').doc(resource).collection('days').doc(String(day));
 }
@@ -86,7 +116,13 @@ export async function prepareProblemTimeWrites(tx: Transaction, learner: Documen
 				setBit(engaged, position, state === 2);
 			}
 			const data = dayData(update.day, present, engaged);
-			if (data) tx.set(doc.ref, data);
+			if (data) {
+				const old = (doc.get('formulations') ?? []) as FormulationObservation[];
+				const versions = new Map(old.map((record) => [record.pointer, record]));
+				for (const observation of update.formulations?.values() ?? []) addFormulation(versions, observation);
+				const formulations = [...versions.values()].sort((a, b) => a.first - b.first || a.pointer.localeCompare(b.pointer));
+				tx.set(doc.ref, { ...data, ...(formulations.length && { formulations }) });
+			}
 			else if (doc.exists) tx.delete(doc.ref);
 		}
 	};
@@ -122,7 +158,7 @@ async function ensureTimeIndex(learner: DocumentReference, resource: string) {
 			}
 			const data = dayData(day, present, engaged);
 			const ref = dayDoc(learner, resource, day);
-			if (data) tx.set(ref, data); else tx.delete(ref);
+			if (data) tx.set(ref, data, { merge: true }); else tx.delete(ref);
 		});
 	}
 	await marker.set({indexVersion: 1}, {merge: true});
@@ -158,7 +194,7 @@ export async function readProblemTime(uid: string, resource: string, detailDays:
 		const clipped = new Map<number, ProblemSpanDay>();
 		for (const doc of docs) {
 			const day = Number(doc.id);
-			const exact = { day, present: spans(day, bitmap(doc.get('present'))), engaged: spans(day, bitmap(doc.get('engaged'))) };
+			const exact = recordedProblemSpan(day, doc.get('present'), doc.get('engaged'));
 			clipped.set(day, day === boundary && completion ? clipProblemDay(exact, completion.at) : exact);
 		}
 		const days = summaries.docs.flatMap(doc => {

@@ -6,7 +6,7 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
   t.after(() => vite.close());
   const load = (file) => vite.ssrLoadModule('/src/lib/' + file + '.ts');
-  const [{ courseLessons }, { questions, findQuestion }, { practiceSequence }, { siteContext },
+  const [{ courseLessons }, { questions, findQuestion }, { practiceSequence }, { siteContext, sitePracticeProgress },
     { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, ...modules] = await Promise.all([
     load('curriculum/topics'), load('curriculum/index'), load('curriculum/sequence'), load('server/ask-site'),
     load('server/paper-questions'), load('curriculum/written'), load('curriculum/platform-steps'), ...['foundation','simulation','search','counting'].map((name) => load('curriculum/' + name + '-steps'))
@@ -29,7 +29,7 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
       const index = practiceSequence.findIndex(({ question }) => question.id === first[0]);
       assert.notEqual(index, -1);
       const solved = practiceSequence.slice(0,index).map(({ question }) => question.id);
-      assert.equal(siteContext({page:'practice', solved}).progress.nextExercise,findQuestion(first[0]).title);
+      assert.equal(sitePracticeProgress({page:'practice', solved}).nextExercise.title,findQuestion(first[0]).title);
       assert.deepEqual(siteContext({page:'curriculum',topic}).selectedTopic.exercises.slice(0,first.length),
         first.map((id) => findQuestion(id).title));
     }
@@ -59,11 +59,12 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   const { textProblemsForQuestion, textProblemContext } = await load('curriculum/text-problems');
   const { load: textPage } = await vite.ssrLoadModule('/src/routes/text/[id]/+page.server.ts');
   const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
+  const locals = { user: null };
   for (const question of questions) {
     const followups = textProblemsForQuestion(question.id);
     for (const [index, followup] of followups.entries()) {
       const url = new URL(`/text/${followup.id}?from=practice&exercise=${question.id}`, 'http://localhost');
-      const page = await textPage({ url, params: { id: followup.id }, parent });
+      const page = await textPage({ url, params: { id: followup.id }, parent, locals });
       const navigation = await page.textNavigation;
       assert.equal(page.textBack.href, '/practice/' + question.id);
       assert.equal(navigation.previous?.href, followups[index - 1] && '/text/' + followups[index - 1].id + url.search);
@@ -78,7 +79,7 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   const status = Promise.withResolvers();
   const delayedParent = async () => ({ paperStatus: status.promise });
   const open = (id) => textPage({ url: new URL('/text/' + id + '?from=practice&exercise=sequence-digit', 'http://localhost'),
-    params: { id }, parent: delayedParent });
+    params: { id }, parent: delayedParent, locals });
   let publicPage;
   const publicRequest = open(publicText.id).then((data) => { publicPage = data; });
   const guardedRequest = assert.rejects(open(guardedText.id), { status: 303, location: '/curriculum/papers/sit/' + activeYear });

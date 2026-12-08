@@ -6,6 +6,7 @@ import { tutorConfigured } from '#lib/server/tutor.js';
 import { logAsk } from '#lib/server/ask-logging.js';
 import { AskStoreError, askLeaseDuration, attachAskRun, beginAskTurn, failAskTurn } from '#lib/server/ask-store.js';
 import { readJson } from '#lib/server/json-body.js';
+import { problemSnapshotPattern } from '#lib/server/problem-snapshots.js';
 import { activePaperSitting } from '#lib/server/paper-sittings.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
@@ -25,9 +26,11 @@ const requestSchema = z.object({
 	threadId: z.uuid().optional(),
 	turnId: z.uuid().optional(),
 	caseLabel: z.string().trim().min(1).max(120).optional(),
+	problemSnapshot: z.string().regex(problemSnapshotPattern).optional(),
 	page: z.enum(sitePages).optional(),
 	topic: z.string().trim().max(100).optional(),
 	year: z.number().int().min(2007).max(2100).optional(),
+	utcOffsetMinutes: z.number().int().min(-840).max(840).optional(),
 	activity: z.object({ todaySolved: count, dailyStreak: count, weeklyStreak: count, points: count, bonusPoints: count }).optional(),
 	solved: z.array(z.string().min(1).max(180)).max(200).optional(),
 	nextQuestionId: z.string().min(1).max(180).optional(),
@@ -99,7 +102,7 @@ export const POST: RequestHandler = async (event) => {
 	const parsed = requestSchema.safeParse(await readJson(request, maxBodyBytes));
 	if (!parsed.success) return problem('Check your message and try again.', 400);
 
-	const { scope, threadId, turnId, caseLabel, ...input } = parsed.data;
+	const { scope, threadId, turnId, caseLabel, problemSnapshot, ...input } = parsed.data;
 	const contextScope = input.questionId ? `exercise/${input.questionId}` : input.writtenId ? `written/${input.writtenId}` : 'general';
 	if (scope && scope !== contextScope) return problem('This message belongs to a different conversation.', 409, undefined, 'conflict');
 	if (!scope || !threadId || !turnId) return problem('Open a conversation and try again.', 400);
@@ -109,7 +112,7 @@ export const POST: RequestHandler = async (event) => {
 	let lease: string | undefined;
 	try {
 		const { history: _history, previousHint: _hint, ...snapshot } = input;
-		const claim = await beginAskTurn(account, scope, threadId, turnId, snapshot, caseLabel);
+		const claim = await beginAskTurn(account, scope, threadId, turnId, snapshot, caseLabel, problemSnapshot);
 		if (claim.kind === 'answered') {
 			return json({
 				kind: input.action === 'hint' ? 'hint' : 'answer', text: claim.reply,

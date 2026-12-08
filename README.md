@@ -10,7 +10,7 @@ Text problems open in a dedicated workspace with an answer editor, Python scratc
 
 The problem timer shows active time. On coding problems it pauses during Run and Submit and stops at the first accepted submission. Open it to see sessions and short interruptions. A return after at least ten minutes begins a new session. The account menu includes **Appearance** with System, Light and Dark options.
 
-Ask saves conversations to the signed-in account. Each exercise and written question has its own history. Other pages share a general conversation. Asking about a failed run attaches that run's code and result. New starts a separate thread, and History reopens earlier threads.
+Ask saves conversations to the signed-in account. Each exercise and written question has its own history. Other pages share a general conversation. Ask can look up published problems, compare their statements, and read the signed-in learner's saved progress and attempts when needed. It explains Python, computer science and relevant maths with independent examples, and gives a next-step hint for an exercise. Asking about a failed run attaches that run's code and result. New starts a separate thread, and History reopens earlier threads.
 
 **Explore** has a topic index and a filterable problem bank. More problems in Progress opens the bank on that topic. **Paper practice** opens the archive at `/curriculum/papers`. Each year has a separate three-hour sitting at `/curriculum/papers/sit/[year]`. A sitting saves the three programs and the written answers, locks Ask, and freezes answers on hand-in or expiry. After the sitting, students can check each submitted text answer with GPT-6.2 Sol at medium reasoning effort. They enter their official marks separately using the mark scheme.
 
@@ -30,7 +30,7 @@ The guided curriculum covers 15 skills. Practice can start with a quick check, s
 
 Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and Ask conversations to rank the next suitable exercises with GPT-6.2 Sol at xhigh reasoning effort. The same evidence rules apply to the immediate suggestion and the background result. Assessment drafts are scoped to the account, exercise and check mode. Ask and pasted code mark a check as supported. The editor does not record clipboard contents for progress.
 
-The review carries forward the previous assessment and its evidence links. Fresh submissions, exact code where saved, run outcomes and recent Ask evidence are added within an 88 KB input budget. The underlying records stay in Firestore.
+The review starts with candidates, a compact inventory of current progress and the previous assessment. Its read-only session archive lets it open Firestore evidence as needed, including session spans, edit checkpoints, saved submissions, run diagnostics and exact Ask exchanges. New workspace records can point to an immutable version of the problem formulation. Historical records without a saved version can reference the current statement with its provenance shown. Findings cite the underlying evidence in the supervisor view.
 
 Students can give feedback in Ask. An independent extraction step reads new messages after a reply and is also retried by practice analysis. It records concrete reports and links to the source message. The supervisor’s **Feedback** page at `/feedback` shows new reports and persisted themes. **Summarize new feedback** groups new reports with relevant existing themes, counts distinct students, and proposes a concrete next step. The action uses the production supervisor project’s Vercel OIDC identity to reach the learner project's workflow. The supervisor uses read-only Firestore credentials. Set `FEEDBACK_SUPERVISOR_IDENTITY` on the learner project to `<team>/<supervisor-project>/<project-id>`.
 
@@ -48,7 +48,7 @@ npm run build
 
 Run `npm test` with Chrome installed. The suite runs one test file at a time. To include the database and cross-device scenarios, set `FIRESTORE_EMULATOR_HOST` to a running loopback Firestore emulator. The live model comparison is enabled separately with `BIO_LIVE_RECOMMENDATION=1` and the LLM Auth settings.
 
-Run `npm run test:ask:live` after changing Ask prompts, model settings, or reply handling. It uses the real model and reads `LLM_AUTH_URL` and `LLM_AUTH_API_KEY` from the environment or the ignored `.env.tutor-live.local` file. Production Ask diagnostics are available in Vercel runtime logs and in the `bio-ask` log in Google Cloud Logging.
+Run `npm run test:ask:live` after changing Ask prompts, model settings, or reply handling. Use `BIO_LIVE_SESSION_ANALYSIS=1 node --test scripts/recommendation-agent.test.mjs` to exercise the session-analysis tools with synthetic evidence and the real model. Both use local LLM Auth credentials. Production Ask diagnostics are available in Vercel runtime logs and in the `bio-ask` log in Google Cloud Logging.
 
 Run `node scripts/check-text-grading.mjs` with the scoped LLM Auth credentials to exercise the grader and written Ask against the real subscription. Set `BIO_LIVE_TEXT_GRADING=1` with the loopback emulator and credentials to include real submissions through the browser UI in the test suite.
 
