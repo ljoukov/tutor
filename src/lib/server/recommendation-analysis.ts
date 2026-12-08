@@ -26,7 +26,7 @@ const instructions = `Choose the next one to three BIO Round One Python exercise
 
 For a text problem, use the submitted reasoning, related coding exercises and any grader verdict as evidence for the next exercise. A partial or incorrect answer can reveal a useful prerequisite. Older submissions may contain only a self-assessment. Keep that separate from the grader verdict. Never award marks, infer correctness from submission, or treat one correct result as mastery.
 
-Recent activity aggregates are supplementary: repeated syntax errors and wrong answers suggest different next checks. Use them alongside the actual conversation and results. A runtime error alone does not identify a parsing mistake. Time spent, inactivity, and gaps do not establish difficulty, intentions, or conduct. Never discuss supervision or infer personal traits.
+Use priorAssessment as a compact, fallible account of earlier work. Focus on changes since that review, preserve earlier findings supported by their evidence keys, and revise them when new evidence contradicts them. Product feedback is separate from evidence of ability. Do not infer a weakness from an app or runner failure. Recent activity aggregates are supplementary: repeated syntax errors and wrong answers suggest different next checks. Use them alongside the actual conversation and results. A runtime error alone does not identify a parsing mistake. Time spent, inactivity, and gaps do not establish difficulty, intentions, or conduct. Never discuss supervision or infer personal traits.
 
 For the supervisor assessment, synthesize a recent learning trajectory for an advanced school-age learner. Judge task-specific evidence, never IQ, overall aptitude, personality, motivation, age, or conduct. Look across different dates and problem contexts. Compare the first attempt, revisions, acceptance, later independent transfer, and any contrary evidence. Classify current strengths, change over time, the most actionable unresolved gap, and what the records cannot establish. Distinguish independent checks from known help and unknown support, and student reasoning from Ask's cue. A solved problem or a question to Ask is insufficient evidence of independent mastery or immediate difficulty. If only one day or one skill is sampled, state the limits. Treat test receipts as outcomes, code as approach evidence, and an AI grade as fallible. Use high confidence only for repeated independent evidence across different contexts and dates.
 For a learner with independent success on varied examples, compact routine drills and increase depth with constraints, invariants, proof, or a fresh transfer context. When a specific prerequisite is shaky, use a short diagnostic or scaffold, then fade support. A bounded attempt can expose a misconception if followed by a focused comparison, reflection or explanation. Prefer actions such as predicting a small case, tracing a state change, designing a boundary test, explaining an invariant, or retrieving an approach in a distinct context after a delay. Don't assume all skills progress at the same rate.
@@ -106,24 +106,26 @@ function conversationsFor(evidence: RecommendationEvidence, reference: (source: 
   const currentScope = recommendationScope(evidence.attempt);
   // Prefer the current exercise and cap the full dialogue payload, even after long debugging sessions.
   const relevant = [...evidence.conversations].sort((a, b) => Number(b.scope === currentScope) - Number(a.scope === currentScope));
-  let remaining = relevant.some(({ turns }) => turns.some(({ createdAt }) => createdAt)) ? 19_000 : 12_000;
+  const savedTurns = relevant.some(({ turns }) => turns.some(({ createdAt }) => createdAt));
+  let remaining = savedTurns ? 29_000 : 12_000;
   function excerpt(text: string | undefined, limit: number) {
     if (!text || !remaining) return undefined;
     const value = text.slice(0, Math.min(remaining, limit));
     remaining -= value.length;
     return value;
   }
-  return relevant.slice(0, 14).flatMap(({ scope, turns }) => {
+  return relevant.slice(0, 20).flatMap(({ scope, turns }) => {
     if (!remaining) return [];
-    return [{ scope, turns: turns.slice(-4).flatMap((turn) => {
+    return [{ scope, turns: turns.slice(savedTurns ? -8 : -4).flatMap((turn) => {
       if (!remaining) return [];
       return [{
         evidence: turn.turnId && turn.createdAt ? reference({
           problemId: scope.split('/')[1] ?? null, event: 'ask-' + turn.turnId,
           at: new Date(turn.createdAt).toISOString(), label: 'Ask conversation'
         }) : undefined,
-        question: excerpt(turn.question, 450), reply: excerpt(turn.reply, 350), code: excerpt(turn.code, 500),
-        runOutput: excerpt(turn.runOutput, 250), writtenAnswer: excerpt(turn.writtenAnswer, 250)
+        question: excerpt(turn.question, savedTurns ? 2000 : 450), reply: excerpt(turn.reply, savedTurns ? 700 : 350),
+        code: excerpt(turn.code, savedTurns ? 1300 : 500), runOutput: excerpt(turn.runOutput, savedTurns ? 700 : 250),
+        writtenAnswer: excerpt(turn.writtenAnswer, savedTurns ? 700 : 250)
       }];
     }) }];
   });
@@ -184,10 +186,10 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     sources.set(key, source);
     return key;
   };
-  let codeBudget = 10_000;
+  let codeBudget = 18_000;
   const coding = (attempt: PracticeAttempt) => {
     const snapshot = evidence.submittedCode?.get(attempt.attemptId);
-    const code = snapshot?.text.slice(0, Math.min(1400, codeBudget));
+    const code = snapshot?.text.slice(0, Math.min(attempt.attemptId === evidence.attempt.attemptId ? 6000 : 2200, codeBudget));
     codeBudget -= code?.length ?? 0;
     return { ...resultOf(attempt), difficulty: catalog.get(attempt.questionId)?.difficulty,
       skill: catalog.get(attempt.questionId)?.skill,
@@ -199,22 +201,43 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     ...textResult(attempt, current), evidence: reference({ problemId: attempt.questionId, event: 'written-' + attempt.attemptId,
       at: attempt.recordedAt, label: 'Written answer' })
   });
+  const previous = evidence.previous?.analysis;
+  const payload = {
+    current: 'kind' in evidence.attempt ? written(evidence.attempt, true)
+      : { ...catalog.get(evidence.attempt.questionId), ...coding(evidence.attempt) },
+    skills: summarizeSkills(evidence.progress).map(({ id, status }) => ({ id, status })),
+    progress, recentSubmissions: evidence.recentAttempts.filter((item) => catalog.has(item.questionId) && item.attemptId !== evidence.attempt.attemptId)
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 42).map(coding),
+    recentText: evidence.recentText?.filter((item) => item.attemptId !== evidence.attempt.attemptId)
+      .slice(0, 16).map((item) => written(item)),
+    conversations: conversationsFor(evidence, reference), recentActivity: recentActivity(evidence),
+    recentEvaluations: evidence.recentEvaluations?.map(({ id, questionId, at, kind, outcome, cases, failedCases }) => ({
+      id: questionId, at: new Date(at).toISOString(), kind, outcome, cases, failedCases,
+      evidence: reference({ problemId: questionId, event: id, at: new Date(at).toISOString(), label: kind === 'run' ? 'Code run' : 'Submission event' })
+    })),
+    previous: evidence.previous && { picks: evidence.previous.picks.slice(0, 3), focus: evidence.previous.focus.slice(0, 100) },
+    priorAssessment: previous && {
+      through: previous.covered.to, summary: previous.summary,
+      findings: previous.findings.map(({ kind, observation, evidence }) => ({ kind, observation, evidence: evidence.map(reference) }))
+    },
+    candidates: pool
+  };
+  let input = JSON.stringify(payload);
+  // A UTF-8 byte budget protects the model context even with large pasted Unicode or code.
+  // Keep the current task and earlier assessment, dropping only older optional raw context.
+  for (const rows of [progress, payload.recentEvaluations, payload.conversations, payload.recentSubmissions, payload.recentText]) {
+    while (rows?.length && Buffer.byteLength(input) > 88_000) {
+      rows.pop();
+      input = JSON.stringify(payload);
+    }
+  }
+  for (const key of sources.keys()) {
+    if (!input.includes(JSON.stringify(key))) sources.delete(key);
+  }
   const { value } = await generate({
     provider: 'openai', access: 'subscription', model: 'gpt-6.2-sol', speed: 'standard',
     thinkingLevel: 'xhigh', thinkingLevelPolicy: 'strict', telemetry: false, schema,
-    signal: AbortSignal.timeout(150_000), openAiSchemaName: 'bio_practice_recommendation', instructions,
-    input: JSON.stringify({
-      current: 'kind' in evidence.attempt ? written(evidence.attempt, true)
-        : { ...catalog.get(evidence.attempt.questionId), ...coding(evidence.attempt) },
-      skills: summarizeSkills(evidence.progress).map(({ id, status }) => ({ id, status })),
-      progress, recentSubmissions: evidence.recentAttempts.filter((item) => catalog.has(item.questionId) && item.attemptId !== evidence.attempt.attemptId)
-        .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 42).map(coding),
-      recentText: evidence.recentText?.filter((item) => item.attemptId !== evidence.attempt.attemptId)
-        .slice(0, 16).map((item) => written(item)),
-      conversations: conversationsFor(evidence, reference), recentActivity: recentActivity(evidence),
-      previous: evidence.previous && { picks: evidence.previous.picks.slice(0, 3), focus: evidence.previous.focus.slice(0, 100) },
-      candidates: pool
-    })
+    signal: AbortSignal.timeout(150_000), openAiSchemaName: 'bio_practice_recommendation', instructions, input
   });
   const allowed = new Map(pool.map((item) => [item.id, item]));
   const { picks, focus, rationale } = value;

@@ -1,3 +1,4 @@
+import { capturePracticeFeedback } from './feedback.js';
 import { RetryableError } from 'workflow';
 import { processRecommendationJob } from '../lib/server/recommendation-worker.js';
 
@@ -18,4 +19,5 @@ analyseSavedPractice.maxRetries = 8;
 export async function runPracticeRecommendation(key: string, revision: string) {
 	'use workflow';
 	await analyseSavedPractice(key, revision);
+	await capturePracticeFeedback(key, revision);
 }

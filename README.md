@@ -30,6 +30,11 @@ The guided curriculum covers 15 skills. Practice can start with a quick check, s
 
 Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and Ask conversations to rank the next suitable exercises with GPT-6.2 Sol at xhigh reasoning effort. The same evidence rules apply to the immediate suggestion and the background result. Assessment drafts are scoped to the account, exercise and check mode. Ask and pasted code mark a check as supported. The editor does not record clipboard contents for progress.
 
+The review carries forward the previous assessment and its evidence links. Fresh submissions, exact code where saved, run outcomes and recent Ask evidence are added within an 88 KB input budget. The underlying records stay in Firestore.
+
+Students can give feedback in Ask. An independent extraction step reads new messages after a reply and is also retried by practice analysis. It records concrete reports and links to the source message. The supervisor’s **Feedback** page at `/feedback` shows new reports and persisted themes. **Summarize new feedback** groups new reports with relevant existing themes, counts distinct students, and proposes a concrete next step. The action uses the production supervisor project’s Vercel OIDC identity to reach the learner project's workflow. The supervisor uses read-only Firestore credentials. Set `FEEDBACK_SUPERVISOR_IDENTITY` on the learner project to `<team>/<supervisor-project>/<project-id>`.
+
+
 ## Develop
 
 Use Node.js 24.

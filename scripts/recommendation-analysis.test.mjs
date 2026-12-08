@@ -69,6 +69,24 @@ test('grounds the private learning review in saved event links and caps confiden
   assert.equal(result.analysis.covered.coding, 2);
 });
 
+test('recent run results and earlier assessment citations share a bounded practice-review prompt', async () => {
+  const priorSource = { problemId:'longest-run', event:'saved-historical-private-identifier',
+    at:'2026-10-03T10:00:00.000Z', label:'Accepted submission' };
+  await analyzePractice({ ...evidence, previous:{ picks:[], focus:'Early code', rationale:'Practice', source:'model',
+    analysis:{ summary:'Earlier examples passed.', findings:[{kind:'strength', observation:'Traced two examples.', evidence:[priorSource]}],
+      covered:{from:priorSource.at,to:priorSource.at}, objective:'Check an edge.', successCheck:'Explain one step.', coaching:'trace', confidence:'low' } },
+    recentEvaluations:[{ id:'private-run-event', questionId:current.questionId, at:Date.parse(current.recordedAt),
+      kind:'run', outcome:'runner-error' }] }, async ({ input }) => {
+    assert.ok(Buffer.byteLength(input) <= 88_000);
+    assert.doesNotMatch(input,/historical-private-identifier|private-run-event/);
+    const payload = JSON.parse(input);
+    assert.equal(payload.priorAssessment.summary,'Earlier examples passed.');
+    assert.equal(payload.priorAssessment.findings[0].evidence.length, 1);
+    assert.equal(payload.recentEvaluations[0].outcome, 'runner-error');
+    return {value:{picks:[payload.candidates[0].id],focus:'Trace the first example',rationale:'Check the state after each pair.'}};
+  });
+});
+
 test('rejects unknown, duplicate or completed picks and preserves the course fallback on retry', async () => {
   for (const picks of [['no-such-exercise'], ['longest-run'], ['look-and-say', 'look-and-say'], []]) {
     const result = await analyzePractice(evidence, async () => ({value:{picks,focus:'Indexing',rationale:'Check the boundary.'}}));

@@ -41,6 +41,31 @@ test('supervisor HTML and page data require the separate verified Google session
   await thread.set({ id:'explanation', updatedAt: Date.parse(recordedAt) + 2500, turnCount: 1 });
   await thread.collection('turns').doc('example').set({ id:'example', sequence:1, request:{text:'Can I check the initial score?'},
     reply:'Which round changes the total first?', status:'answered', createdAt: Date.parse(recordedAt) + 1000, answeredAt: Date.parse(recordedAt) + 2500 });
+  const { feedbackItems, feedbackThemes } = await vite.ssrLoadModule('/src/lib/server/feedback-store.ts');
+  const feedbackId = randomUUID();
+  const feedbackText = 'The score was difficult to find in fixture ' + feedbackId.slice(0, 8) + '.';
+  const themeTitle = 'Finding the score ' + feedbackId.slice(0, 8);
+  const report = feedbackItems(db).doc(feedbackId);
+  await report.set({ id: feedbackId, learnerId, scope:'exercise/score-after-each-round', threadId:'explanation', turnId:'example',
+    at:Date.parse(recordedAt), kind:'usability', summary:feedbackText, themeId:null });
+  const workerToken = await new SignJWT({}).setProtectedHeader({alg:'RS256'}).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const oldToken = process.env.VERCEL_OIDC_TOKEN;
+  process.env.VERCEL_OIDC_TOKEN = workerToken;
+  t.after(() => { if (oldToken === undefined) delete process.env.VERCEL_OIDC_TOKEN; else process.env.VERCEL_OIDC_TOKEN = oldToken; });
+  const themeId = randomUUID();
+  let starts = 0;
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const target = String(input?.url ?? input);
+    if (target === googleKeys) return Response.json({keys:[key]});
+    if (target !== 'https://bio.eviworld.com/api/feedback/summarize') return send(input, init);
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.authorization, 'Bearer ' + workerToken);
+    starts++;
+    await feedbackThemes(db).doc(themeId).set({ id:themeId, title:themeTitle, finding:'The score was hard to find.',
+      nextStep:'Check the score placement.', reports:1, students:1, updatedAt:Date.now() });
+    await report.update({ themeId });
+    return Response.json({ status: 'queued' }, { status:202 });
+  });
   async function cookieFor(email) {
     const jwt = await new SignJWT({email,email_verified:true,auth_time:Math.floor(Date.now()/1000)-1,firebase:{sign_in_provider:'google.com'}})
       .setProtectedHeader({kid,alg:'RS256'}).setIssuer('https://securetoken.google.com/bio-neolab').setAudience('bio-neolab')
@@ -52,7 +77,7 @@ test('supervisor HTML and page data require the separate verified Google session
     const shell = await get('/supervisor',cookie);
     assert.equal(shell.status,303);
     assert.match(shell.headers.get('location'),/^\/supervisor\/sign-in/);
-    for (const url of ['/supervisor/__data.json','/supervisor/example/__data.json','/student/example/__data.json','/student/example/problem/score-after-each-round/__data.json']) {
+    for (const url of ['/supervisor/__data.json','/supervisor/example/__data.json','/feedback/__data.json','/student/example/__data.json','/student/example/problem/score-after-each-round/__data.json']) {
       const response = await get(url,cookie);
       const body = await response.json();
       assert.equal(body.type,'redirect');
@@ -70,6 +95,7 @@ test('supervisor HTML and page data require the separate verified Google session
     assert.equal(initial.type,'data');
     assert.ok(chunks.some((chunk) => chunk.type === 'chunk' && JSON.stringify(chunk).includes(learnerId)));
     assert.equal((await get('/api/tutor',cookie)).status,404);
+    assert.equal((await get('/api/feedback/summarize',cookie)).status,404);
     assert.equal((await get('/curriculum',cookie)).status,404);
   }
   const cookie = await cookieFor(supervisors[0]);
@@ -122,6 +148,17 @@ test('supervisor HTML and page data require the separate verified Google session
     try {
       await context.addCookies([{ name: '__Host-bio_supervisor_session', value: cookie.split('=')[1], url: origin.replace('http:', 'https:') + '/', secure: true, httpOnly: true }]);
       const page = await context.newPage();
+      await page.goto(origin + '/feedback');
+      if (width === 390) {
+        await page.getByText(feedbackText).waitFor();
+        const run = page.getByRole('button', {name:'Summarize new feedback'});
+        assert.equal(await run.isEnabled(), true);
+        await run.click();
+      }
+      await page.getByRole('link', { name:themeTitle, exact:true }).click();
+      await page.getByRole('heading', {name:'Source reports'}).waitFor();
+      assert.match(await page.getByRole('link', {name:'View Ask message'}).getAttribute('href'), /exercise|problem\/score-after-each-round\?event=ask-example/);
+      assert.equal(starts, 1);
       await page.addInitScript(() => {
         window.replayShifts = [];
         new PerformanceObserver((list) => window.replayShifts.push(...list.getEntries().filter((entry) =>
@@ -176,6 +213,7 @@ test('supervisor HTML and page data require the separate verified Google session
         await page.evaluate(() => { window.replayShifts = []; });
         dayGate.resolve();
         await streak.getByText('Streak credited', {exact:true}).waitFor();
+        await page.getByRole('region', { name:'Feedback from Ask' }).getByText(feedbackText).waitFor();
         assert.match(await streak.innerText(), /Day streak\s+2/);
         assert.match(await streak.innerText(), /Week streak\s+1/);
         assert.equal(await streak.getByRole('link', {name:/Sat,? 5 Dec · Streak credited/i}).getAttribute('aria-current'), 'date');

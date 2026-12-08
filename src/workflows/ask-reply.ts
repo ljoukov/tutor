@@ -5,6 +5,7 @@ import {
 import { activePaperSitting } from '../lib/server/paper-sittings.js';
 import { askCoachingContext } from '../lib/server/recommendation-store.js';
 import { coach } from '../lib/server/tutor.js';
+import { captureFeedback } from './feedback.js';
 import type { AskStreamEvent } from '../lib/tutor/protocol.js';
 
 type ReplyDelta = Extract<AskStreamEvent, { type: 'answer' | 'reasoning' }>;
@@ -90,4 +91,5 @@ generateAskReply.maxRetries = 0;
 export async function runAskReply(account: string, scope: string, threadId: string, turnId: string, lease: string) {
 	'use workflow';
 	await generateAskReply(account, scope, threadId, turnId, lease);
+	await captureFeedback(account);
 }

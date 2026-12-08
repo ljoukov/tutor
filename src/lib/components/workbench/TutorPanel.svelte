@@ -184,7 +184,7 @@
         <button type="button" class="hint" onclick={() => send('hint')} disabled={busy || recording}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>
       {/if}
       <div class="field">
-        <textarea rows="1" aria-label="Ask a question" placeholder="Ask a question…" bind:this={composer} value={visibleDraft} readonly={recording}
+        <textarea rows="1" aria-label="Ask a question" placeholder="Ask or share feedback…" bind:this={composer} value={visibleDraft} readonly={recording}
           oninput={(e) => onDraft(e.currentTarget.value)} maxlength="2000" onkeydown={composerKey}></textarea>
         {#key thread}
           {@const destination = thread}

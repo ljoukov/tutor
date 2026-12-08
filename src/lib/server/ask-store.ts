@@ -3,6 +3,7 @@ import type { DocumentSnapshot } from '@google-cloud/firestore';
 import type { TutorPracticeRequest } from '#lib/tutor/protocol.js';
 import type { AskStoredTurn, AskThreadSummary, AskThreadView } from '#lib/tutor/threads.js';
 import { buildAskHistory } from '#lib/tutor/history.js';
+import { queueFeedback } from './feedback-store.js';
 import { learnerAskScope } from './ask-evidence.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
@@ -166,6 +167,7 @@ export async function beginAskTurn(
 		if (existing) {
 			tx.update(turn, pending);
 		} else {
+			queueFeedback(tx, learnerDocument(getFirestore(), account), { scope, threadId, turnId, at: now }, input.text);
 			tx.create(turn, {
 				id: turnId, sequence, request: input, reply: '', createdAt: now,
 				...(caseLabel && { caseLabel }), ...pending

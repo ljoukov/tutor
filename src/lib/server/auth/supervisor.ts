@@ -26,7 +26,7 @@ export function supervisorAuthSettings() {
 export function supervisorReturnTo(value: string | null, origin: string) {
 	const safe = returnPath(value, origin);
 	const path = new URL(safe, origin).pathname;
-	return path === '/supervisor' || (/^\/(?:supervisor|student)\/[\w-]+(?:\/problem\/[\w-]+|\/ask)?\/?$/.test(path) && path !== '/supervisor/sign-in') ? safe : '/supervisor';
+	return path === '/supervisor' || path === '/feedback' || path === '/feedback/' || (/^\/(?:supervisor|student)\/[\w-]+(?:\/problem\/[\w-]+|\/ask)?\/?$/.test(path) && path !== '/supervisor/sign-in') ? safe : '/supervisor';
 }
 
 export const supervisorSessionId = () => randomBytes(32).toString('base64url');

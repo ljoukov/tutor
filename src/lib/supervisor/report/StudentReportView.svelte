@@ -13,16 +13,19 @@
 	import ActivityTrend from './ActivityTrend.svelte';
 	import EventTimeline from './EventTimeline.svelte';
 	import ExerciseActivity from './ExerciseActivity.svelte';
+	import StudentFeedbackPanel from '#lib/supervisor/feedback/StudentFeedback.svelte';
+	import type { StudentFeedback } from '#lib/feedback/model.js';
 	import StudentStreaks from './StudentStreaks.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
-	let { student, date, today, days, report, analysis }: {
+	let { student, date, today, days, report, analysis, feedback }: {
 		student: StudentIdentity;
 		date: string | null;
 		today: string | null;
 		days: 7 | 28;
 		report: Promise<StudentReport | null>;
 		analysis?: Promise<SupervisorAnalysis | null>;
+		feedback?: Promise<StudentFeedback[] | null>;
 	} = $props();
 	const root = $derived('/student/' + encodeURIComponent(student.uid));
 	const rosterUrl = '/supervisor';
@@ -95,6 +98,7 @@
 		{#if student.email}<p>{student.email}</p>{/if}
 		<div class="review-links">
 			{#if analysis}<a class="review-link" href="#learning-review">Learning review</a>{/if}
+			{#if feedback}<a class="review-link" href="#student-feedback">Feedback</a>{/if}
 			<a class="review-link" href={problemUrl(student.uid, 'general-ask', undefined, date)}>General Ask</a>
 		</div>
 	</header>
@@ -131,6 +135,7 @@
 		<div class="empty"><p role="alert">Could not load student activity.</p><button class="button" type="button" onclick={() => invalidate('bio:supervisor-report')}>Try again</button></div>
 	{/if}
 	{#if analysis}<div class="block"><LearningReview {analysis} uid={student.uid} {date} /></div>{/if}
+	{#if feedback}<div class="block"><StudentFeedbackPanel {feedback} /></div>{/if}
 </div>
 
 <style>

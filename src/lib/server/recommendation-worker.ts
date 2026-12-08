@@ -1,3 +1,5 @@
+import type { ActivityEvent } from '#lib/activity/types.js';
+import { findQuestion } from '#lib/curriculum/index.js';
 import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
@@ -17,14 +19,16 @@ export async function processRecommendationJob(key: string, revision: string, an
 	const trace = revision.slice(0, 8);
 	try {
 		const learner = learnerDocument(getFirestore(), state.account);
-		const [progress, recent, recentText, conversations, current, activity, legacyText] = await Promise.all([
+		const [progress, recent, recentText, conversations, current, activity, legacyText, events] = await Promise.all([
 			readProgress(state.account),
 			learner.collection('attempts').orderBy('recordedAt', 'desc').limit(43).get(),
 			learner.collection('textAttempts').orderBy('recordedAt', 'desc').limit(16).get(),
 			recentAskEvidence(state.account, recommendationScope(state.attempt)),
 			recommendationDocument(getFirestore(), key).get(),
 			recommendationActivity(state.account, state.attempt.utcOffsetMinutes),
-			learner.collection('textCompletions').orderBy('recordedAt', 'desc').limit(16).get()
+			learner.collection('textCompletions').orderBy('recordedAt', 'desc').limit(16).get(),
+			learner.collection('activityEvents').orderBy('at', 'desc').limit(220)
+				.select('id','at','kind','resource','outcome','cases','failedCases').get()
 		]);
 		const ids = new Set(recent.docs.slice(0, 16).map((doc) => doc.id));
 		if (!('kind' in state.attempt)) ids.add(state.attempt.attemptId);
@@ -37,7 +41,12 @@ export async function processRecommendationJob(key: string, revision: string, an
 			attempt: state.attempt, progress, recentAttempts: recent.docs.map((d) => d.data() as PracticeAttempt),
 			recentText: [...texts.values()].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 16),
 			submittedCode: new Map(snapshots.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data() as WorkSnapshot])),
-			conversations, activity, previous: current.get('recommendation')
+			conversations, activity, recentEvaluations: events.docs.flatMap((doc) => {
+				const { id, at, kind, resource, outcome, cases, failedCases } = doc.data() as ActivityEvent;
+				const questionId = resource?.replace(/^practice:/u, '');
+				return questionId && findQuestion(questionId) && outcome && (kind === 'run' || kind === 'submit')
+					? [{ id, questionId, at, kind, outcome, cases, failedCases }] : [];
+			}).slice(0, 45), previous: current.get('recommendation')
 		};
 		let result;
 		try {

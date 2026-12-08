@@ -11,7 +11,10 @@
   <div class="shell">
     <a class="brand" href="/supervisor" aria-label="BIO supervisor home" data-sveltekit-preload-data="tap"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
     <div class="controls">
-      {#if data.user}<AccountMenu user={data.user} />{/if}
+      {#if data.user}
+        <a class="feedback-link" href="/feedback">Feedback</a>
+        <AccountMenu user={data.user} />
+      {/if}
     </div>
   </div>
 </header>
@@ -25,6 +28,7 @@
   .brand strong{font-size:1.11rem;letter-spacing:-.05em}
   .brand>span:last-child{color:var(--muted);border-left:1px solid var(--line);padding-left:.65rem;font-size:.9rem}
   .mark{background:var(--accent);color:var(--on-accent);padding:.4rem;border-radius:.35rem}
-  .controls{gap:.55rem}
+  .controls{gap:clamp(.45rem,2.5vw,1rem)}
+  .feedback-link{display:inline-flex;align-items:center;min-height:44px;color:var(--link);font-weight:620;font-size:.89rem}
   @media(max-width:440px){.shell{min-height:59px}}
 </style>

@@ -1,3 +1,4 @@
+import type { ActivityOutcome } from '../activity/types';
 import type { WorkSnapshot } from '../activity/work-snapshot';
 import type { SessionAnalysis } from './session-analysis';
 import type { PracticeAttempt, ProgressMap } from './model';
@@ -37,5 +38,9 @@ export interface RecommendationEvidence {
   recentText?: TextCompletion[];
   conversations: RecommendationConversation[];
   activity?: { questionId: string; runs: Record<string, number>; submissions: Record<string, number>; activeSeconds: number }[];
+  recentEvaluations?: {
+    id: string; questionId: string; at: number; kind: 'run' | 'submit'; outcome: ActivityOutcome;
+    cases?: number; failedCases?: number;
+  }[];
   previous?: PracticeRecommendation;
 }
