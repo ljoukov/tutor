@@ -163,7 +163,7 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 		}),
 		explain_concept: tool({
 			terminal: true,
-			description: 'Answer a standalone Python, computer science or BIO-relevant maths concept directly with an independent example. Also use for short follow-ups such as "del in Python" or "what is del a[b] for?". Supply a neutral topic with exact syntax where relevant. Never supply an exercise prompt, personal work, or a request to solve a problem.',
+			description: 'Answer a standalone Python, computer science or BIO-related maths question directly with an independent example. Use for terse syntax and API questions, error names, and follow-ups asking for examples. Supply a neutral topic with exact syntax where relevant. Never supply an exercise prompt, personal work, or a request to solve a problem.',
 			inputSchema: z.object({ topic: z.string().trim().min(1).max(240) }),
 			execute: ({ topic }) => { signal.throwIfAborted(); return topic; }
 		})

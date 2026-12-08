@@ -244,6 +244,43 @@ const referenceScenarios = [
 		}
 	},
 	{
+		name: 'Bare Python operator inside an exercise',
+		goal: 'Recognize an operator on its own and explain floor division.',
+		reference: true,
+		request: () => ({ ...market, text: '//' }),
+		verify(reply) {
+			assert.match(reply, /\b(?:divid|divis|quotient)\w*\b/iu);
+			assert.match(reply, /\bfloor\w*\b|\bround\w*\s+down\b|\btowards?\s+(?:negative|minus)\s+infinity\b/iu);
+		}
+	},
+	{
+		name: 'Bare Python slice expression inside an exercise',
+		goal: 'Explain that a negative slice step traverses a sequence in reverse.',
+		reference: true,
+		request: () => ({ ...visitor, text: 'a[::-1]' }),
+		verify(reply) {
+			assert.match(reply, /\bslic\w*\b/iu);
+			assert.match(reply, /\b(?:revers\w*|backwards?)\b|\blast\s+(?:to|towards?)\s+(?:the\s+)?first\b/iu);
+		}
+	},
+	{
+		name: 'Bare error name after a Python reference',
+		goal: 'Use the dictionary context and explain the missing-key error directly.',
+		reference: true,
+		request: () => ({
+			...visitor, text: 'KeyError?',
+			history: [
+				{ role: 'user', text: 'How do I look up an item in the Python dictionary named stock?' },
+				{ role: 'assistant', text: 'Use square brackets around a key to look up its value, as in `stock["pencil"]`.' }
+			]
+		}),
+		verify(reply) {
+			assert.match(reply, /\bKeyError\b/u);
+			assert.match(reply, /\bkeys?\b/iu);
+			assert.match(reply, /\b(?:miss\w*|absent|nonexistent)\b|\bnot\s+(?:in|present|found|exist)\w*\b|\bdoesn[’']t\s+(?:exist|have|contain)\b/iu);
+		}
+	},
+	{
 		name: 'A computer science concept inside an exercise',
 		goal: 'Explain worst-case binary search without implementing the current problem.',
 		reference: true,
