@@ -66,15 +66,28 @@
     {#if docked}
       <PaneDivider orientation="vertical" label="Ask width" panel="bio-ask" min={askMinWidth} max={askMaxWidth} bind:value={askWidth} pixels trailing />
     {/if}
-    {#if paperLock.allowsAssistance}{#key user.id}<AskSurface />{/key}{/if}
+    {#if paperLock.allowsAssistance}{#key user.id}<AskSurface {workspace} {docked} />{/key}{/if}
   </div>
 </div>
 
 <style>
   .app { --ask-width: 328px; --app-header-height: calc(69px + var(--focus-extra, 0px)); }
-  .app.workspace { --app-header-height: calc(48px + var(--focus-extra, 0px)); --ask-width: var(--ask-workspace-width); }
+  .app.workspace {
+    --app-header-height: calc(48px + var(--focus-extra, 0px));
+    --ask-width: var(--ask-workspace-width);
+    --workspace-inset: .38rem;
+    --workspace-gap: .45rem;
+  }
   .app.timed { --app-header-height: calc(52px + var(--focus-extra, 0px)); }
   main { min-width: 0; }
   .workspace main { min-height: calc(100dvh - var(--app-header-height)); }
-  .page-shell.docked { display: grid; grid-template-columns: minmax(0, 1fr) .45rem var(--ask-width); }
+  .page-shell.docked {
+    --workspace-end-inset: 0px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--workspace-gap) var(--ask-width);
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100dvh - var(--app-header-height));
+    padding-inline-end: var(--workspace-inset);
+    background: var(--workspace);
+  }
 </style>

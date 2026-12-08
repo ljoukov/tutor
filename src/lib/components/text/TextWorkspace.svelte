@@ -142,7 +142,9 @@
 <style>
   .text-frame { container:text-workspace / inline-size; display:flex; flex-direction:column; height:calc(100dvh - var(--app-header-height,48px)); min-width:0;
     color:var(--editor-ink); background:var(--workspace); }
-  .panes { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:.4rem; padding:.38rem; padding-bottom:max(.38rem,env(safe-area-inset-bottom)); }
+  .panes { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:var(--workspace-gap, .45rem);
+    padding:var(--workspace-inset, .38rem); padding-inline-end:var(--workspace-end-inset, var(--workspace-inset, .38rem));
+    padding-bottom:max(var(--workspace-inset, .38rem), env(safe-area-inset-bottom)); }
   .panel { min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; background:var(--editor-panel); border:1px solid var(--editor-line); border-radius:.46rem; }
   .pane-head,.desktop-tabs,.mobile-tabs { flex:none; display:flex; align-items:center; min-height:39px; padding:0 .6rem; background:var(--editor-toolbar); border-bottom:1px solid var(--editor-line); }
   .pane-head { gap:.44rem; font-size:.92rem; font-weight:650; }

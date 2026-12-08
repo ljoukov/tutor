@@ -6,7 +6,9 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
   import History from '@lucide/svelte/icons/history';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import X from '@lucide/svelte/icons/x';
   import { getAsk, type RunContext } from '#lib/tutor/context.svelte.ts';
@@ -17,6 +19,7 @@
   import { courseLessons } from '#lib/curriculum/topics.ts';
   import TutorPanel from './workbench/TutorPanel.svelte';
 
+  let { workspace, docked }: { workspace: boolean; docked: boolean } = $props();
   const ask = getAsk();
   const practice = getProgress();
   const dock = new MediaQuery('(min-width: 1180px)');
@@ -31,6 +34,7 @@
   let historyHeading = $state<HTMLHeadingElement>();
   let historyButton = $state<HTMLButtonElement>();
   let historyOpen = $state(false);
+  let expanded = $state(false);
   let mounted = $state(false);
   const account = $derived(page.data.user?.id ?? null);
   const questionId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
@@ -134,9 +138,11 @@
       untrack(() => { void current.connect(); });
     } else {
       historyOpen = false;
+      expanded = false;
       untrack(() => current.pause());
     }
   });
+  $effect(() => { if (workspace) expanded = false; });
   $effect(() => {
     if (ask.open && questionId && exercise?.questionId === questionId &&
       chat.thread.turns.some((turn) => turn.status === 'answered')) exercise.onHelp?.();
@@ -168,15 +174,17 @@
     if (!mounted || !dialog) return;
     const el = dialog;
     const visible = ask.open;
-    const desktop = dock.current;
     if (!visible) {
       if (el.open) { el.close(); ask.trigger?.focus({preventScroll:true}); }
       return;
     }
-    if (el.open && el.matches(':modal') !== !desktop) el.close();
+    const modal = !dock.current || expanded;
+    const active = document.activeElement;
+    const focus = active instanceof HTMLElement && el.contains(active) ? active : heading;
+    if (el.open && el.matches(':modal') !== modal) el.close();
     if (!el.open) {
-      if (desktop) el.show(); else el.showModal();
-      heading?.focus({ preventScroll:true });
+      if (modal) el.showModal(); else el.show();
+      focus?.focus({ preventScroll:true });
     }
   });
 
@@ -203,12 +211,16 @@
   function dismiss(event: Event) {
     if (!ask.open) return;
     event.preventDefault();
-    if (historyOpen) void hideHistory(); else ask.hide();
+    if (historyOpen) void hideHistory();
+    else if (expanded) expanded = false;
+    else ask.hide();
   }
   function backdrop(event: MouseEvent) {
-    if (event.target !== dialog || !dialog || dock.current) return;
+    if (event.target !== dialog || !dialog?.matches(':modal')) return;
     const rect = dialog.getBoundingClientRect();
-    if (event.clientY < rect.top || event.clientY >= rect.bottom || event.clientX < rect.left || event.clientX >= rect.right) ask.hide();
+    if (event.clientY < rect.top || event.clientY >= rect.bottom || event.clientX < rect.left || event.clientX >= rect.right) {
+      if (expanded) expanded = false; else ask.hide();
+    }
   }
 
   function historyDate(timestamp: number) {
@@ -220,10 +232,18 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') dismiss(e); }} onfocus={() => { if (ask.open && mounted) void chat.refresh(); }} />
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-<dialog id="bio-ask" class:overlay={!questionId && !written} bind:this={dialog} aria-label="Ask" oncancel={dismiss} onclick={backdrop}>
+<dialog id="bio-ask" class:overlay={!workspace} class:docked class:expanded bind:this={dialog} aria-label="Ask" oncancel={dismiss} onclick={backdrop}>
   <div class="heading">
     <span class="symbol"><MessageCircle size={18} aria-hidden="true" /></span>
     <h2 tabindex="-1" bind:this={heading}>{title}</h2>
+    {#if !workspace}
+      <button type="button" aria-label={expanded ? 'Restore Ask size' : 'Expand Ask'} title={expanded ? 'Restore Ask size' : 'Expand Ask'} onclick={(event) => {
+        expanded = !expanded;
+        event.currentTarget.focus({ preventScroll: true });
+      }}>
+        {#if expanded}<Minimize2 size={18} aria-hidden="true" />{:else}<Maximize2 size={18} aria-hidden="true" />{/if}
+      </button>
+    {/if}
     <button type="button" aria-label="Close Ask" onclick={() => ask.hide()}><X size={19} aria-hidden="true" /></button>
   </div>
   {#if mounted && chat.availability === 'ready'}
@@ -269,13 +289,14 @@
   h2 { flex: 1; font: 670 1.12rem/1.2 'Instrument Sans Variable',sans-serif; letter-spacing: -.025em; }
   h2:focus { outline: none; }
   .symbol { color: var(--sage); display: grid; }
-  .heading button { display: grid; place-content: center; width: 40px; height: 40px; background: transparent; color: var(--muted); border: 0; border-radius: .35rem; }
+  .heading button { display: grid; place-content: center; flex: none; width: 40px; height: 40px; background: transparent; color: var(--muted); border: 0; border-radius: .35rem; }
   .heading button:hover { background: var(--hover); color: var(--ink); }
+  .heading button:focus-visible { outline-offset: -2px; }
   .toolbar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:0 .6rem .15rem; border-bottom:1px solid var(--line); }
   .toolbar button,.more { display:inline-flex; gap:.36rem; align-items:center; min-height:36px; padding:.35rem; background:transparent; color:var(--muted); border:0; border-radius:.35rem; font:inherit; font-size:.82rem; font-weight:560; cursor:pointer; }
   .toolbar button:hover:not(:disabled),.more:hover { color:var(--ink); background:var(--hover); }
   .toolbar button:disabled { opacity:.45; cursor:default; }
-  .history { flex:1; min-height:0; overflow:auto; padding:.9rem; }
+  .history { flex:1; min-height:0; overflow:auto; padding:.9rem; padding-inline:var(--ask-content-gutter, .9rem); }
   .history h3 { font-size:.98rem; margin:0 0 .55rem; }
   .history p { font-size:.88rem; color:var(--muted); }
   .history ul { padding:0; margin:0; list-style:none; }
@@ -290,6 +311,20 @@
   @media (min-width: 1180px) {
     dialog { inset: var(--app-header-height) 0 0 auto; width: var(--ask-width); height: calc(100dvh - var(--app-header-height)); max-height: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
     dialog.overlay { box-shadow: -.55rem 0 1.5rem #0002; }
+    dialog.docked {
+      position: static; width: 100%; height: auto; min-width: 0; min-height: 0; z-index: auto;
+      margin-block: var(--workspace-inset) max(var(--workspace-inset), env(safe-area-inset-bottom));
+      padding: 0; border: 1px solid var(--editor-line); border-radius: .47rem;
+    }
+  }
+  dialog.expanded {
+    --ask-modal-inset: clamp(.65rem, 3vmin, 2rem);
+    --ask-content-gutter: max(.95rem, calc((100% - 49rem) / 2));
+    inset: 0; margin: auto;
+    width: min(82rem, calc(100% - 2 * var(--ask-modal-inset)));
+    height: calc(100dvh - 2 * var(--ask-modal-inset)); max-height: none;
+    border: 1px solid var(--line); border-radius: .85rem;
+    box-shadow: 0 .75rem 2.5rem #0003;
   }
   @media (any-pointer: coarse) { .heading button { width: 44px; height: 44px; } .toolbar button,.more { min-height:44px; } }
 </style>

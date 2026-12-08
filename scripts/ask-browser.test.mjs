@@ -45,6 +45,20 @@ test('saved Ask conversations', async (t) => {
       await chat.open();
       const divider = page.getByRole('separator', { name: 'Ask width' });
       const width = async () => (await chat.panel.boundingBox()).width;
+      const checkGutters = async () => {
+        const problemDivider = page.getByRole('separator', { name: 'Problem width' });
+        const problemId = await problemDivider.getAttribute('aria-controls');
+        const problem = await page.locator(`[id="${problemId}"]`).boundingBox();
+        const editor = await page.getByRole('region', { name: 'Python workspace' }).boundingBox();
+        const ask = await chat.panel.boundingBox();
+        const problemGutter = editor.x - (problem.x + problem.width);
+        const askGutter = ask.x - (editor.x + editor.width);
+        assert.ok(problemGutter > 0 && Math.abs(problemGutter - askGutter) < .1);
+        assert.equal(ask.y, editor.y);
+        assert.equal(ask.height, editor.height);
+      };
+      await checkGutters();
+      assert.equal(await chat.panel.getByRole('button', { name: 'Expand Ask' }).count(), 0);
       const initial = await width();
       const handle = await divider.boundingBox();
       const { x, y } = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
@@ -55,6 +69,7 @@ test('saved Ask conversations', async (t) => {
       assert.equal(await width(), initial + 96);
       await divider.press('ArrowLeft');
       assert.equal(await width(), initial + 112);
+      await checkGutters();
 
       await chat.send(question);
       await publish({ type: 'answer', delta: partial });
@@ -77,6 +92,59 @@ test('saved Ask conversations', async (t) => {
       await chat.panel.waitFor();
     } finally {
       finish();
+      await context.close();
+    }
+  });
+
+  await t.test('general Ask expands to an inset modal and restores the same conversation', async () => {
+    const { page, visit, context } = await app.session('ask-expanded', { width: 1440, height: 900 });
+    const chat = ask(page);
+    const expand = chat.panel.getByRole('button', { name: 'Expand Ask', exact: true });
+    const restore = chat.panel.getByRole('button', { name: 'Restore Ask size', exact: true });
+    const modal = () => chat.panel.evaluate((dialog) => dialog.matches(':modal'));
+    try {
+      await visit('/');
+      await chat.open();
+      const text = 'Which exercise is next?';
+      await chat.send(text);
+      await chat.reply(text).waitFor();
+      await chat.field.fill('My unsent follow-up');
+
+      assert.equal(await modal(), false);
+      const sidebar = await chat.panel.boundingBox();
+      await expand.focus();
+      await expand.press('Tab');
+      assert.equal(await chat.panel.getByRole('button', { name: 'Close Ask' }).evaluate((button) => button === document.activeElement), true);
+      await expand.press('Enter');
+      await restore.waitFor();
+      const large = await chat.panel.boundingBox();
+      assert.ok(large.width > 1000 && large.height > 750);
+      assert.ok(large.x > 0 && large.y > 0 && large.x + large.width < 1440 && large.y + large.height < 900);
+      assert.equal(await modal(), true);
+      assert.equal(await restore.evaluate((button) => button === document.activeElement), true);
+      assert.equal(await chat.field.inputValue(), 'My unsent follow-up');
+      await chat.reply(text).waitFor();
+
+      await restore.click();
+      await expand.waitFor();
+      assert.equal(await modal(), false);
+      assert.deepEqual(await chat.panel.boundingBox(), sidebar);
+      assert.equal(await expand.evaluate((button) => button === document.activeElement), true);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const sheet = await chat.panel.boundingBox();
+      await expand.click();
+      await restore.waitFor();
+      const mobile = await chat.panel.boundingBox();
+      assert.ok(mobile.height > sheet.height && mobile.x > 0 && mobile.y > 0 && mobile.x + mobile.width < 390);
+      assert.equal(await modal(), true);
+      await restore.press('Escape');
+      await expand.waitFor();
+      assert.deepEqual(await chat.panel.boundingBox(), sheet);
+      assert.equal(await chat.field.inputValue(), 'My unsent follow-up');
+      await expand.press('Escape');
+      await chat.panel.waitFor({ state: 'hidden' });
+    } finally {
       await context.close();
     }
   });

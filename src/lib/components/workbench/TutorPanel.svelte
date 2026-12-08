@@ -204,7 +204,7 @@
   .questions { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .attached { display: flex; gap: .4rem; align-items: center; color: var(--editor-error); background: var(--editor-error-bg); font: 500 .76rem/1.4 var(--mono); padding: .52rem .95rem; }
   .in-thread { width: fit-content; max-width: 100%; margin: 0 0 .72rem; padding: .35rem .55rem; border-radius: .35rem; }
-  .transcript { flex: 1; min-block-size: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; padding: .8rem .85rem; scrollbar-color: var(--line) transparent; }
+  .transcript { flex: 1; min-block-size: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; padding: .8rem var(--ask-content-gutter, .85rem); scrollbar-color: var(--line) transparent; }
   .message { width: fit-content; max-width: 94%; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .72rem; font-size: .91rem; line-height: 1.48; }
   .message.student { margin-inline-start: auto; padding: .45rem .65rem; border-radius: .6rem .6rem .15rem .6rem; background: var(--sage-soft); }
   .turn-context { display: block; margin: .2rem 0 .3rem; text-align: end; color: var(--muted); font-size: .74rem; }
@@ -219,7 +219,7 @@
   .suggestion { text-align: left; color: var(--muted); }
   button:hover:not(:disabled) { background: var(--hover); }
   .login { background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 640; }
-  .composer { display: grid; justify-items: start; gap: .45rem; padding: .68rem .8rem .75rem; border-top: 1px solid var(--line); }
+  .composer { display: grid; justify-items: start; gap: .45rem; padding: .68rem var(--ask-content-gutter, .8rem) .75rem; border-top: 1px solid var(--line); }
   .hint { border: 0; color: var(--sage); padding: 0 .2rem; min-height: 30px; }
   .field { width: 100%; display: flex; align-items: flex-end; gap: .2rem; padding: .22rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
   .field:focus-within { border-color: var(--link); }

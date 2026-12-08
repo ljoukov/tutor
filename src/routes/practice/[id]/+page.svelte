@@ -19,8 +19,9 @@
   .practice-frame {
     container: workspace / inline-size;
     height: calc(100dvh - var(--app-header-height, 48px));
-    padding: .38rem;
-    padding-bottom: max(.38rem, env(safe-area-inset-bottom));
+    padding: var(--workspace-inset, .38rem);
+    padding-inline-end: var(--workspace-end-inset, var(--workspace-inset, .38rem));
+    padding-bottom: max(var(--workspace-inset, .38rem), env(safe-area-inset-bottom));
     color: var(--editor-ink);
     background: var(--workspace);
   }
