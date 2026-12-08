@@ -52,7 +52,7 @@
   --editor-pass: light-dark(#256641, #a9c9a4);
   --editor-error: light-dark(#9a3e37, #edb7a6);
   --editor-error-bg: light-dark(#fbefee, #40312c);
-  --editor-selection: light-dark(#dbeafe, #42483c);
+  --editor-selection: light-dark(#c8dcfa, #293e55);
   --editor-student: light-dark(#e6f1e9, #363c32);
   color: var(--ink);
   background: var(--paper);
