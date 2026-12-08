@@ -1,7 +1,7 @@
 import { submissionSnapshotLimit, workSnapshot, type WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { createRecommendations } from './recommendations.svelte.ts';
 import { resolve } from '$app/paths';
-import { calculateActivity, localDay, solveCelebration, type SolveCelebration } from './activity';
+import { calculateActivity, localDay, nextSolveMilestone, solveCelebration, type SolveCelebration } from './activity';
 import {
 	addAttempt, progressAccountHeader, type AttemptResult, type PracticeAttempt, type ProgressMap,
 	type QuestionProgress
@@ -274,6 +274,7 @@ export function createProgress() {
 	function recordAttempt(questionId: string, result: AttemptResult, code?: string) {
 		now = new Date();
 		mergeQueue(browserQueue(scope.queuePrefix));
+		const milestone = nextSolveMilestone(activity);
 		const firstSolve = syncStatus !== 'locked' && result.passed && !progress[questionId]?.solved;
 		const attempt = {
 			...result, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
@@ -283,7 +284,7 @@ export function createProgress() {
 		const queued = code === undefined ? attempt : { ...attempt, sourceCode: workSnapshot(code, submissionSnapshotLimit) };
 		pending = [...pending, queued];
 		store(`${scope.queuePrefix}${attempt.attemptId}`, queued);
-		const reward = firstSolve ? solveCelebration(attempt.attemptId, questionId, activity) : null;
+		const reward = firstSolve ? solveCelebration(attempt.attemptId, questionId, activity, milestone) : null;
 		celebration = reward;
 		void sync();
 		return reward;

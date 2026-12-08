@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addAttempt } from '../src/lib/progress/model.ts';
-import { calculateActivity, localDay, solveCelebration } from '../src/lib/progress/activity.ts';
+import { calculateActivity, localDay, nextSolveMilestone, solveCelebration } from '../src/lib/progress/activity.ts';
 
 function attempt(questionId, recordedAt, { passed = true, offset = 0 } = {}) {
 	return {
@@ -27,14 +27,15 @@ test('only first accepted submissions score, with one bonus at exactly three', (
 	const milestones = [];
 	for (const question of ['A', 'B', 'C', 'D']) {
 		const submission = attempt(question, now);
+		const milestone = nextSolveMilestone(calculateActivity(progress, today));
 		record(progress, submission);
 		const activity = calculateActivity(progress, today);
-		milestones.push(solveCelebration(submission.attemptId, question, activity).milestone);
+		milestones.push(solveCelebration(submission.attemptId, question, activity, milestone).milestone);
 		record(progress, submission);
 		record(progress, attempt(question, now));
 		assert.equal(calculateActivity(progress, today).todaySolved, milestones.length);
 	}
-	assert.deepEqual(milestones, ['solve', 'streak', 'bonus', 'solve']);
+	assert.deepEqual(milestones, ['solve', 'solve', 'bonus', 'solve']);
 	const activity = calculateActivity(progress, today);
 	assert.equal(activity.points, 5);
 	assert.equal(activity.bonusPoints, 1);
@@ -42,6 +43,7 @@ test('only first accepted submissions score, with one bonus at exactly three', (
 	assert.equal(activity.weeklyStreak, 1);
 	record(progress, attempt('D', '2026-12-04T12:00:00.000Z'));
 	assert.equal(calculateActivity(progress, '2026-12-04').todaySolved, 0);
+	assert.equal(calculateActivity(progress, '2026-12-04').todayQualified, false);
 });
 
 test('an offline first solve arriving later moves the credit to the actual date', () => {
@@ -65,10 +67,14 @@ test('daily streak carries through an unfinished day and resets after a missed d
 	dayWith(progress, '2026-12-31', 2);
 	dayWith(progress, '2027-01-01', 2);
 	dayWith(progress, '2027-01-02', 1);
-	assert.equal(calculateActivity(progress, '2027-01-02').dailyStreak, 2);
-	assert.equal(calculateActivity(progress, '2027-01-03').dailyStreak, 0);
-	dayWith(progress, '2027-01-03', 2);
-	assert.equal(calculateActivity(progress, '2027-01-03').dailyStreak, 1);
+	assert.equal(calculateActivity(progress, '2027-01-02').dailyStreak, 3);
+	assert.equal(calculateActivity(progress, '2027-01-03').dailyStreak, 3);
+	assert.equal(nextSolveMilestone(calculateActivity(progress, '2027-01-03')), 'streak');
+	record(progress, attempt('failed', '2027-01-03T12:00:00.000Z', { passed: false }));
+	assert.equal(calculateActivity(progress, '2027-01-03').todayQualified, false);
+	assert.equal(calculateActivity(progress, '2027-01-04').dailyStreak, 0);
+	dayWith(progress, '2027-01-04', 1);
+	assert.equal(calculateActivity(progress, '2027-01-04').dailyStreak, 1);
 });
 
 test('incident credit bridges a missed day without changing solves or XP', () => {
@@ -78,16 +84,16 @@ test('incident credit bridges a missed day without changing solves or XP', () =>
 	const today = '2026-12-06';
 	const credits = ['2026-12-05', '2026-12-05', '2026-11-31', '2026-12-07'];
 	const activity = calculateActivity(progress, today, credits);
-	assert.equal(activity.dailyStreak, 2);
+	assert.equal(activity.dailyStreak, 3);
 	assert.equal(activity.weeklyStreak, 1);
 	assert.equal(activity.points, 3);
 	assert.equal(activity.todaySolved, 1);
 	assert.equal(activity.bonusPoints, 0);
-	assert.deepEqual(activity.week[5], { date: '2026-12-05', solved: 0, credited: true });
+	assert.deepEqual(activity.week[5], { date: '2026-12-05', solved: 0, practised: false, credited: true });
 	assert.equal(calculateActivity({}, today, ['2026-12-05']).weeklyStreak, 1);
 	assert.equal(calculateActivity({}, today, ['2026-11-31', '2026-12-07']).weeklyStreak, 0);
 	dayWith(progress, '2026-12-05', 2);
-	assert.deepEqual(calculateActivity(progress, today, credits).week[5], { date: '2026-12-05', solved: 2, credited: false });
+	assert.deepEqual(calculateActivity(progress, today, credits).week[5], { date: '2026-12-05', solved: 2, practised: true, credited: false });
 });
 
 test('only accepted unassisted checks retain independent evidence, including offline arrivals', () => {
@@ -111,12 +117,13 @@ test('week streak advances on qualifying days only and permits the current week 
 	dayWith(progress, '2026-03-03', 4);
 	dayWith(progress, '2026-03-09', 1);
 	const sunday = calculateActivity(progress, '2026-03-15');
-	assert.equal(sunday.weeklyStreak, 2);
+	assert.equal(sunday.weeklyStreak, 3);
 	assert.equal(sunday.bonusPoints, 2);
 	assert.deepEqual(sunday.week.map((day) => day.solved), [1, 0, 0, 0, 0, 0, 0]);
 	assert.equal(sunday.week[0].date, '2026-03-09');
 	assert.equal(sunday.week.at(-1).date, '2026-03-15');
-	assert.equal(calculateActivity(progress, '2026-03-16').weeklyStreak, 0);
+	assert.equal(calculateActivity(progress, '2026-03-16').weeklyStreak, 3);
+	assert.equal(calculateActivity(progress, '2026-03-23').weeklyStreak, 0);
 });
 
 test('stamp the local submission date even when the device changes zone or daylight saving ends', () => {

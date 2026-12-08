@@ -13,6 +13,7 @@
 	import ActivityTrend from './ActivityTrend.svelte';
 	import EventTimeline from './EventTimeline.svelte';
 	import ExerciseActivity from './ExerciseActivity.svelte';
+	import StudentStreaks from './StudentStreaks.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
 	let { student, date, today, days, report, analysis }: {
@@ -24,7 +25,7 @@
 		analysis?: Promise<SupervisorAnalysis | null>;
 	} = $props();
 	const root = $derived('/student/' + encodeURIComponent(student.uid));
-	const rosterUrl = $derived('/supervisor' + (date ? '?date=' + date : ''));
+	const rosterUrl = '/supervisor';
 	const metrics = ['Active time', 'Code runs', 'Submissions', 'First solves'];
 	let loaded = $state.raw<{ request: typeof report; value: StudentReport | null }>();
 	const detail = $derived(loaded?.request === report ? loaded.value : undefined);
@@ -98,6 +99,8 @@
 		</div>
 	</header>
 	{@render dayPanel(detail)}
+	<StudentStreaks streaks={detail === null ? null : detail?.streaks} uid={student.uid} {days}
+		date={detail?.date ?? date ?? today} today={detail?.today ?? today} />
 	{#if detail === undefined}
 		<div class="signals pending">
 			<section aria-hidden="true">

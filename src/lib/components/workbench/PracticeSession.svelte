@@ -8,6 +8,7 @@
   import { noteStudyEvent, runOutcome, setProblemEvaluating } from '#lib/activity/events.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
+  import { nextSolveMilestone } from '#lib/progress/activity.js';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
@@ -212,8 +213,7 @@
     const submittedCode = editorCode;
     const submittedAssistance = assisted ? 'used' as const : 'none' as const;
     if (next === 'submit' && !practice.progress[question.id]?.solved) {
-      const count = practice.activity.todaySolved;
-      new Image().src = medalArtwork[count === 2 ? 'bonus' : count === 1 ? 'streak' : 'solve'];
+      new Image().src = medalArtwork[nextSolveMilestone(practice.activity)];
     }
     ranCustom = next === 'run' && custom;
     const cases = next === 'submit' ? submitCases : ranCustom ? [{ input: customInput, output: customExpected }] : question.examples;

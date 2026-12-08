@@ -4,7 +4,7 @@
   import Flame from '@lucide/svelte/icons/flame';
   import Plus from '@lucide/svelte/icons/plus';
   import Trophy from '@lucide/svelte/icons/trophy';
-  import { bonusTarget, streakTarget } from '#lib/progress/activity.js';
+  import { bonusTarget } from '#lib/progress/activity.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   let { loading }: { loading: boolean } = $props();
@@ -14,10 +14,9 @@
   const dateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const todayCredited = $derived(active.week.some((day) => day.date === active.today && day.credited));
   const goal = $derived(todayCredited ? 'Streak credited today.'
-    : active.todaySolved === 0 ? '2 new solves for a streak day, 3 for bonus XP.'
-    : active.todaySolved === 1 ? '1 more new problem for a streak day.'
-    : active.todaySolved === 2 ? 'Streak day earned. One more for bonus XP.'
-    : `${active.todaySolved} solved today · bonus XP earned.`);
+    : !active.todayQualified ? 'Solve a new coding problem today to keep your streak.'
+    : active.todaySolved >= bonusTarget ? 'Streak day earned · bonus XP earned.'
+    : 'Today’s solve counts toward your streak.');
 </script>
 
 {#snippet count(value: number)}
@@ -35,7 +34,7 @@
       {@const current = !loading && day.date === active.today}
       {@const solved = loading ? 0 : day.solved}
       {@const credited = !loading && day.credited}
-      {@const qualified = credited || solved >= streakTarget}
+      {@const qualified = credited || (!loading && day.practised)}
       {@const bonus = solved >= bonusTarget}
       {@const label = `${dateFormat.format(new Date(day.date + 'T12:00:00Z'))}${current ? ', today' : ''}, ${solved} solved${credited ? ', streak credited' : qualified ? ', streak day' : ''}${bonus ? ', bonus XP' : ''}`}
       <li class:current class:partial={solved === 1} class:qualified title={loading ? undefined : label}>
@@ -50,7 +49,7 @@
   <p class="goal">{#if loading}<span class="goal-skeleton" aria-hidden="true"></span>{:else}{goal}{/if}</p>
   <details>
     <summary>How XP and streaks work</summary>
-    <p>Each first solve earns 1 XP. Two in a day earn a streak day. Your third solve earns 2 XP. One streak day keeps your Monday–Sunday week streak going.</p>
+    <p>One first solve keeps your daily streak going. One streak day keeps your Monday–Sunday week streak going. Each first solve earns 1 XP. Your third first solve that day earns 2 XP.</p>
   </details>
 </div>
 

@@ -1,7 +1,6 @@
 import { earliestSolve, type ProgressMap } from './model.ts';
 
 const dayMs = 86_400_000;
-export const streakTarget = 2;
 export const bonusTarget = 3;
 
 export function localDay(time: Date, utcOffsetMinutes = -time.getTimezoneOffset()) {
@@ -34,6 +33,37 @@ export function validStreakCreditDay(day: string) {
 	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
 }
 
+export function streakCreditDates(value: unknown) {
+	return value && typeof value === 'object' && !Array.isArray(value)
+		? Object.keys(value).filter(validStreakCreditDay).sort()
+		: [];
+}
+
+export function calculateStreaks(counts: ReadonlyMap<string, number>, today: string, streakCredits: readonly string[] = []) {
+	const practisedDays = new Set([...counts].filter(([day, solved]) => day <= today && solved > 0).map(([day]) => day));
+	const qualifyingDays = new Set(practisedDays);
+	const creditedDays = new Set<string>();
+	for (const day of streakCredits) {
+		if (day > today || !validStreakCreditDay(day) || qualifyingDays.has(day)) continue;
+		creditedDays.add(day);
+		qualifyingDays.add(day);
+	}
+	const qualifyingWeeks = new Set(Array.from(qualifyingDays, monday));
+	const weekStart = monday(today);
+	const week = Array.from({ length: 7 }, (_, i) => {
+		const date = dayAfter(weekStart, i);
+		return { date, solved: date <= today ? counts.get(date) ?? 0 : 0, practised: practisedDays.has(date), credited: creditedDays.has(date) };
+	});
+	return {
+		todayQualified: qualifyingDays.has(today),
+		dailyStreak: currentStreak(qualifyingDays, today, 1),
+		weeklyStreak: currentStreak(qualifyingWeeks, weekStart, 7),
+		week
+	};
+}
+
+export type Streaks = ReturnType<typeof calculateStreaks>;
+
 export function calculateActivity(progress: ProgressMap, today: string, streakCredits: readonly string[] = []) {
 	const counts = new Map<string, number>();
 	let solved = 0;
@@ -44,33 +74,10 @@ export function calculateActivity(progress: ProgressMap, today: string, streakCr
 		counts.set(day, (counts.get(day) ?? 0) + 1);
 		solved += 1;
 	}
-	const qualifyingDays = new Set<string>();
-	const qualifyingWeeks = new Set<string>();
-	let bonusPoints = 0;
-	for (const [day, count] of counts) {
-		if (count >= streakTarget) {
-			qualifyingDays.add(day);
-			qualifyingWeeks.add(monday(day));
-		}
-		if (count >= bonusTarget) bonusPoints += 1;
-	}
-	const creditedDays = new Set<string>();
-	for (const day of streakCredits) {
-		if (day > today || !validStreakCreditDay(day) || qualifyingDays.has(day)) continue;
-		creditedDays.add(day);
-		qualifyingDays.add(day);
-		qualifyingWeeks.add(monday(day));
-	}
-	const weekStart = monday(today);
-	const week = Array.from({ length: 7 }, (_, i) => {
-		const date = dayAfter(weekStart, i);
-		return { date, solved: counts.get(date) ?? 0, credited: creditedDays.has(date) };
-	});
+	const bonusPoints = Array.from(counts.values()).filter((count) => count >= bonusTarget).length;
 	return {
 		today, todaySolved: counts.get(today) ?? 0, points: solved + bonusPoints, bonusPoints,
-		dailyStreak: currentStreak(qualifyingDays, today, 1),
-		weeklyStreak: currentStreak(qualifyingWeeks, weekStart, 7),
-		week
+		...calculateStreaks(counts, today, streakCredits)
 	};
 }
 
@@ -85,8 +92,12 @@ export interface SolveCelebration {
 	todaySolved: number;
 }
 
-export function solveCelebration(id: string, questionId: string, activity: PracticeActivity): SolveCelebration {
+export function nextSolveMilestone(activity: PracticeActivity): SolveCelebration['milestone'] {
+	if (activity.todaySolved === bonusTarget - 1) return 'bonus';
+	return !activity.todayQualified && activity.dailyStreak > 0 ? 'streak' : 'solve';
+}
+
+export function solveCelebration(id: string, questionId: string, activity: PracticeActivity, milestone: SolveCelebration['milestone']): SolveCelebration {
 	const { dailyStreak, weeklyStreak, points, todaySolved } = activity;
-	const milestone = todaySolved === bonusTarget ? 'bonus' : todaySolved === streakTarget ? 'streak' : 'solve';
 	return { id, questionId, milestone, dailyStreak, weeklyStreak, points, todaySolved };
 }

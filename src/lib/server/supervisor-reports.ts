@@ -5,7 +5,9 @@ import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, ty
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
-import { earliestSolve, type PracticeAttempt } from '#lib/progress/model.js';
+import { addAttempt, earliestSolve, type PracticeAttempt } from '#lib/progress/model.js';
+import { calculateStreaks, streakCreditDates } from '#lib/progress/activity.js';
+import { progressOverview } from '#lib/progress/overview.js';
 import { activeSeconds, dayAt, moveDay, type ExerciseActivity, type RosterStudent, type StudentIdentity, type StudentReport, type TimelineEvent, type Totals } from '#lib/supervisor/report.js';
 
 const blank = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
@@ -65,73 +67,79 @@ function timelineEvent(event: ActivityEvent): TimelineEvent {
 
 const attemptFields = ['attemptId','questionId','recordedAt','utcOffsetMinutes','passed','passedCases','totalCases'];
 
-async function firstSolveDate(learner: DocumentReference, id: string, saved?: PracticeAttempt) {
-  if (saved) return localDate(saved);
-  // Older summaries lack firstSolved. A later best score can fall on a different date.
-  const events = await learner.collection('attempts').where('questionId', '==', id).select(...attemptFields).get();
-  const first = events.docs.reduce<PracticeAttempt | undefined>((best, event) =>
-    earliestSolve(best, event.data() as PracticeAttempt), undefined);
-  return first ? localDate(first) : null;
+function firstSolves(attempts: Iterable<PracticeAttempt>) {
+  const solved = new Map<string, PracticeAttempt>();
+  for (const attempt of attempts) {
+    if (attempt.passed) solved.set(attempt.questionId, earliestSolve(solved.get(attempt.questionId), attempt)!);
+  }
+  return solved;
 }
 
-export async function supervisorRoster(requested: string | null, now = Date.now()) {
+function solvesByDate(first: Iterable<PracticeAttempt>) {
+  const dates = new Map<string, number>();
+  for (const attempt of first) {
+    const date = localDate(attempt);
+    dates.set(date, (dates.get(date) ?? 0) + 1);
+  }
+  return dates;
+}
+
+export async function supervisorRoster(now = Date.now()) {
   const db = getFirestore();
   // Earlier versions created practice subcollections before recording a profile in the parent document.
   const refs = await db.collection('tutorLearners').listDocuments();
   const students: RosterStudent[] = [];
   for (let start = 0; start < refs.length; start += 24) {
-    const batch = await db.getAll(...refs.slice(start, start + 24), {fieldMask:['identity']});
+    const batch = await db.getAll(...refs.slice(start, start + 24), { fieldMask: ['identity', 'streakCredits'] });
     const rows = await Promise.all(batch.map(async (doc) => {
       const student = identity(doc.ref, doc.get('identity'));
       if (!student) return null;
-      if (student.offset === null) {
-        const latest = await doc.ref.collection('attempts').orderBy('recordedAt','desc').limit(1).select('utcOffsetMinutes').get();
-        student.offset = latest.docs[0]?.get('utcOffsetMinutes') ?? null;
-      }
-      const date = requested ?? dayAt(now, student.offset ?? 0);
-      const min = new Date(Date.parse(date + 'T00:00:00Z') - 14 * 3_600_000).toISOString();
-      const max = new Date(Date.parse(date + 'T00:00:00Z') + 38 * 3_600_000).toISOString();
-      const [telemetry, submissions] = await Promise.all([
-        doc.ref.collection('activityDays').doc(date).get(),
-        doc.ref.collection('attempts').where('recordedAt','>=',min).where('recordedAt','<',max).select(...attemptFields).get()
+      const [telemetry, accepted, latest] = await Promise.all([
+        doc.ref.collection('activityDays').select('seconds').get(),
+        doc.ref.collection('attempts').where('passed', '==', true).select(...attemptFields).get(),
+        student.offset === null ? doc.ref.collection('attempts').orderBy('recordedAt','desc').limit(1).select('utcOffsetMinutes').get() : null
       ]);
-      const totals = empty(); if (telemetry.exists) addDay(totals, telemetry.data() as ActivityDay);
-      const tries = submissions.docs.map((entry) => entry.data() as PracticeAttempt).filter((entry) => localDate(entry) === date);
-      const accepted = [...new Set(tries.filter((entry) => entry.passed).map((entry) => entry.questionId))];
-      const solved = accepted.length ? await db.getAll(
-        ...accepted.map((id) => doc.ref.collection('questions').doc(id)), { fieldMask:['firstSolved'] }
-      ) : [];
-      const firstDates = await Promise.all(solved.map((row) => firstSolveDate(doc.ref, row.id, row.get('firstSolved'))));
-      return { ...student, date, activeSeconds: activeSeconds(totals), tracked:telemetry.exists, submissions:tries.length,
-        solved:firstDates.filter((first) => first === date).length };
+      student.offset ??= latest?.docs[0]?.get('utcOffsetMinutes') ?? null;
+      const totals = empty();
+      for (const record of telemetry.docs) addMap(totals.seconds, record.get('seconds'));
+      const first = firstSolves(accepted.docs.map((entry) => entry.data() as PracticeAttempt));
+      // Coverage uses the same BIO skill grouping as the learner's Progress page.
+      const progress = Object.fromEntries([...first].map(([id, attempt]) => [id, addAttempt(undefined, attempt)]));
+      const { solved, tracks } = progressOverview(progress, new Date(now));
+      const { dailyStreak, weeklyStreak } = calculateStreaks(
+        solvesByDate(first.values()), dayAt(now, student.offset ?? 0), streakCreditDates(doc.get('streakCredits'))
+      );
+      return { ...student, activeSeconds: telemetry.empty ? null : activeSeconds(totals), solved, dailyStreak, weeklyStreak,
+        tracks: tracks.map(({ number, covered, skills }) => ({ number, covered, total: skills.length })) };
     }));
     for (const row of rows) if (row) students.push(row);
   }
-  return students.sort((a,b) => b.activeSeconds - a.activeSeconds || b.submissions - a.submissions || a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
+  return students.sort((a,b) => (b.activeSeconds ?? 0) - (a.activeSeconds ?? 0) || b.solved - a.solved ||
+    a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
 }
 
 export async function supervisorStudent(uid: string) {
   if (!validUser.test(uid)) return null;
   const db = getFirestore();
   const ref = learnerDocument(db, uid);
-  const [profile] = await db.getAll(ref, { fieldMask: ['identity'] });
+  const [profile] = await db.getAll(ref, { fieldMask: ['identity', 'streakCredits'] });
   if (!profile.exists && !(await ref.listCollections()).length) return null;
   const student = identity(ref, profile.get('identity'));
-  return student ? { ref, student } : null;
+  return student ? { ref, student, credits: streakCreditDates(profile.get('streakCredits')) } : null;
 }
 
 export async function supervisorReport(uid: string, requested: string | null, days: 7 | 28, now = Date.now()) {
   const profile = await supervisorStudent(uid);
   if (!profile) return null;
-  const { ref, student } = profile;
+  const { ref, student, credits } = profile;
   const activity = Promise.all([ref.collection('activityDays').get(), ref.collection('attempts').select(...attemptFields).get()]);
-  const report = activity.then(([records, submissions]) => buildReport(ref, student, requested, days, now, records, submissions));
+  const report = activity.then(([records, submissions]) => buildReport(ref, student, requested, days, now, records, submissions, credits));
   return { student, today: student.offset === null ? null : dayAt(now, student.offset), report };
 }
 
 async function buildReport(
   ref: DocumentReference, student: StudentIdentity, requested: string | null, days: 7 | 28, now: number,
-  records: QuerySnapshot, submissions: QuerySnapshot
+  records: QuerySnapshot, submissions: QuerySnapshot, credits: string[]
 ): Promise<StudentReport> {
   const attempts = submissions.docs.map((doc) => doc.data() as PracticeAttempt).sort((a,b) => a.recordedAt.localeCompare(b.recordedAt));
   const offset = student.offset ?? attempts.at(-1)?.utcOffsetMinutes ?? null;
@@ -169,7 +177,8 @@ async function buildReport(
     if (!firstRecordedDate || day.date < firstRecordedDate) firstRecordedDate = day.date;
   }
   const written = await ref.collection('textAttempts').select('attemptId', 'questionId', 'recordedAt', 'utcOffsetMinutes', 'grade.verdict').get();
-  const solved = new Set<string>();
+  const dates = solvesByDate(firstSolves(attempts).values());
+  for (const [day, count] of dates) on(day).solved = count;
   const timeline = events.docs.map((entry) => timelineEvent(entry.data() as ActivityEvent));
   for (const doc of written.docs) {
     const at = Date.parse(doc.get('recordedAt'));
@@ -184,7 +193,7 @@ async function buildReport(
   for (const attempt of attempts) {
     const key = localDate(attempt), day = on(key);
     day.submissions++;
-    if (attempt.passed) { day.accepted++; if (!solved.has(attempt.questionId)) { day.solved++; solved.add(attempt.questionId); } }
+    if (attempt.passed) day.accepted++;
     if (key === date) {
       const row = forExercise(attempt.questionId);
       if (row) { row.submissions++; if (attempt.passed) row.accepted++; }
@@ -203,6 +212,7 @@ async function buildReport(
     return {date:key, activeSeconds:activeSeconds(row), submissions:row.submissions, solved:row.solved, recorded:row.trackedDays>0};
   });
   return {student,date,today,offset:selectedOffset,day:byDate.get(date) ?? empty(),lifetime,period,days,trend,
+    streaks:calculateStreaks(dates, date, credits),
     timeline:deduped.sort((a,b) => b.at-a.at || a.id.localeCompare(b.id)),firstRecordedDate,
     exercises:[...byExercise.values()].sort((a,b) => b.seconds-a.seconds || b.failedCases-a.failedCases || a.title.localeCompare(b.title))};
 }

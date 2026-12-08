@@ -1,3 +1,4 @@
+import type { Streaks } from '#lib/progress/activity.js';
 import type { ActivityKind, ActivityMode } from '#lib/activity/types.js';
 
 export interface StudentIdentity {
@@ -51,10 +52,15 @@ export interface StudentReport {
   timeline: TimelineEvent[];
   exercises: ExerciseActivity[];
   firstRecordedDate: string | null;
+  streaks: Streaks;
 }
 
 export interface RosterStudent extends StudentIdentity {
-  date: string; activeSeconds: number; submissions: number; solved: number; tracked: boolean;
+  activeSeconds: number | null;
+  solved: number;
+  dailyStreak: number;
+  weeklyStreak: number;
+  tracks: { number: number; covered: number; total: number }[];
 }
 
 export function dayAt(time: number, offset = 0) {

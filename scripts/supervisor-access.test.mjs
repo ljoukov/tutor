@@ -29,7 +29,7 @@ test('supervisor HTML and page data require the separate verified Google session
   const db = getFirestore();
   t.after(() => db.terminate());
   const learner = learnerDocument(db, learnerId);
-  await learner.set({ identity: { uid: learnerId, name: 'Sample student', lastOffsetMinutes: 0 } });
+  await learner.set({ identity: { uid: learnerId, name: 'Sample student', lastOffsetMinutes: 0 }, streakCredits: { '2026-12-05': { reason: 'Runner unavailable' } } });
   const recordedAt = '2026-12-04T12:00:00.000Z';
   await learner.collection('attempts').doc('example').set({ attemptId: 'example', questionId: 'score-after-each-round',
     recordedAt, passed: true, passedCases: 5, totalCases: 5, utcOffsetMinutes: 0 });
@@ -126,9 +126,71 @@ test('supervisor HTML and page data require the separate verified Google session
         window.replayShifts = [];
         new PerformanceObserver((list) => window.replayShifts.push(...list.getEntries().filter((entry) =>
           !entry.hadRecentInput && entry.sources.some((source) => source.node instanceof Element &&
-            source.node.closest('h1, .review header, .desk > article'))).map((entry) => entry.value)))
+            source.node.closest('h1, .review header, .desk > article, .shell, .day-head, .streaks .heading'))).map((entry) => entry.value)))
           .observe({ type: 'layout-shift', buffered: true });
       });
+      const roster = db.collection('tutorLearners');
+      const collection = Object.getPrototypeOf(roster);
+      const list = collection.listDocuments;
+      const rosterGate = Promise.withResolvers();
+      collection.listDocuments = async function (...args) {
+        if (this.path === roster.path) await rosterGate.promise;
+        return list.apply(this, args);
+      };
+      try {
+        await page.goto(origin + '/supervisor?date=2026-11-01', { waitUntil:'commit' });
+        await page.getByText('Loading students', { exact:true }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const title = page.getByRole('heading', { name:'Students', exact:true });
+        const navigation = page.getByRole('link', { name:'BIO supervisor home' });
+        const before = await Promise.all([title.boundingBox(), navigation.boundingBox()]);
+        await page.evaluate(() => { window.replayShifts = []; });
+        rosterGate.resolve();
+        const row = page.getByRole('list', { name:'Students' }).locator('a[href="/student/' + learnerId + '"]');
+        await row.waitFor();
+        assert.equal(await page.locator('input[type=date]').count(), 0);
+        assert.equal(await row.getAttribute('href'), '/student/' + learnerId);
+        assert.match(await row.innerText(), /Q1\s+1\/\d/);
+        assert.deepEqual(await Promise.all([title.boundingBox(), navigation.boundingBox()]), before);
+        assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
+        assert.equal(await row.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+      } finally {
+        rosterGate.resolve();
+        collection.listDocuments = list;
+      }
+      const dayGate = Promise.withResolvers();
+      const activityGet = collection.get;
+      collection.get = async function (...args) {
+        if (this.path === activity.path) await dayGate.promise;
+        return activityGet.apply(this, args);
+      };
+      try {
+        await page.goto(origin + '/student/' + learnerId + '?date=2026-12-05', { waitUntil:'commit' });
+        const streak = page.getByRole('region', { name:'Streaks' });
+        const loading = page.getByText('Loading student activity', {exact:true});
+        const dateInput = page.getByLabel('Report date', { exact: true });
+        await loading.waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const heading = streak.getByRole('heading', {name:'Streaks'});
+        const before = await Promise.all([heading.boundingBox(), dateInput.boundingBox()]);
+        await page.evaluate(() => { window.replayShifts = []; });
+        dayGate.resolve();
+        await streak.getByText('Streak credited', {exact:true}).waitFor();
+        assert.match(await streak.innerText(), /Day streak\s+2/);
+        assert.match(await streak.innerText(), /Week streak\s+1/);
+        assert.equal(await streak.getByRole('link', {name:/Sat,? 5 Dec · Streak credited/i}).getAttribute('aria-current'), 'date');
+        const after = await Promise.all([heading.boundingBox(), dateInput.boundingBox()]);
+        for (const [index, box] of after.entries()) {
+          assert.ok(box && before[index]);
+          for (const axis of ['x','y','width','height']) assert.ok(Math.abs(box[axis] - before[index][axis]) < 1);
+        }
+        const shift = await page.evaluate(() => window.replayShifts.reduce((total, value) => total + value, 0));
+        assert.ok(shift < .001, 'the report controls have no visible shift during loading');
+      } finally {
+        dayGate.resolve();
+        collection.get = activityGet;
+      }
+
       const replayGate = Promise.withResolvers();
       const opened = Promise.withResolvers();
       const activityRef = learner.collection('activityEvents');
