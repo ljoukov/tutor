@@ -8,11 +8,13 @@
   import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AssessmentMode } from '#lib/progress/model.ts';
+  import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
   import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
   let { question, relatedText, assessment = null, assisted = false }: {
     question: PracticeQuestion; relatedText: TextProblemLink[]; assessment?: AssessmentMode | null; assisted?: boolean;
   } = $props();
+  const cloudLimits = `${pythonCaseTimeoutMs / 1000} seconds per test case · ${cloudPythonAddressSpaceMiB} MB memory\n\nPython standard library only.`;
   const titleId = $props.id();
   const practice = getProgress();
   const placement = $derived(adaptiveExercise(question.id));
@@ -58,6 +60,7 @@
   {@render contract('Input', question.input)}
   {@render contract('Output', question.output)}
   {#if question.constraints}{@render contract('Constraints', question.constraints)}{/if}
+  {@render contract('Cloud Python limits', cloudLimits)}
 
   {#if question.examples.length}
     <section class="examples" aria-label="Example cases">

@@ -15,7 +15,6 @@ import termios
 import time
 
 
-CASE_TIMEOUT = 2
 OUTPUT_LIMIT = 64 * 1024
 ERROR_LIMIT = 16 * 1024
 STUDENT_ID = 65534
@@ -45,9 +44,9 @@ class ArgumentComparison(ctypes.Structure):
     ]
 
 
-def restrict_process():
+def restrict_process(address_space_bytes):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)
+    resource.setrlimit(resource.RLIMIT_AS, (address_space_bytes,) * 2)
     resource.setrlimit(resource.RLIMIT_FSIZE, (OUTPUT_LIMIT + 1,) * 2)
     os.setgroups([])
     os.setgid(STUDENT_ID)
@@ -107,7 +106,7 @@ def capture(file, limit):
     return contents[:limit], len(contents) > limit
 
 
-def run_case(code, text):
+def run_case(code, text, case_timeout_ms, address_space_bytes):
     with tempfile.TemporaryDirectory(prefix="bio-case-") as directory, \
          tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         folder = Path(directory)
@@ -117,19 +116,22 @@ def run_case(code, text):
         solution.chmod(0o444)
         stdin.write(text.encode("utf-8", errors="replace"))
         stdin.seek(0)
+        timeout_seconds = case_timeout_ms / 1000
         started = time.monotonic()
         try:
             child = subprocess.run(
                 [sys.executable, "-I", "-S", "-B", "-u", "-X", "utf8", "solution.py"],
                 cwd=directory, stdin=stdin, stdout=stdout, stderr=stderr,
                 env={"PATH": "/usr/bin:/bin", "HOME": directory},
-                preexec_fn=restrict_process, timeout=CASE_TIMEOUT, check=False,
+                preexec_fn=lambda: restrict_process(address_space_bytes),
+                timeout=timeout_seconds, check=False,
             )
         except subprocess.TimeoutExpired:
+            message = f"Time limit exceeded ({timeout_seconds:g} seconds)."
             return {
                 "status": "timeout", "stdout": "",
-                "stderr": base64.b64encode(b"Time limit exceeded (2 seconds).").decode("ascii"),
-                "durationMs": CASE_TIMEOUT * 1000,
+                "stderr": base64.b64encode(message.encode("ascii")).decode("ascii"),
+                "durationMs": case_timeout_ms,
             }
         duration_ms = round((time.monotonic() - started) * 1000)
         output, overflow = capture(stdout, OUTPUT_LIMIT)
@@ -162,7 +164,10 @@ def main():
     request_path.chmod(0o600)
     payload = json.loads(request_path.read_text(encoding="utf-8"))
     request_path.unlink()
-    results = [run_case(payload["code"], text) for text in payload["inputs"]]
+    limits = payload["limits"]
+    case_timeout_ms = limits["caseTimeoutMs"]
+    address_space_bytes = limits["addressSpaceMiB"] * 1024 * 1024
+    results = [run_case(payload["code"], text, case_timeout_ms, address_space_bytes) for text in payload["inputs"]]
     response_path = Path("/tmp/bio-python-response.json")
     with response_path.open("x", encoding="utf-8") as response:
         json.dump(results, response)

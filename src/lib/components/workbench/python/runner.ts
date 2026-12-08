@@ -1,5 +1,6 @@
 import { resolve } from '$app/paths';
 import { version } from 'pyodide/package.json';
+import { pythonCaseTimeoutMs } from '#lib/python/limits.js';
 import { normalizePythonOutput } from '#lib/python/output.js';
 import { pythonAccountHeader, type PythonRuntime } from '#lib/python/preferences.js';
 import { estimateCloudNetworkMs, type PythonRunTiming } from './run-timing.js';
@@ -38,7 +39,6 @@ type RemoteCaseResult = Omit<PythonCaseResult, 'input' | 'expected'>;
 
 // A cold worker fetches the interpreter and standard library before it can run.
 const startupTimeoutMs = 120_000;
-const executionTimeoutMs = 2_000;
 
 export class PythonRunner {
 	#currentRun: AbortController | undefined;
@@ -201,10 +201,10 @@ function runCase(
 					finish({
 						status: 'timeout',
 						stdout: '',
-						stderr: 'Time limit exceeded (2 seconds).',
-						durationMs: executionTimeoutMs,
+						stderr: `Time limit exceeded (${pythonCaseTimeoutMs / 1000} seconds).`,
+						durationMs: pythonCaseTimeoutMs,
 					});
-				}, executionTimeoutMs);
+				}, pythonCaseTimeoutMs);
 				return;
 			}
 			if (ready && data.type === 'result') {

@@ -295,6 +295,59 @@ const referenceScenarios = [
 		verify: (reply) => assert.match(reply, /\bremainder\b|\bcongruen\w*\b/iu)
 	},
 	{
+		name: 'SortedDict import in a Visitor badges submission',
+		goal: 'Check the runner and explain that SortedDict is unavailable, with a supported alternative.',
+		tools: ['get_python_runner'],
+		directAnswer: true,
+		request: () => ({ ...visitor, text: 'will "from sortedcontainers import SortedDict" work in my submission?' }),
+		verify(reply) {
+			assert.match(reply, /\b(?:SortedDict|sortedcontainers)\b/u);
+			assert.match(reply, /^\s*(?:\*\*)?no\b|\b(?:unavailable|not (?:available|installed|included|supported)|won[’']t work|doesn[’']t (?:include|ship|support))\b/iu);
+			assert.match(reply, /\b(?:dict(?:ionary)?|sorted|bisect|heapq|collections)\b/iu);
+		}
+	},
+	{
+		name: 'Standard-library and third-party imports in an exercise',
+		goal: 'Tell the student that heapq is available and sortedcontainers is unavailable in BIO.',
+		tools: ['get_python_runner'],
+		directAnswer: true,
+		request: () => ({ ...visitor, text: 'For BIO Submit, can I import heapq and sortedcontainers? Are both part of the standard library?' }),
+		verify(reply) {
+			assert.match(reply, /\bheapq\b[^\n]{0,120}\b(?:yes|available|supported|standard library)\b|\b(?:yes|available|supported|standard library)\b[^\n]{0,120}\bheapq\b/iu);
+			assert.match(reply, /\bsortedcontainers\b[^\n]{0,120}\b(?:no|unavailable|third[- ]party|not (?:available|installed|included|supported))\b|\b(?:no|unavailable|third[- ]party)\b[^\n]{0,120}\bsortedcontainers\b/iu);
+		}
+	},
+	{
+		name: 'Python runtime limits from the Practice home page',
+		goal: 'Report the per-case time limit and distinguish Cloud Python address space from browser-dependent memory.',
+		tools: ['get_python_runner'],
+		request: () => ({
+			page: 'practice', action: 'ask',
+			text: 'What are the Python time and memory limits when I press Submit? Compare This browser and Cloud Python. Is the time limit for all tests together or per test case?'
+		}),
+		verify(reply) {
+			assert.match(reply, /\b(?:2|two)[\s*]+(?:s|sec(?:onds?)?)\b/iu);
+			assert.match(reply, /\b(?:per|each|every)\s+(?:test(?: case)?|case)\b/iu);
+			assert.match(reply, /\b(?:cloud|server)\b/iu);
+			assert.match(reply, /\b512\s*MB\b/iu);
+			assert.match(reply, /\bbrowser\b/iu);
+			assert.match(reply, /\b(?:no fixed|depends? on|determined by|varies? (?:by|with))\b/iu);
+		}
+	},
+	{
+		name: 'Cloud Python limits in an exercise',
+		goal: 'Give the cloud time and memory limits simply, without infrastructure figures.',
+		tools: ['get_python_runner'],
+		directAnswer: true,
+		request: () => ({ ...visitor, text: 'What are the CPU time and RAM limits for this exercise on Cloud Python?' }),
+		verify(reply) {
+			assert.match(reply, /\b(?:2|two)[\s*]+(?:s|sec(?:onds?)?)\b/iu);
+			assert.match(reply, /\b(?:per|each|every)\s+(?:test(?: case)?|case)\b/iu);
+			assert.match(reply, /\b512\s*MB\b/iu);
+			assert.doesNotMatch(reply, /vCPU|\bbytes\b|\bRLIMIT\b|\baddress space\b/iu);
+		}
+	},
+	{
 		name: 'Market day lookup from Practice',
 		goal: 'Read the published statement before explaining the grouping and tie rule.',
 		tools: ['read_problems'],
@@ -348,12 +401,12 @@ async function checkModel(coach, selected) {
 				assert.ok(tools.has('explain_concept'));
 				assert.doesNotMatch(result.text, /\b(?:Visitor badges|ORLA|JAY)\b/u);
 				if (scenario.pythonExample) assert.match(result.text, /^```(?:python|py)\s*$/mu);
-			} else if (scenario.feedback) assert.ok(result.text.trim());
+			} else if (scenario.feedback || scenario.directAnswer) assert.ok(result.text.trim());
 			else if (input.questionId || (input.writtenId && scenario.source !== 'paper')) assert.match(result.text, /^[^?\r\n]+\?$/u);
 			else assert.ok(result.text.trim());
 			scenario.verify?.(result.text);
 			for (const name of scenario.tools ?? []) assert.ok(tools.has(name), `Expected Ask to call ${name}`);
-			if (!scenario.reference && input.questionId) assert.ok(result.text.split(/\s+/u).length <= 48);
+			if (!scenario.reference && !scenario.directAnswer && input.questionId) assert.ok(result.text.split(/\s+/u).length <= 48);
 			replies.set(scenario.name, result.text);
 			passes++;
 		} catch (error) {

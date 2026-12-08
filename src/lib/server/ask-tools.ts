@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
 import { calculateActivity, localDay } from '#lib/progress/activity.js';
 import type { AttemptResult } from '#lib/progress/model.js';
+import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
 import type { TutorPracticeRequest } from '#lib/tutor/protocol.js';
 import { listProblems, publicProblem } from './ask-catalog.js';
 import { sitePracticeProgress } from './ask-site.js';
@@ -10,6 +11,7 @@ import { getFirestore, learnerDocument } from './firestore.js';
 import { activePaperSitting } from './paper-sittings.js';
 import { readProblemSnapshot } from './problem-snapshots.js';
 import { readProgress, readStreakCredits } from './progress-store.js';
+import { readPythonPreferences } from './python-preferences.js';
 import { readRecommendationState } from './recommendation-store.js';
 
 const problemId = z.string().regex(/^[a-z0-9-]{1,180}$/u);
@@ -29,6 +31,7 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 	let paperCheck: Promise<unknown> | undefined;
 	let progressRead: ReturnType<typeof readProgress> | undefined;
 	let screenRead: ReturnType<typeof readProblemSnapshot> | undefined;
+	let pythonPreferencesRead: ReturnType<typeof readPythonPreferences> | undefined;
 	const filteredAttempts = new Map<string, Promise<FirebaseFirestore.QueryDocumentSnapshot[]>>();
 
 	function reserve() {
@@ -84,6 +87,34 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 	});
 
 	return {
+		get_python_runner: tool({
+			description: 'Read the current BIO Python runner rules, including supported libraries, package installation, memory, time per case, and the signed-in learner’s configured runtime. Use for questions about whether any import, package, or language feature works in BIO, Run, Submit, or the written scratchpad.',
+			inputSchema: z.object({}),
+			execute: async () => {
+				if (!reserve()) return { status: 'tool-limit' };
+				if (account) pythonPreferencesRead ??= readPythonPreferences(account);
+				const preferences = await pythonPreferencesRead?.catch(() => undefined);
+				signal.throwIfAborted();
+				return {
+					status: 'ok',
+					appliesTo: 'Run, Submit, and the written Python scratchpad use the runner selected in Settings. Submit runs the grading cases instead of the visible examples or custom input.',
+					timeLimitSecondsPerCase: pythonCaseTimeoutMs / 1000,
+					timeLimitScope: 'Elapsed time for each test case, separate from runner startup and network time.',
+					libraries: {
+						policy: 'Use Python built-ins and the supported standard library. Some platform-specific modules or operations may be unavailable.',
+						supportedExamples: ['bisect', 'collections', 'functools', 'heapq', 'itertools', 'math'],
+						thirdPartyPackagesAvailable: false,
+						canInstallPackages: false
+					},
+					modes: {
+						browser: { name: 'This browser', memory: 'BIO sets no fixed memory cap. The browser, device, and WebAssembly runtime limit available memory.' },
+						daytona: { name: 'Cloud Python', addressSpaceLimitMiBPerCase: cloudPythonAddressSpaceMiB }
+					},
+					configuredRuntime: preferences?.runtime ?? null,
+					cloudAvailable: preferences?.daytonaAvailable ?? null
+				};
+			}
+		}),
 		list_problems: tool({
 			description: 'Search or browse published BIO Python and written problems by title, ID or skill. Pass an empty query to browse. Follow nextOffset for more results. Returns IDs for read_problems.',
 			inputSchema: z.object({
@@ -163,7 +194,7 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 		}),
 		explain_concept: tool({
 			terminal: true,
-			description: 'Answer a standalone Python, computer science or BIO-related maths question directly with an independent example. Use for terse syntax and API questions, error names, and follow-ups asking for examples. Supply a neutral topic with exact syntax where relevant. Never supply an exercise prompt, personal work, or a request to solve a problem.',
+			description: 'Answer a standalone Python, computer science or BIO-related maths question directly with an independent example. Use for terse syntax and API questions, error names, and follow-ups asking for examples. For BIO runtime compatibility, packages or limits, use get_python_runner. Supply a neutral topic with exact syntax where relevant. Never supply an exercise prompt, personal work, or a request to solve a problem.',
 			inputSchema: z.object({ topic: z.string().trim().min(1).max(240) }),
 			execute: ({ topic }) => { signal.throwIfAborted(); return topic; }
 		})

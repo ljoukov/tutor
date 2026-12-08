@@ -1,8 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { isPythonRuntime, pythonAccountHeader, type PythonRuntime } from '#lib/python/preferences.js';
+import { isPythonRuntime, pythonAccountHeader } from '#lib/python/preferences.js';
 import { daytonaPythonConfigured } from '#lib/server/daytona-python.js';
 import { getFirestore, isFirestoreConfigured, learnerDocument } from '#lib/server/firestore.js';
 import { readJson } from '#lib/server/json-body.js';
+import { readPythonPreferences } from '#lib/server/python-preferences.js';
 import type { RequestHandler } from './$types';
 
 const reply = (body: unknown, status = 200) => json(body, { status, headers: { 'cache-control': 'private, no-store' } });
@@ -11,13 +12,8 @@ export const GET: RequestHandler = async ({ request, locals }) => {
 	const account = locals.user?.id;
 	if (!account) return reply({}, 401);
 	if (request.headers.get(pythonAccountHeader) !== account) return reply({}, 409);
-	if (!isFirestoreConfigured()) return reply({ runtime: 'browser', daytonaAvailable: false });
 	try {
-		const db = getFirestore();
-		const [profile] = await db.getAll(learnerDocument(db, account), { fieldMask: ['settings.pythonRuntime'] });
-		const daytonaAvailable = daytonaPythonConfigured();
-		const runtime: PythonRuntime = daytonaAvailable && profile.get('settings.pythonRuntime') !== 'browser' ? 'daytona' : 'browser';
-		return reply({ runtime, daytonaAvailable });
+		return reply(await readPythonPreferences(account));
 	} catch {
 		return reply({}, 503);
 	}

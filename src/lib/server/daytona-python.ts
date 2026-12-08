@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { DAYTONA_API_KEY, DAYTONA_TARGET } from '$app/env/private';
 import type { PythonCase, PythonCaseResult } from '#lib/components/workbench/python/runner.js';
+import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
 import { normalizePythonOutput } from '#lib/python/output.js';
 import launcher from './daytona-python-runner.py?raw';
 
@@ -164,7 +165,8 @@ export async function runDaytonaPython(
 		await Promise.all([
 			upload(sandbox, launcherPath, launcher, run),
 			upload(sandbox, requestPath, JSON.stringify({
-				code: code.toWellFormed(), inputs: cases.map(item => item.input.toWellFormed())
+				code: code.toWellFormed(), inputs: cases.map(item => item.input.toWellFormed()),
+				limits: { caseTimeoutMs: pythonCaseTimeoutMs, addressSpaceMiB: cloudPythonAddressSpaceMiB }
 			}), run)
 		]);
 		onStartup?.(performance.now() - started);

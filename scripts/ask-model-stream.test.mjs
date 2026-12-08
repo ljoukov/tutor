@@ -197,6 +197,28 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     ['read_problems', true], ['read_problems', true], ['get_my_progress', true]
   ]);
 
+  const runnerText = 'Cloud Python gives each test case 2 seconds and about 512 MB of memory.';
+  let runnerCalls = 0;
+  globalThis.fetch = async (_url, request) => {
+    const payload = JSON.parse(request.body);
+    if (++runnerCalls === 1) {
+      assert.ok(payload.tools.some(({ name }) => name === 'get_python_runner'));
+      return providerResponse(toolResponse(['get_python_runner', {}, 'call_runner']));
+    }
+    assert.equal(runnerCalls, 2);
+    const policy = toolOutput(payload, 'call_runner');
+    assert.equal(policy.timeLimitSecondsPerCase, 2);
+    assert.equal(policy.modes.daytona.addressSpaceLimitMiBPerCase, 512);
+    assert.match(policy.modes.browser.memory, /no fixed memory cap/);
+    assert.equal(policy.libraries.thirdPartyPackagesAvailable, false);
+    assert.equal(policy.libraries.canInstallPackages, false);
+    assert.ok(policy.libraries.supportedExamples.includes('heapq'));
+    return providerResponse(providerEvents('BIO RECORD\n' + runnerText));
+  };
+  const runnerReply = await coach({ action: 'ask', questionId: 'bank-visitor-badges', text: 'How much time and RAM do I get on Cloud Python?' },
+    AbortSignal.timeout(5_000));
+  assert.equal(runnerReply.text, runnerText);
+
   events.length = 0;
   const encoder = new TextEncoder();
   let controller;
@@ -220,6 +242,7 @@ test('Ask tools read the signed-in learner’s records and never expose another 
 }, async (t) => {
   assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
   const settings = {
+    DAYTONA_API_KEY: 'test-python-runner-configured',
     GCP_PROJECT_ID: 'demo-bio-threads',
     FIRESTORE_DATABASE_ID: 'tutor',
     FIRESTORE_SERVICE_ACCOUNT_JSON: '',
@@ -249,6 +272,8 @@ test('Ask tools read the signed-in learner’s records and never expose another 
   }));
   const latest = attempts.at(-1);
   const batch = db.batch();
+  batch.set(learner, { settings: { pythonRuntime: 'browser' } });
+  batch.set(other, { settings: { pythonRuntime: 'daytona' } });
   for (const attempt of attempts) batch.create(learner.collection('attempts').doc(attempt.attemptId), attempt);
   batch.create(learner.collection('questions').doc(questionId), {
     solved: true, attempts: attempts.length, best: latest, latest, firstSolved: attempts.at(-2)
@@ -260,13 +285,16 @@ test('Ask tools read the signed-in learner’s records and never expose another 
 
   const request = { action: 'ask', page: 'progress', solved: [], activity: { points: 888 } };
   const tools = askTools(request, AbortSignal.timeout(10_000), account);
-  const [progress, firstPage, filteredPage, own, unrelated] = await Promise.all([
+  const [progress, firstPage, filteredPage, own, unrelated, runner] = await Promise.all([
     tools.get_my_progress.execute({ ids: [questionId] }),
     tools.list_my_attempts.execute({ kind: 'python', problemId: null, cursor: null }),
     tools.list_my_attempts.execute({ kind: 'python', problemId: questionId, cursor: null }),
     tools.read_my_attempt.execute({ kind: 'python', attemptId: latest.attemptId }),
-    tools.read_my_attempt.execute({ kind: 'python', attemptId: otherId })
+    tools.read_my_attempt.execute({ kind: 'python', attemptId: otherId }),
+    tools.get_python_runner.execute({})
   ]);
+  assert.equal(runner.configuredRuntime, 'browser');
+  assert.equal(runner.cloudAvailable, true);
   assert.equal(progress.status, 'ok');
   assert.equal(progress.solved, 1);
   assert.equal(progress.problems[0].attempts, 17);

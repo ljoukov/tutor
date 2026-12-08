@@ -57,7 +57,9 @@ test('Daytona runs one firewalled ephemeral sandbox per batch and cleans up', as
           command: 'if [ "$(id -u)" = 0 ]; then exec python3 -I -B /tmp/bio-python-runner.py; else exec sudo -n -- python3 -I -B /tmp/bio-python-runner.py; fi',
           timeout: 75
         });
-        assert.deepEqual(JSON.parse(uploaded.get('/tmp/bio-python-request.json')), { code: 'student source', inputs: ['2 3', '4 5'] });
+        assert.deepEqual(JSON.parse(uploaded.get('/tmp/bio-python-request.json')), {
+          code: 'student source', inputs: ['2 3', '4 5'], limits: { caseTimeoutMs: 2_000, addressSpaceMiB: 512 }
+        });
         assert.ok(uploaded.get('/tmp/bio-python-runner.py').includes('seccomp_load'));
         return Response.json({ exitCode: 0, result: '' });
       }
