@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { getRun } from 'workflow/api';
 import { z } from 'zod';
 import { readAskStream } from '#lib/server/ask-store.js';
+import { logAsk } from '#lib/server/ask-logging.js';
 import { getFirestore, learnerDocument } from '#lib/server/firestore.js';
 import { activePaperSitting } from '#lib/server/paper-sittings.js';
 import type { AskStreamEvent, TutorError } from '#lib/tutor/protocol.js';
@@ -74,7 +75,10 @@ function observeReply(account: string, query: StreamQuery, runId: string, signal
 				} else {
 					checked.resolve();
 				}
-			}, () => finish());
+			}, (error) => {
+				logAsk({ turnId: query.turnId, runId, stage: 'paper-status', outcome: 'failed' }, error);
+				finish();
+			});
 		},
 		async pull(controller) {
 			await checked.promise;
@@ -87,8 +91,9 @@ function observeReply(account: string, query: StreamQuery, runId: string, signal
 					else controller.enqueue(encoder.encode(frame(value)));
 					return;
 				}
-			} catch {
+			} catch (error) {
 				// The Workflow stream can expire once its canonical reply is saved.
+				if (!closed) logAsk({ turnId: query.turnId, runId, stage: 'stream-read', outcome: 'recovered' }, error);
 			}
 			if (closed) return;
 			const state = await readAskStream(account, query.scope, query.threadId, query.turnId).catch(() => null);
@@ -126,7 +131,7 @@ export const GET: RequestHandler = async (event) => {
 		const eventFrame = terminal(state);
 		return new Response(eventFrame && frame(eventFrame), { headers: streamHeaders });
 	} catch (error) {
-		console.warn('Could not open Ask stream.', error instanceof Error ? error.name : 'unknown');
+		logAsk({ turnId: query.turnId, stage: 'stream-open', outcome: 'failed' }, error);
 		return problem('Could not connect. Try again.', 503);
 	}
 };

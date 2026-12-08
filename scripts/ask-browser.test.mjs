@@ -30,6 +30,57 @@ function ask(page) {
 test('saved Ask conversations', async (t) => {
   const app = await startAskFixture(t);
 
+  await t.test('the desktop Ask divider is draggable and keyboard accessible, and code renders during streaming', async () => {
+    const { page, visit, context } = await app.session('ask-code', { width: 1440, height: 900 });
+    const chat = ask(page);
+    const question = 'Can you show Python dictionary syntax?';
+    const python = 'fruit = {"pear": 2}\nprint(fruit["pear"])';
+    const introduction = 'A dictionary stores values by key.';
+    const partial = introduction + '\n\n```python\n' + python;
+    const ending = '\n```\n\nOutput\n\n```text\n2\n```';
+    const finish = app.hold(question);
+    const publish = app.scriptAnswer(question, { reply: partial + ending });
+    try {
+      await visit('/practice/bank-visitor-badges');
+      await chat.open();
+      const divider = page.getByRole('separator', { name: 'Ask width' });
+      const width = async () => (await chat.panel.boundingBox()).width;
+      const initial = await width();
+      const handle = await divider.boundingBox();
+      const { x, y } = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 96, y, { steps: 8 });
+      await page.mouse.up();
+      assert.equal(await width(), initial + 96);
+      await divider.press('ArrowLeft');
+      assert.equal(await width(), initial + 112);
+
+      await chat.send(question);
+      await publish({ type: 'answer', delta: partial });
+      await chat.log.getByText(introduction, { exact: true }).waitFor();
+      const code = chat.log.getByRole('region', { name: 'Python code' });
+      await code.locator('.py-string').first().waitFor();
+      assert.equal(await code.locator('code').textContent(), python);
+      assert.equal(await chat.log.locator('.stream-word').first().evaluate((element) => getComputedStyle(element).animationDuration), '0.18s');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal(await chat.log.locator('.stream-word').first().evaluate((element) => getComputedStyle(element).animationName), 'none');
+      await publish({ type: 'answer', delta: ending });
+      const output = chat.log.getByRole('region', { name: 'Text example' });
+      await output.waitFor();
+      assert.equal(await output.locator('code').textContent(), '2');
+      finish();
+      await chat.log.locator('.stream-word').first().waitFor({ state: 'detached' });
+      assert.equal(await code.locator('code').textContent(), python);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await divider.waitFor({ state: 'hidden' });
+      await chat.panel.waitFor();
+    } finally {
+      finish();
+      await context.close();
+    }
+  });
+
   await t.test('refresh restores the open thread and draft; new, history and close have distinct behavior', async () => {
     const { page, visit, reload } = await app.session('alex');
     const chat = ask(page);

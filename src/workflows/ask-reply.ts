@@ -5,6 +5,7 @@ import {
 import { activePaperSitting } from '../lib/server/paper-sittings.js';
 import { askCoachingContext } from '../lib/server/recommendation-store.js';
 import { coach } from '../lib/server/tutor.js';
+import { logAsk } from '../lib/server/ask-logging.js';
 import { captureFeedback } from './feedback.js';
 import type { AskStreamEvent } from '../lib/tutor/protocol.js';
 
@@ -24,6 +25,10 @@ async function generateAskReply(account: string, scope: string, threadId: string
 	let writing: Promise<void> | undefined;
 	let flushTimer: ReturnType<typeof setTimeout> | undefined;
 	let sentAnswer = false;
+	const started = Date.now();
+	let runId: string | undefined;
+	let stage: 'claim' | 'paper-status' | 'model' | 'save-reply' | 'publish-reply' = 'claim';
+	const trace = () => ({ turnId, runId, elapsedMs: Date.now() - started });
 
 	function flush() {
 		clearTimeout(flushTimer);
@@ -56,27 +61,37 @@ async function generateAskReply(account: string, scope: string, threadId: string
 
 	try {
 		const { workflowRunId } = getWorkflowMetadata();
+		runId = workflowRunId;
 		if (!await attachAskRun(account, scope, threadId, turnId, lease, workflowRunId)) return;
 		const request = await readAskClaim(account, scope, threadId, turnId, lease);
 		if (!request) return;
+		stage = 'paper-status';
 		if (await activePaperSitting(account)) throw new Error('paper-active');
 
 		const problemId = request.questionId ?? request.writtenId;
 		const coaching = problemId ? await askCoachingContext(account, problemId).catch(() => undefined) : undefined;
-		const reply = await coach(request, AbortSignal.timeout(95_000), publish, coaching);
+		stage = 'model';
+		const reply = await coach(request, AbortSignal.timeout(95_000), publish, coaching, (stage, error) => {
+			logAsk({ ...trace(), stage, outcome: stage === 'python-reference' ? 'failed' : 'recovered' }, error);
+		});
 		if (!reply) throw new Error('empty-reply');
+		stage = 'paper-status';
 		if (await activePaperSitting(account)) throw new Error('paper-active');
+		stage = 'publish-reply';
 		await flush();
+		stage = 'save-reply';
 		if (!await completeAskTurn(account, scope, threadId, turnId, lease, reply.text, reply.reasoning)) return;
 
+		stage = 'publish-reply';
 		if (!sentAnswer) await writer.write({ type: 'answer', delta: reply.text });
 		await writer.write({ type: 'finished', reply: reply.text, ...(reply.reasoning && { reasoning: reply.reasoning }) });
+		logAsk({ ...trace(), stage, outcome: reply.source === 'fallback' ? 'fallback' : 'answered', model: reply.model });
 	} catch (error) {
 		await flush()?.catch(() => {});
 		await failAskTurn(account, scope, threadId, turnId, lease).catch(() => {});
 		const message = error instanceof Error && error.message === 'paper-active'
 			? 'Ask opens after you finish your paper.' : 'Could not reply. Try again.';
-		console.warn('Ask generation stopped.', error instanceof Error ? error.name : 'Error');
+		logAsk({ ...trace(), stage, outcome: 'failed' }, error);
 		await writer.write({ type: 'failed', message }).catch(() => {});
 	} finally {
 		try { await writer.close(); }

@@ -1,36 +1,12 @@
 import { Firestore } from '@google-cloud/firestore';
-import { getVercelOidcToken } from '@vercel/oidc';
-import { GoogleAuth, IdentityPoolClient } from 'google-auth-library';
 import {
-	FIRESTORE_DATABASE_ID, FIRESTORE_SERVICE_ACCOUNT_JSON, GCP_AUDIENCE, GCP_PROJECT_ID,
+	FIRESTORE_DATABASE_ID, FIRESTORE_SERVICE_ACCOUNT_JSON, GCP_PROJECT_ID,
 	GCP_PROJECT_NUMBER, GCP_SERVICE_ACCOUNT_EMAIL, GCP_WORKLOAD_IDENTITY_POOL_ID,
 	GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID
 } from '$app/env/private';
+import { googleWorkloadAuth } from './google-workload-auth.js';
 
 let firestore: Firestore | undefined;
-
-function getFirestoreAuth(projectId: string) {
-	const projectNumber = GCP_PROJECT_NUMBER;
-	const serviceAccount = GCP_SERVICE_ACCOUNT_EMAIL;
-	const pool = GCP_WORKLOAD_IDENTITY_POOL_ID;
-	const provider = GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID;
-	const audience = GCP_AUDIENCE;
-	if (!projectNumber || !serviceAccount || !pool || !provider) {
-		throw new Error('Configure all four Firestore workload identity settings.');
-	}
-	const authClient = new IdentityPoolClient({
-		type: 'external_account',
-		audience: `//iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${pool}/providers/${provider}`,
-		subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
-		token_url: 'https://sts.googleapis.com/v1/token',
-		service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${serviceAccount}:generateAccessToken`,
-		subject_token_supplier: {
-			getSubjectToken: () => getVercelOidcToken(audience ? { audience } : undefined)
-		},
-		scopes: ['https://www.googleapis.com/auth/datastore']
-	});
-	return new GoogleAuth({ authClient, projectId });
-}
 
 export function getFirestore() {
 	if (firestore) return firestore;
@@ -44,7 +20,7 @@ export function getFirestore() {
 		}
 		firestore = new Firestore({ ...settings, credentials });
 	} else if (GCP_WORKLOAD_IDENTITY_POOL_ID || process.env.VERCEL) {
-		firestore = new Firestore({ ...settings, auth: getFirestoreAuth(projectId) });
+		firestore = new Firestore({ ...settings, auth: googleWorkloadAuth(projectId, ['https://www.googleapis.com/auth/datastore']) });
 	} else {
 		firestore = new Firestore(settings);
 	}

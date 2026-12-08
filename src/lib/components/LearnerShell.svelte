@@ -5,6 +5,7 @@
   import { provideAsk } from '#lib/tutor/context.svelte.ts';
   import { providePaperLock } from '#lib/papers/lock.svelte.ts';
   import AskSurface from '#lib/components/AskSurface.svelte';
+  import PaneDivider from '#lib/components/workbench/PaneDivider.svelte';
   import AppHeader from '#lib/components/AppHeader.svelte';
   import ActivityTracker from '#lib/activity/ActivityTracker.svelte';
   import { provideProgress } from '#lib/progress/context.svelte.ts';
@@ -27,6 +28,14 @@
   let focusHeight = $state(0);
   const ask = provideAsk();
   const paperLock = providePaperLock(untrack(() => data.paperStatus));
+  const workspace = $derived(page.url.pathname.startsWith('/practice/') || page.url.pathname.startsWith('/text/'));
+  let viewportWidth = $state(1180);
+  let askWidth = $state(328);
+  const askMinWidth = 290;
+  // Leave enough room for both workspace panes at the desktop breakpoint.
+  const askMaxWidth = $derived(Math.min(720, Math.max(askMinWidth, viewportWidth - 756)));
+  const docked = $derived(workspace && viewportWidth >= 1180 && ask.open && paperLock.allowsAssistance);
+  $effect(() => { if (docked && askWidth > askMaxWidth) askWidth = askMaxWidth; });
   $effect(() => paperLock.bind(user.id, data.paperStatus));
   $effect(() => { if (!paperLock.allowsAssistance) ask.hide(); });
   provideWorkspaceCommands();
@@ -38,6 +47,7 @@
   $effect(() => watchLearnerSession(user.id));
 </script>
 
+<svelte:window bind:innerWidth={viewportWidth} />
 <svelte:head>
   <meta name="description" content="Practise Python for Round One of the British Informatics Olympiad." />
   <link rel="manifest" href="/bio.webmanifest" />
@@ -45,23 +55,26 @@
 </svelte:head>
 
 <ActivityTracker account={user.id} />
-<div class="app" class:workspace={page.url.pathname.startsWith('/practice/') || page.url.pathname.startsWith('/text/')}
-  class:timed={page.route.id === '/curriculum/papers/sit/[year]'} style:--focus-extra={focusHeight + 'px'}>
+<div class="app" class:workspace
+  class:timed={page.route.id === '/curriculum/papers/sit/[year]'} style:--focus-extra={focusHeight + 'px'} style:--ask-workspace-width={Math.min(askWidth, askMaxWidth) + 'px'}>
   <AppHeader {user} />
   <PracticeFocus bind:height={focusHeight} />
-  <div class="page-shell" class:open={ask.open && paperLock.allowsAssistance}>
+  <div class="page-shell" class:docked>
     <main id="main-content" tabindex="-1">
       {@render children()}
     </main>
+    {#if docked}
+      <PaneDivider orientation="vertical" label="Ask width" panel="bio-ask" min={askMinWidth} max={askMaxWidth} bind:value={askWidth} pixels trailing />
+    {/if}
     {#if paperLock.allowsAssistance}{#key user.id}<AskSurface />{/key}{/if}
   </div>
 </div>
 
 <style>
   .app { --ask-width: 328px; --app-header-height: calc(69px + var(--focus-extra, 0px)); }
-  .app.workspace { --app-header-height: calc(48px + var(--focus-extra, 0px)); }
+  .app.workspace { --app-header-height: calc(48px + var(--focus-extra, 0px)); --ask-width: var(--ask-workspace-width); }
   .app.timed { --app-header-height: calc(52px + var(--focus-extra, 0px)); }
   main { min-width: 0; }
   .workspace main { min-height: calc(100dvh - var(--app-header-height)); }
-  @media (min-width: 1180px) { .workspace .page-shell.open { padding-inline-end: var(--ask-width); } }
+  .page-shell.docked { display: grid; grid-template-columns: minmax(0, 1fr) .45rem var(--ask-width); }
 </style>

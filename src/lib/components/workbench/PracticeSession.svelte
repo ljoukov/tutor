@@ -286,7 +286,7 @@
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
     <ExerciseDescription {question} {assessment} {assisted} relatedText={availableText} />
   </div>
-  <PaneDivider orientation="vertical" label="Problem width" firstPanel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
+  <PaneDivider orientation="vertical" label="Problem width" panel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
   <section class="editor" aria-label="Python workspace">
     <div class="code-pane surface" id={`${id}-code`}>
@@ -306,7 +306,7 @@
       </header>
       <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} onPaste={markAssisted} captureWork />
     </div>
-    <PaneDivider orientation="horizontal" label="Code height" firstPanel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
+    <PaneDivider orientation="horizontal" label="Code height" panel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
     <section class="console surface" id={`${id}-results`} aria-label="Test cases and results">
       <div class="console-bar" role="group" aria-label="Test view">
         <button type="button" aria-pressed={consoleTab === 'cases'} onclick={() => consoleTab = 'cases'}><Check size={15} aria-hidden="true" />Test cases</button>

@@ -39,7 +39,7 @@
 
 {#if turn.reply}
   <div class="reply" aria-busy={receiving}>
-    <span class="sr-only">Reply: </span><ProblemProse text={turn.reply} mode="reply" />
+    <span class="sr-only">Reply: </span><ProblemProse text={turn.reply} mode="reply" streaming={receiving} />
   </div>
 {/if}
 

@@ -48,6 +48,8 @@ npm run build
 
 Run `npm test` with Chrome installed. The suite runs one test file at a time. To include the database and cross-device scenarios, set `FIRESTORE_EMULATOR_HOST` to a running loopback Firestore emulator. The live model comparison is enabled separately with `BIO_LIVE_RECOMMENDATION=1` and the LLM Auth settings.
 
+Run `npm run test:ask:live` after changing Ask prompts, model settings, or reply handling. It uses the real model and reads `LLM_AUTH_URL` and `LLM_AUTH_API_KEY` from the environment or the ignored `.env.tutor-live.local` file. Production Ask diagnostics are available in Vercel runtime logs and in the `bio-ask` log in Google Cloud Logging.
+
 Run `node scripts/check-text-grading.mjs` with the scoped LLM Auth credentials to exercise the grader and written Ask against the real subscription. Set `BIO_LIVE_TEXT_GRADING=1` with the loopback emulator and credentials to include real submissions through the browser UI in the test suite.
 
 SvelteKit routes live in `src/routes`. Shared UI, curriculum, Python runner and server integrations live in `src/lib`. The background job entry point is in `src/workflows`. Test scripts in `scripts` cover scoring, the browser editor, Ask, paper sittings, recommendations, activity and supervisor access. Firestore integration tests use the official emulator.

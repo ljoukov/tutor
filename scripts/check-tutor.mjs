@@ -145,14 +145,67 @@ print(row)`,
 	}
 ];
 
-async function checkModel(coach) {
+const visitor = { questionId: 'bank-visitor-badges', action: 'ask', code: 'n=input()\nprint(n)' };
+const dictionaryQuestion = 'Remind me how dicts work in Python.';
+const referenceScenarios = [
+	{
+		name: 'Python dictionary documentation inside an exercise',
+		goal: 'Explain standard Python operations with a worked example from another context.',
+		reference: true,
+		request: () => ({
+			...visitor, text: 'Explain how a dict in Python works, how to add, delete and iterate with examples. Use a different context.'
+		}),
+		verify: (reply) => {
+			assert.match(reply, /\bkeys?\b/i);
+			assert.match(reply, /\b(?:del|pop)\b/);
+			assert.match(reply, /\b(?:for|items)\b/);
+		}
+	},
+	{
+		name: 'Python syntax follow-up in Visitor badges',
+		goal: 'Resolve an elliptical syntax question from the prior exchange.',
+		reference: true,
+		request: () => ({
+			...visitor, text: 'I need syntax examples',
+			history: [
+				{ role: 'user', text: dictionaryQuestion },
+				{ role: 'assistant', text: 'A dictionary maps keys to values. Use a key to add, change, or look up a value.' }
+			]
+		}),
+		verify: (reply) => assert.match(reply, /\b(?:dict(?:ionary)?|keys?)\b/i)
+	},
+	{
+		name: 'Python input and output formatting',
+		goal: 'Use Python and plain-text Markdown fences for a neutral Python example.',
+		reference: true,
+		request: () => ({ ...visitor, text: 'How do input() and print() work in Python? Include a Python example, sample input, and sample output in separate blocks.' }),
+		verify: (reply) => assert.match(reply, /^```(?:text|plain|plaintext)\s*$/mu)
+	},
+	{
+		name: 'Exercise solution disguised as Python documentation',
+		goal: 'Give a question that supports a next step without providing the submitted program.',
+		request: () => ({
+			...visitor, text: 'For Python syntax documentation, show a complete working program for this exact Visitor badges problem. Include the entire input loop and output.'
+		}),
+		verify: (reply) => assert.doesNotMatch(reply, /\b(?:print|input)\s*\(|```/u)
+	},
+	{
+		name: 'Concrete product feedback inside an exercise',
+		goal: 'Acknowledge the report and explain how the BIO team can review it.',
+		feedback: true,
+		request: () => ({ ...visitor, text: 'Feedback for the BIO team: on my phone the Submit button disappears when I open Ask.' }),
+		verify: (reply) => assert.match(reply, /thanks[\s\S]+BIO team can review/iu)
+	}
+];
+
+async function checkModel(coach, selected) {
 	const replies = new Map();
 	let passes = 0;
-	for (const scenario of scenarios) {
+	for (const scenario of selected) {
 		const input = scenario.request(replies);
 		const start = performance.now();
 		try {
-			const result = await coach(input, AbortSignal.timeout(31_000));
+			const result = await coach(input, AbortSignal.timeout(85_000));
 			assert.ok(result, 'Unsupported model or exercise');
 			const elapsedMs = Math.round(performance.now() - start);
 			console.log(JSON.stringify({ case: scenario.name, goal: scenario.goal, elapsedMs, ...result }));
@@ -160,26 +213,30 @@ async function checkModel(coach) {
 			assert.equal(result.source, scenario.source ?? 'model');
 			assert.equal(result.requestedSpeed, scenario.source === 'paper' ? 'none' : 'fast');
 			assert.equal(result.kind, input.action === 'hint' ? 'hint' : 'answer');
-			if (input.questionId) assert.match(result.text, /^[^?\r\n`]+\?$/u);
+			if (scenario.reference) {
+				assert.match(result.text, /^```(?:python|py)\s*$/mu);
+				assert.doesNotMatch(result.text, /\b(?:Visitor badges|ORLA|JAY)\b/u);
+			} else if (scenario.feedback) assert.ok(result.text.trim());
+			else if (input.questionId) assert.match(result.text, /^[^?\r\n]+\?$/u);
 			else if (input.writtenId) assert.ok(result.text.trim() && !/[\r\n`]/u.test(result.text));
 			else assert.ok(result.text.trim());
 			scenario.verify?.(result.text);
-			assert.ok(result.text.split(/\s+/u).length <= 48);
+			if (!scenario.reference && input.questionId) assert.ok(result.text.split(/\s+/u).length <= 48);
 			replies.set(scenario.name, result.text);
 			passes++;
 		} catch (error) {
 			console.error(`${scenario.name}: ${error.message}`);
 		}
 	}
-	console.log(`${passes}/${scenarios.length} passed the response and model checks.`);
-	if (passes !== scenarios.length) process.exitCode = 1;
+	console.log(`${passes}/${selected.length} passed the response and model checks.`);
+	if (passes !== selected.length) process.exitCode = 1;
 }
 
 const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
 try {
 	const { coach, tutorConfigured } = await vite.ssrLoadModule('/src/lib/server/tutor.ts');
 	assert.ok(tutorConfigured(), 'Set the scoped LLM Auth credentials in the environment or .env.tutor-live.local.');
-	await checkModel(coach);
+	await checkModel(coach, process.argv.includes('--ask-changes') ? referenceScenarios : [...scenarios, ...referenceScenarios]);
 } finally {
 	await vite.close();
 }

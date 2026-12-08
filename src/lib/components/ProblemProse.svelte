@@ -1,9 +1,33 @@
 <script lang="ts">
   import type { Token } from 'marked';
+  import { pythonLanguage } from '@codemirror/lang-python';
+  import { highlightTree, tagHighlighter, tags } from '@lezer/highlight';
   import { problemMarkup, problemMath, type ProseMode } from '#lib/curriculum/problem-markup.js';
 
-  let { text, id, mode = 'problem' }: { text: string; id?: string; mode?: ProseMode } = $props();
+  let { text, id, mode = 'problem', streaming = false }: {
+    text: string; id?: string; mode?: ProseMode; streaming?: boolean;
+  } = $props();
   const tokens = $derived(problemMarkup(text, mode));
+
+  const pythonStyle = tagHighlighter([
+    { tag: [tags.keyword, tags.operatorKeyword], class: 'py-keyword' },
+    { tag: [tags.string, tags.escape], class: 'py-string' },
+    { tag: [tags.number, tags.bool, tags.atom], class: 'py-number' },
+    { tag: [tags.function(tags.variableName), tags.standard(tags.name), tags.typeName], class: 'py-function' },
+    { tag: [tags.comment, tags.meta], class: 'py-comment' }
+  ]);
+
+  function pythonTokens(source: string) {
+    const parts: { text: string; style?: string }[] = [];
+    let start = 0;
+    highlightTree(pythonLanguage.parser.parse(source), pythonStyle, (from, to, style) => {
+      if (from > start) parts.push({ text: source.slice(start, from) });
+      parts.push({ text: source.slice(from, to), style });
+      start = to;
+    });
+    if (start < source.length) parts.push({ text: source.slice(start) });
+    return parts;
+  }
 
   function replyLink(href: string) {
     if (!href || /[\u0000-\u0020\u007f\\]/u.test(href) || href.startsWith('//')) return;
@@ -31,7 +55,12 @@
         <a href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined}
           data-sveltekit-preload-data="false">{@render inline(item.tokens)}</a>
       {:else}{@render inline(item.tokens)}{/if}
-    {:else if item.type === 'text'}{item.text}
+    {:else if item.type === 'text'}
+      {#if streaming && mode === 'reply'}
+        {#each item.text.split(/(\s+)/u) as fragment}
+          {#if fragment.trim()}<span class="stream-word">{fragment}</span>{:else}{fragment}{/if}
+        {/each}
+      {:else}{item.text}{/if}
     {:else}{item.raw}{/if}
   {/each}
 {/snippet}
@@ -45,7 +74,13 @@
         {#each item.items as entry}<li>{@render block(entry.tokens)}</li>{/each}
       </svelte:element>
     {:else if item.type === 'code'}
-      <pre><code>{item.text}</code></pre>
+      {#if mode === 'reply'}
+        {@const python = /^(?:python|py)(?:\s|$)/iu.test(item.lang ?? '')}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can scroll long lines.) -->
+        <pre class="reply-code" role="region" aria-label={python ? 'Python code' : 'Text example'} tabindex="0" dir="ltr"><code>{#if python}{#each pythonTokens(item.text) as part}<span class={part.style}>{part.text}</span>{/each}{:else}{item.text}{/if}</code></pre>
+      {:else}
+        <pre><code>{item.text}</code></pre>
+      {/if}
     {:else if item.type === 'displayMath'}
       <div class="display-math">{@html problemMath(item.text, true)}</div>
     {:else if item.type === 'heading'}
@@ -82,6 +117,17 @@
   :not(pre) > code { padding: .09em .26em; border-radius: .24em; background: var(--editor-toolbar, var(--soft)); }
   pre { overflow: auto; padding: .65rem .8rem; border-radius: .36rem; background: var(--editor-toolbar, var(--soft)); }
   pre code { overflow-wrap: normal; }
+  .reply-code { border: 1px solid var(--editor-line); background: var(--editor-bg); color: var(--editor-ink); }
+  .reply-code:focus-visible { outline: 2px solid var(--editor-focus); outline-offset: 1px; }
+  .reply-code :global(.py-keyword) { color: var(--editor-keyword); }
+  .reply-code :global(.py-string) { color: var(--editor-string); }
+  .reply-code :global(.py-number) { color: var(--editor-number); }
+  .reply-code :global(.py-function) { color: var(--editor-function); }
+  .reply-code :global(.py-comment) { color: var(--editor-comment); }
+  @media (prefers-reduced-motion: no-preference) {
+    .stream-word { animation: reveal-word .18s ease-out both; }
+    @keyframes reveal-word { from { opacity: .45; } to { opacity: 1; } }
+  }
   blockquote { border-inline-start: 2px solid var(--editor-line, var(--line)); padding-inline-start: .7rem; }
   .inline-math { display: inline-block; max-inline-size: 100%; overflow-x: auto; vertical-align: middle; }
   .display-math { overflow-x: auto; padding-block: .12em; }

@@ -1,6 +1,6 @@
 {
   "name": "bio-tutor",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "node --test --test-concurrency=1 scripts/*.test.mjs",
+    "test:ask:live": "node scripts/check-tutor.mjs --ask-changes",
     "test:editor": "node --test scripts/editor-keyboard.test.mjs"
   },
   "devDependencies": {

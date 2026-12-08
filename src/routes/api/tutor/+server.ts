@@ -3,6 +3,7 @@ import { start } from 'workflow/api';
 import { HookConflictError, WorkflowStartError } from 'workflow/errors';
 import { z } from 'zod';
 import { tutorConfigured } from '#lib/server/tutor.js';
+import { logAsk } from '#lib/server/ask-logging.js';
 import { AskStoreError, askLeaseDuration, attachAskRun, beginAskTurn, failAskTurn } from '#lib/server/ask-store.js';
 import { readJson } from '#lib/server/json-body.js';
 import { activePaperSitting } from '#lib/server/paper-sittings.js';
@@ -58,7 +59,8 @@ function problem(message: string, status: number, access?: TutorAccessProblem, c
 async function paperRestriction(account: string) {
 	try {
 		if (await activePaperSitting(account)) return problem('Ask opens after you finish your paper.', 423, undefined, 'paper-active');
-	} catch {
+	} catch (error) {
+		logAsk({ stage: 'paper-status', outcome: 'failed' }, error);
 		return problem('Could not connect. Try again.', 503);
 	}
 }
@@ -131,7 +133,8 @@ export const POST: RequestHandler = async (event) => {
 			runId = run.runId;
 		} catch (error) {
 			if (HookConflictError.is(error) && error.token === token) runId = error.conflictingRunId;
-			else if (!WorkflowStartError.is(error)) throw error;
+			else if (WorkflowStartError.is(error)) logAsk({ turnId, stage: 'workflow-start', outcome: 'failed' }, error);
+			else throw error;
 		}
 		// The worker also binds its run. A transient write failure here does not revoke admission.
 		if (runId) await attachAskRun(account, scope, threadId, turnId, lease, runId).catch(() => {});
@@ -143,7 +146,7 @@ export const POST: RequestHandler = async (event) => {
 		if (error instanceof AskStoreError) {
 			return problem(error.message, error.status, undefined, error.status === 409 ? 'conflict' : undefined);
 		}
-		console.warn('Ask admission failed.', error instanceof Error ? error.name : 'unknown');
+		logAsk({ turnId, stage: 'admission', outcome: 'failed' }, error);
 		return problem('Could not reply. Try again.', 502);
 	}
 };
