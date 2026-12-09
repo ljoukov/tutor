@@ -2,8 +2,9 @@
   import { onMount } from 'svelte';
   import { editSnapshotLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
   import { noteStudyEvent } from '#lib/activity/events.js';
+  import { protectedEditorClipboard } from '#lib/python/editor-clipboard.js';
   import {
-    crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine,
+    crosshairCursor, drawSelection, EditorView, highlightActiveLine,
     highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection
   } from '@codemirror/view';
   import { EditorState } from '@codemirror/state';
@@ -18,12 +19,20 @@
   import { python } from '@codemirror/lang-python';
   import { tags } from '@lezer/highlight';
 
-  let { code, shortcutsId, onChange, onShortcut, onPaste, captureWork = false }: {
+  let { code, shortcutsId, onChange, onShortcut, captureWork = false }: {
     code: string; shortcutsId: string; onChange: (code: string) => void;
-    onShortcut: (event: KeyboardEvent) => void; onPaste?: () => void; captureWork?: boolean;
+    onShortcut: (event: KeyboardEvent) => void; captureWork?: boolean;
   } = $props();
   let mount: HTMLDivElement;
   let view = $state.raw<EditorView>();
+  let pasteNotice = $state(false);
+  let noticeTimer: ReturnType<typeof setTimeout>;
+
+  function setPasteNotice(blocked: boolean) {
+    pasteNotice = blocked;
+    clearTimeout(noticeTimer);
+    if (blocked) noticeTimer = setTimeout(() => { pasteNotice = false; }, 4_000);
+  }
 
   const editorSetup = [
     lineNumbers(),
@@ -32,7 +41,6 @@
     history(),
     foldGutter(),
     drawSelection(),
-    dropCursor(),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
@@ -86,8 +94,8 @@
       doc: code,
       parent: mount,
       extensions: [
+        protectedEditorClipboard(setPasteNotice),
         EditorView.domEventHandlers({
-          paste() { onPaste?.(); },
           keydown(event, editor) {
             // Leave the next Tab available for navigation even when Escape collapses a selection.
             if (event.key === 'Escape') editor.setTabFocusMode(2000);
@@ -121,7 +129,7 @@
       ]
     });
     view = editor;
-    return () => editor.destroy();
+    return () => { clearTimeout(noticeTimer); editor.destroy(); };
   });
 
   $effect(() => {
@@ -134,6 +142,7 @@
 <div class="code-area">
   <div class="mount" bind:this={mount}></div>
   {#if !view}<pre aria-hidden="true">{code}</pre>{/if}
+  <div class="clipboard-notice" class:visible={pasteNotice} role="status">{pasteNotice ? 'Paste code copied from this editor.' : ''}</div>
 </div>
 
 <style>
@@ -142,4 +151,6 @@
   .code-area:focus-within { box-shadow: inset 0 0 0 1px var(--editor-line); }
   .mount { block-size: 100%; }
   pre { position: absolute; inset: 0; pointer-events: none; overflow: hidden; margin: 0; padding: .75rem 1rem .75rem 3.55rem; font: inherit; font-family: var(--mono, monospace); line-height: 1.65; color: var(--editor-ink); }
+  .clipboard-notice { position: absolute; inset: auto .8rem .8rem auto; z-index: 2; pointer-events: none; }
+  .clipboard-notice.visible { padding: .38rem .6rem; border: 1px solid var(--editor-line); border-radius: .35rem; background: var(--editor-toolbar); color: var(--editor-ink); font-size: .8rem; }
 </style>

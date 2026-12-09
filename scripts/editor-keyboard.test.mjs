@@ -158,4 +158,146 @@ test('Python editor', { timeout: 180_000 }, async (t) => {
       await context.close();
     }
   });
+
+  await t.test('only the originating Python editor can paste its encrypted copy or cut', async () => {
+    const { page, visit, context } = await app.session('editor-clipboard');
+    try {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.origin });
+      await visit('/practice/longest-run');
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      const contents = () => editor.locator('.cm-line').allTextContents();
+      const readClipboard = () => page.evaluate(() => navigator.clipboard.readText());
+      const writeClipboard = (text) => page.evaluate((text) => navigator.clipboard.writeText(text), text);
+      const code = 'value = "crème 🐍"';
+      await editor.focus();
+      await page.keyboard.insertText(code);
+
+      await page.keyboard.press('ControlOrMeta+a');
+      await writeClipboard('print("external")');
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.deepEqual(await contents(), [code], 'external paste must leave the selected code intact');
+      await page.getByText('Paste code copied from this editor.', { exact: true }).waitFor();
+
+      await page.keyboard.press('ControlOrMeta+c');
+      const copied = await readClipboard();
+      assert.match(copied, /^BIO-CODE-1:/);
+      assert.ok(!copied.includes(code));
+      await page.keyboard.press('ControlOrMeta+c');
+      assert.notEqual(await readClipboard(), copied, 'repeating a copy must use fresh encryption');
+      const drag = await editor.evaluate((element) => {
+        const outbound = new DataTransfer();
+        const drag = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: outbound });
+        element.dispatchEvent(drag);
+        const inbound = new DataTransfer();
+        inbound.setData('text/plain', 'print("dragged from outside")');
+        const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: inbound });
+        element.dispatchEvent(drop);
+        return { blockedDrag: drag.defaultPrevented, blockedDrop: drop.defaultPrevented, outgoing: outbound.getData('text/plain') };
+      });
+      assert.deepEqual(drag, { blockedDrag: true, blockedDrop: true, outgoing: '' });
+      assert.deepEqual(await contents(), [code]);
+
+      await page.evaluate(() => {
+        const target = document.createElement('textarea');
+        target.setAttribute('aria-label', 'Outside clipboard target');
+        document.body.append(target);
+      });
+      const outside = page.getByRole('textbox', { name: 'Outside clipboard target' });
+      await outside.focus();
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.match(await outside.inputValue(), /^BIO-CODE-1:/, 'another field receives only ciphertext');
+
+      await editor.focus();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.deepEqual(await contents(), [code, code]);
+
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('ControlOrMeta+x');
+      assert.deepEqual(await contents(), ['']);
+      const cut = await readClipboard();
+      assert.match(cut, /^BIO-CODE-1:/);
+      const changeAt = cut.length - 6;
+      await writeClipboard(cut.slice(0, changeAt) + (cut[changeAt] === 'A' ? 'B' : 'A') + cut.slice(changeAt + 1));
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.deepEqual(await contents(), [''], 'a modified token must be rejected');
+      await writeClipboard(cut);
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.deepEqual(await contents(), [code, code]);
+
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ControlOrMeta+c');
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.deepEqual(await contents(), [code, code, code], 'copy with a caret preserves linewise paste');
+      await page.keyboard.press('ControlOrMeta+z');
+      assert.deepEqual(await contents(), [code, code], 'an internal paste can be undone');
+
+      await visit('/practice/deck-translator');
+      await editor.focus();
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.deepEqual(await contents(), [''], 'a different editor cannot decrypt the token');
+    } finally {
+      await context.close();
+    }
+  });
+
+  await t.test('problem text remains selectable while copy and dragging are blocked', async () => {
+    const { page, visit, context } = await app.session('problem-clipboard');
+    try {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.origin });
+      const copyAndRead = async () => {
+        await page.keyboard.press('ControlOrMeta+c');
+        return page.evaluate(() => navigator.clipboard.readText());
+      };
+      const selectHeading = (heading) => heading.evaluate((element) => {
+        document.activeElement?.blur();
+        const selection = window.getSelection();
+        selection.selectAllChildren(element);
+        return selection.toString();
+      });
+
+      await visit('/practice/longest-run');
+      const heading = page.getByRole('heading', { name: 'Longest run', exact: true });
+      assert.equal(await selectHeading(heading), 'Longest run');
+      assert.ok(!(await copyAndRead()).includes('Longest run'));
+      assert.equal(await page.evaluate(() => window.getSelection().toString()), 'Longest run');
+      assert.deepEqual(await heading.evaluate((element) => {
+        const transfer = new DataTransfer();
+        const event = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: transfer });
+        element.dispatchEvent(event);
+        return { blocked: event.defaultPrevented, plaintext: transfer.getData('text/plain') };
+      }), { blocked: true, plaintext: '' });
+      assert.equal(await heading.evaluate((element) => {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.setStartBefore(element.closest('article'));
+        range.setEndAfter(element);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        const event = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+        document.body.dispatchEvent(event);
+        return event.defaultPrevented;
+      }), true, 'selection cannot export a statement even if it begins outside it');
+
+      await visit('/text/foundation-run-trace');
+      const question = page.getByRole('region', { name: 'Question', exact: true });
+      const writtenHeading = question.getByRole('heading', { level: 1 });
+      const title = await selectHeading(writtenHeading);
+      assert.ok(title);
+      assert.ok(!(await copyAndRead()).includes(title));
+
+      const answer = page.getByRole('textbox', { name: 'Your answer' });
+      const normalText = 'My own written response';
+      await answer.fill(normalText);
+      await page.keyboard.press('ControlOrMeta+a');
+      assert.equal(await copyAndRead(), normalText);
+      await answer.fill('');
+      await answer.focus();
+      await page.keyboard.press('ControlOrMeta+v');
+      assert.equal(await answer.inputValue(), normalText);
+    } finally {
+      await context.close();
+    }
+  });
 });

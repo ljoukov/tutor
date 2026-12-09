@@ -307,7 +307,7 @@
           {/if}
         </div>
       </header>
-      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} onPaste={markAssisted} captureWork />
+      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} captureWork />
     </div>
     <PaneDivider orientation="horizontal" label="Code height" panel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
     <section class="console surface" id={`${id}-results`} aria-label="Test cases and results">

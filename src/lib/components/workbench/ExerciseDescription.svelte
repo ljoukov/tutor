@@ -2,6 +2,7 @@
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
+  import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { smallerExercise } from '#lib/curriculum/sequence.js';
@@ -32,7 +33,7 @@
   </section>
 {/snippet}
 
-<article aria-labelledby={titleId}>
+<article aria-labelledby={titleId} {@attach protectStatementClipboard}>
   <header>
     <div class="metadata">
       {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>{/if}

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { noteAnswerEdit } from '#lib/activity/events.js';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
+  import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import PythonScratchpad from '#lib/components/text/PythonScratchpad.svelte';
   import QuestionRules from '#lib/components/text/QuestionRules.svelte';
   import PartContext from '#lib/components/text/PartContext.svelte';
@@ -43,7 +44,7 @@
 
 <div class="work" class:show-scratch={pane === 'scratch'}>
   <section class="writing" aria-labelledby={id + '-prompt-heading'}>
-    <div class="problem">
+    <div class="problem" {@attach protectStatementClipboard}>
       <div class="heading">
         <h3 id={id + '-prompt-heading'}>Q{questionNumber}({part.part})</h3>
         <span>{part.marks} {part.marks === 1 ? 'mark' : 'marks'}</span>

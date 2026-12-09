@@ -3,6 +3,7 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
+  import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import { writtenDifficulty } from '#lib/curriculum/difficulty.js';
   import type { PageData } from '../../../routes/text/[id]/$types';
   import PartContext from './PartContext.svelte';
@@ -15,7 +16,7 @@
   const codingUrl = $derived(context?.coding ? '/practice/' + context.coding.id : question.source?.startsWith('/practice/') ? question.source : null);
 </script>
 
-<article>
+<article {@attach protectStatementClipboard}>
   <header>
     {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
     <DifficultyLabel difficulty={writtenDifficulty(question.id)} />

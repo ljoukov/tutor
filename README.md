@@ -6,6 +6,8 @@ Python practice for Round 1 of the British Informatics Olympiad. The curriculum 
 
 Choose **Continue with Google** to enter. Any Google account can practise. Each exercise starts with a blank Python editor. Python runs in a browser worker. Current drafts are scoped to the account and device. Submissions and periodic practice checkpoints sync to Firestore.
 
+Problem statements can be selected for reading. BIO blocks copying them to the clipboard. The Python editor encrypts copied or cut code and accepts it back in that same open editor. The copy expires when the editor closes or the page reloads.
+
 Text problems open in a dedicated workspace with an answer editor, Python scratchpad and Ask. A related coding problem links directly to its follow-up. **Check answer** submits the response to GPT-6.2 Sol at medium reasoning effort. A correct answer gets a confirmation. A partial or incorrect answer gets one question to guide the next attempt. Firestore keeps the submitted answer and feedback on the signed-in account. Reopening the same answer reuses its grade. Coding XP comes from passing the automated cases.
 
 The problem timer shows active time. On coding problems it pauses during Run and Submit and stops at the first accepted submission. Open it to see sessions and short interruptions. A return after at least ten minutes begins a new session. The account menu includes **Appearance** with System, Light and Dark options.
@@ -28,7 +30,7 @@ Only the student Vercel project needs `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_K
 
 The guided curriculum covers 15 skills. Practice can start with a quick check, suggest a worked example or a smaller problem when needed, and later offer mixed problems without naming their techniques. Progress records independent evidence when a student passes a focused check and a later, different-context check without in-workspace help. The bank can grow without adding a milestone or changing existing records. Timed paper marks and exercise history have their own views.
 
-Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and Ask conversations to rank the next suitable exercises with GPT-6.2 Sol at xhigh reasoning effort. The same evidence rules apply to the immediate suggestion and the background result. Assessment drafts are scoped to the account, exercise and check mode. Ask and pasted code mark a check as supported. The editor does not record clipboard contents for progress.
+Each new coding submission or graded text response schedules a Vercel Workflow. It uses recent coding results, text answers and Ask conversations to rank the next suitable exercises with GPT-6.2 Sol at xhigh reasoning effort. The same evidence rules apply to the immediate suggestion and the background result. Assessment drafts are scoped to the account, exercise and check mode. Using Ask marks a check as supported. The editor does not record clipboard contents for progress.
 
 The review starts with candidates, a compact inventory of current progress and the previous assessment. Its read-only session archive lets it open Firestore evidence as needed, including session spans, edit checkpoints, saved submissions, run diagnostics and exact Ask exchanges. New workspace records can point to an immutable version of the problem formulation. Historical records without a saved version can reference the current statement with its provenance shown. Findings cite the underlying evidence in the supervisor view.
 

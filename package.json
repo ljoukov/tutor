@@ -1,6 +1,6 @@
 {
   "name": "bio-tutor",
-  "version": "0.12.5",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -47,6 +47,7 @@
     "@lezer/highlight": "^1.2.5",
     "@ljoukov/llm": "^17.1.0",
     "@lucide/svelte": "^1.87.0",
+    "@noble/ciphers": "2.5.0",
     "@vercel/functions": "^3.12.1",
     "@vercel/oidc": "^5.0.1",
     "google-auth-library": "^11.3.4",
