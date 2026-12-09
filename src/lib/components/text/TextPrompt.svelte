@@ -16,7 +16,7 @@
   const codingUrl = $derived(context?.coding ? '/practice/' + context.coding.id : question.source?.startsWith('/practice/') ? question.source : null);
 </script>
 
-<article {@attach protectStatementClipboard}>
+<article data-protected-statement {@attach protectStatementClipboard}>
   <header>
     {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
     <DifficultyLabel difficulty={writtenDifficulty(question.id)} />

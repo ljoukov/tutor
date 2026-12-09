@@ -6,7 +6,7 @@ Python practice for Round 1 of the British Informatics Olympiad. The curriculum 
 
 Choose **Continue with Google** to enter. Any Google account can practise. Each exercise starts with a blank Python editor. Python runs in a browser worker. Current drafts are scoped to the account and device. Submissions and periodic practice checkpoints sync to Firestore.
 
-Problem statements can be selected for reading. BIO blocks copying them to the clipboard. The Python editor encrypts copied or cut code and accepts it back in that same open editor. The copy expires when the editor closes or the page reloads.
+BIO blocks selection and copying of problem statement text. The Python editor encrypts copied or cut code and accepts it back in that same open editor. The copy expires when the editor closes or the page reloads.
 
 Text problems open in a dedicated workspace with an answer editor, Python scratchpad and Ask. A related coding problem links directly to its follow-up. **Check answer** submits the response to GPT-6.2 Sol at medium reasoning effort. A correct answer gets a confirmation. A partial or incorrect answer gets one question to guide the next attempt. Firestore keeps the submitted answer and feedback on the signed-in account. Reopening the same answer reuses its grade. Coding XP comes from passing the automated cases.
 

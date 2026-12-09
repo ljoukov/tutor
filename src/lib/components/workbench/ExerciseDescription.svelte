@@ -33,7 +33,7 @@
   </section>
 {/snippet}
 
-<article aria-labelledby={titleId} {@attach protectStatementClipboard}>
+<article aria-labelledby={titleId} data-protected-statement {@attach protectStatementClipboard}>
   <header>
     <div class="metadata">
       {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>{/if}

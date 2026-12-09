@@ -44,7 +44,7 @@
 
 <div class="work" class:show-scratch={pane === 'scratch'}>
   <section class="writing" aria-labelledby={id + '-prompt-heading'}>
-    <div class="problem" {@attach protectStatementClipboard}>
+    <div class="problem" data-protected-statement {@attach protectStatementClipboard}>
       <div class="heading">
         <h3 id={id + '-prompt-heading'}>Q{questionNumber}({part.part})</h3>
         <span>{part.marks} {part.marks === 1 ? 'mark' : 'marks'}</span>

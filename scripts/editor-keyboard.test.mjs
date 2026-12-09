@@ -242,7 +242,7 @@ test('Python editor', { timeout: 180_000 }, async (t) => {
     }
   });
 
-  await t.test('problem text remains selectable while copy and dragging are blocked', async () => {
+  await t.test('coding and written problems block selection, copy and dragging', async () => {
     const { page, visit, context } = await app.session('problem-clipboard');
     try {
       await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.origin });
@@ -250,18 +250,28 @@ test('Python editor', { timeout: 180_000 }, async (t) => {
         await page.keyboard.press('ControlOrMeta+c');
         return page.evaluate(() => navigator.clipboard.readText());
       };
-      const selectHeading = (heading) => heading.evaluate((element) => {
-        document.activeElement?.blur();
-        const selection = window.getSelection();
-        selection.selectAllChildren(element);
-        return selection.toString();
-      });
+      const tryToSelect = async (heading) => {
+        await heading.scrollIntoViewIfNeeded();
+        const { left, right, top, height } = await heading.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getBoundingClientRect().toJSON();
+        });
+        assert.ok(height > 0 && right - left > 16, 'the heading text must be rendered before trying to select it');
+        const y = top + height / 2;
+        await page.mouse.dblclick(left + 8, y);
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), '', 'a double click cannot select statement text');
+        await page.mouse.move(left + 2, y);
+        await page.mouse.down();
+        await page.mouse.move(right - 2, y, { steps: 8 });
+        await page.mouse.up();
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), '', 'a mouse drag cannot select statement text');
+      };
 
       await visit('/practice/longest-run');
       const heading = page.getByRole('heading', { name: 'Longest run', exact: true });
-      assert.equal(await selectHeading(heading), 'Longest run');
+      await tryToSelect(heading);
       assert.ok(!(await copyAndRead()).includes('Longest run'));
-      assert.equal(await page.evaluate(() => window.getSelection().toString()), 'Longest run');
       assert.deepEqual(await heading.evaluate((element) => {
         const transfer = new DataTransfer();
         const event = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: transfer });
@@ -283,8 +293,9 @@ test('Python editor', { timeout: 180_000 }, async (t) => {
       await visit('/text/foundation-run-trace');
       const question = page.getByRole('region', { name: 'Question', exact: true });
       const writtenHeading = question.getByRole('heading', { level: 1 });
-      const title = await selectHeading(writtenHeading);
+      const title = await writtenHeading.innerText();
       assert.ok(title);
+      await tryToSelect(writtenHeading);
       assert.ok(!(await copyAndRead()).includes(title));
 
       const answer = page.getByRole('textbox', { name: 'Your answer' });
