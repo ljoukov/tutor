@@ -36,11 +36,16 @@ test('supervisor HTML and page data require the separate verified Google session
   await learner.collection('submissionCode').doc('example').set({ text: 'print(42)' });
   await learner.collection('activityEvents').doc('edit-example').set({ id:'edit-example', kind:'edit', at:Date.parse(recordedAt) - 1200,
     localDate: '2026-12-04', offsetMinutes: 0, resource: 'score-after-each-round', operations: 2, snapshot: { text: 'print(4)' } });
+  await learner.collection('activityEvents').doc('run-without-ask').set({ id:'run-without-ask', kind:'run', at:Date.parse(recordedAt),
+    localDate:'2026-12-04', offsetMinutes:0, resource:'cut-and-deal', outcome:'passed', cases:1, failedCases:0, snapshot:{text:'print(7)'} });
   const ask = learner.collection('askScopes').doc(Buffer.from('exercise/score-after-each-round').toString('base64url'));
   const thread = ask.collection('threads').doc('explanation');
+  const attachedCode = 'print(total(0))';
+  const runOutput = `Example 1: error\nTraceback (most recent call last):\n  File "solution.py", line 1, in <module>\n    ${attachedCode}\nTypeError: 'list' object is not callable`;
   await thread.set({ id:'explanation', updatedAt: Date.parse(recordedAt) + 2500, turnCount: 1 });
-  await thread.collection('turns').doc('example').set({ id:'example', sequence:1, request:{text:'Can I check the initial score?'},
-    reply:'Which round changes the total first?', status:'answered', createdAt: Date.parse(recordedAt) + 1000, answeredAt: Date.parse(recordedAt) + 2500 });
+  await thread.collection('turns').doc('example').set({ id:'example', sequence:1,
+    request:{text:'Why did this run fail?', code:attachedCode, runOutput},
+    reply:'What does `total(0)` ask Python to do?', status:'answered', createdAt: Date.parse(recordedAt) + 1000, answeredAt: Date.parse(recordedAt) + 2500 });
   const { feedbackItems, feedbackThemes } = await vite.ssrLoadModule('/src/lib/server/feedback-store.ts');
   const feedbackId = randomUUID();
   const feedbackText = 'The score was difficult to find in fixture ' + feedbackId.slice(0, 8) + '.';
@@ -148,6 +153,12 @@ test('supervisor HTML and page data require the separate verified Google session
     try {
       await context.addCookies([{ name: '__Host-bio_supervisor_session', value: cookie.split('=')[1], url: origin.replace('http:', 'https:') + '/', secure: true, httpOnly: true }]);
       const page = await context.newPage();
+      const askMessages = page.getByRole('region', {name:'Ask conversations'});
+      const noMessages = askMessages.getByText('No Ask messages in this part of the timeline.', {exact:true});
+      const assertNoAskMessages = async () => {
+        await noMessages.waitFor();
+        assert.equal(await askMessages.getByRole('listitem').count(), 0);
+      };
       await page.goto(origin + '/feedback');
       if (width === 390) {
         await page.getByText(feedbackText).waitFor();
@@ -259,18 +270,30 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.deepEqual(await back.boundingBox(), before);
         assert.deepEqual(await statement.boundingBox(), statementBefore);
         assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
+        await assertNoAskMessages();
         await slider.focus();
         await page.keyboard.press('ArrowRight');
-        await page.getByText('Can I check the initial score?').waitFor();
-        assert.equal(await page.getByText('Which round changes the total first?').count(), 0);
+        await page.getByText('Why did this run fail?', {exact:true}).waitFor();
+        assert.equal(await askMessages.locator('.reply').count(), 0);
+        await askMessages.getByText('Work attached to this message', {exact:true}).click();
+        const attachment = askMessages.locator('details[open]');
+        await attachment.getByRole('heading', {name:'Run result'}).waitFor();
+        assert.deepEqual(await attachment.locator('pre').allTextContents(), [attachedCode, runOutput]);
+        await slider.focus();
         await page.keyboard.press('ArrowRight');
-        await page.getByText('Which round changes the total first?').waitFor();
+        const formatted = askMessages.locator('.reply code');
+        await formatted.waitFor();
+        assert.equal(await formatted.textContent(), 'total(0)');
         await page.keyboard.press('Home');
         await page.getByText('print(4)', {exact:true}).waitFor();
+        await assertNoAskMessages();
       } finally {
         replayGate.resolve();
         queryProto.get = queryGet;
       }
+      await page.goto(origin + '/student/' + learnerId + '/problem/cut-and-deal');
+      await page.getByText('print(7)', {exact:true}).waitFor();
+      await assertNoAskMessages();
     } finally { await context.close(); }
   }
   assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);

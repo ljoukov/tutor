@@ -30,6 +30,7 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
   assert.equal((await post({ ...question, action: 'hint' }, 'https://invalid.example')).status, 403);
   const cases = [
     [400, { ...question, action: 'ask', text: '' }],
+    [400, { ...question, action: 'ask', text: ' \n\t ' }],
     [404, { questionId: 'missing-for-check', action: 'hint' }],
     [400, { page: 'progress', ...question, action: 'hint' }],
     [404, { writtenId: 'missing-for-check', action: 'ask', text: 'What should I check?' }],

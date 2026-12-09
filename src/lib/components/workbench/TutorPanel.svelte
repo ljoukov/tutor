@@ -157,7 +157,12 @@
         {@const interrupted = turn.status === 'failed' || turn.interrupted}
         <div data-turn={turn.id}>
           {#if turn.contextLabel && !isExercise}<small class="turn-context">{turn.contextLabel}</small>{/if}
-          {#if turn.caseLabel}
+          {#if turn.caseLabel && turn.request.runOutput}
+            <details class="run-attachment">
+              <summary>Run result attached · {turn.caseLabel}</summary>
+              <pre>{turn.request.runOutput}</pre>
+            </details>
+          {:else if turn.caseLabel}
             <p class="attached in-thread"><Terminal size={15} aria-hidden="true" />{turn.caseLabel}</p>
           {:else if turn.request.text}
             <p class="message student"><span class="sr-only">You: </span>{turn.request.text}</p>
@@ -204,6 +209,9 @@
   .questions { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .attached { display: flex; gap: .4rem; align-items: center; color: var(--editor-error); background: var(--editor-error-bg); font: 500 .76rem/1.4 var(--mono); padding: .52rem .95rem; }
   .in-thread { width: fit-content; max-width: 100%; margin: 0 0 .72rem; padding: .35rem .55rem; border-radius: .35rem; }
+  .run-attachment { width: fit-content; max-width: 100%; margin: 0 0 .72rem; padding: .35rem .55rem; border: 1px solid var(--line); border-radius: .35rem; color: var(--muted); background: var(--panel); font-size: .8rem; }
+  .run-attachment summary { cursor: pointer; }
+  .run-attachment pre { margin: .4rem 0 .1rem; color: var(--ink); font: .78rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
   .transcript { flex: 1; min-block-size: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; padding: .8rem var(--ask-content-gutter, .85rem); scrollbar-color: var(--line) transparent; }
   .message { width: fit-content; max-width: 94%; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .72rem; font-size: .91rem; line-height: 1.48; }
   .message.student { margin-inline-start: auto; padding: .45rem .65rem; border-radius: .6rem .6rem .15rem .6rem; background: var(--sage-soft); }

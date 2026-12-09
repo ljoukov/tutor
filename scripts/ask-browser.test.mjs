@@ -272,28 +272,42 @@ test('saved Ask conversations', async (t) => {
     assert.equal(await chat.reply(text).count(), 0);
   });
 
-  await t.test('a failed example attaches the executed code and only that message uses its snapshot', async () => {
-    const { page, visit } = await app.session('kim');
+  await t.test('a failed example attaches and displays the saved runner error and executed code', async () => {
+    const { page, visit, reload } = await app.session('kim');
     const chat = ask(page);
-    await visit('/practice/longest-run');
+    await visit('/practice/bank-bookends');
     const editor = page.getByRole('textbox', {name: 'Python editor'});
-    const original = 'print("first version")';
+    const original = 'nums = input().split()\nprint(nums(0), nums(-1))';
     await editor.fill(original);
     await page.getByRole('button', {name:'Run',exact:true}).click();
     const result = page.getByRole('button', {name:'Ask about this result'});
     await result.waitFor({timeout: 60_000});
     const edited = 'print("revised version")';
     await editor.fill(edited);
+    const currentCode = (await editor.locator('.cm-line').allTextContents()).join('\n');
+    assert.equal(currentCode.trimEnd(), edited);
     await result.click();
     await chat.log.getByText(/Reply to: Help me debug/).waitFor();
     const attachment = app.posts.at(-1);
     assert.equal(attachment.code, original);
-    assert.match(attachment.runOutput, /Expected:[\s\S]+Output:[\s\S]+first version/);
-    assert.match(attachment.caseLabel, /Example/);
+    assert.match(attachment.runOutput, /TypeError: 'list' object is not callable/);
+    assert.match(attachment.caseLabel, /Example 1 · Runtime error/);
+    const attached = chat.log.locator('details').filter({ hasText: 'Run result attached' });
+    const expand = async () => {
+      await attached.getByText('Run result attached · Example 1 · Runtime error', { exact: true }).click();
+      const output = attached.locator('pre');
+      await output.waitFor();
+      assert.equal(await output.textContent(), attachment.runOutput);
+    };
+    await expand();
     await chat.send('Can you check my revision?');
     await chat.reply('Can you check my revision?').waitFor();
-    assert.equal(app.posts.at(-1).code, edited);
+    assert.equal(app.posts.at(-1).code, currentCode);
     assert.equal(app.posts.at(-1).caseLabel, undefined);
+    assert.equal(await attached.count(), 1);
+    await reload();
+    await chat.reply('Can you check my revision?').waitFor();
+    await expand();
   });
 
   await t.test('refresh during generation follows the saved turn without submitting the question again', async () => {

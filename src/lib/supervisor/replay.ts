@@ -27,7 +27,7 @@ export interface ReplayEvent {
   snapshot?: WorkSnapshot;
   thread?: { id: string; number: number };
   message?: string;
-  attachment?: string;
+  attachment?: { code?: string; writtenAnswer?: string; runOutput?: string };
   replyTiming?: 'unknown';
 }
 

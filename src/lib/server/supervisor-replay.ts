@@ -82,8 +82,10 @@ export async function readProblemReplay(
     const thread = { id: record.id, number: index + 1 };
     for (const turn of turns) {
       const id = 'ask-' + turn.id;
-      events.push({ id, at: turn.createdAt, label: 'Asked', kind: 'ask', thread, message: turn.request.text || 'Asked for a hint',
-        attachment: turn.request.code || turn.request.writtenAnswer, result: turn.status === 'failed' ? 'Reply unavailable' : undefined });
+      const { text, code, writtenAnswer, runOutput } = turn.request;
+      events.push({ id, at: turn.createdAt, label: 'Asked', kind: 'ask', thread, message: text || 'Asked for a hint',
+        attachment: code || writtenAnswer || runOutput ? { code, writtenAnswer, runOutput } : undefined,
+        result: turn.status === 'failed' ? 'Reply unavailable' : undefined });
       if (turn.status === 'answered') events.push({
         id: id + '-reply', at: turn.answeredAt ?? turn.createdAt, label: 'Ask replied', kind: 'reply', thread,
         message: turn.reply, replyTiming: turn.answeredAt === undefined ? 'unknown' : undefined

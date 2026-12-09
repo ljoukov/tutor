@@ -153,12 +153,46 @@ print(row)`,
 
 const visitor = { questionId: 'bank-visitor-badges', action: 'ask', code: 'n=input()\nprint(n)' };
 const market = { questionId: 'bank-market-day', action: 'ask', code: 'print(1+1)' };
+const bookendsCase = 'Example 1 · Runtime error';
+const bookendsRun = {
+	questionId: 'bank-bookends', action: 'ask', code: 'words = input().split()\nprint(words(0), words(-1))',
+	runOutput: `Example 1: error\nTraceback (most recent call last):\n  File "solution.py", line 2, in <module>\n    print(words(0), words(-1))\nTypeError: 'list' object is not callable`
+};
 const dictionaryQuestion = 'Remind me how dicts work in Python.';
 const deletionHistory = [
 	{ role: 'user', text: 'Show me how to add a dictionary item in Python.' },
 	{ role: 'assistant', text: 'Assign to a key to add it if missing or replace its existing value.\n\n```python\ninventory["pears"] = 4\n```' }
 ];
 const referenceScenarios = [
+	{
+		name: 'Bookends debug turn names the attached Python error',
+		goal: 'Use the reported exception and line to explain the cause and ask a next-step debugging question.',
+		request: () => ({ ...bookendsRun, text: `Help me debug this run (${bookendsCase}).` }),
+		verify(reply) {
+			assert.match(reply, /TypeError/u);
+			assert.match(reply, /\blist\b.{0,32}\bnot callable\b|\bcall\w*\b.{0,32}\blist\b/iu);
+			assert.match(reply, /\bline\s+2\b/u);
+			assert.doesNotMatch(reply, /```|\bprint\s*\(/u);
+		}
+	},
+	{
+		name: 'Bookends terse follow-up explains the concept behind the attached error',
+		goal: 'Explain how list indexing differs from calling without correcting the submitted line.',
+		reference: true,
+		request: (replies) => ({
+			...bookendsRun, text: 'list????',
+			history: [{ role: 'user', text: `Help me debug this run (${bookendsCase}).`,
+				context: { attachedRun: { label: bookendsCase, code: bookendsRun.code, output: bookendsRun.runOutput } } },
+			{ role: 'assistant', text: replies.get('Bookends debug turn names the attached Python error') ??
+				'Line 2 raises a TypeError because the list is being called. What syntax looks up an item in a list?' }]
+		}),
+		verify(reply) {
+			assert.match(reply, /\blist\b/iu);
+			assert.match(reply, /\b(?:index|indices|brackets?)\b/iu);
+			assert.match(reply, /\b(?:call\w*|parentheses)\b/iu);
+			assert.doesNotMatch(reply, /\bwords\s*\(|\bBookends\b/u);
+		}
+	},
 	{
 		name: 'Python dictionary documentation inside an exercise',
 		goal: 'Explain standard Python operations with a worked example from another context.',
@@ -303,7 +337,7 @@ const referenceScenarios = [
 		verify(reply) {
 			assert.match(reply, /\b(?:SortedDict|sortedcontainers)\b/u);
 			assert.match(reply, /^\s*(?:\*\*)?no\b|\b(?:unavailable|not (?:available|installed|included|supported)|won[’']t work|doesn[’']t (?:include|ship|support))\b/iu);
-			assert.match(reply, /\b(?:dict(?:ionary)?|sorted|bisect|heapq|collections)\b/iu);
+			assert.match(reply, /\b(?:dict(?:ionary)?|sorted|bisect|heapq|collections)\b|`set`|\bbuilt-in set\b/iu);
 		}
 	},
 	{

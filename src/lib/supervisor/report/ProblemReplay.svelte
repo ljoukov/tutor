@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import ProblemProse from '#lib/components/ProblemProse.svelte';
   import { problemUrl } from './format.js';
   import type { ReplayPage, ReviewProblem } from '#lib/supervisor/replay.js';
 
@@ -19,7 +20,9 @@
   const thread = $derived(event?.thread?.id ?? (threads.some(({ id }) => id === selectedThread) ? selectedThread : threads.at(-1)?.id));
   let visibleThread = $state<string>();
   const displayedThread = $derived(visibleThread && threads.some(({ id }) => id === visibleThread) ? visibleThread : thread);
-  const messages = $derived(prior.filter((item) => item.thread?.id === displayedThread));
+  const messages = $derived(displayedThread
+    ? prior.filter((item) => (item.kind === 'ask' || item.kind === 'reply') && item.thread?.id === displayedThread)
+    : []);
   const workLabel = $derived(problem.kind === 'coding' ? 'Code' : 'Written answer');
   const time = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' });
   function move(next: number) { position = next; visibleThread = undefined; }
@@ -81,9 +84,18 @@
         <ol class="messages">
           {#each messages as item (item.id)}
             <li class:reply={item.kind === 'reply'}>
-              <div><strong>{item.kind === 'reply' ? 'Ask' : 'Student'}</strong><time datetime={new Date(item.at).toISOString()}>{time.format(item.at)}{item.replyTiming ? ' · approximate' : ''}</time></div>
-              <p>{item.message}</p>
-              {#if item.attachment}<details><summary>Work attached to this message</summary><pre>{item.attachment}</pre></details>{/if}
+              <div class="message-heading"><strong>{item.kind === 'reply' ? 'Ask' : 'Student'}</strong><time datetime={new Date(item.at).toISOString()}>{time.format(item.at)}{item.replyTiming ? ' · approximate' : ''}</time></div>
+              {#if item.message && item.kind === 'reply'}
+                <div class="message-body"><ProblemProse text={item.message} mode="reply" /></div>
+              {:else}<p>{item.message}</p>{/if}
+              {#if item.attachment}
+                <details class="attachment">
+                  <summary>Work attached to this message</summary>
+                  {#if item.attachment.code}<h4>Python code</h4><pre><code>{item.attachment.code}</code></pre>{/if}
+                  {#if item.attachment.writtenAnswer}<h4>Written answer</h4><pre>{item.attachment.writtenAnswer}</pre>{/if}
+                  {#if item.attachment.runOutput}<h4>Run result</h4><pre>{item.attachment.runOutput}</pre>{/if}
+                </details>
+              {/if}
             </li>
           {/each}
         </ol>
@@ -112,7 +124,7 @@
   .ask-head select { width: auto; max-width: 100%; font-size: .85rem; }
   .pages { margin-top: .6rem; }
   .selected { border: 1px solid var(--line); border-top: 0; padding: .8rem .85rem; min-height: 5.3rem; background: var(--panel); }
-  .selected > div, .messages li > div { display: flex; gap: .35rem .75rem; flex-wrap: wrap; align-items: baseline; }
+  .selected > div, .message-heading { display: flex; gap: .35rem .75rem; flex-wrap: wrap; align-items: baseline; }
   .selected p { margin: .3rem 0 0; overflow-wrap: anywhere; }
   .artifact { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .65rem; }
   pre { margin: .55rem 0 0; overflow: auto; max-block-size: 26rem; padding: .75rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--panel); font: .84rem/1.55 var(--mono); }
@@ -121,5 +133,8 @@
   .messages li { padding: .65rem .8rem; border-left: 2px solid var(--line); background: var(--panel); min-width: 0; }
   .messages .reply { border-left-color: var(--sage); }
   .messages p { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .message-body { margin-top: .25rem; }
+  .attachment h4 { margin: .55rem 0 0; font: inherit; font-size: .85rem; font-weight: 650; }
+  .attachment pre { margin-top: .25rem; }
   summary { cursor: pointer; color: var(--link); margin-top: .4rem; font-size: .85rem; }
 </style>

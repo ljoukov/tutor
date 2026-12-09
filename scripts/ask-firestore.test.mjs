@@ -32,7 +32,8 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   assert.equal(noChange.activeId, thread);
 
   const firstId = randomUUID();
-  const original = { questionId: 'longest-run', action: 'ask', text: 'Why did my test fail?', code: 'print(3)', runOutput: 'Expected: 2; output: 3' };
+  const original = { questionId: 'longest-run', action: 'ask', text: 'Why did my test fail?', code: 'print(3)',
+    runOutput: 'Example 1: error\nTraceback (most recent call last):\n  File "solution.py", line 1\nTypeError: sample diagnostic' };
   const reserve = () => store.beginAskTurn(account, scope, thread, firstId, original, 'Example 1');
   const competing = await Promise.all([reserve(), reserve()]);
   assert.deepEqual(competing.map((result) => result.kind).sort(), ['busy', 'claimed']);
@@ -53,9 +54,11 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   await store.failAskTurn(account, scope, thread, firstId, reservation.lease);
   assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'failed' });
   assert.equal((await store.readThreadView(account, scope)).turns[0].status, 'failed');
-  const retry = await store.beginAskTurn(account, scope, thread, firstId, { ...original, code: 'print(9)' });
+  const retry = await store.beginAskTurn(account, scope, thread, firstId, { ...original, code: 'print(9)', runOutput: 'Newer run' });
   assert.equal(retry.kind, 'claimed');
-  assert.equal((await store.readAskClaim(account, scope, thread, firstId, retry.lease)).code, original.code);
+  const claim = await store.readAskClaim(account, scope, thread, firstId, retry.lease);
+  assert.equal(claim.code, original.code);
+  assert.equal(claim.runOutput, original.runOutput);
   assert.equal(await store.readAskClaim(account, scope, thread, firstId, reservation.lease), null);
   assert.equal(await store.attachAskRun(account, scope, thread, firstId, reservation.lease, 'wrun_a'), false);
   assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'pending', runId: null });
@@ -73,6 +76,7 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   assert.equal(second.kind, 'claimed');
   const grounded = await store.readAskClaim(account, scope, thread, secondId, second.lease);
   assert.equal(grounded.code, 'print(4)');
+  assert.deepEqual(grounded.history[0].context.attachedRun, { label: 'Example 1', code: original.code, output: original.runOutput });
   assert.ok(grounded.history.some((message) => message.text.includes(reply)));
   assert.equal(grounded.history.some((message) => message.text.includes('Small examples')), false);
   await store.completeAskTurn(account, scope, thread, secondId, second.lease, 'Which case did you run?');
