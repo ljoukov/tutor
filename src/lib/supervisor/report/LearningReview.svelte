@@ -132,7 +132,7 @@
       {@const next = review.picks[0]}
       {@const probe = next && review.source === 'model' && profile?.probe?.questionId === next.id ? profile.probe : null}
       {#if assessment}
-        <p class="thesis">{assessment.summary}</p>
+        <p class="summary">{assessment.summary}</p>
       {/if}
       {#if profile?.pattern}
         <section class="work-pattern" aria-labelledby="work-pattern-title">
@@ -234,10 +234,7 @@
   h3 { font-size: .92rem; font-weight: 700; margin: 0 0 .65rem; }
   h4 { font-size: 1.02rem; line-height: 1.35; font-weight: 660; margin: 0; }
   p { margin-top: .3rem; line-height: 1.5; }
-  .thesis {
-    max-width: 65ch; margin: 0 0 1.2rem;
-    font: 520 clamp(1.22rem, 2.25vw, 1.6rem)/1.28 var(--display);
-  }
+  .summary { max-inline-size: 66ch; margin: 0 0 1.2rem; line-height: 1.6; }
   .round-one-plan, .work-pattern {
     margin-block: 0 1.25rem; padding: .95rem clamp(.75rem, 2vw, 1.2rem); background: var(--panel);
     border: 1px solid var(--line); border-radius: .55rem; overflow-wrap: anywhere;

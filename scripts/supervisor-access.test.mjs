@@ -460,6 +460,17 @@ test('supervisor HTML and page data require the separate verified Google session
       assert.equal(await nominatedProblem.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?date=2026-12-04');
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
+        const typography = await judgment.evaluate((element) => {
+          function font(node) {
+            const { fontFamily, fontSize, fontWeight } = getComputedStyle(node);
+            return { fontFamily, fontSize, fontWeight };
+          }
+          return {
+            summary: font(element), body: font(document.body), heading: font(document.getElementById('learning-review'))
+          };
+        });
+        assert.deepEqual(typography.summary, typography.body, `summary uses body typography at ${width}px in ${colorScheme} mode`);
+        assert.notEqual(typography.summary.fontFamily, typography.heading.fontFamily);
         for (const locator of [judgment, acceptance, patternRegion.getByText(pattern.observation, { exact:true }),
           review.getByText(probe.successCheck, { exact:true }),
           roundOne.getByText(plan.extend.why, { exact:true }), readyWhen,
