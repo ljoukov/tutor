@@ -117,9 +117,11 @@ export async function askCoachingContext(account: string, problemId: string) {
 	const analysis = recommendation?.analysis;
 	if (!analysis || Date.now() - Date.parse(analysis.covered.to) > 45 * 86_400_000) return undefined;
 	const role = adaptiveExercise(problemId)?.role;
-	const related = role === 'check' || role === 'transfer' ? undefined : analysis.findings.find((finding) =>
+	const edge = 'profile' in analysis ? analysis.profile.growthEdge : analysis.findings.find((finding) =>
 		finding.kind === 'next-step' && finding.evidence.some((source) => source.problemId === problemId));
-	return { approach: analysis.coaching, ...(related && { relatedObservation: related.observation }) };
+	const relatedObservation = role !== 'check' && role !== 'transfer' && edge?.evidence.some((source) => source.problemId === problemId)
+		? edge.observation : undefined;
+	return { approach: analysis.coaching, ...(relatedObservation && { relatedObservation }) };
 }
 
 export async function claimDispatch(key: string, revision: string) {

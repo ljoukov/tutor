@@ -52,21 +52,42 @@ test('selects only available exercises and sends bounded evidence without accoun
   assert.equal(recommend.source, 'model');
 });
 
-test('grounds the private learning review in saved event links and caps confidence for one day', async () => {
+test('keeps supported performance claims, deduplicates links, and counts only cited evidence', async () => {
   const result = await analyzePractice(evidence, async ({ input }) => {
     const payload = JSON.parse(input);
+    const saved = payload.recentSubmissions[0].evidence;
+    const questionId = payload.candidates[0].id;
     return { value: {
-      picks: [payload.candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace overlapping pairs.',
-      assessment: { summary: 'One day of practice shows early progress.', confidence: 'high',
-        findings: [{ kind: 'strength', observation: 'One earlier submission passed.', evidence: [payload.recentSubmissions[0].evidence] },
-          { kind: 'progress', observation: 'An unsupported observation.', evidence: ['invented'] }],
-        objective: 'Isolate how pairs share a middle element.', successCheck: 'Predict the pairs for a four-element row.',
-        coaching: 'trace' }
+      picks: [questionId], focus: 'Pair boundaries', rationale: 'Trace overlapping pairs.',
+      assessment: {
+        summary: 'Carries a maximum across runs. Strategy choice on a fresh scan remains open.', coaching: 'trace',
+        strengths: [
+          { title: 'Preserves a running maximum', observation: 'One accepted submission carries the best length across run boundaries.',
+            evidence: ['invented', saved, saved] },
+          { title: 'Confident debugging', observation: 'An unsupported observation.', evidence: ['invented'] }
+        ],
+        growthEdge: { title: 'Pair boundaries', observation: 'An unlinked claim about an unresolved decision.', evidence: [] },
+        outlook: null,
+        probe: {
+          questionId, why: 'Check how pairs share a middle element.',
+          successCheck: 'Predict the adjacent pairs for a four-element row before running the code.',
+          ifReady: 'Move to adjacent triples with an unfamiliar input format.',
+          ifBlocked: 'Give one cue about the middle element, then switch to a fresh row.'
+        }
+      }
     } };
   });
-  assert.equal(result.analysis.confidence, 'low');
-  assert.deepEqual(result.analysis.findings.map(({ evidence }) => evidence[0].event), ['saved-' + completed.attemptId]);
-  assert.equal(result.analysis.covered.coding, 2);
+  assert.deepEqual(result.analysis.profile.strengths, [{
+    title: 'Preserves a running maximum', observation: 'One accepted submission carries the best length across run boundaries.',
+    evidence: [{ event: 'saved-' + completed.attemptId, problemId: completed.questionId,
+      at: completed.recordedAt, label: 'Accepted submission' }]
+  }]);
+  assert.equal(result.analysis.profile.growthEdge, null);
+  assert.equal(result.analysis.profile.outlook, null);
+  assert.equal(result.analysis.profile.probe.questionId, result.picks[0]);
+  assert.match(result.analysis.profile.probe.ifReady, /adjacent triples/);
+  assert.match(result.analysis.profile.probe.ifBlocked, /one cue/);
+  assert.deepEqual(result.analysis.covered, { from: completed.recordedAt, to: completed.recordedAt, coding: 1, written: 0, ask: 0 });
 });
 
 test('recent run results and earlier assessment citations share a bounded practice-review prompt', async () => {
@@ -85,6 +106,73 @@ test('recent run results and earlier assessment citations share a bounded practi
     assert.equal(payload.recentEvaluations[0].outcome, 'runner-error');
     return {value:{picks:[payload.candidates[0].id],focus:'Trace the first example',rationale:'Check the state after each pair.'}};
   });
+});
+
+test('retains earlier evidence links in the performance brief without reusing a previous probe', async () => {
+  const priorSource = { problemId: 'longest-run', event: 'saved-private-historical-receipt',
+    at: '2026-10-03T10:00:00.000Z', label: 'Accepted submission' };
+  const strength = { title: 'Carries a maximum', observation: 'Preserved the best length across runs.', evidence: [priorSource] };
+  const previous = { picks: [], focus: 'State changes', rationale: 'Try a new boundary.', source: 'model', analysis: {
+    summary: 'The submission kept the best across runs.', coaching: 'trace',
+    covered: { from: priorSource.at, to: priorSource.at, coding: 1, written: 0, ask: 0 }, profile: {
+      strengths: [strength], growthEdge: null, outlook: null,
+      probe: { questionId: 'old-probe', why: 'Check near transfer.', successCheck: 'Predict a boundary.',
+        ifReady: 'Change the input.', ifBlocked: 'Cue the transition.' }
+    }
+  } };
+  const result = await analyzePractice({ ...evidence, previous }, async ({ input }) => {
+    assert.doesNotMatch(input, /private-historical-receipt|old-probe/);
+    const payload = JSON.parse(input);
+    assert.equal(payload.priorAssessment.through, priorSource.at);
+    assert.equal(payload.priorAssessment.strengths[0].title, strength.title);
+    const storedCitation = payload.priorAssessment.strengths[0].evidence[0];
+    assert.match(storedCitation, /^E\d+$/);
+    return { value: {
+      picks: [payload.candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace neighboring pairs.', assessment: {
+        summary: previous.analysis.summary, coaching: 'trace', strengths: [{ ...strength, evidence: [storedCitation] }],
+        growthEdge: null, outlook: null, probe: null
+      }
+    } };
+  });
+  assert.deepEqual(result.analysis.profile.strengths, [strength]);
+  assert.equal(result.analysis.profile.probe, null);
+});
+
+test('drops probes for a different problem or a fallback while retaining grounded assessment', async () => {
+  for (const invalidPick of [false, true]) {
+    const result = await analyzePractice(evidence, async ({ input }) => {
+      const payload = JSON.parse(input);
+      const candidate = payload.candidates[0].id;
+      return { value: {
+        picks: [invalidPick ? 'ineligible' : candidate], focus: 'Pair boundaries', rationale: 'Trace neighboring pairs.',
+        assessment: {
+          summary: 'Distinguishing disjoint from adjacent pairs is the next useful check.', coaching: 'trace', strengths: [],
+          growthEdge: { title: 'Overlapping pairs', observation: 'The first attempt returns too few pairs.', evidence: [payload.current.evidence] },
+          outlook: null, probe: {
+            questionId: invalidPick ? candidate : 'different-problem', why: 'Distinguish two pairing strategies.',
+            successCheck: 'Predict the adjacent pairs in four readings.', ifReady: 'Change the representation.',
+            ifBlocked: 'Cue the shared middle reading.'
+          }
+        }
+      } };
+    });
+    assert.equal(result.source, invalidPick ? 'fallback' : 'model');
+    assert.equal(result.analysis.profile.probe, null);
+    assert.equal(result.analysis.profile.growthEdge.evidence[0].event, 'saved-' + current.attemptId);
+  }
+});
+
+test('keeps the model pick when the review contains no valid claims', async () => {
+  const result = await analyzePractice(evidence, async ({ input }) => ({ value: {
+    picks: [JSON.parse(input).candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace neighboring pairs.',
+    assessment: {
+      summary: 'There is little recorded evidence.', coaching: 'trace', strengths: [],
+      growthEdge: { title: 'An unsupported edge', observation: 'No matching record.', evidence: ['invented'] },
+      outlook: null, probe: null
+    }
+  } }));
+  assert.equal(result.source, 'model');
+  assert.equal(result.analysis, undefined);
 });
 
 test('rejects unknown, duplicate or completed picks and preserves the course fallback on retry', async () => {

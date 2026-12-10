@@ -1,87 +1,225 @@
 <script lang="ts">
   import { invalidate } from '$app/navigation';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+  import type { AnalysisSource, ReviewClaim } from '#lib/progress/session-analysis.js';
   import type { SupervisorAnalysis } from '#lib/server/supervisor-analysis.js';
   import { problemUrl } from './format.js';
 
   let { analysis, uid, date }: {
     analysis: Promise<SupervisorAnalysis | null>; uid: string; date: string | null;
   } = $props();
+
   const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const format = (value: string) => day.format(new Date(value));
-  const labels = { strength: 'Strength', progress: 'Progress', 'next-step': 'Next step', uncertainty: 'Uncertainty' };
-  const coaching = { probe: 'Find the first unresolved step', trace: 'Trace a small case', reflect: 'Explain a decision',
-    verify: 'Check an edge case or invariant', 'fade-support': 'Practise independently with fewer cues' };
+  const eventDay = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC'
+  });
+  const legacyLabels = { strength: 'Strength', progress: 'Progress', 'next-step': 'Next step', uncertainty: 'Open question' };
+  const coaching = {
+    probe: 'Find the first step the student cannot explain yet.',
+    trace: 'Have the student trace a small case.',
+    reflect: 'Ask the student to explain a decision.',
+    verify: 'Ask for an edge case or a check of what must stay true.',
+    'fade-support': 'Let the student attempt it independently before offering a cue.'
+  };
+
+  function coverage({ from, to, coding, written, ask }: NonNullable<SupervisorAnalysis['assessment']>['covered']) {
+    const dateRange = day.formatRange(new Date(from), new Date(to));
+    const totals = [
+      coding && (coding + (coding === 1 ? ' code submission' : ' code submissions')),
+      written && (written + (written === 1 ? ' written answer' : ' written answers')),
+      ask && (ask + (ask === 1 ? ' Ask turn' : ' Ask turns'))
+    ].filter(Boolean);
+    return [dateRange, ...totals].join(' · ');
+  }
 </script>
+
+{#snippet sources(evidence: AnalysisSource[], titles: SupervisorAnalysis['sourceTitles'])}
+  {#if evidence.length}
+    <ul class="sources" aria-label="Evidence">
+      {#each new Map(evidence.map((source) => [source.event, source])).values() as source (source.event)}
+        {@const id = source.problemId ?? 'general-ask'}
+        {@const timestamp = eventDay.format(new Date(source.at)) + ' UTC'}
+        <li>
+          <a href={problemUrl(uid, id, source.event, date)} aria-label={[titles[id], source.label, timestamp].filter(Boolean).join(' · ')}>
+            {titles[id] ?? source.label} <ArrowUpRight size={12} aria-hidden="true" />
+          </a>
+          <span>{titles[id] ? source.label + ' · ' : ''}<time datetime={source.at}>{timestamp}</time></span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
+{#snippet claim(finding: ReviewClaim, titles: SupervisorAnalysis['sourceTitles'])}
+  <h4>{finding.title}</h4>
+  <p>{finding.observation}</p>
+  {@render sources(finding.evidence, titles)}
+{/snippet}
+
+{#snippet alternatives(picks: SupervisorAnalysis['picks'])}
+  {#if picks.length > 1}
+    <details class="alternatives">
+      <summary>Other suggested problems</summary>
+      <ul>
+        {#each picks.slice(1) as candidate (candidate.id)}
+          <li><a href={problemUrl(uid, candidate.id, undefined, date)}>{candidate.title}</a></li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+{/snippet}
 
 <section aria-labelledby="learning-review">
   <h2 id="learning-review">Learning review</h2>
   {#await analysis}
-    <div class="status"><LoadingStatus label="Loading learning review" compact /></div>
+    <div class="status">
+      <LoadingStatus label="Loading learning review" compact />
+      <div class="placeholder" aria-hidden="true"></div>
+    </div>
   {:then review}
     {#if !review}
-      <div class="status"><p role="alert">Could not load the learning review.</p>
-        <button class="button" onclick={() => invalidate('bio:supervisor-analysis')}>Try again</button></div>
+      <div class="status">
+        <p role="alert">Could not load the learning review.</p>
+        <button class="button" type="button" onclick={() => invalidate('bio:supervisor-analysis')}>Try again</button>
+      </div>
     {:else if review.assessment || review.picks.length}
       {@const assessment = review.assessment}
+      {@const profile = assessment && 'profile' in assessment ? assessment.profile : null}
+      {@const next = review.picks[0]}
+      {@const probe = next && review.source === 'model' && profile?.probe?.questionId === next.id ? profile.probe : null}
+      {#if assessment}
+        <p class="thesis">{assessment.summary}</p>
+      {/if}
       <div class="review-grid">
-        <article class="recommendation">
-          <h3>Next problem</h3>
-          {#if review.picks[0]}
-            <a class="pick" href={problemUrl(uid, review.picks[0].id, undefined, date)}>{review.picks[0].title}</a>
-            <p>{review.rationale}</p>
-            {#if assessment && review.source === 'model' && assessment.objective !== review.rationale}<p>{assessment.objective}</p>{/if}
-            {#if assessment && review.source === 'model'}<p><strong>Success check</strong> {assessment.successCheck}</p>{/if}
-            {#if review.picks.length > 1}<details><summary>Other suggested problems</summary>
-              <ul>{#each review.picks.slice(1) as pick (pick.id)}<li><a href={problemUrl(uid, pick.id, undefined, date)}>{pick.title}</a></li>{/each}</ul>
-            </details>{/if}
-          {:else}<p>No next problem was selected.</p>{/if}
-        </article>
-        <article class="assessment">
-          <h3>Current ability and progress</h3>
-          {#if assessment}
-            <p>{assessment.summary}</p>
-            <p class="meta">{assessment.confidence[0].toUpperCase() + assessment.confidence.slice(1)} confidence ·
-              {format(assessment.covered.from)} to {format(assessment.covered.to)} ·
-              {assessment.covered.coding} code submissions, {assessment.covered.written} written answers, {assessment.covered.ask} Ask turns</p>
-            {#if assessment.findings.length}
-              <ol>{#each assessment.findings as finding}
-                <li><strong>{labels[finding.kind]}</strong><p>{finding.observation}</p>
-                  <div class="sources">{#each finding.evidence as evidence (evidence.event)}
-                    <a href={problemUrl(uid, evidence.problemId ?? 'general-ask', evidence.event, date)}>{evidence.label} · {format(evidence.at)}</a>
-                  {/each}</div>
-                </li>
-              {/each}</ol>
+        {#if profile && (profile.strengths.length || profile.growthEdge || profile.outlook)}
+          <div class="assessment">
+            {#if profile.strengths.length}
+              <section class="judgment">
+                <h3>Demonstrated strengths</h3>
+                <ul class="strengths">
+                  {#each profile.strengths as strength}
+                    <li>{@render claim(strength, review.sourceTitles)}</li>
+                  {/each}
+                </ul>
+              </section>
             {/if}
-            <p><strong>Ask coaching focus</strong> {coaching[assessment.coaching]}</p>
-          {:else}<p>No model assessment is available for this recommendation yet.</p>{/if}
-        </article>
+            {#if profile.growthEdge}
+              <section class="judgment">
+                <h3>Priority gap</h3>
+                {@render claim(profile.growthEdge, review.sourceTitles)}
+              </section>
+            {/if}
+            {#if profile.outlook}
+              <section class="judgment">
+                <h3>Near-term trajectory</h3>
+                {@render claim(profile.outlook, review.sourceTitles)}
+              </section>
+            {/if}
+          </div>
+        {:else if assessment && 'findings' in assessment && assessment.findings.length}
+          <details class="legacy">
+            <summary>Notes from the previous review</summary>
+            <ul class="strengths">
+              {#each assessment.findings as finding}
+                <li>
+                  <h4>{legacyLabels[finding.kind]}</h4>
+                  <p>{finding.observation}</p>
+                  {@render sources(finding.evidence, review.sourceTitles)}
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
+
+        {#if next}
+          <article class="recommendation" aria-labelledby="next-diagnostic">
+            <h3 id="next-diagnostic">{probe ? 'Next diagnostic' : review.source === 'fallback' ? 'Course recommendation' : 'Next problem'}</h3>
+            <a class="pick" href={problemUrl(uid, next.id, undefined, date)}>{next.title}</a>
+            {#if probe}
+              <p>{probe.why}</p>
+              <dl class="decision">
+                <div><dt>Success check</dt><dd>{probe.successCheck}</dd></div>
+                <div><dt>If ready to advance</dt><dd>{probe.ifReady}</dd></div>
+                <div><dt>If they get stuck</dt><dd>{probe.ifBlocked}</dd></div>
+              </dl>
+            {:else if assessment && 'objective' in assessment && review.source === 'model'}
+              <p>{assessment.objective}</p>
+              <dl class="decision">
+                <div><dt>Success check</dt><dd>{assessment.successCheck}</dd></div>
+              </dl>
+            {:else}
+              <p>{review.rationale}</p>
+            {/if}
+            {@render alternatives(review.picks)}
+          </article>
+        {/if}
       </div>
-      <p class="meta footer">{#if review.updatedAt}Updated {format(review.updatedAt)}. {/if}{#if review.pending}New analysis pending. {/if}
-        {review.source === 'fallback' ? 'Recommendation based on course rules.' : 'Assessment based on work recorded in BIO.'}</p>
+
+      {#if assessment}
+        <p class="coaching"><strong>Ask coaching focus</strong> {coaching[assessment.coaching]}</p>
+      {/if}
+      <footer class="meta">
+        {#if assessment}<span><strong>{profile ? 'Cited evidence' : 'Recorded evidence'}</strong> {coverage(assessment.covered)}</span>{/if}
+        {#if review.pending}
+          <span>Updated review pending</span>
+        {:else if review.updatedAt}
+          <span>Updated <time datetime={review.updatedAt}>{day.format(new Date(review.updatedAt))}</time></span>
+        {/if}
+      </footer>
     {:else}
-      <div class="status"><p>{review.pending ? 'The first learning review is pending.' : 'A learning review appears after a practice submission is analysed.'}</p></div>
+      <div class="status">
+        <p>{review.pending ? 'The first learning review is pending.' : 'A learning review appears after a practice submission is analysed.'}</p>
+      </div>
     {/if}
   {/await}
 </section>
 
 <style>
-  h2 { font-size: clamp(1.65rem, 2.8vw, 2.2rem); margin-bottom: .75rem; }
-  h3 { font: inherit; font-size: .94rem; font-weight: 650; margin: 0 0 .5rem; }
-  .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: start; gap: 1.2rem clamp(1rem, 3vw, 2.2rem); }
-  .recommendation { background: var(--hero); border: 1px solid var(--hero-line); border-radius: .55rem; padding: .95rem 1rem; }
-  .pick { font: 560 clamp(1.25rem, 3vw, 1.8rem)/1.15 var(--display); text-decoration-thickness: 1px; text-underline-offset: .18em; }
-  p { margin: .5rem 0 0; line-height: 1.5; }
-  .meta { color: var(--muted); font-size: .82rem; }
-  .footer { margin-top: .9rem; }
-  .assessment ol { list-style: none; margin: .8rem 0; padding: 0; }
-  .assessment li { border-top: 1px solid var(--line); padding: .6rem 0; }
-  .assessment li p { margin-top: .2rem; }
-  strong { font-weight: 650; }
-  details { margin-top: .7rem; }
-  ul { margin: .35rem 0 0; padding-left: 1.3rem; }
-  .sources { display: flex; flex-wrap: wrap; gap: .2rem .65rem; font-size: .82rem; }
-  .status { min-height: 7.25rem; padding-top: .4rem; }
+  h2 { font-size: clamp(1.65rem, 2.8vw, 2.2rem); margin-bottom: .8rem; }
+  h3 { font-size: .92rem; font-weight: 700; margin: 0 0 .65rem; }
+  h4 { font-size: 1.02rem; line-height: 1.35; font-weight: 660; margin: 0; }
+  p { margin-top: .3rem; line-height: 1.5; }
+  .thesis {
+    max-width: 65ch; margin: 0 0 1.2rem;
+    font: 520 clamp(1.22rem, 2.25vw, 1.6rem)/1.28 var(--display);
+  }
+  .review-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: 1.1rem clamp(1rem, 3vw, 2.3rem); }
+  .review-grid:has(> :only-child) { grid-template-columns: minmax(0, 42rem); }
+  .review-grid:empty, .meta:empty { display: none; }
+  .judgment { padding-block: .8rem; border-top: 1px solid var(--line); }
+  .judgment h3 { color: var(--muted); }
+  .strengths { list-style: none; margin: 0; padding: 0; }
+  .strengths > li + li { margin-top: .9rem; }
+  .sources { display: flex; flex-wrap: wrap; gap: .4rem .95rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+  .sources li { border-inline-start: 2px solid var(--line); padding-inline-start: .55rem; min-width: 0; }
+  .sources a, .alternatives a { color: var(--link); text-underline-offset: .18em; }
+  .sources a { display: inline-flex; gap: .25rem; align-items: center; font-size: .84rem; font-weight: 620; }
+  .sources a :global(svg) { flex: none; }
+  .sources span { display: block; color: var(--muted); font-size: .75rem; margin-top: .13rem; }
+
+  .recommendation { background: var(--hero); border: 1px solid var(--hero-line); padding: clamp(.9rem, 2vw, 1.3rem); border-radius: .55rem; }
+  .pick { display: inline-block; font: 550 clamp(1.4rem, 3vw, 1.9rem)/1.12 var(--display); text-decoration-thickness: 1px; text-underline-offset: .16em; }
+  .recommendation p { margin-top: .6rem; }
+  .decision { margin: .8rem 0 0; }
+  .decision > div { padding-block: .56rem; border-top: 1px solid var(--hero-line); }
+  .decision > div:last-child { padding-bottom: 0; }
+  .decision dt { font-size: .88rem; font-weight: 690; }
+  .decision dd { margin: .22rem 0 0; line-height: 1.45; font-size: .93rem; }
+  .alternatives { margin-top: .8rem; font-size: .85rem; }
+  .alternatives ul { margin: .45rem 0 0; padding-inline-start: 1.25rem; }
+  summary { cursor: pointer; color: var(--muted); }
+  .legacy { border-top: 1px solid var(--line); padding-top: .7rem; }
+  .legacy ul { margin-top: .7rem; }
+
+  .coaching { font-size: .92rem; margin-top: .85rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: .2rem 1rem; color: var(--muted); font-size: .82rem; line-height: 1.5; margin-top: .55rem; }
+  .meta strong, .coaching strong { margin-inline-end: .15rem; }
+  .status { min-block-size: 8rem; padding-block: .4rem; }
   .status button { margin-top: .6rem; }
-  @media (max-width: 700px) { .review-grid { grid-template-columns: 1fr; } }
+  .placeholder { margin-top: .7rem; max-width: 37rem; height: 4rem; border-radius: .4rem; background: var(--hero); }
+  @media (max-width: 720px) { .review-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (any-pointer: coarse) {
+    .sources a, .alternatives a { min-height: 44px; display: inline-flex; align-items: center; }
+  }
 </style>

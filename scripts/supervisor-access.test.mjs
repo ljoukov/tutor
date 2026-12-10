@@ -158,7 +158,7 @@ test('supervisor HTML and page data require the separate verified Google session
     }
     assert.match(shell, /<h1[^>]*>Sample student<\/h1>/);
     assert.match(shell, /name="days" value="28"/);
-    assert.doesNotMatch(shell, /score-after-each-round/);
+    assert.doesNotMatch(shell, /edit-example/);
     gate.resolve();
     let page = shell;
     for (;;) {
@@ -166,7 +166,7 @@ test('supervisor HTML and page data require the separate verified Google session
       if (chunk.done) break;
       page += chunk.value;
     }
-    assert.match(page, /score-after-each-round/);
+    assert.match(page, /edit-example/);
   } finally {
     gate.resolve();
   }
@@ -177,6 +177,40 @@ test('supervisor HTML and page data require the separate verified Google session
   const url = '/student/' + learnerId + '/problem/score-after-each-round?event=saved-example';
   const data = await get(url.replace('?', '/__data.json?'), cookie);
   assert.match(await data.text(), /print\(42\)/);
+  const { recommendationDocument, recommendationJobKey } = await vite.ssrLoadModule('/src/lib/server/recommendation-store.ts');
+  const summary = 'Keep strengthening the move from tracing an update to choosing your own state representation.';
+  const strength = {
+    title: 'Maintains a running total',
+    observation: 'The accepted submission carries a total across multiple inputs.',
+    evidence: [{ problemId:'score-after-each-round', event:'saved-example', at:recordedAt, label:'Accepted submission' }]
+  };
+  const growthEdge = {
+    title: 'Test across a change of state',
+    observation: 'Identify which data should persist when the active object changes.',
+    evidence: [{ problemId:'score-after-each-round', event:'ask-example', at:recordedAt, label:'Ask conversation' }]
+  };
+  const outlook = {
+    title: 'More complex state updates',
+    observation: 'A clear trace on a fresh task would support moving to interacting state changes.',
+    evidence: strength.evidence
+  };
+  const probe = {
+    questionId:'cut-and-deal',
+    why:'A new context tests the ability to track which state changes on each step.',
+    successCheck:'Predict the order for two rounds, then check it against the program.',
+    ifReady:'Add a case where the input is shorter than the number of moves.',
+    ifBlocked:'Write down the state before and after the first round.'
+  };
+  const recommendation = {
+    questionId:probe.questionId, reason:'Select a fresh state-tracing exercise.', basedOnAttemptId:'example',
+    updatedAt:recordedAt, source:'model', picks:[probe.questionId], focus:'State updates', rationale:'Use another context.',
+    analysis:{
+      summary, coaching:'probe', covered:{ from:recordedAt, to:recordedAt, coding:1, written:0, ask:1 },
+      profile:{ strengths:[strength], growthEdge, outlook, probe }
+    }
+  };
+  const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
+  await recommendationRef.set({ recommendation, pending:false });
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   for (const width of [390, 1280]) {
@@ -272,6 +306,27 @@ test('supervisor HTML and page data require the separate verified Google session
       }
 
       await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
+      const review = page.getByRole('region', { name:'Learning review' });
+      const judgment = review.getByText(summary, { exact:true });
+      await judgment.waitFor();
+      for (const heading of ['Demonstrated strengths', 'Priority gap', 'Near-term trajectory', 'Next diagnostic']) {
+        assert.ok(await review.getByRole('heading', { name:heading, exact:true }).isVisible());
+      }
+      for (const passage of [strength.observation, growthEdge.observation, outlook.observation,
+        probe.why, probe.successCheck, probe.ifReady, probe.ifBlocked]) {
+        assert.ok(await review.getByText(passage, { exact:true }).isVisible());
+      }
+      const acceptance = review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first();
+      assert.equal(await acceptance.getAttribute('href'), url + '&date=2026-12-04');
+      const nominatedProblem = review.getByRole('link', { name:'Cut and deal', exact:true });
+      assert.equal(await nominatedProblem.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?date=2026-12-04');
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        for (const locator of [judgment, acceptance, review.getByText(probe.successCheck, { exact:true })]) {
+          assert.ok(await textContrast(locator) >= 4.5, `review text contrast at ${width}px in ${colorScheme} mode`);
+        }
+      }
+      assert.ok(await review.evaluate((element) => element.scrollWidth <= element.clientWidth));
       const timeline = page.getByRole('region', { name:'Timeline', exact:true });
       const submission = timeline.getByRole('listitem').filter({ hasText:'Accepted submission' });
       const problemLink = submission.getByRole('link', { name:'Running Sum of 1d Array' });
@@ -369,6 +424,19 @@ test('supervisor HTML and page data require the separate verified Google session
       await page.goto(origin + '/student/' + learnerId + '/problem/cut-and-deal');
       await page.getByText('print(7)', {exact:true}).waitFor();
       await assertNoAskMessages();
+      if (width === 1280) {
+        const legacySummary = 'A previous review tied the student’s progress to a single accepted submission.';
+        await recommendationRef.set({ pending:true, recommendation:{ ...recommendation, analysis:{
+          summary:legacySummary, coaching:'trace', covered:recommendation.analysis.covered,
+          confidence:'low', findings:[{ kind:'strength', observation:strength.observation, evidence:strength.evidence }],
+          objective:'Check tracking in a fresh context.', successCheck:'Trace a second example.'
+        } } });
+        await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
+        await review.getByText(legacySummary, { exact:true }).waitFor();
+        await review.getByText('Notes from the previous review', { exact:true }).click();
+        assert.equal(await review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first()
+          .getAttribute('href'), url + '&date=2026-12-04');
+      }
     } finally { await context.close(); }
   }
   assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);

@@ -1,4 +1,4 @@
-export const sessionAnalysisVersion = 3;
+export const sessionAnalysisVersion = 4;
 export const coachingApproaches = ['probe', 'trace', 'reflect', 'verify', 'fade-support'] as const;
 export type CoachingApproach = typeof coachingApproaches[number];
 
@@ -9,8 +9,13 @@ export interface AnalysisSource {
   label: string;
 }
 
-export interface SessionAnalysis {
+interface ReviewContext {
   summary: string;
+  coaching: CoachingApproach;
+  covered: { from: string; to: string; coding: number; written: number; ask: number };
+}
+
+interface LegacySessionAnalysis extends ReviewContext {
   confidence: 'low' | 'moderate' | 'high';
   findings: {
     kind: 'strength' | 'progress' | 'next-step' | 'uncertainty';
@@ -19,6 +24,27 @@ export interface SessionAnalysis {
   }[];
   objective: string;
   successCheck: string;
-  coaching: CoachingApproach;
-  covered: { from: string; to: string; coding: number; written: number; ask: number };
 }
+
+export interface ReviewClaim {
+  title: string;
+  observation: string;
+  evidence: AnalysisSource[];
+}
+
+export interface PerformanceReview extends ReviewContext {
+  profile: {
+    strengths: ReviewClaim[];
+    growthEdge: ReviewClaim | null;
+    outlook: ReviewClaim | null;
+    probe: {
+      questionId: string;
+      why: string;
+      successCheck: string;
+      ifReady: string;
+      ifBlocked: string;
+    } | null;
+  };
+}
+
+export type SessionAnalysis = LegacySessionAnalysis | PerformanceReview;

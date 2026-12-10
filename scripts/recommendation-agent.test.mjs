@@ -118,6 +118,9 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
       ['list_session_files', 'read_session_file', 'submit_recommendation']);
     switch (++round) {
       case 1: {
+        const submit = request.tools.find(({ name }) => name === 'submit_recommendation');
+        assert.doesNotMatch(JSON.stringify(submit.parameters), /"\$ref":"#\/definitions\/[^/"]+\//u,
+          'The provider accepts schema references only to top-level definitions.');
         assert.doesNotMatch(init.body, /saved code marker|Ask reply marker|internal-attempt|earlier-private-turn/);
         const learner = request.input.find(({ role }) => role === 'user');
         const prompt = typeof learner?.content === 'string' ? learner.content : learner?.content?.[0]?.text;
@@ -157,13 +160,14 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
         return providerCalls(['call_submit', 'submit_recommendation', {
           picks: [recommendedId], focus: 'Overlapping pairs', rationale: 'Trace consecutive pairs across one row.',
           assessment: {
-            summary: 'The records show how the student approaches neighboring pairs.', confidence: 'low',
-            findings: [
-              { kind: 'next-step', observation: 'Compare adjacent and disjoint pairs.', evidence: [code.evidenceKey, chat.evidenceKey] },
-              { kind: 'strength', observation: 'This claim lacks a saved record.', evidence: ['E9999'] }
-            ],
-            objective: 'Check the reasoning on one small example.',
-            successCheck: 'Predict which pairs share a middle item.', coaching: 'trace'
+            summary: 'The student can form pairs but still needs to check how a middle item is reused.', coaching: 'trace',
+            strengths: [{ title: 'Comparing representations', observation: 'This claim lacks a saved record.', evidence: ['E9999'] }],
+            growthEdge: { title: 'Reusing the middle item', observation: 'Compare adjacent and disjoint pairs.',
+              evidence: [code.evidenceKey, chat.evidenceKey] },
+            outlook: null,
+            probe: { questionId: recommendedId, why: 'Check the reasoning on a fresh example.',
+              successCheck: 'Predict which pairs share a middle item before running the code.',
+              ifReady: 'Try the same scan on a differently formatted input.', ifBlocked: 'Trace three items, then try another input.' }
           }
         }]);
       }
@@ -178,9 +182,12 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
   assert.deepEqual(reads.map(({ path }) => path).sort(), [chatPath, codePath]);
   assert.equal(result.source, 'model');
   assert.deepEqual(result.picks, [recommendedId]);
-  assert.deepEqual(result.analysis?.findings, [
-    { kind: 'next-step', observation: 'Compare adjacent and disjoint pairs.', evidence: [codeSource, chatSource] }
-  ]);
+  assert.deepEqual(result.analysis.profile.growthEdge, {
+    title: 'Reusing the middle item', observation: 'Compare adjacent and disjoint pairs.', evidence: [codeSource, chatSource]
+  });
+  assert.deepEqual(result.analysis.profile.strengths, []);
+  assert.equal(result.analysis.profile.probe.questionId, recommendedId);
+  assert.deepEqual(result.analysis.covered, { from: chatSource.at, to: codeSource.at, coding: 1, written: 0, ask: 1 });
 });
 
 test('live recommendation agent explores a representative saved session', {
@@ -200,6 +207,9 @@ test('live recommendation agent explores a representative saved session', {
   assert.ok(reads.some(({ path }) => path === codePath || path === chatPath), 'The agent did not open the saved evidence.');
   assert.equal(result.source, 'model');
   assert.ok(result.picks.length > 0 && result.picks.every((id) => id !== questionId));
-  assert.ok(result.analysis?.findings.some(({ evidence }) =>
-    evidence.some(({ event }) => event === chatSource.event || event === codeSource.event)), 'No finding cites a saved submission or Ask turn.');
+  assert.ok(result.analysis?.profile, 'The agent did not return a grounded performance brief.');
+  const { strengths, growthEdge, outlook, probe } = result.analysis.profile;
+  assert.ok([...strengths, growthEdge, outlook].some((claim) => claim?.evidence.some(({ event }) =>
+    event === chatSource.event || event === codeSource.event)), 'No claim cites a saved submission or Ask turn.');
+  assert.equal(probe?.questionId, result.picks[0], 'The proposed probe did not match the next exercise.');
 });
