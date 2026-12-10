@@ -66,8 +66,24 @@
     navMenu.open = false;
     if (event instanceof KeyboardEvent) navMenu.querySelector('summary')?.focus();
   }
+  function closeNavigationAndFocus() {
+    closeMenus();
+    navMenu?.querySelector('summary')?.focus({ preventScroll: true });
+  }
   afterNavigate(() => closeMenus());
 </script>
+
+{#snippet fullscreenMenuItem(closeAndFocus: () => void)}
+  {#if fullscreenAvailable}
+    <button class="fullscreen-menu" type="button" onclick={() => {
+      closeAndFocus();
+      toggleFullscreen();
+    }}>
+      {#if fullscreenActive}<Minimize size={16} aria-hidden="true" />{:else}<Maximize size={16} aria-hidden="true" />{/if}
+      {fullscreenLabel}
+    </button>
+  {/if}
+{/snippet}
 
 <svelte:window onclick={closeMenus} onkeydown={closeMenus} />
 <a href="#main-content" class="button skip-link">Skip to content</a>
@@ -86,16 +102,7 @@
             {#if practiceId && page.data.bankReturn}
               <a href={page.data.bankReturn}><List size={16} aria-hidden="true" />Problem bank</a>
             {/if}
-            {#if practiceId && fullscreenAvailable}
-              <button class="fullscreen-menu" type="button" onclick={() => {
-                navMenu?.querySelector('summary')?.focus({ preventScroll: true });
-                closeMenus();
-                toggleFullscreen();
-              }}>
-                {#if fullscreenActive}<Minimize size={16} aria-hidden="true" />{:else}<Maximize size={16} aria-hidden="true" />{/if}
-                {fullscreenLabel}
-              </button>
-            {/if}
+            {@render fullscreenMenuItem(closeNavigationAndFocus)}
           </nav>
           <div class="menu-progress"><HeaderProgress /></div>
           {#if paperLock.allowsAssistance}<div class="practice-actions"><FocusMenu /></div>{/if}
@@ -146,7 +153,12 @@
         </button>
       {/if}
       <AccountMenu {user} learnerSettings>
-        {#if paperLock.allowsAssistance && !workspace}<FocusMenu />{/if}
+        {#snippet children(closeAndFocus)}
+          {#if !workspace}
+            {@render fullscreenMenuItem(closeAndFocus)}
+            {#if paperLock.allowsAssistance}<FocusMenu />{/if}
+          {/if}
+        {/snippet}
       </AccountMenu>
     </div>
   </div>
@@ -184,7 +196,6 @@
     border: 1px solid var(--editor-line); border-radius: .42rem; color: var(--editor-ink); background: transparent; visibility: hidden; }
   .fullscreen.available { visibility: visible; }
   .fullscreen:hover { background: var(--editor-active); }
-  .fullscreen-menu { display: none; }
   .ask:disabled { color: var(--muted); cursor: default; background: transparent; }
   .ask :global(.status-spin) { animation: paper-status-spin .85s linear infinite; }
   @keyframes paper-status-spin { to { transform: rotate(1turn); } }
@@ -194,8 +205,7 @@
   summary::-webkit-details-marker { display: none; }
   .dropdown { position: absolute; inset-block-start: 100%; z-index: 9; min-width: 11rem; padding: .35rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .45rem; box-shadow: var(--shadow); }
   .workspace .dropdown { max-block-size: calc(100dvh - 3.65rem); overflow: auto; overscroll-behavior: contain; }
-  .dropdown a, .fullscreen-menu { align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
-  .dropdown a { display: flex; }
+  .dropdown a, .fullscreen-menu { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
   .dropdown a:hover, .fullscreen-menu:hover { background: var(--hover); }
   .practice-actions { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.25rem; }
   @media (min-width: 1001px) {
@@ -220,7 +230,7 @@
     .workspace .logo { width: 24px; height: 26px; }
     .workspace .ask { padding-inline: .28rem; gap: .2rem; font-size: .8rem; }
   }
-  @media (max-width: 740px) { .fullscreen { display: none; } .fullscreen-menu { display: flex; } }
+  @media (max-width: 740px) { .fullscreen { display: none; } }
   @media (max-width: 400px) { .primary a :global(svg) { display: none; } .controls { gap: .3rem; } }
   @media (max-width: 360px) {
     .workspace button.ask { min-width: 44px; justify-content: center; }

@@ -1,5 +1,6 @@
 import type { DocumentReference, QuerySnapshot } from '@google-cloud/firestore';
 import { getFirestore, learnerDocument } from './firestore.js';
+import { readAskTimelineDay } from './ask-evidence.js';
 import type { ActivityDay, ActivityIdentity } from './activity-store.js';
 import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, type ActivityOutcome } from '#lib/activity/types.js';
 import { codingDifficulty, writtenDifficulty } from '#lib/curriculum/difficulty.js';
@@ -146,7 +147,10 @@ async function buildReport(
   const attempts = submissions.docs.map((doc) => doc.data() as PracticeAttempt).sort((a,b) => a.recordedAt.localeCompare(b.recordedAt));
   const offset = student.offset ?? attempts.at(-1)?.utcOffsetMinutes ?? null;
   const today = dayAt(now, offset ?? 0), date = requested ?? today;
-  const events = await ref.collection('activityEvents').where('localDate','==',date).select('id','at','offsetMinutes','kind','resource','outcome','operations','attemptId').get();
+  const [events, written] = await Promise.all([
+    ref.collection('activityEvents').where('localDate','==',date).select('id','at','offsetMinutes','kind','resource','outcome','operations','attemptId').get(),
+    ref.collection('textAttempts').select('attemptId', 'questionId', 'recordedAt', 'utcOffsetMinutes', 'grade.verdict').get()
+  ]);
   const byDate = new Map<string, Totals>();
   const byExercise = new Map<string, ExerciseActivity>();
   function forExercise(resource: string) {
@@ -178,10 +182,19 @@ async function buildReport(
     }
     if (!firstRecordedDate || day.date < firstRecordedDate) firstRecordedDate = day.date;
   }
-  const written = await ref.collection('textAttempts').select('attemptId', 'questionId', 'recordedAt', 'utcOffsetMinutes', 'grade.verdict').get();
   const dates = solvesByDate(firstSolves(attempts).values());
   for (const [day, count] of dates) on(day).solved = count;
   const timeline = events.docs.map((entry) => timelineEvent(entry.data() as ActivityEvent));
+  if (events.empty && !byDate.get(date)?.trackedDays) {
+    // Restore real saved questions when browser telemetry is missing. With no
+    // browser events on this date, there are no duplicate Ask rows to remove.
+    const turns = await readAskTimelineDay(ref, date, selectedOffset ?? 0).catch(() => []);
+    for (const { id, at, offset, scope } of turns) {
+      const resource = scope.startsWith('exercise/') ? scope.slice('exercise/'.length) : scope.replace(/^written\//u, 'written:');
+      const subject = scope === 'general' ? { subject:'General Ask', problemId:'general-ask' } : timelineSubject(resource);
+      timeline.push({ id:'ask-' + id, at, offset, label:eventLabels.askTurn, ...subject, detail:'Saved Ask conversation' });
+    }
+  }
   for (const doc of written.docs) {
     const at = Date.parse(doc.get('recordedAt'));
     const offset = (doc.get('utcOffsetMinutes') as number | undefined) ?? 0;

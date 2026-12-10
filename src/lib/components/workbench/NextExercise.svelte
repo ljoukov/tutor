@@ -20,7 +20,7 @@
       </span>
       <ArrowRight size={17} aria-hidden="true" />
     </a>
-    {#if next.workedExampleHref}<a class="worked" href={next.workedExampleHref}>Worked example</a>{/if}
+    {#if next.workedExampleHref}<a class="worked" href={next.workedExampleHref}>Read the topic guide</a>{/if}
   </div>
 {/if}
 

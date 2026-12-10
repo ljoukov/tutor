@@ -1,58 +1,104 @@
 <script lang="ts">
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import ProblemProse from '#lib/components/ProblemProse.svelte';
   import type { Walkthrough } from '#lib/curriculum/walkthroughs.js';
-  let { example, ready = false, previewHref }: { example: Walkthrough; ready?: boolean; previewHref?: string } = $props();
-  let step = $state(0);
+
+  let { example, previewHref }: { example: Walkthrough; previewHref?: string } = $props();
+  const code = $derived(example.code ? ['```python', example.code, '```'].join('\n') : undefined);
 </script>
 
-<figure id="worked-example" class:preview={!!previewHref}>
-  <figcaption>
-    <span>Worked example</span>
-    <strong>{#if previewHref}<a href={previewHref}>{example.title} <ChevronRight size={16} aria-hidden="true" /></a>{:else}{example.title}{/if}</strong>
-    <p>{example.rule}</p>
-  </figcaption>
-  <ol aria-label="Worked steps">
-    {#each example.frames as [label, state, explanation], index (label)}
-      <li class:current={index === step}>
-        <span class="label">{label}</span>
-        <code>{state}</code>
-        {#if !previewHref}<p>{explanation}</p>{/if}
-      </li>
-    {/each}
-  </ol>
-  {#if !previewHref}<div class="step-controls">
-    <button type="button" aria-label="Previous step" disabled={!ready || step === 0} onclick={() => step--}><ChevronLeft size={17} aria-hidden="true" /></button>
-    <span aria-live="polite">Step {step + 1} of {example.frames.length}<span class="sr-only"> · {example.frames[step][0]}</span></span>
-    <button type="button" disabled={!ready || step === example.frames.length - 1} onclick={() => step++}>Next step <ChevronRight size={16} aria-hidden="true" /></button>
-  </div>{/if}
-</figure>
+{#if previewHref}
+  <a class="guide-preview" href={previewHref}>
+    <span class="guide-summary">
+      <span class="label">Topic guide</span>
+      <strong>{example.title}</strong>
+    </span>
+    <ArrowRight size={17} aria-hidden="true" />
+  </a>
+{:else}
+  <article id="worked-example" aria-labelledby="guide-title">
+    <header>
+      <h3 id="guide-title">{example.title}</h3>
+      <ProblemProse text={example.idea} />
+    </header>
+    <figure>
+      <figcaption>
+        <h4>Worked example</h4>
+        <ProblemProse text={example.rule} />
+      </figcaption>
+      <ol>
+        {#each example.frames as [label, state, explanation] (label)}
+          <li>
+            <strong>{label}</strong>
+            <code>{state}</code>
+            <ProblemProse text={explanation} />
+          </li>
+        {/each}
+      </ol>
+      {#if code}<ProblemProse text={code} mode="reply" />{/if}
+    </figure>
+    <section class="try" aria-labelledby="guide-check">
+      <h4 id="guide-check">Try it</h4>
+      <ProblemProse text={example.check[0]} />
+      <details>
+        <summary>See the answer</summary>
+        <ProblemProse text={example.check[1]} />
+      </details>
+    </section>
+  </article>
+{/if}
 
 <style>
-  figure { min-width: 0; padding: .85rem 1rem 1rem; margin: .52rem 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: .48rem; }
-  figure { scroll-margin-top: 5rem; }
-  figure.preview { margin-top: 1.75rem; padding: 1.1rem 1.25rem; }
-  figcaption a { color: inherit; text-decoration: none; }
-  figcaption a:hover { text-decoration: underline; text-underline-offset: .18em; }
-  figcaption a :global(svg) { vertical-align: middle; color: var(--muted); }
-  figcaption > span { display: block; color: var(--link); font-size: .76rem; font-weight: 650; }
-  figcaption strong { display: block; font-size: 1.12rem; margin-top: .22rem; letter-spacing: -.016em; }
-  figcaption p { margin-top: .32rem; font-size: .91rem; line-height: 1.45; }
-  ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem 1.2rem; list-style: none; padding: 0; margin: .85rem 0 0; }
-  li { min-width: 0; border-inline-start: 2px solid var(--hero-line); padding-inline-start: .65rem; }
-  .label { color: var(--muted); font-size: .76rem; font-weight: 600; }
-  code { display: block; color: var(--blue); font: 500 .88rem/1.5 var(--mono); margin: .18rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  li p { font-size: .84rem; line-height: 1.45; color: var(--muted); }
-  .step-controls { display: none; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  @media (max-width: 690px) {
-    li:not(.current) { display: none; }
-    .step-controls { display: flex; align-items: center; gap: .45rem; color: var(--muted); margin-top: .25rem; font-size: .78rem; }
-    .step-controls button { min-width: 44px; min-height: 44px; border: 0; border-radius: .3rem; background: transparent; color: var(--link); display: inline-flex; align-items: center; justify-content: center; gap: .18rem; font-size: .83rem; }
-    .step-controls button:last-child { margin-left: auto; }
-    .step-controls button:disabled { opacity: .4; }
-    .step-controls button:hover:not(:disabled) { background: var(--hover); }
-    ol { grid-template-columns: 1fr; gap: .65rem; }
-    figure { padding: .75rem .8rem; }
+  article, .guide-preview {
+    min-inline-size: 0;
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    background: var(--panel);
+    padding: clamp(.85rem, 2.4vw, 1.3rem);
   }
+
+  article {
+    --problem-prose-size: .95rem;
+    --guide-gap: 1rem;
+    max-inline-size: 47rem;
+    scroll-margin-top: 5rem;
+    display: grid;
+    gap: var(--guide-gap);
+  }
+  h3, h4 { margin-block: 0 .45rem; }
+  h3 { font: 520 var(--section-title)/1.13 var(--display); }
+  h4 { font: inherit; font-weight: 650; line-height: 1.35; }
+  figure { margin: 0; display: grid; gap: .75rem; }
+  ol { margin: 0; padding-inline-start: 1.5rem; display: grid; gap: .65rem; }
+  li { min-inline-size: 0; padding-inline-start: .25rem; }
+  li::marker, summary, .label { color: var(--link); font-weight: 650; }
+  li > strong { font-size: .9rem; }
+  code {
+    display: block;
+    max-inline-size: 100%;
+    margin-block: .1rem;
+    font: 500 .88rem/1.55 var(--mono);
+    color: var(--blue);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .try { border-block-start: 1px solid var(--line); padding-block-start: var(--guide-gap); }
+  details { margin-block-start: .45rem; }
+  summary { cursor: pointer; width: fit-content; padding-block: .5rem; }
+  summary:hover { text-decoration: underline; text-underline-offset: .18em; }
+  details[open] summary { margin-block-end: .35rem; }
+  .guide-preview {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-block-start: 1.75rem;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .guide-preview:hover { background: var(--hero-panel); border-color: var(--link); }
+  .guide-summary { display: grid; gap: .25rem; }
+  .label { font-size: .78rem; }
+  .guide-preview strong { font-size: 1.1rem; line-height: 1.25; }
+  .guide-preview :global(svg) { color: var(--muted); flex: none; }
 </style>

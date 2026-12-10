@@ -10,7 +10,11 @@
   import ThemeControl from './ThemeControl.svelte';
   import PythonSettingsDialog from './PythonSettingsDialog.svelte';
 
-  let { user, children, learnerSettings = false }: { user: Learner; children?: Snippet; learnerSettings?: boolean } = $props();
+  let { user, children, learnerSettings = false }: {
+    user: Learner;
+    children?: Snippet<[closeAndFocus: () => void]>;
+    learnerSettings?: boolean;
+  } = $props();
   const build = $derived(page.data.build);
   const formatBuildDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const titleId = $props.id();
@@ -46,6 +50,10 @@
     appearance?.collapse();
     if (menu) menu.open = false;
   }
+  function closeAndFocus() {
+    closeMenu();
+    trigger.focus({ preventScroll: true });
+  }
   function confirmLogout() {
     closeMenu();
     confirmation.showModal();
@@ -61,7 +69,7 @@
 <svelte:window onpointerdown={(event) => {
   if (menu?.open && !event.composedPath().includes(menu)) closeMenu();
 }} onkeydown={(event) => {
-  if (event.key === 'Escape' && menu?.open && !appearance.collapse(true)) { closeMenu(); trigger.focus(); }
+  if (event.key === 'Escape' && menu?.open && !appearance.collapse(true)) closeAndFocus();
 }} />
 
 <details bind:this={menu} ontoggle={() => {
@@ -89,7 +97,7 @@
     <div class="extras">
       {#if learnerSettings}<button type="button" class="settings" onclick={openSettings}><Settings size={16} aria-hidden="true" />Settings</button>{/if}
       <ThemeControl bind:this={appearance} />
-      {@render children?.()}
+      {@render children?.(closeAndFocus)}
     </div>
     <button type="button" class="logout" onclick={confirmLogout}><LogOut size={16} aria-hidden="true" />Log out</button>
     <div class="build">

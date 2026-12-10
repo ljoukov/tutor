@@ -58,6 +58,7 @@ async function startPaper(page, year) {
   assert.equal(new URL(page.url()).pathname, '/curriculum/papers/sit/' + year);
   assert.match(await page.getByRole('timer').innerText(), /(?:03:00:00|02:59:\d\d)/);
   await askButton(page).waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('navigation', { name: 'Problem topics' }).count(), 0);
   assert.equal(await page.getByRole('link', { name: /mark scheme/i }).count(), 0);
   return new URL(page.url()).searchParams.get('attempt');
 }
@@ -104,6 +105,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
     const context = await browser.newContext({ baseURL: origin, ...phone });
     try {
       await addAccount(context, 'course-' + randomUUID());
+      await context.route('**/api/progress', (route) => route.fulfill({ json: { progress: {} } }));
       const page = await context.newPage();
       await page.goto('/');
       await page.getByRole('link', { name: 'Start practice' }).click();
@@ -122,14 +124,19 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       assert.equal(await page.getByRole('region', { name: 'Problem bank' }).count(), 0);
       await page.getByRole('link', { name: 'Read and scan input', exact: true }).click();
       await page.waitForURL((url) => url.searchParams.get('topic') === 'scan-input');
-      const example = page.getByRole('figure');
       const lesson = page.getByRole('region', { name: 'Read and scan input' });
+      const guide = lesson.getByRole('article');
+      await guide.getByRole('heading', { name: 'Worked example' }).waitFor();
+      assert.ok(await guide.getByRole('figure').getByRole('listitem').count() >= 2);
+      const answer = guide.locator('details');
+      assert.equal(await answer.getAttribute('open'), null);
+      await guide.getByText('See the answer', { exact: true }).click();
+      assert.notEqual(await answer.getAttribute('open'), null);
       const check = lesson.getByRole('link', { name: 'Open problem', exact: true });
       const checkTarget = new URL(await check.getAttribute('href'), origin);
       assert.equal(checkTarget.pathname, '/practice/next-ticket');
       assert.equal(checkTarget.searchParams.get('mode'), 'check');
-      await example.getByRole('button', { name: 'Next step' }).click();
-      await example.getByText(/Step 2 of/).waitFor();
+      assert.ok((await guide.boundingBox()).y < (await check.boundingBox()).y, 'read the guide before opening a suggested problem');
       await lesson.getByRole('link', { name: /More problems/ }).click();
       await page.waitForURL((url) => url.searchParams.get('view') === 'bank' && url.searchParams.get('skill') === 'scan-input');
       assert.equal(await lesson.count(), 0);
@@ -142,11 +149,93 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await local.click();
       await page.getByRole('heading', { name: 'Team', exact: true }).waitFor();
       assert.match(page.url(), /\/practice\/vote-cards/);
+      const topics = page.getByRole('navigation', { name: 'Problem topics' });
+      const topicLink = topics.getByRole('link', { name: 'Read and scan input', exact: true });
+      await topicLink.waitFor();
+      assert.equal(await topicLink.getAttribute('href'), '/curriculum?topic=scan-input');
       await page.getByLabel('BIO navigation', { exact: true }).click();
       await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
       await page.waitForURL((url) => url.searchParams.get('q') === '231A' && url.searchParams.get('skill') === 'scan-input');
       await local.waitFor();
     } finally { await context.close(); }
+  });
+
+  await t.test('topic guide and navigation are stable while progress loads', async () => {
+    const { addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts');
+    const { bankTopicId } = await server.ssrLoadModule('/src/lib/curriculum/bank-topics.ts');
+    const solved = addAttempt(undefined, {
+      questionId: 'counter-queue', attemptId: randomUUID(), recordedAt: new Date().toISOString(),
+      passed: true, passedCases: 5, totalCases: 5, assessment: { mode: 'check', assistance: 'none' }
+    });
+    for (const options of [phone, { viewport: { width: 1440, height: 980 }, colorScheme: 'dark' }]) {
+      const context = await browser.newContext({ baseURL: origin, ...options });
+      const progress = Promise.withResolvers();
+      try {
+        await addAccount(context, 'topic-' + randomUUID());
+        await context.route('**/api/progress', async (route) => {
+          await progress.promise;
+          await route.fulfill({ json: { progress: { 'counter-queue': solved } } });
+        });
+        const page = await context.newPage();
+        await page.addInitScript(() => {
+          window.topicLayoutShifts = [];
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries().filter((event) => !event.hadRecentInput)) {
+              window.topicLayoutShifts.push(...entry.sources.map((source) => source.node?.closest?.('.topic-intro, #worked-example, .views')?.className));
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
+        });
+        await page.goto('/curriculum?topic=ordered-state', { waitUntil: 'domcontentloaded' });
+        const waiting = page.getByText('Finding your next problem…', { exact: true });
+        await waiting.waitFor();
+        await page.getByText(/Good (morning|afternoon|evening), BIO\./).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const top = page.getByRole('navigation', { name: 'Explore views' });
+        const guide = page.getByRole('article');
+        const before = await Promise.all([top.boundingBox(), guide.boundingBox()]);
+        const scrollBefore = await page.evaluate(() => scrollY);
+        await page.evaluate(() => { window.topicLayoutShifts.length = 0; });
+        const next = page.getByRole('link', { name: 'Open problem', exact: true });
+        assert.equal(await next.count(), 0);
+        progress.resolve();
+        await next.waitFor();
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const target = new URL(await next.getAttribute('href'), origin);
+        const id = target.pathname.split('/').at(-1);
+        assert.notEqual(id, 'counter-queue');
+        assert.equal(bankTopicId(id), 'ordered-state');
+        assert.equal(target.searchParams.get('topic'), 'ordered-state');
+        const after = await Promise.all([top.boundingBox(), guide.boundingBox()]);
+        const scrollAfter = await page.evaluate(() => scrollY);
+        for (const [index, box] of after.entries()) {
+          assert.ok(Math.abs(box.y - before[index].y) <= 1,
+            `article and navigation stay fixed when the suggestion arrives: ${before[index].y} → ${box.y}, scroll ${scrollBefore} → ${scrollAfter}`);
+        }
+        assert.deepEqual(await page.evaluate(() => window.topicLayoutShifts.filter((value) => value != null)), []);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.goto('/practice/counter-queue');
+        const link = page.getByRole('navigation', { name: 'Problem topics' }).getByRole('link', { name: 'Queues and circular state' });
+        await link.waitFor();
+        assert.ok(await difficultyContrast(link) >= 4.5, 'topic link contrast');
+        await link.click();
+        await page.waitForURL((url) => url.pathname === '/curriculum' && url.searchParams.get('topic') === 'ordered-state');
+        await page.goto('/practice/counter-queue?mode=check');
+        await page.getByText('Quick check', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('navigation', { name: 'Problem topics' }).count(), 0);
+        await context.route('**/api/progress', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+        await page.goto('/curriculum?topic=ordered-state');
+        await next.waitFor();
+        assert.equal(await next.getAttribute('href'), target.pathname + target.search, 'verified browser progress remains usable offline');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.getByText('Your current progress is unavailable.', { exact: true }).waitFor();
+        assert.equal(await next.count(), 0);
+        await page.getByRole('link', { name: 'Browse problems', exact: true }).waitFor();
+      } finally {
+        progress.resolve();
+        await context.close();
+      }
+    }
   });
 
   await t.test('problem statements keep rules, contracts and worked examples readable on phone and desktop', async () => {

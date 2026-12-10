@@ -51,6 +51,22 @@ test('supervisor reports join device-local days and prior attempts without expos
   batch.set(ref.collection('attempts').doc('first'),original);
   const later={...original,attemptId:'repeat',recordedAt:'2026-05-06T14:00:00.000Z'};
   batch.set(ref.collection('attempts').doc('repeat'),later);
+  const askScope = (learner, scope) => learner.collection('askScopes').doc(Buffer.from(scope).toString('base64url'));
+  const exerciseThread = askScope(ref, 'exercise/longest-run').collection('threads').doc('thread');
+  const generalThread = askScope(ref, 'general').collection('threads').doc('thread');
+  const otherThread = askScope(learnerDocument(db, other.uid), 'general').collection('threads').doc('thread');
+  const nearMidnight = Date.parse('2026-05-05T23:55:00Z');
+  for (const thread of [exerciseThread, generalThread, otherThread]) batch.set(thread, { updatedAt: nearMidnight });
+  batch.set(exerciseThread.collection('turns').doc('after-midnight-local'), {
+    createdAt: nearMidnight, request:{ utcOffsetMinutes:120, text:'Private exercise text', runOutput:'Private run diagnostic' }, status:'answered'
+  });
+  batch.set(exerciseThread.collection('turns').doc('still-previous-day'), {
+    createdAt: nearMidnight, request:{ utcOffsetMinutes:0, text:'Private different day' }, status:'answered'
+  });
+  batch.set(generalThread.collection('turns').doc('old-turn-without-offset'), {
+    createdAt: nearMidnight, request:{ text:'Private general text' }, status:'failed'
+  });
+  batch.set(otherThread.collection('turns').doc('unrelated'), { createdAt: nearMidnight, request: { utcOffsetMinutes:120 } });
   // Records from before firstSolved was introduced must use the actual first accepted attempt.
   batch.set(ref.collection('questions').doc('longest-run'),{solved:true,best:later});
   const bonusSolves = [
@@ -108,7 +124,20 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(answer.label,'Edited an answer');
   assert.equal(answer.subject,'2024 paper');
   assert.equal(answer.detail,'2 edits');
+  assert.ok(!result.timeline.some(({ id }) => id.startsWith('ask-')), 'tracked dates use the normal activity stream');
   assert.equal(result.trend.length,7);
+  const gap = await (await supervisorReport(student.uid,'2026-05-06',7,now)).report;
+  assert.equal(gap.day.trackedDays,0);
+  assert.equal(gap.day.counts.run,0);
+  assert.deepEqual(gap.timeline.map(({ id, problemId, offset }) => [id, problemId, offset]), [
+    ['saved-repeat', 'longest-run', 120], ['ask-after-midnight-local', 'longest-run', 120], ['ask-old-turn-without-offset', 'general-ask', 120]
+  ]);
+  assert.doesNotMatch(JSON.stringify(gap.timeline), /Private|unrelated/);
+  const { default: EventTimeline } = await server.ssrLoadModule('/src/lib/supervisor/report/EventTimeline.svelte');
+  const timelineMarkup = render(EventTimeline, { props:{ events:gap.timeline, uid:student.uid, date:gap.date, tracked:false } }).body;
+  assert.match(timelineMarkup, /Run and edit history is unavailable for/);
+  assert.match(timelineMarkup, /\/problem\/longest-run\?event=ask-after-midnight-local/);
+  assert.match(timelineMarkup, /\/ask\?event=ask-old-turn-without-offset/);
   const old=await (await supervisorReport(student.uid,'2026-05-04',28,now)).report;
   assert.equal(old.day.trackedDays,1);
   assert.equal(old.streaks.dailyStreak,1);

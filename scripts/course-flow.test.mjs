@@ -7,7 +7,7 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   t.after(() => vite.close());
   const load = (file) => vite.ssrLoadModule('/src/lib/' + file + '.ts');
   const [{ courseLessons }, { questions, findQuestion, questionTrack }, { practiceSequence }, { siteContext, sitePracticeProgress },
-    { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, { bankTopicId }, { skillById }, ...modules] = await Promise.all([
+    { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, { bankTopicId }, { adaptiveExercise, skillById }, ...modules] = await Promise.all([
     load('curriculum/topics'), load('curriculum/index'), load('curriculum/sequence'), load('server/ask-site'),
     load('server/paper-questions'), load('curriculum/written'), load('curriculum/platform-steps'), load('curriculum/bank-topics'),
     load('curriculum/skills'), ...['foundation','simulation','search','counting'].map((name) => load('curriculum/' + name + '-steps'))
@@ -52,6 +52,24 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
     }
   }
   const platformIds = new Set(byUrl.values());
+  const { walkthroughs } = await load('curriculum/walkthroughs');
+  const { addAttempt } = await load('progress/model');
+  const { chooseUnsolvedExerciseForSkill, codingForTopic, practiceTopicsForQuestion } = await load('curriculum/topic-practice');
+  for (const { id } of questions) assert.ok(practiceTopicsForQuestion(id).length, id + ' links to a topic');
+  for (const { id } of courseLessons) {
+    const guide = walkthroughs[id];
+    assert.ok(guide?.idea.trim() && guide.rule.trim(), id + ' explains the topic');
+    assert.ok(guide.frames.length >= 2 && guide.frames.every((frame) => frame.every((part) => part.trim())), id + ' traces a worked example');
+    assert.ok(guide.check.length === 2 && guide.check.every((part) => part.trim()), id + ' has a practice prompt and answer');
+    if (!skillById(id)) continue;
+    const exercises = codingForTopic(id);
+    assert.ok(exercises.length > 1, id + ' has separate bank problems');
+    const omitted = exercises.find(({ id }) => adaptiveExercise(id)?.role === 'transfer').id;
+    const solved = Object.fromEntries(exercises.filter(({ id }) => id !== omitted).map(({ id }) => [id, addAttempt(undefined, {
+      questionId: id, attemptId: id, recordedAt: '2026-12-01T10:00:00.000Z', passed: true, passedCases: 5, totalCases: 5
+    })]));
+    assert.equal(chooseUnsolvedExerciseForSkill(id, solved, new Date('2026-12-10')).question.id, omitted, id + ' can recommend its last unsolved problem');
+  }
   for (const lesson of courseLessons.filter(({ stage }) => stage !== 'exam')) {
     assert.ok(lesson.steps.some((id) => platformIds.has(id)), 'runnable platform practice in ' + lesson.id);
   }
@@ -81,6 +99,11 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   const { load: textPage } = await vite.ssrLoadModule('/src/routes/text/[id]/+page.server.ts');
   const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
   const locals = { user: null };
+  const { load: practicePage } = await vite.ssrLoadModule('/src/routes/practice/[id]/+page.server.ts');
+  const loadPractice = (id, query = '') => practicePage({ params: { id }, url: new URL('/practice/' + id + query, 'http://localhost'), locals });
+  assert.deepEqual(loadPractice('sequence-digit', '?topic=shortest-routes').topics.map(({ id }) => id), ['digits-and-symbols', 'mixed-one']);
+  assert.deepEqual(loadPractice('rotating-alphabet').topics.map(({ id }) => id), ['ordered-state']);
+  assert.deepEqual(loadPractice('counter-queue', '?mode=check').topics, []);
   for (const question of questions) {
     const followups = textProblemsForQuestion(question.id);
     for (const [index, followup] of followups.entries()) {

@@ -6,6 +6,10 @@ interface CurriculumLocation {
 	searchParams: Pick<URLSearchParams, 'get' | 'has'>;
 }
 
+export function curriculumTopicHref(topic: string) {
+	return '/curriculum?' + new URLSearchParams({ topic });
+}
+
 export function curriculumBankHref(filters: Partial<Record<BankFilter, string | number>> = {}) {
 	const query = new URLSearchParams({ view: 'bank' });
 	for (const key of bankFilterKeys) {

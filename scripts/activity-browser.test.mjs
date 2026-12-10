@@ -2,6 +2,51 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
+test('an in-flight draft save cannot block foreground activity or discard valid records in a rejected batch', async (t) => {
+  const app = await startAskFixture(t);
+  const { page, context, visit } = await app.session('activity-recovery');
+  await context.route('**/api/settings', (route) => route.fulfill({ json: { runtime: 'browser', daytonaAvailable: false } }));
+  const requestBodies = [];
+  await context.route('**/api/activity', async (route) => {
+    const batch = route.request().postDataJSON();
+    requestBodies.push(batch);
+    await route.fulfill({ status: batch.events.some(({ kind }) => kind === 'invalid') ? 400 : 200, json: { ok: true } });
+  });
+  await visit('/');
+
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await context.route('**/__hold_draft', async (route) => {
+    await held;
+    await route.fulfill({ status: 204 });
+  });
+  t.after(release);
+  const draftStarted = page.waitForRequest('**/__hold_draft');
+  await page.evaluate(() => { void fetch('/__hold_draft', { method: 'PUT', body: ' '.repeat(60 * 1024 - 1), keepalive: true }); });
+  await draftStarted;
+  assert.equal(await page.evaluate(async () => {
+    return fetch('/__hold_draft', { method: 'PUT', body: ' '.repeat(5_000), keepalive: true, signal: AbortSignal.timeout(2_000) })
+      .then(() => 'sent', (error) => error.name);
+  }), 'TypeError', 'the in-flight draft fills the shared keepalive budget');
+
+  const [runId, editId] = await page.evaluate(async () => {
+    const { createActivityOutbox } = await import('/src/lib/activity/outbox.ts');
+    const outbox = createActivityOutbox('activity-recovery');
+    localStorage.setItem('bio:activity:v1:activity-recovery:0:corrupt', '{');
+    const at = Date.now();
+    const base = { at, localDate: new Date(at).toISOString().slice(0, 10), offsetMinutes: 0, resource: 'next-ticket' };
+    const run = { ...base, kind: 'run', id: crypto.randomUUID(), outcome: 'wrong-answer', runOutput: 'r'.repeat(5_000) };
+    const edit = { ...base, kind: 'edit', id: crypto.randomUUID(), operations: 1 };
+    outbox.save({ slices: [], events: [run, { ...base, kind: 'invalid', id: crypto.randomUUID() }, edit] });
+    await outbox.drain();
+    return [run.id, edit.id];
+  });
+  release();
+  assert.ok(requestBodies.some(({ events }) => events.length === 3 && events[0].id === runId), 'the activity batch reaches the server while the draft is still in flight');
+  assert.ok(requestBodies.some(({ events }) => events.length === 1 && events[0].id === runId), 'a rejected batch retains the valid Run');
+  assert.ok(requestBodies.some(({ events }) => events.length === 1 && events[0].id === editId), 'a rejected batch retains the valid edit');
+});
+
 test('signed activity batches retry across refresh with practice checkpoints and without copying Ask messages', async (t) => {
   const app = await startAskFixture(t);
   const {page,context,visit,reload} = await app.session('telemetry-fixture');
@@ -41,10 +86,10 @@ test('signed activity batches retry across refresh with practice checkpoints and
   await editor.focus();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('print(private_syntax_example');
+  const completed = page.waitForResponse((r) => r.url().endsWith('/api/activity') && r.request().postDataJSON().events.some((e)=>e.kind==='run'));
   await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.getByText(/SyntaxError:/).first().waitFor({ timeout:30_000 });
-  const completed = page.waitForResponse((r) => r.url().endsWith('/api/activity') && r.request().postDataJSON().events.some((e)=>e.kind==='run'));
-  await page.clock.runFor(22_000); await completed;
+  await completed;
   const run=batches.flatMap((b)=>b.events).find((e)=>e.kind==='run');
   assert.equal(run.outcome,'syntax-error');
   assert.equal(run.snapshot.text,'print(private_syntax_example');

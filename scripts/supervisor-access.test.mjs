@@ -257,6 +257,12 @@ test('supervisor HTML and page data require the separate verified Google session
   };
   const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
   await recommendationRef.set({ recommendation, pending:false });
+  const gapAt = Date.parse('2026-12-06T15:00:00Z');
+  const gapThread = learner.collection('askScopes').doc(Buffer.from('exercise/display-reading').toString('base64url'))
+    .collection('threads').doc('saved-conversation');
+  await gapThread.set({ id:gapThread.id, updatedAt:gapAt, turnCount:1 });
+  await gapThread.collection('turns').doc('saved-question').set({ id:'saved-question', sequence:1, createdAt:gapAt,
+    request:{ text:'What does the input return?', utcOffsetMinutes:0 }, status:'failed' });
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   for (const width of [390, 1280]) {
@@ -672,6 +678,21 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.equal(await review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first()
           .getAttribute('href'), url + '&date=2026-12-04');
       }
+      await page.goto(origin + '/student/' + learnerId + '?date=2026-12-06');
+      const gapTimeline = page.getByRole('region', { name:'Timeline', exact:true });
+      const gapNote = gapTimeline.getByText('Run and edit history is unavailable for 6 Dec.');
+      await gapNote.waitFor();
+      assert.equal(await gapTimeline.getByRole('listitem').count(), 1);
+      assert.ok(await gapTimeline.getByText('Saved Ask conversation', { exact:true }).isVisible());
+      for (const colorScheme of ['light','dark']) {
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await textContrast(gapNote) >= 4.5, `missing history notice contrast at ${width}px in ${colorScheme} mode`);
+      }
+      await gapTimeline.getByRole('link', { name:'Display reading', exact:true }).click();
+      await page.waitForURL((url) => url.pathname.endsWith('/problem/display-reading') && url.searchParams.get('event') === 'ask-saved-question');
+      const replay = page.getByRole('region', { name:'Problem history', exact:true });
+      await replay.getByRole('slider', { name:'Timeline' }).waitFor();
+      await replay.getByRole('region', { name:'Ask conversations' }).getByText('What does the input return?', { exact:true }).waitFor();
     } finally { await context.close(); }
   }
   assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);

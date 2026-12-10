@@ -99,7 +99,7 @@
           <a class="button primary" href={nextStep.href} aria-label={labels[nextStep.kind] + ' · ' + nextStep.question.title}>
             {labels[nextStep.kind]} <ArrowRight size={16} aria-hidden="true" />
           </a>
-          {#if nextStep.workedExampleHref}<a class="worked" href={nextStep.workedExampleHref}>Worked example</a>{/if}
+          {#if nextStep.workedExampleHref}<a class="worked" href={nextStep.workedExampleHref}>Read the topic guide</a>{/if}
         </div>
       {:else}
         <a class="button primary" href={resolve('/curriculum')}>Browse curriculum <ArrowRight size={16} aria-hidden="true" /></a>

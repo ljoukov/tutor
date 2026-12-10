@@ -46,22 +46,22 @@ test('an unassisted blank-editor check and a check with help record different ev
     await page.getByText('Practice attempt', { exact: true }).waitFor();
     await reload();
     await page.getByText('Practice attempt', { exact: true }).waitFor();
-    assert.ok(await page.getByRole('link', { name: 'See a worked example' }).getAttribute('href'));
+    assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
     await submit('check', 'used', 'print(sum(sum(map(int, input().split())) >= 2 for _ in range(int(input()))))');
     const award = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Continue', exact: true }) });
     await award.getByRole('button', { name: 'Continue', exact: true }).click();
     const nextSteps = page.getByRole('dialog', { name: 'Up next' });
     await nextSteps.waitFor();
-    assert.doesNotMatch(await nextSteps.innerText(), /smaller problem|worked example/i);
+    assert.doesNotMatch(await nextSteps.innerText(), /smaller problem|topic guide/i);
     await nextSteps.getByRole('button', { name: 'Review results' }).click();
-    assert.doesNotMatch(await page.getByRole('article').innerText(), /smaller problem|worked example/i);
+    assert.doesNotMatch(await page.getByRole('article').innerText(), /smaller problem|topic guide/i);
 
     await visit('/practice/bank-warmest-room');
     await submit(null, null, 'print("X")', false);
     const suggestion = page.getByRole('link', { name: 'Next problem · Display reading', exact: true });
     await suggestion.waitFor();
     assert.equal(await suggestion.count(), 1);
-    assert.ok(await page.getByRole('link', { name: 'Worked example', exact: true }).getAttribute('href'));
+    assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
 
     await visit('/practice/bank-first-breach');
     await page.getByRole('button', { name: 'Ask', exact: true }).click();

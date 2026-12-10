@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { provideWorkspaceCommands } from '#lib/components/workbench/commands.svelte.ts';
   import { provideAsk } from '#lib/tutor/context.svelte.ts';
@@ -31,7 +30,6 @@
   const paperLock = providePaperLock(untrack(() => data.paperStatus));
   const coding = $derived(page.route.id === '/practice/[id]');
   const workspace = $derived(coding || page.url.pathname.startsWith('/text/'));
-  let app = $state<HTMLElement>();
   let fullscreenAvailable = $state(false);
   let fullscreenActive = $state(false);
   let viewportWidth = $state(1180);
@@ -49,19 +47,19 @@
     return practice.start();
   });
   onMount(() => {
-    fullscreenAvailable = document.fullscreenEnabled && typeof app?.requestFullscreen === 'function';
-    function update() { fullscreenActive = document.fullscreenElement === app; }
+    const root = document.documentElement;
+    fullscreenAvailable = document.fullscreenEnabled && typeof root.requestFullscreen === 'function';
+    function update() { fullscreenActive = document.fullscreenElement === root; }
+    update();
     document.addEventListener('fullscreenchange', update);
     return () => document.removeEventListener('fullscreenchange', update);
   });
   function toggleFullscreen() {
-    if (!coding || !app || !fullscreenAvailable) return;
-    const transition = document.fullscreenElement === app ? document.exitFullscreen() : app.requestFullscreen();
+    if (!fullscreenAvailable) return;
+    const root = document.documentElement;
+    const transition = document.fullscreenElement === root ? document.exitFullscreen() : root.requestFullscreen();
     void transition.catch(() => {});
   }
-  afterNavigate(() => {
-    if (!coding && app && document.fullscreenElement === app) void document.exitFullscreen().catch(() => {});
-  });
   $effect(() => practice.setAccount(user.id));
   $effect(() => watchLearnerSession(user.id));
 </script>
@@ -74,7 +72,7 @@
 </svelte:head>
 
 <ActivityTracker account={user.id} />
-<div class="app" class:workspace class:coding bind:this={app}
+<div class="app" class:workspace class:coding
   class:timed={page.route.id === '/curriculum/papers/sit/[year]'} style:--focus-extra={focusHeight + 'px'} style:--ask-workspace-width={Math.min(askWidth, askMaxWidth) + 'px'}>
   <AppHeader {user} {fullscreenAvailable} {fullscreenActive} {toggleFullscreen} />
   <PracticeFocus bind:height={focusHeight} />
@@ -117,7 +115,6 @@
     overflow: clip;
     background: var(--workspace);
   }
-  .app.coding:fullscreen { block-size: 100%; }
   .coding .page-shell { flex: 1 1 0; height: auto; min-block-size: 0; }
   .coding main { block-size: 100%; min-block-size: 0; overflow: clip; }
 </style>

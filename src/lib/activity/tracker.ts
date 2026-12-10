@@ -108,7 +108,7 @@ export function startActivity(account: string | null, getResource: () => string,
 			leftAt = state.leader && !state.paused && at < state.lastAction + sessionGapMs ? at : 0;
 		}
 		seal(at);
-		void outbox?.drain();
+		void outbox?.drain(document.visibilityState === 'hidden');
 	}
 	function interacted(event: Event) {
 		if (!event.isTrusted || !focused()) return;
@@ -152,7 +152,7 @@ export function startActivity(account: string | null, getResource: () => string,
 		} else {
 			if (edit) { pending.events.push(edit); edit = undefined; }
 			add(kind, at, { outcome, cases, failedCases, attemptId, snapshot, runOutput });
-			if (kind === 'submit') { seal(at); void outbox?.drain(); }
+			if (kind === 'run' || kind === 'submit') { seal(at); void outbox?.drain(); }
 			if (kind === 'askOpen' || kind === 'askTurn') {
 				state.surface = 'ask';
 				state.lastAction = at;
@@ -173,7 +173,7 @@ export function startActivity(account: string | null, getResource: () => string,
 			if (state.paused) loseLeadership();
 		}
 	}
-	function finishPage() { const at=Date.now(); measure(at); seal(at); void outbox?.drain(); }
+	function finishPage(leaving = false) { const at=Date.now(); measure(at); seal(at); void outbox?.drain(leaving); }
 	for (const name of ['pointerdown','keydown','wheel','focusin','touchstart']) {
 		document.addEventListener(name,interacted,{...settings,capture:true,passive:true});
 	}
@@ -198,7 +198,7 @@ export function startActivity(account: string | null, getResource: () => string,
 				(state.focused || (leftAt > 0 && at-leftAt < 1500))) {
 			try { sessionStorage.setItem(journal.namespace + ':reload',JSON.stringify({resource,at:leftAt || at})); } catch {}
 		}
-		finishPage();
+		finishPage(true);
 	}, settings);
 	window.addEventListener('online', () => { checkpoint(); void outbox?.drain(); },settings);
 	const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
@@ -221,7 +221,7 @@ export function startActivity(account: string | null, getResource: () => string,
 			const nextSnapshot = getProblemSnapshot();
 			if (resource === next && problemSnapshot === nextSnapshot) return;
 			const at = Date.now();
-			measure(at); seal(at);
+			measure(at); seal(at); void outbox?.drain();
 			resource = next;
 			problemSnapshot = nextSnapshot;
 			evaluating = false;

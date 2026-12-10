@@ -8,6 +8,7 @@
   import { noteStudyEvent, runOutcome, setProblemEvaluating } from '#lib/activity/events.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
+  import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { nextSolveMilestone } from '#lib/progress/activity.js';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
@@ -33,7 +34,7 @@
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
-  let { question, assessment, draftKey, practiceDraftKey, accountId, relatedText, steppingStones, onAttempt }: {
+  let { question, assessment, draftKey, practiceDraftKey, accountId, relatedText, steppingStones, topics, onAttempt }: {
     question: PracticeQuestion;
     assessment: AssessmentMode | null;
     draftKey: string;
@@ -41,6 +42,7 @@
     accountId: string | null;
     relatedText: TextProblemLink[];
     steppingStones: SteppingStone[];
+    topics: PracticeTopicLink[];
     onAttempt?: (result: AttemptResult, code: string) => void;
   } = $props();
   const id = $props.id();
@@ -307,7 +309,7 @@
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
-    <ExerciseDescription {question} {assessment} {assisted} {steppingStones} relatedText={availableText} />
+    <ExerciseDescription {question} {assessment} {assisted} {steppingStones} {topics} relatedText={availableText} />
   </div>
   <PaneDivider orientation="vertical" label="Problem width" panel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 

@@ -108,7 +108,9 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         await visit('/practice/longest-run');
         await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
         assert.equal(await page.getByRole('navigation', { name: 'Practice problems', includeHidden: true }).count(), 0);
-        assert.equal(await page.getByRole('link', { name: /^(Read and scan input|Previous problem|Next problem)$/, includeHidden: true }).count(), 0);
+        assert.equal(await page.locator('.app > header').getByRole('link', {
+          name: /^(Read and scan input|Previous problem|Next problem)$/, includeHidden: true
+        }).count(), 0);
         await fixedViewport(page, 'initial render with welcome strip');
 
         const run = page.getByRole('button', { name: 'Run', exact: true });
@@ -169,6 +171,11 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
           await page.waitForFunction(() => Boolean(document.fullscreenElement));
           await fixedViewport(page, 'narrow fullscreen');
           await page.evaluate(() => document.exitFullscreen());
+          await clickClientLink(page, '/progress');
+          await page.waitForURL('**/progress');
+          await page.getByLabel('Account for Andrew', { exact: true }).click();
+          await enter.click();
+          await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
         } else {
           await page.setViewportSize({ ...viewport, height: 166 });
           await page.getByLabel('BIO navigation', { exact: true }).click();
@@ -182,14 +189,14 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
     });
   }
 
-  await t.test('fullscreen includes the toolbar and exits outside practice', async () => {
+  await t.test('fullscreen includes the workspace and stays active across the app', async () => {
     const { context, page, visit } = await app.session('workspace-fullscreen', { width: 1440, height: 850 });
     try {
       await context.route('**/api/papers/sitting', (route) => route.fulfill({ json: { active: null } }));
       await visit('/practice/longest-run');
       const enter = page.getByRole('button', { name: 'Enter fullscreen', exact: true });
       const exit = page.getByRole('button', { name: 'Exit fullscreen', exact: true });
-      const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
+      const fullscreen = () => page.evaluate(() => document.fullscreenElement === document.documentElement);
 
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
@@ -221,8 +228,31 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       await page.getByLabel('BIO navigation', { exact: true }).click();
       await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Explore', exact: true }).click();
       await page.waitForURL('**/curriculum');
+      await page.getByRole('heading', { name: 'Explore', exact: true }).waitFor();
+      assert.ok(await fullscreen(), 'leaving the workspace retains fullscreen');
+      await page.setViewportSize({ width: 1440, height: 520 });
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForFunction(() => window.scrollY > 0);
+
+      const account = page.getByLabel('Account for workspace-fullscreen', { exact: true });
+      await account.press('Enter');
+      const accountMenu = account.locator('..');
+      const menuExit = accountMenu.getByRole('button', { name: 'Exit fullscreen', exact: true });
+      await menuExit.waitFor();
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await contrast(menuExit) >= 4.5, `fullscreen menu text has sufficient contrast in ${colorScheme} mode`);
+      }
+      await menuExit.press('Enter');
       await page.waitForFunction(() => !document.fullscreenElement);
-      assert.equal(await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).count(), 0);
+      assert.ok(await account.evaluate((trigger) => document.activeElement === trigger));
+
+      await account.press('Enter');
+      await accountMenu.getByRole('button', { name: 'Enter fullscreen', exact: true }).press('Enter');
+      await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+      await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Progress', exact: true }).click();
+      await page.waitForURL('**/progress');
+      assert.ok(await fullscreen(), 'regular app navigation retains fullscreen');
     } finally { await context.close(); }
   });
 });

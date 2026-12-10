@@ -1,10 +1,10 @@
 <script lang="ts">
 	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
 	import type { Difficulty } from '#lib/curriculum/difficulty.js';
-	import { localTime, problemUrl } from './format.js';
+	import { formatDay, localTime, problemUrl } from './format.js';
 	import { zoneLabel, type TimelineEvent } from '#lib/supervisor/report.js';
 
-	let { events, uid, date }: { events: TimelineEvent[]; uid: string; date: string } = $props();
+	let { events, uid, date, tracked }: { events: TimelineEvent[]; uid: string; date: string; tracked: boolean } = $props();
 	const focusEvents = new Set(['Left BIO','Returned to BIO','Started a break','Ended a break','Reason for leaving']);
 	let filter = $state('all');
 	let limit = $state(12);
@@ -30,6 +30,9 @@
 			</select>
 		{/if}
 	</header>
+	{#if events.length && !tracked && !events.some(({ kind }) => kind)}
+		<p class="missing">Run and edit history is unavailable for <time datetime={date}>{formatDay(date, true)}</time>.</p>
+	{/if}
 	{#if visible.length}
 		<ol>
 			{#each visible.slice(0,limit) as event, index (event.id)}
@@ -72,10 +75,11 @@
 	select { padding:.45rem .4rem; border-radius:.36rem; border:1px solid var(--line); color:var(--ink); background:var(--panel); font-size:.85rem; }
 	ol { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
 	li { display:grid; grid-template-columns:5.3rem 1fr minmax(5rem,auto); align-items:baseline; gap:.35rem .7rem; padding:.52rem .15rem; border-bottom:1px solid var(--line); }
-	time { font:400 .82rem var(--mono); color:var(--muted); }
+	li time { font:400 .82rem var(--mono); color:var(--muted); }
 	.event { display:flex; flex-wrap:wrap; gap:.1rem .7rem; align-items:baseline; line-height:1.46; }
 	.event strong { font-weight:600; }
 	.subject, .detail, .empty { color:var(--muted); }
+	.missing { margin:0 0 .65rem; color:var(--muted); font-size:.89rem; }
 	.subject, .detail { font-size:.89rem; overflow-wrap:anywhere; }
 	.problem { position:relative; display:inline-flex; flex-wrap:wrap; gap:.15rem .3rem; align-items:baseline; min-width:0; }
 	.problem a { overflow-wrap:anywhere; }
@@ -89,7 +93,7 @@
 	@media(width <= 820px) { .badge { display:none; } }
 	@media(max-width:520px) {
 		li { grid-template-columns:4.1rem minmax(0,1fr); gap:.1rem .45rem; }
-		time { font-size:.73rem; }
+		li time { font-size:.73rem; }
 		.event { display:grid; }
 		.detail { grid-column:2; text-align:left; }
 	}

@@ -1,10 +1,14 @@
 <script lang="ts">
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import DifficultyNote from '#lib/components/DifficultyNote.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
   import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
+  import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
+  import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
+  import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
   import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
@@ -13,16 +17,18 @@
   import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
   import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
-  let { question, relatedText, steppingStones, assessment = null, assisted = false }: {
+  let { question, relatedText, steppingStones, topics, assessment = null, assisted = false }: {
     question: PracticeQuestion; relatedText: TextProblemLink[]; steppingStones: SteppingStone[];
+    topics: PracticeTopicLink[];
     assessment?: AssessmentMode | null; assisted?: boolean;
   } = $props();
   const runtimeLimits = `${pythonCaseTimeoutMs / 1000} seconds per test case · ${cloudPythonAddressSpaceMiB} MB memory · Python standard library only`;
   const titleId = $props.id();
   const practice = getProgress();
+  const paper = getPaperLock();
   const rating = $derived(codingDifficultyRating(question.id));
   const placement = $derived(adaptiveExercise(question.id));
-  const needsSupport = $derived(assessment && assisted && !practice.progress[question.id]?.solved);
+  const needsSupport = $derived(paper.allowsAssistance && assessment && assisted && !practice.progress[question.id]?.solved);
   const smaller = $derived.by(() => {
     if (!needsSupport || !placement) return;
     const options = exercisesForSkill(placement.skillId, 'prerequisite')
@@ -46,6 +52,13 @@
     </div>
     <h1 id={titleId}>{question.title}</h1>
     <DifficultyNote reason={rating?.reason} />
+    {#if topics.length && !paper.active && (paper.allowsAssistance || paper.status === 'loading')}
+      <nav class="topic-links" class:loading={paper.status === 'loading'} inert={!paper.allowsAssistance} aria-label="Problem topics">
+        {#each topics as topic (topic.id)}
+          <a href={topic.href}><BookOpen size={14} aria-hidden="true" /><span>{topic.title}</span></a>
+        {/each}
+      </nav>
+    {/if}
     {#if steppingStones.length}
       <details class="stepping-stones">
         <summary>Stepping stones</summary>
@@ -108,7 +121,7 @@
       {#if smaller}
         <a class="smaller" href={`/practice/${smaller.id}`}><CornerUpLeft size={15} aria-hidden="true" /><span>Try a smaller problem <strong>{smaller.title}</strong></span></a>
       {/if}
-      <a class="smaller" href={`/curriculum?topic=${placement.skillId}#worked-example`}>See a worked example</a>
+      <a class="smaller" href={curriculumTopicHref(placement.skillId) + '#worked-example'}>Read the topic guide</a>
     </div>
   {/if}
 
@@ -135,6 +148,10 @@
   header { margin-block-end: 1rem; --difficulty-note-ink: var(--editor-muted); }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
+  .topic-links { display: flex; flex-wrap: wrap; gap: 0 .75rem; min-inline-size: 0; margin-block-start: .45rem; }
+  .topic-links.loading { visibility: hidden; }
+  .topic-links a { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; }
+  .topic-links a :global(svg) { flex: none; }
   .stepping-stones { margin-block-start: .45rem; }
   .stepping-stones summary {
     width: fit-content; padding: .35rem 0; cursor: pointer; color: var(--editor-function); font-size: .9rem; font-weight: 600;
@@ -145,7 +162,7 @@
   .stepping-stones a { display: inline-block; font-weight: 600; overflow-wrap: anywhere; }
   .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
   @media (any-pointer: coarse) {
-    .stepping-stones summary, .stepping-stones a { align-content: center; min-height: 44px; }
+    .stepping-stones summary, .stepping-stones a, .topic-links a { align-content: center; min-height: 44px; }
   }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }
   .contract-section { margin-block-start: 1rem; }

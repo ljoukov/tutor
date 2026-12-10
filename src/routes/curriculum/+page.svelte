@@ -57,7 +57,7 @@
     <ExerciseBank textRows={written?.textRows} textUnavailable={written?.unavailable} />
   {:else if selected}
     {#key selected.id}
-      <CurriculumTopic lesson={selected} text={written?.lessonText} textUnavailable={written?.unavailable} {hasMoreText} {ready} />
+      <CurriculumTopic lesson={selected} text={written?.lessonText} textUnavailable={written?.unavailable} {hasMoreText} />
     {/key}
   {:else}
     <CurriculumTopics />

@@ -151,7 +151,7 @@
 		{/if}
 		<div class="block"><ReportTotals report={detail}/></div>
 		<div class="block">
-			{#key student.uid + ':' + detail.date}<EventTimeline uid={student.uid} date={detail.date} events={detail.timeline}/>{/key}
+			{#key student.uid + ':' + detail.date}<EventTimeline uid={student.uid} date={detail.date} events={detail.timeline} tracked={detail.day.trackedDays > 0}/>{/key}
 		</div>
 	{:else}
 		<div class="empty"><p role="alert">Could not load student activity.</p><button class="button" type="button" onclick={() => invalidate('bio:supervisor-report')}>Try again</button></div>

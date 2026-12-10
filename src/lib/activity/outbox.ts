@@ -4,6 +4,22 @@ import type { ActivityBatch } from './types';
 
 const retryMs = 15_000;
 
+function split(batch: ActivityBatch): [ActivityBatch, ActivityBatch] {
+	const cut = Math.floor((batch.slices.length + batch.events.length) / 2);
+	const events = Math.max(0, cut - batch.slices.length);
+	return [
+		{ slices: batch.slices.slice(0, cut), events: batch.events.slice(0, events) },
+		{ slices: batch.slices.slice(cut), events: batch.events.slice(events) }
+	];
+}
+
+function queuedBatch(body: string): ActivityBatch | null {
+	try {
+		const batch = JSON.parse(body) as ActivityBatch | null;
+		return batch && Array.isArray(batch.slices) && Array.isArray(batch.events) ? batch : null;
+	} catch { return null; }
+}
+
 export function createActivityOutbox(account: string) {
 	const prefix = 'bio:activity:v1:' + encodeURIComponent(account) + ':';
 	const memory = new Map<string, string>();
@@ -38,7 +54,27 @@ export function createActivityOutbox(account: string) {
 		}
 	}
 
-	async function drain() {
+	async function send(batch: ActivityBatch, leaving: boolean): Promise<ActivityBatch[] | null> {
+		if (stopped) return null;
+		const response = await fetch(resolve('/api/activity'), {
+			method: 'POST', headers: { 'content-type':'application/json', [progressAccountHeader]:account },
+			body: JSON.stringify(batch), keepalive: leaving,
+			...(!leaving && { signal: AbortSignal.timeout(retryMs) })
+		});
+		if (response.ok) return [batch];
+		if (leaving || (response.status !== 400 && response.status !== 413)) return null;
+		// Isolate a rejected record while preserving all other records and their IDs.
+		// The original batch stays queued until both halves finish. Server deduplication
+		// handles a replay of a half that was already accepted.
+		if (batch.events.length + batch.slices.length <= 1) return [];
+		const [first, second] = split(batch);
+		const accepted = await send(first, false);
+		if (!accepted) return null;
+		const rest = await send(second, false);
+		return rest && [...accepted, ...rest];
+	}
+
+	async function drain(leaving = false) {
 		if (sending || stopped || Date.now() < nextTry || !navigator.onLine) return;
 		sending = true;
 		try {
@@ -52,15 +88,12 @@ export function createActivityOutbox(account: string) {
 				let body = memory.get(key);
 				if (!body) { try { body = localStorage.getItem(key) ?? undefined; } catch {} }
 				if (!body) continue;
-				const response = await fetch(resolve('/api/activity'), {
-					method: 'POST', headers: { 'content-type':'application/json', [progressAccountHeader]:account },
-					body, keepalive: true
-				});
-				if (response.ok) {
-					remove(key);
-					window.dispatchEvent(new CustomEvent('bio:activity-ack', { detail: {account,batch:JSON.parse(body)} }));
-				} else if (response.status === 400 || response.status === 413) remove(key);
-				else { nextTry = Date.now() + retryMs; break; }
+				const batch = queuedBatch(body);
+				if (!batch) { remove(key); continue; }
+				const accepted = await send(batch, leaving);
+				if (!accepted) { nextTry = Date.now() + retryMs; break; }
+				remove(key);
+				for (const batch of accepted) window.dispatchEvent(new CustomEvent('bio:activity-ack', { detail: { account, batch } }));
 			}
 		} catch { nextTry = Date.now() + retryMs; }
 		finally { sending = false; }

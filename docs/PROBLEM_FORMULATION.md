@@ -12,6 +12,12 @@ A student should be able to open any practice problem directly, understand the t
 
 For a running sum, define each output as the sum from the first value through the current value. The input specification then identifies the count on line one and the signed values on line two. For changes `5 -7 0 9`, the running totals are `5 -2 -2 7`. The zero still produces an output because it occupies a position.
 
+## Topic guides
+
+- Explain the decision the learner needs to make and show what goes wrong when they make a plausible different choice. Name each step for what it accomplishes so learners can recognise the same step in another problem.
+- Trace a small teaching example with a different rule or objective from every runnable problem in that topic. Show the state and explain why it changes. Use short code fragments when the syntax itself clarifies the idea. Leave the practice problem's implementation to the learner.
+- End with one prediction or explanation question and a revealable answer with reasoning. Keep several separate practice tasks available on the topic page so a learner can apply the idea in a new setting. [Subgoal labels in introductory programming](https://link.springer.com/article/10.1186/s40594-020-00222-7) · [Self-explanation and fading worked steps](https://doi.org/10.1037/0022-0663.95.4.774)
+
 ## Formatting
 
 - Separate paragraphs with a blank line. Use Markdown bullets for distinct rules and numbered lists when the order matters. Use inline code for literal tokens, symbols, and tiny examples. Use a fenced `text` block for a board or aligned diagram, or the question's `figure` table when columns have meaning.
