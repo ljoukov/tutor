@@ -7,7 +7,9 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CodeXml from '@lucide/svelte/icons/code-xml';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Maximize from '@lucide/svelte/icons/maximize';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import Minimize from '@lucide/svelte/icons/minimize';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
   import HeaderProgress from '#lib/components/HeaderProgress.svelte';
   import ProblemTime from '#lib/components/ProblemTime.svelte';
@@ -20,7 +22,10 @@
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import type { Learner } from '#lib/auth/types.ts';
 
-  let { user }: { user: Learner } = $props();
+  let { user, fullscreenAvailable, fullscreenActive, toggleFullscreen }: {
+    user: Learner; fullscreenAvailable: boolean; fullscreenActive: boolean; toggleFullscreen: () => void;
+  } = $props();
+  const fullscreenLabel = $derived(fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen');
   const ask = getAsk();
   const practice = getProgress();
   const commands = getWorkspaceCommands();
@@ -77,6 +82,16 @@
             {#each links as { href, text, Icon } (href)}
               <a {href} aria-current={active(href) ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{text}</a>
             {/each}
+            {#if practiceId && fullscreenAvailable}
+              <button class="fullscreen-menu" type="button" onclick={() => {
+                navMenu?.querySelector('summary')?.focus({ preventScroll: true });
+                closeMenus();
+                toggleFullscreen();
+              }}>
+                {#if fullscreenActive}<Minimize size={16} aria-hidden="true" />{:else}<Maximize size={16} aria-hidden="true" />{/if}
+                {fullscreenLabel}
+              </button>
+            {/if}
           </nav>
           <div class="menu-progress"><HeaderProgress /></div>
           {#if paperLock.allowsAssistance}<div class="practice-actions"><FocusMenu /></div>{/if}
@@ -100,6 +115,12 @@
       {#if !inSitting}<div class="bar-progress"><HeaderProgress /></div>{/if}
       {#if timedResource}
         <ProblemTime account={user.id} resource={timedResource} {evaluating} {finishedAt} />
+      {/if}
+      {#if practiceId}
+        <button class="fullscreen" class:available={fullscreenAvailable} type="button" disabled={!fullscreenAvailable}
+          aria-label={fullscreenLabel} title={fullscreenLabel} onclick={toggleFullscreen}>
+          {#if fullscreenActive}<Minimize size={17} aria-hidden="true" />{:else}<Maximize size={17} aria-hidden="true" />{/if}
+        </button>
       {/if}
       {#if paperLock.active}
         {#if page.url.pathname !== `/curriculum/papers/sit/${paperLock.active.year}`}
@@ -155,6 +176,11 @@
   .workspace .ask { color: var(--editor-pass); border-color: var(--editor-line); }
   header:not(.workspace) button.ask { inline-size: 4.25rem; justify-content: center; }
   .ask:hover, .ask[aria-expanded='true'] { background: var(--sage-soft); }
+  .fullscreen { display: grid; place-items: center; inline-size: 34px; block-size: 34px; padding: 0;
+    border: 1px solid var(--editor-line); border-radius: .42rem; color: var(--editor-ink); background: transparent; visibility: hidden; }
+  .fullscreen.available { visibility: visible; }
+  .fullscreen:hover { background: var(--editor-active); }
+  .fullscreen-menu { display: none; }
   .ask:disabled { color: var(--muted); cursor: default; background: transparent; }
   .ask :global(.status-spin) { animation: paper-status-spin .85s linear infinite; }
   @keyframes paper-status-spin { to { transform: rotate(1turn); } }
@@ -163,8 +189,10 @@
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .dropdown { position: absolute; inset-block-start: 100%; z-index: 9; min-width: 11rem; padding: .35rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .45rem; box-shadow: var(--shadow); }
-  .dropdown a { display: flex; align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
-  .dropdown a:hover { background: var(--hover); }
+  .workspace .dropdown { max-block-size: calc(100dvh - 3.65rem); overflow: auto; overscroll-behavior: contain; }
+  .dropdown a, .fullscreen-menu { align-items: center; gap: .55rem; min-height: 40px; width: 100%; border: 0; padding: .45rem .55rem; border-radius: .3rem; color: var(--ink); background: none; font-size: .88rem; text-decoration: none; text-align: start; }
+  .dropdown a { display: flex; }
+  .dropdown a:hover, .fullscreen-menu:hover { background: var(--hover); }
   .practice-actions { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.25rem; }
   @media (min-width: 1001px) {
     header:not(.workspace, .sitting) .bar { display: grid; grid-template-columns: 1fr auto 1fr; column-gap: 1rem; }
@@ -188,11 +216,15 @@
     .workspace .logo { width: 24px; height: 26px; }
     .workspace .ask { padding-inline: .28rem; gap: .2rem; font-size: .8rem; }
   }
+  @media (max-width: 740px) { .fullscreen { display: none; } .fullscreen-menu { display: flex; } }
   @media (max-width: 400px) { .primary a :global(svg) { display: none; } .controls { gap: .3rem; } }
   @media (max-width: 360px) {
     .workspace button.ask { min-width: 44px; justify-content: center; }
     .workspace button.ask span { display: none; }
     .workspace .bar, .workspace .controls { gap: .12rem; }
   }
-  @media (any-pointer: coarse) { .ask,summary,.dropdown a,.primary a { min-height: 44px; } }
+  @media (any-pointer: coarse) {
+    .ask, summary, .dropdown a, .fullscreen-menu, .primary a { min-height: 44px; }
+    .fullscreen { inline-size: 44px; block-size: 44px; }
+  }
 </style>

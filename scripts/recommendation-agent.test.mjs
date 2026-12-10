@@ -16,6 +16,14 @@ const exactCode = 'print(list(zip(row[::2], row[1::2])))  # saved code marker';
 const exactReply = 'Write the neighboring pairs of A, B, C out by hand first. Ask reply marker.';
 const codeSource = { problemId: questionId, event: 'saved-internal-attempt', at: attempt.recordedAt, label: 'Code submission' };
 const chatSource = { problemId: questionId, event: 'ask-earlier-private-turn', at: '2026-11-29T10:00:00.000Z', label: 'Ask conversation' };
+const paperEvidence = [{
+  year: 2025, endedAt: Date.parse(attempt.recordedAt), score: null, maximum: 100,
+  questions: [{ number: 1, coding: { score: 0, maximum: 25 }, written: { score: null, maximum: 8 } }]
+}];
+const introduction = { topicId: 'shortest-routes', why: 'Add practice comparing several routes to a target.',
+  milestone: 'Explain the first repeat that can be ignored when tracking reachable states.' };
+const strategicCheckpoint = { action: 'Try a short no-help mixed set.',
+  standard: 'Write one trace and mark coding and written parts separately.' };
 const evidence = {
   attempt,
   recentAttempts: [attempt],
@@ -125,7 +133,10 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
         const learner = request.input.find(({ role }) => role === 'user');
         const prompt = typeof learner?.content === 'string' ? learner.content : learner?.content?.[0]?.text;
         assert.ok(prompt);
-        const { candidates } = JSON.parse(prompt);
+        const { candidates, skills, paperEvidence: papers } = JSON.parse(prompt);
+        assert.deepEqual(papers, paperEvidence);
+        assert.ok(skills.some(({ id, attempted }) => id === introduction.topicId && !attempted));
+        assert.ok(submit.parameters.properties.assessment.properties.plan, 'The provider tool must accept the strategic plan.');
         recommendedId = candidates[0].id;
         return providerCalls(['call_list', 'list_session_files', { path: '/' }]);
       }
@@ -165,6 +176,9 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
             growthEdge: { title: 'Reusing the middle item', observation: 'Compare adjacent and disjoint pairs.',
               evidence: [code.evidenceKey, chat.evidenceKey] },
             outlook: null,
+            plan: { extend: { topicId: 'grid-rules', why: 'Carry overlapping update reasoning from pairs to neighboring cells.',
+              milestone: 'Trace two updates with a shared cell before writing the program.', evidence: [code.evidenceKey] },
+              introduce: [introduction], checkpoint: strategicCheckpoint },
             probe: { questionId: recommendedId, why: 'Check the reasoning on a fresh example.',
               successCheck: 'Predict which pairs share a middle item before running the code.',
               ifReady: 'Try the same scan on a differently formatted input.', ifBlocked: 'Trace three items, then try another input.' }
@@ -176,7 +190,7 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
     }
   };
 
-  const result = await analyzePractice(evidence, undefined, archive);
+  const result = await analyzePractice({ ...evidence, paperEvidence }, undefined, archive);
   assert.equal(round, 4);
   assert.deepEqual(listCalls.map(({ path }) => path).sort(), ['/', '/ask', '/submissions']);
   assert.deepEqual(reads.map(({ path }) => path).sort(), [chatPath, codePath]);
@@ -186,6 +200,9 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
     title: 'Reusing the middle item', observation: 'Compare adjacent and disjoint pairs.', evidence: [codeSource, chatSource]
   });
   assert.deepEqual(result.analysis.profile.strengths, []);
+  assert.deepEqual(result.analysis.profile.plan.extend.evidence, [codeSource]);
+  assert.deepEqual(result.analysis.profile.plan.introduce, [introduction]);
+  assert.deepEqual(result.analysis.profile.plan.checkpoint, strategicCheckpoint);
   assert.equal(result.analysis.profile.probe.questionId, recommendedId);
   assert.deepEqual(result.analysis.covered, { from: chatSource.at, to: codeSource.at, coding: 1, written: 0, ask: 1 });
 });
@@ -208,8 +225,10 @@ test('live recommendation agent explores a representative saved session', {
   assert.equal(result.source, 'model');
   assert.ok(result.picks.length > 0 && result.picks.every((id) => id !== questionId));
   assert.ok(result.analysis?.profile, 'The agent did not return a grounded performance brief.');
-  const { strengths, growthEdge, outlook, probe } = result.analysis.profile;
+  const { strengths, growthEdge, outlook, probe, plan } = result.analysis.profile;
   assert.ok([...strengths, growthEdge, outlook].some((claim) => claim?.evidence.some(({ event }) =>
     event === chatSource.event || event === codeSource.event)), 'No claim cites a saved submission or Ask turn.');
   assert.equal(probe?.questionId, result.picks[0], 'The proposed probe did not match the next exercise.');
+  assert.ok(plan?.introduce.length || plan?.checkpoint?.standard, 'The assessment did not describe progress beyond the next exercise.');
+  assert.ok(plan.introduce.every(({ why, milestone }) => why && milestone));
 });

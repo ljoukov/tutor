@@ -44,6 +44,7 @@ test('selects only available exercises and sends bounded evidence without accoun
     assert.equal(input.conversations[0].turns[0].code, evidence.conversations[0].turns[0].code);
     assert.ok(JSON.stringify(input.conversations).length < 15_000);
     assert.equal(input.skills.length, 15);
+    assert.equal(input.paperEvidence, null);
     assert.ok(input.candidates.length <= 16);
     assert.equal(input.candidates[0].purpose, 'repair');
     assert.ok(input.candidates.every(({id}) => !['adjacent-colours', 'longest-run'].includes(id)));
@@ -116,6 +117,11 @@ test('retains earlier evidence links in the performance brief without reusing a 
     summary: 'The submission kept the best across runs.', coaching: 'trace',
     covered: { from: priorSource.at, to: priorSource.at, coding: 1, written: 0, ask: 0 }, profile: {
       strengths: [strength], growthEdge: null, outlook: null,
+      plan: {
+        extend: { topicId: 'grid-rules', why: 'Apply consistent state updates to a grid.',
+          milestone: 'Explain two interacting updates before coding.', evidence: [priorSource] },
+        introduce: [], checkpoint: null
+      },
       probe: { questionId: 'old-probe', why: 'Check near transfer.', successCheck: 'Predict a boundary.',
         ifReady: 'Change the input.', ifBlocked: 'Cue the transition.' }
     }
@@ -127,15 +133,79 @@ test('retains earlier evidence links in the performance brief without reusing a 
     assert.equal(payload.priorAssessment.strengths[0].title, strength.title);
     const storedCitation = payload.priorAssessment.strengths[0].evidence[0];
     assert.match(storedCitation, /^E\d+$/);
+    assert.deepEqual(payload.priorAssessment.plan.extend, {
+      ...previous.analysis.profile.plan.extend, evidence: [storedCitation]
+    });
     return { value: {
       picks: [payload.candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace neighboring pairs.', assessment: {
         summary: previous.analysis.summary, coaching: 'trace', strengths: [{ ...strength, evidence: [storedCitation] }],
-        growthEdge: null, outlook: null, probe: null
+        growthEdge: null, outlook: null, probe: null, plan: payload.priorAssessment.plan
       }
     } };
   });
   assert.deepEqual(result.analysis.profile.strengths, [strength]);
+  assert.deepEqual(result.analysis.profile.plan, previous.analysis.profile.plan);
   assert.equal(result.analysis.profile.probe, null);
+});
+
+test('keeps a grounded strategic plan even when its topics are outside the next-exercise pool', async () => {
+  const extend = { topicId: 'grid-rules', why: 'Carry input-boundary reasoning across to the edges of a grid.',
+    milestone: 'Predict the cells affected by two adjacent events.' };
+  const routes = { topicId: 'shortest-routes', why: 'Add practice reasoning about reachable positions and equal-length paths.',
+    milestone: 'Compare two routes in a fresh setting and justify which is shorter.' };
+  const arithmetic = { topicId: 'integer-rules', why: 'Exact rounding is a recurring demand in single-pass programs.',
+    milestone: 'Explain the boundary between two rounded values before submitting.' };
+  const checkpoint = { action: 'Attempt a short timed mixed set with one written part.',
+    standard: 'Mark coding and written work separately and note where time ran out.' };
+  const paperEvidence = [{
+    year: 2025, endedAt: Date.parse(current.recordedAt), score: null, maximum: 100,
+    questions: [{ number: 1, coding: { score: 0, maximum: 25 }, written: { score: null, maximum: 8 } }]
+  }];
+  const result = await analyzePractice({ ...evidence, paperEvidence }, async (request) => {
+    const payload = JSON.parse(request.input);
+    assert.match(request.instructions, /self-entered marks/);
+    assert.deepEqual(payload.paperEvidence, paperEvidence);
+    assert.equal(payload.skills.find(({ id }) => id === 'scan-input').attempted, true);
+    const routeSkill = payload.skills.find(({ id }) => id === routes.topicId);
+    assert.equal(routeSkill.attempted, false);
+    assert.equal(routeSkill.title, 'Shortest paths');
+    assert.equal(routeSkill.track, 3);
+    assert.ok(!payload.candidates.some(({ id }) => id === 'fewest-corridors'));
+    return { value: {
+      picks: ['fewest-corridors'], focus: 'Compare paths', rationale: 'Check the route length.',
+      assessment: { summary: 'Develop a broader contest foundation alongside the scan work.', coaching: 'verify',
+        strengths: [], growthEdge: null, outlook: null, probe: null,
+        plan: { extend: { ...extend, evidence: [payload.current.evidence, 'invented', payload.current.evidence] },
+          introduce: [
+            { ...routes, topicId: 'unknown' }, { ...routes, topicId: 'scan-input' }, extend,
+            routes, routes, arithmetic, { ...routes, topicId: 'rank' }
+          ], checkpoint }
+      }
+    } };
+  });
+  assert.equal(result.source, 'fallback');
+  assert.deepEqual(result.picks, fallbackRecommendation(evidence).picks);
+  assert.deepEqual(result.analysis.profile.plan, {
+    extend: { ...extend, evidence: [{ event: 'saved-' + current.attemptId, problemId: current.questionId,
+      at: current.recordedAt, label: 'Code submission' }] }, introduce: [routes, arithmetic], checkpoint
+  });
+  assert.deepEqual(result.analysis.covered, { from: current.recordedAt, to: current.recordedAt, coding: 1, written: 0, ask: 0 });
+});
+
+test('allows a coverage milestone without inventing evidence for an untried topic', async () => {
+  const introduce = [{ topicId: 'rank', why: 'Add practice using ordering rules to count possible answers.',
+    milestone: 'Explain what changes between two adjacent positions on a fresh short task.' }];
+  const result = await analyzePractice({ ...evidence, paperEvidence: [] }, async ({ input }) => {
+    const payload = JSON.parse(input);
+    assert.deepEqual(payload.paperEvidence, []);
+    return { value: { picks: [payload.candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace neighboring pairs.',
+      assessment: { summary: 'Recorded coding work covers a few topics.', coaching: 'trace', strengths: [],
+        growthEdge: null, outlook: null, probe: null, plan: { introduce, checkpoint: null,
+          extend: { ...introduce[0], evidence: ['invented'] } } }
+    } };
+  });
+  assert.deepEqual(result.analysis.profile.plan, { introduce, extend: null, checkpoint: null });
+  assert.deepEqual(result.analysis.covered, { from: current.recordedAt, to: current.recordedAt, coding: 0, written: 0, ask: 0 });
 });
 
 test('drops probes for a different problem or a fallback while retaining grounded assessment', async () => {

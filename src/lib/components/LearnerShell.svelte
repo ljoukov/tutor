@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { provideWorkspaceCommands } from '#lib/components/workbench/commands.svelte.ts';
   import { provideAsk } from '#lib/tutor/context.svelte.ts';
@@ -28,7 +29,11 @@
   let focusHeight = $state(0);
   const ask = provideAsk();
   const paperLock = providePaperLock(untrack(() => data.paperStatus));
-  const workspace = $derived(page.url.pathname.startsWith('/practice/') || page.url.pathname.startsWith('/text/'));
+  const coding = $derived(page.route.id === '/practice/[id]');
+  const workspace = $derived(coding || page.url.pathname.startsWith('/text/'));
+  let app = $state<HTMLElement>();
+  let fullscreenAvailable = $state(false);
+  let fullscreenActive = $state(false);
   let viewportWidth = $state(1180);
   let askWidth = $state(328);
   const askMinWidth = 290;
@@ -43,6 +48,20 @@
     practice.setAccount(user.id);
     return practice.start();
   });
+  onMount(() => {
+    fullscreenAvailable = document.fullscreenEnabled && typeof app?.requestFullscreen === 'function';
+    function update() { fullscreenActive = document.fullscreenElement === app; }
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  });
+  function toggleFullscreen() {
+    if (!coding || !app || !fullscreenAvailable) return;
+    const transition = document.fullscreenElement === app ? document.exitFullscreen() : app.requestFullscreen();
+    void transition.catch(() => {});
+  }
+  afterNavigate(() => {
+    if (!coding && app && document.fullscreenElement === app) void document.exitFullscreen().catch(() => {});
+  });
   $effect(() => practice.setAccount(user.id));
   $effect(() => watchLearnerSession(user.id));
 </script>
@@ -55,9 +74,9 @@
 </svelte:head>
 
 <ActivityTracker account={user.id} />
-<div class="app" class:workspace
+<div class="app" class:workspace class:coding bind:this={app}
   class:timed={page.route.id === '/curriculum/papers/sit/[year]'} style:--focus-extra={focusHeight + 'px'} style:--ask-workspace-width={Math.min(askWidth, askMaxWidth) + 'px'}>
-  <AppHeader {user} />
+  <AppHeader {user} {fullscreenAvailable} {fullscreenActive} {toggleFullscreen} />
   <PracticeFocus bind:height={focusHeight} />
   <div class="page-shell" class:docked>
     <main id="main-content" tabindex="-1">
@@ -90,4 +109,15 @@
     padding-inline-end: var(--workspace-inset);
     background: var(--workspace);
   }
+  :global(html:has(.app.coding)) { overflow: clip; overscroll-behavior: none; }
+  .app.coding {
+    display: flex;
+    flex-direction: column;
+    block-size: 100dvh;
+    overflow: clip;
+    background: var(--workspace);
+  }
+  .app.coding:fullscreen { block-size: 100%; }
+  .coding .page-shell { flex: 1 1 0; height: auto; min-block-size: 0; }
+  .coding main { block-size: 100%; min-block-size: 0; overflow: clip; }
 </style>

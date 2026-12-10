@@ -1,3 +1,4 @@
+import { paperReference } from '../papers';
 import type { PracticeQuestion } from '../types';
 
 export const q2StateBank: PracticeQuestion[] = [
@@ -93,6 +94,43 @@ A removal from an empty drawer leaves it empty.`,
 		hints: ["What lies directly under the lifted block after it arrives?"],
 		rubric: ["Respects the bottom-to-top display order", "Preserves block order and handles moving zero crates"],
 		sourceRefs: []
+	},
+	{
+		id: "bank-signal-tree",
+		unitId: "state-simulation",
+		title: "Build the signal tree",
+		skill: "Recover the cables from a leaf code",
+		difficulty: "Core",
+		marks: 6,
+		adaptive: { skillId: "ordered-state", role: "prerequisite", context: "signal-tree", repairFor: ["tree-rotors"] },
+		prompt: `A signal network has stations numbered 1 through \`n\`. Cables join pairs of stations in a tree, so any two stations have exactly one route between them. The network is given as a list of station numbers called its leaf code. Reconstruct the cables.
+
+At first all stations are available and every entry in the code is unread. While the code has unread entries:
+
+1. Choose the smallest available station number that does not appear anywhere in the unread code.
+2. Connect that station to the one named by the first unread entry.
+3. Set the chosen station aside, then mark the first unread entry as read.
+
+When no unread entries remain, connect the two stations still available. Report every cable you added.`,
+		input: "The first line contains the number of stations `n`. If `n > 2`, the second line contains the `n − 2` station numbers in the leaf code, separated by spaces. If `n = 2`, there is no second line.",
+		output: "Print `n − 1` lines, one per cable. Put the smaller station number first on each line. Order the lines by their first number, then by their second number when the first numbers match.",
+		constraints: "- `2 ≤ n ≤ 200`\n- Each number in the code is from 1 to `n`. Numbers may repeat.",
+		examples: [
+			{ input: "6\n3 1 3 5", output: "1 3\n1 4\n2 3\n3 5\n5 6", explanation: "Choose station 2 and connect it to 3. Next choose 4 and connect it to 1. Station 1 is now absent from the unread code, so connect it to 3. Then connect 3 to 5. Finally connect the two available stations, 5 and 6, and sort the cables for output." },
+			{ input: "5\n4 4 4", output: "1 4\n2 4\n3 4\n4 5" },
+		],
+		tests: [
+			{ input: "2", output: "1 2" },
+			{ input: "3\n1", output: "1 2\n1 3" },
+			{ input: "5\n1 2 3", output: "1 2\n1 4\n2 3\n3 5" },
+			{ input: "7\n6 6 2 1 6", output: "1 2\n1 6\n2 5\n3 6\n4 6\n6 7" },
+			{ input: "8\n3 7 7 7 5 5", output: "1 3\n2 7\n3 7\n4 7\n5 6\n5 7\n5 8" },
+			{ input: "12\n12 11 10 9 8 7 6 5 4 3", output: "1 12\n2 11\n3 4\n3 12\n4 5\n5 6\n6 7\n7 8\n8 9\n9 10\n10 11" },
+			{ input: "200\n" + Array(198).fill(200).join(" "), output: Array.from({ length: 199 }, (_, i) => `${i + 1} 200`).join("\n") },
+		],
+		hints: ["After reading one occurrence of a station number, check whether another occurrence still lies ahead.", "You can record the cables as you go and put them in output order at the end."],
+		rubric: ["Chooses the smallest available station absent from the unread code", "Handles repeated labels and joins the final two stations", "Prints each cable once in numeric order"],
+		sourceRefs: [{ ...paperReference(2020, 'Q2(a)'), label: 'Inspired by BIO 2020 Q2(a) · Alpha Complex' }]
 	},
 	{
 		id: "bank-return-desk",

@@ -367,6 +367,7 @@
 <style>
   .workbench { height: 100%; display: grid; grid-template-columns: var(--description-width) var(--workspace-gap, .45rem) minmax(0, 1fr); }
   .surface { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--editor-line); border-radius: .47rem; background: var(--editor-panel); }
+  .workbench :global(.cm-scroller), .problem :global(article) { overscroll-behavior: contain; }
   .problem, .code-pane, .console { display: flex; flex-direction: column; }
   .code-pane { position: relative; }
   .editor { display: grid; grid-template-rows: var(--editor-height) .45rem minmax(0, 1fr); min-width: 0; min-height: 0; }

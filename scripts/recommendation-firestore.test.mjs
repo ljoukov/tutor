@@ -15,8 +15,9 @@ test('each saved submission gets one analysis and only the newest recorded attem
 	const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	t.after(() => vite.close());
 	const load = (name) => vite.ssrLoadModule('/src/lib/server/' + name + '.ts');
-	const [{ writeAttempt, readProgress }, store, { processRecommendationJob }, ask, { getFirestore, learnerDocument }, { dispatchRecommendation }] =
-		await Promise.all(['progress-store', 'recommendation-store', 'recommendation-worker', 'ask-store', 'firestore', 'recommendation-dispatch'].map(load));
+	const [{ writeAttempt, readProgress }, store, { processRecommendationJob }, ask, { getFirestore, learnerDocument },
+		{ dispatchRecommendation }, { paperQuestions }] = await Promise.all(
+		['progress-store', 'recommendation-store', 'recommendation-worker', 'ask-store', 'firestore', 'recommendation-dispatch', 'paper-questions'].map(load));
 	const account = 'qa-' + randomUUID();
 	const other = 'qa-' + randomUUID();
 	const key = store.recommendationJobKey(account);
@@ -38,8 +39,19 @@ test('each saved submission gets one analysis and only the newest recorded attem
 	await turn(account, 'written/qa-part', { writtenId: 'qa-part', action: 'ask', text: 'My explanation?', writtenAnswer: 'Check both endpoints.' });
 	await turn(other, 'general', { page: 'practice', action: 'ask', text: 'PRIVATE_OTHER_ACCOUNT' });
 	const days = learnerDocument(getFirestore(), account).collection('activityDays');
+	const sittings = learnerDocument(getFirestore(), account).collection('paperSittings');
+	const otherSittings = learnerDocument(getFirestore(), other).collection('paperSittings');
+	const now = Date.now();
+	const year = 2025;
+	const questions = paperQuestions(year);
+	const firstWrittenMarks = Object.fromEntries(questions[0].parts.map(({ id }) => [id, 0]));
+	const markedPaper = { year, startedAt: now - 5000, deadline: now - 3000, finishedAt: now - 4000,
+		marks: { q1: 3, q2: 0, ...firstWrittenMarks }, answers: { q1: 'PRIVATE_PAPER_ANSWER' } };
 	const day = (age) => new Date(Date.now() - age * 86_400_000).toISOString().slice(0, 10);
 	await Promise.all([
+		sittings.doc('PRIVATE_PAPER_ID').set(markedPaper),
+		sittings.doc('active-paper').set({ ...markedPaper, year: 2026, startedAt: now - 2000, deadline: now + 3_600_000, finishedAt: null }),
+		otherSittings.doc('other-paper').set({ ...markedPaper, year: 2024 }),
 		days.doc(day(0)).set({ resources: { 'look-and-say': { engagedSeconds: 123, runOutcomes: { 'syntax-error': 2 }, seconds: { idle: 999999 }, submitOutcomes: { passed: 1 } } } }),
 		days.doc(day(2)).set({ resources: { 'look-and-say': { engagedSeconds: 26, runOutcomes: { passed: 4 } } } }),
 		days.doc(day(3)).set({ resources: { 'look-and-say': { engagedSeconds: 10 } } }),
@@ -80,6 +92,13 @@ test('each saved submission gets one analysis and only the newest recorded attem
 	assert.equal(await processRecommendationJob(key, recent.attemptId, async (evidence) => {
 		assert.equal(evidence.attempt.questionId, recent.questionId);
 		assert.equal(evidence.submittedCode.get(recent.attemptId).text, 'print(3)');
+		assert.deepEqual(evidence.paperEvidence, [{ year, endedAt: now - 4000, score: null, maximum: 100,
+			questions: questions.map(({ number, codeMarks, parts }) => ({ number,
+				coding: { score: number === 1 ? 3 : number === 2 ? 0 : null, maximum: codeMarks },
+				written: { score: number === 1 ? 0 : null, maximum: parts.reduce((sum, part) => sum + part.marks, 0) }
+			}))
+		}]);
+		assert.doesNotMatch(JSON.stringify(evidence.paperEvidence), /PRIVATE_PAPER/);
 		assert.deepEqual(evidence.activity, [{ questionId: 'look-and-say', activeSeconds: 159, runs: { 'syntax-error': 2, passed: 4 }, submissions: { passed: 1 } }]);
 		assert.deepEqual(evidence.conversations.map(({ scope }) => scope).sort(), ['exercise/look-and-say', 'general', 'written/qa-part']);
 		assert.match(JSON.stringify(evidence.conversations), /Got 3/);

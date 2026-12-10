@@ -1,6 +1,8 @@
 import { findQuestion } from '#lib/curriculum/index.js';
 import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
+import { skillById } from '#lib/curriculum/skills.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
+import { summarizeSkills } from '#lib/progress/skill-progress.js';
 import { readProgress } from './progress-store.js';
 import { readSessionAnalysis } from './recommendation-store.js';
 
@@ -14,11 +16,22 @@ export async function supervisorAnalysis(account: string) {
   const saved = recommendation?.analysis;
   const assessment = changed && saved && 'profile' in saved
     ? { ...saved, profile: { ...saved.profile, outlook: null, probe: null } } : saved ?? null;
+  const topics = progress && summarizeSkills(progress);
+  const savedPlan = assessment && 'profile' in assessment ? assessment.profile.plan : undefined;
+  const extension = savedPlan?.extend && skillById(savedPlan.extend.topicId);
+  const plan = savedPlan ? {
+    extend: savedPlan.extend && extension ? { ...savedPlan.extend, title: extension.title, track: extension.track } : null,
+    introduce: savedPlan.introduce.flatMap((step) => {
+      const topic = topics?.find(({ id }) => id === step.topicId);
+      return topic && !topic.attempted ? [{ ...step, title: topic.title, track: topic.track }] : [];
+    }),
+    checkpoint: savedPlan.checkpoint
+  } : null;
   const claims = assessment && ('profile' in assessment
     ? [...assessment.profile.strengths, assessment.profile.growthEdge, assessment.profile.outlook]
     : assessment.findings);
-  const sourceIds = new Set(claims ? claims.flatMap((claim) =>
-    claim?.evidence.map(({ problemId }) => problemId ?? 'general-ask') ?? []) : []);
+  const cited = [...(claims || []).flatMap((claim) => claim?.evidence ?? []), ...(plan?.extend?.evidence ?? [])];
+  const sourceIds = new Set(cited.map(({ problemId }) => problemId ?? 'general-ask'));
   const sourceTitles = Object.fromEntries([...sourceIds].flatMap((id) => {
     const title = id === 'general-ask' ? 'General Ask' : (findQuestion(id)?.title ?? findWrittenSubject(id)?.title);
     return title ? [[id, title] as const] : [];
@@ -33,6 +46,8 @@ export async function supervisorAnalysis(account: string) {
       return question ? [{ id, title: question.title }] : [];
     }) ?? [],
     assessment,
+    plan,
+    topics,
     sourceTitles
   };
 }

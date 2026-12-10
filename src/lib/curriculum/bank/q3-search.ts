@@ -2,6 +2,10 @@ import type { PracticeQuestion } from '../types';
 import { q3CountBank } from './q3-count';
 
 const nightBusChain = ['512 511 1 512', ...Array.from({ length: 511 }, (_, i) => `${i + 1} ${i + 2}`)].join('\n');
+const markedStationChain = [
+	'80 300 80 2', '1 3', ...Array<string>(221).fill('80 79'),
+	...Array.from({ length: 79 }, (_, i) => `${80 - i} ${79 - i}`),
+].join('\n');
 const tallClinic = ['80 6', 'E.....', ...Array<string>(78).fill('......'), '.....P'].join('\n');
 
 export const q3SearchBank: PracticeQuestion[] = [
@@ -39,6 +43,49 @@ export const q3SearchBank: PracticeQuestion[] = [
 			{ input: "4 4\n#...\n..S.\n#.#.\n....", output: "4" },
 			{ input: "3 3\n.#.\n#S#\n.#.", output: "0" },
 			{ input: "2 5\nS....\n.....", output: "5" },
+		],
+	},
+	{
+		id: "nearest-marked-station",
+		title: "Nearest marked station",
+		unitId: "grid-graphs",
+		skill: "Compare reachable destinations by the number of rides",
+		difficulty: "Core",
+		marks: 4,
+		prompt: "A shuttle network connects numbered stations. Each listed ride has a start and end station. You can take it only in the listed direction and can change shuttles at any station. Some stations are marked as destinations.\n\nChoose a marked station that takes the fewest rides to reach from your starting station. If several marked stations need the same minimum number of rides, choose the one with the lowest station number. If the starting station is marked, you can reach it without taking a ride.",
+		input: "- The first line contains four space-separated integers `N M S K`, the number of stations, the number of listed rides, the starting station and the number of marked stations.\n- The second line contains the `K` distinct marked station numbers, separated by spaces.\n- Each of the next `M` lines contains two space-separated station numbers `A B`, describing a ride from `A` to `B`. A ride may be listed more than once, and `A` and `B` may be the same station.",
+		output: "Print the minimum number of rides and the chosen station number, in that order on one line separated by a space. Print `-1` alone if no marked station is reachable.",
+		constraints: "- `1 ≤ N ≤ 80`\n- `0 ≤ M ≤ 300`\n- `1 ≤ K ≤ N`\n- All station numbers are between `1` and `N` inclusive.",
+		hints: [
+			"Which stations can you reach in one ride? Which new stations can you then reach in two?",
+			"If you find one marked station, could another station reached in the same number of rides have a lower number?",
+		],
+		rubric: [
+			"Follow rides only in their listed direction.",
+			"Compare marked stations by minimum ride count, then by station number.",
+			"Handle a marked start and cases with no reachable marked station.",
+		],
+		sourceRefs: [],
+		examples: [
+			{
+				input: "6 7 1 3\n6 5 4\n1 3\n1 2\n2 4\n3 5\n3 1\n4 2\n5 2",
+				output: "2 4",
+				explanation: "Stations 4 and 5 each take two rides from station 1. Station 6 is unreachable. Station 4 wins the tie because its number is lower.",
+			},
+			{
+				input: "4 2 1 1\n4\n2 1\n3 4",
+				output: "-1",
+				explanation: "The ride from station 2 to station 1 cannot be taken in reverse. There is no ride leaving station 1.",
+			},
+		],
+		tests: [
+			{ input: "1 0 1 1\n1", output: "0 1" },
+			{ input: "4 3 3 2\n1 3\n3 2\n2 1\n1 4", output: "0 3" },
+			{ input: "5 5 1 2\n2 5\n1 3\n3 2\n1 5\n5 4\n4 1", output: "1 5" },
+			{ input: "4 3 4 2\n1 2\n1 3\n2 3\n3 4", output: "-1" },
+			{ input: "7 9 1 3\n7 4 6\n1 3\n1 3\n1 2\n3 7\n3 1\n2 4\n4 4\n2 5\n5 6", output: "2 4" },
+			{ input: "3 0 2 2\n3 1", output: "-1" },
+			{ input: markedStationChain, output: "77 3" },
 		],
 	},
 	{

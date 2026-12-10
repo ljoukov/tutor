@@ -45,7 +45,7 @@ const definitions: readonly SkillDefinition[] = [
 		check: [['counter-wheels', 'counter-carry'], ['shortened-labels', 'word-abbreviations']],
 		prerequisites: [['read-the-label', 'digit-positions']],
 		applications: [['sequence-digit', 'numeric-positions'], ['letter-recurrence', 'alphabet-codes']],
-		transfer: [['base-multiplier-catalogue', 'base-digit-multisets'], ['next-mirror', 'mirror-numbers']]
+		transfer: [['base-multiplier-catalogue', 'base-digit-multisets'], ['next-mirror', 'mirror-numbers'], ['roman-run-counts', 'roman-rewrites']]
 	},
 	{
 		id: 'simultaneous-updates', title: 'Overlapping rules', track: 1,
@@ -59,7 +59,7 @@ const definitions: readonly SkillDefinition[] = [
 		check: [['counter-queue', 'service-line']],
 		prerequisites: [['numbered-dial', 'dial-positions']],
 		applications: [['cut-and-deal', 'rotating-deck'], ['rail-switch-log', 'rail-switches']],
-		transfer: [['ring-draft', 'circular-draft'], ['badge-stacks', 'stack-merges']]
+		transfer: [['ring-draft', 'circular-draft'], ['badge-stacks', 'stack-merges'], ['tree-rotors', 'coded-tree-walk']]
 	},
 	{
 		id: 'rules-and-ties', title: 'Turns and tie-breaks', track: 2,
@@ -73,7 +73,7 @@ const definitions: readonly SkillDefinition[] = [
 		check: [['open-neighbours', 'grid-edges']],
 		prerequisites: [['courier-returns', 'coordinate-updates']],
 		applications: [['safe-regions', 'occupied-regions'], ['drop-a-column', 'column-gravity']],
-		transfer: [['triangular-tile-boundary', 'triangular-boundaries'], ['shape-cavities', 'enclosed-regions']]
+		transfer: [['triangular-tile-boundary', 'triangular-boundaries'], ['shape-cavities', 'enclosed-regions'], ['hex-edge-rounds', 'shared-hexagon-edges']]
 	},
 	{
 		id: 'nested-input', title: 'Parsing nested input', track: 2,
@@ -91,10 +91,13 @@ const definitions: readonly SkillDefinition[] = [
 	},
 	{
 		id: 'shortest-routes', title: 'Shortest paths', track: 3,
-		check: [['fewest-corridors', 'corridor-graph'], ['tray-slide-distance', 'sliding-tiles']],
+		check: [['nearest-marked-station', 'closest-marked-station'], ['fewest-corridors', 'corridor-graph'], ['tray-slide-distance', 'sliding-tiles']],
 		prerequisites: [['next-room-layer', 'corridor-graph'], ['tray-neighbours', 'sliding-tiles']],
 		applications: [['cf-520b-two-buttons', 'numeric-transformations'], ['tray-transfers', 'stack-transfers']],
-		transfer: [['bag-of-letters-route', 'letter-multisets'], ['sealed-jugs', 'jug-volumes'], ['shelf-cycle-distance', 'shelf-reordering']]
+		transfer: [
+			['bag-of-letters-route', 'letter-multisets'], ['bracket-swaps', 'conditional-adjacent-swaps'], ['jump-corridor', 'power-of-two-routes'],
+			['sealed-jugs', 'jug-volumes'], ['shelf-cycle-distance', 'shelf-reordering']
+		]
 	},
 	{
 		id: 'enumerate', title: 'Enumeration and symmetry', track: 3,
@@ -119,7 +122,7 @@ const definitions: readonly SkillDefinition[] = [
 	},
 	{
 		id: 'bounded-counts', title: 'Counting under a bound', track: 3,
-		check: [['lc-902-digit-set', 'allowed-digits']],
+		check: [['bank-count-badge-drops', 'alphabetical-badge-drops'], ['lc-902-digit-set', 'allowed-digits']],
 		prerequisites: [['three-key-counter', 'keypad-codes']],
 		applications: [['neighbouring-digits', 'neighbour-restrictions'], ['seven-window', 'digit-occurrences']],
 		transfer: [['no-rising-triple', 'monotone-subsequences'], ['single-drop-rank', 'single-transition-numbers'], ['one-rise-numbers', 'single-transition-numbers']]

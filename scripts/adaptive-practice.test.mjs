@@ -81,6 +81,15 @@ test('a failed queue check offers one closely related repair and then a fresh ch
 	assert.ok(other.every(({ kind, skillId }) => kind !== 'repair' && skillId !== 'ordered-state'));
 });
 
+test('a failed tree traversal offers a reconstruction-only prerequisite', () => {
+	const failed = attempt('tree-rotors', { mode: 'transfer', passed: false });
+	const options = practiceOptions(records(failed), failed, now);
+	assert.equal(options[0].question.id, 'bank-signal-tree');
+	assert.equal(options[0].kind, 'repair');
+	assert.equal(options[0].skillId, 'ordered-state');
+	assert.equal(options.filter(({ kind }) => kind === 'repair').length, 1);
+});
+
 test('successful attempts record confidence only after independent checks and a later transfer', () => {
 	const check = attempt('fewest-corridors', { mode: 'check' });
 	const transfer = (recordedAt, assistance = 'none') =>
@@ -258,7 +267,7 @@ test('Hard applications require intermediate performance in their own topic afte
 });
 
 test('solving an archive problem counts as exposure and leaves other initial topics open', () => {
-	const advanced = attempt('jump-corridor');
+	const advanced = attempt('belt-sort');
 	const progress = records(advanced);
 	assert.equal(adaptiveExercise(advanced.questionId), undefined);
 	assert.equal(skill(progress, 'shortest-routes').status, 'ready');
@@ -268,6 +277,31 @@ test('solving an archive problem counts as exposure and leaves other initial top
 	assert.ok(options.every(({ skillId, question }) => skillById(skillId).track === 1 && codingDifficulty(question.id) === 'Easy'));
 	const introduced = practiceOptions(records(...earlierIntroductions('shortest-routes'), advanced), advanced, now);
 	assert.ok(introduced.every(({ skillId }) => skillById(skillId).track === 3));
+});
+
+test('past-paper transfers join the route at the right skill and wait for readiness', () => {
+	assert.equal(skillById('shortest-routes').check[0], 'nearest-marked-station');
+	assert.equal(skillById('bounded-counts').check[0], 'bank-count-badge-drops');
+	for (const [id, skillId] of [['roman-run-counts', 'digits-and-symbols'], ['hex-edge-rounds', 'grid-rules'],
+		['bracket-swaps', 'shortest-routes'], ['jump-corridor', 'shortest-routes']]) {
+		const placement = adaptiveExercise(id);
+		assert.equal(placement.skillId, skillId, id);
+		assert.equal(placement.role, 'transfer', id);
+	}
+
+	const graphTransfers = new Set(['bracket-swaps', 'jump-corridor']);
+	const check = attempt('nearest-marked-station', { mode: 'check' });
+	const later = attempt('square-flooring', { recordedAt: secondDay });
+	const otherTopics = earlierIntroductions('shortest-routes', 'integer-rules');
+	const assisted = attempt('nearest-marked-station', { mode: 'check', assistance: 'used' });
+	for (const progress of [records(check, later), records(assisted, later, ...otherTopics)]) {
+		assert.ok(practiceOptions(progress, later, now).every(({ question }) => !graphTransfers.has(question.id)));
+	}
+
+	const ready = records(check, later, ...otherTopics);
+	const offered = practiceOptions(ready, later, now).filter(({ question }) => graphTransfers.has(question.id));
+	assert.deepEqual(new Set(offered.map(({ question }) => question.id)), graphTransfers);
+	assert.ok(offered.every(({ kind, href }) => kind === 'transfer' && href.endsWith('?mode=transfer')));
 });
 
 test('a mature scanning streak cannot crowd out unseen Q3 foundations or revive an old in-topic pick', () => {
@@ -302,14 +336,16 @@ test('an earlier failed Easy solo check stays as an alternative after an unrelat
 	const last = attempt('longest-run', { recordedAt: secondDay });
 	const initial = [failed, attempt('next-ticket'), last];
 	const options = practiceOptions(records(...initial), last, now);
-	assert.equal(options[0].question.id, 'next-room-layer');
+	assert.equal(options[0].question.id, 'nearest-marked-station');
+	assert.equal(options[0].kind, 'check');
+	assert.equal(codingDifficulty(options[0].question.id), 'Easy');
 	assert.equal(options[1].earlierCheck, failed.questionId);
 	assert.equal(options[1].question.id, 'bank-receipt-strip');
 	assert.equal(options[1].kind, 'repair');
 
 	const smaller = attempt('bank-receipt-strip', { recordedAt: '2026-12-04T08:00:00.000Z' });
 	const recheck = practiceOptions(records(...initial, smaller), last, now);
-	assert.equal(recheck[0].question.id, 'next-room-layer');
+	assert.equal(recheck[0].question.id, 'nearest-marked-station');
 	assert.equal(recheck[1].earlierCheck, failed.questionId);
 	assert.equal(recheck[1].question.id, 'bank-museum-drawer');
 

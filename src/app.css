@@ -67,7 +67,6 @@
 *, *::before, *::after { box-sizing: border-box; }
 [data-protected-statement] { -webkit-user-select: none; user-select: none; }
 body { margin: 0; min-width: 320px; }
-main:has(.practice-frame) { background: var(--workspace); min-height: calc(100dvh - 69px); }
 button, input, select, textarea { font: inherit; }
 button, select { cursor: pointer; }
 a { color: inherit; }

@@ -201,12 +201,36 @@ test('supervisor HTML and page data require the separate verified Google session
     ifReady:'Add a case where the input is shorter than the number of moves.',
     ifBlocked:'Write down the state before and after the first round.'
   };
+  const plan = {
+    extend:{
+      topicId:'grid-rules',
+      why:'Use the state updates from the card simulation to reason about positions on a grid.',
+      milestone:'Predict the next grid after two updates and verify it on a fresh example.',
+      evidence:[{ problemId:'cut-and-deal', event:'run-without-ask', at:recordedAt, label:'Practice run' }]
+    },
+    introduce:[
+      {
+        topicId:'scan-input',
+        why:'Start with a new way to read a mixed sequence of commands.',
+        milestone:'Write a short command reader from the statement alone.'
+      },
+      {
+        topicId:'shortest-routes',
+        why:'Introduce a search topic in Q3 while continuing Q2 practice.',
+        milestone:'Trace two routes and correctly explain what makes one shortest.'
+      }
+    ],
+    checkpoint:{
+      action:'Complete an unfamiliar programming part and written part under a time limit.',
+      standard:'Record the marks for each part and one decision about where to spend time.'
+    }
+  };
   const recommendation = {
     questionId:probe.questionId, reason:'Select a fresh state-tracing exercise.', basedOnAttemptId:'example',
     updatedAt:recordedAt, source:'model', picks:[probe.questionId], focus:'State updates', rationale:'Use another context.',
     analysis:{
       summary, coaching:'probe', covered:{ from:recordedAt, to:recordedAt, coding:1, written:0, ask:1 },
-      profile:{ strengths:[strength], growthEdge, outlook, probe }
+      profile:{ strengths:[strength], growthEdge, outlook, probe, plan }
     }
   };
   const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
@@ -324,10 +348,39 @@ test('supervisor HTML and page data require the separate verified Google session
         collection.get = activityGet;
       }
 
-      await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
       const review = page.getByRole('region', { name:'Learning review' });
       const judgment = review.getByText(summary, { exact:true });
-      await judgment.waitFor();
+      const roundOne = review.getByRole('region', { name:'Round One plan', exact:true });
+      const topicCoverage = review.locator('details').filter({
+        has:page.locator('summary').filter({ hasText:'Coding topic coverage' })
+      });
+      const questions = learner.collection('questions');
+      const progressGate = Promise.withResolvers();
+      const readQuestions = collection.get;
+      collection.get = async function (...args) {
+        if (this.path === questions.path) await progressGate.promise;
+        return readQuestions.apply(this, args);
+      };
+      try {
+        await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04', { waitUntil:'commit' });
+        await review.getByText('Loading learning review', { exact:true }).waitFor();
+        const controls = [
+          page.getByRole('link', { name:'BIO supervisor home' }),
+          page.getByRole('heading', { name:'Sample student', exact:true }),
+          page.getByLabel('Report date', { exact:true })
+        ];
+        await page.getByRole('region', { name:'Timeline', exact:true }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const before = await Promise.all(controls.map((locator) => locator.boundingBox()));
+        await page.evaluate(() => { window.replayShifts = []; });
+        progressGate.resolve();
+        await judgment.waitFor();
+        assert.deepEqual(await Promise.all(controls.map((locator) => locator.boundingBox())), before);
+        assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
+      } finally {
+        progressGate.resolve();
+        collection.get = readQuestions;
+      }
       for (const heading of ['Demonstrated strengths', 'Priority gap', 'Near-term trajectory', 'Next diagnostic']) {
         assert.ok(await review.getByRole('heading', { name:heading, exact:true }).isVisible());
       }
@@ -337,14 +390,42 @@ test('supervisor HTML and page data require the separate verified Google session
       }
       const acceptance = review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first();
       assert.equal(await acceptance.getAttribute('href'), url + '&date=2026-12-04');
+      for (const heading of ['Build on current skills', 'Open new topics', 'Contest checkpoint']) {
+        assert.ok(await roundOne.getByRole('heading', { name:heading, exact:true }).isVisible());
+      }
+      const milestone = (step) => roundOne.getByText('Milestone ' + step.milestone, { exact:true });
+      const readyWhen = roundOne.getByText('Ready when ' + plan.checkpoint.standard, { exact:true });
+      for (const passage of [plan.extend.why, plan.checkpoint.action, ...plan.introduce.map(({ why }) => why)]) {
+        assert.ok(await roundOne.getByText(passage, { exact:true }).isVisible());
+      }
+      for (const step of [plan.extend, ...plan.introduce]) assert.ok(await milestone(step).isVisible());
+      assert.ok(await readyWhen.isVisible());
+      assert.match(await roundOne.innerText(), /Q2\s*Grid updates and regions/);
+      assert.match(await roundOne.innerText(), /Q3\s*Shortest paths/);
+      const planEvidence = roundOne.getByRole('link', { name:/Cut and deal.*Practice run/i });
+      assert.equal(await planEvidence.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?event=run-without-ask&date=2026-12-04');
+      const coverageToggle = topicCoverage.locator('summary');
+      await coverageToggle.click();
+      await topicCoverage.getByText('Read and scan input', { exact:true }).waitFor();
+      for (const [track, topic] of [['Q1', 'Exact arithmetic'], ['Q2', 'Grid updates and regions'], ['Q3', 'Shortest paths']]) {
+        const trackCoverage = topicCoverage.getByRole('region', { name:track + ' topic coverage' });
+        assert.ok(await trackCoverage.getByText('No coding submission recorded', { exact:true }).isVisible());
+        assert.ok(await trackCoverage.getByRole('list', { name:'Topics with no coding submission' })
+          .getByText(topic, { exact:true }).isVisible());
+      }
       const nominatedProblem = review.getByRole('link', { name:'Cut and deal', exact:true });
       assert.equal(await nominatedProblem.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?date=2026-12-04');
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
-        for (const locator of [judgment, acceptance, review.getByText(probe.successCheck, { exact:true })]) {
+        for (const locator of [judgment, acceptance, review.getByText(probe.successCheck, { exact:true }),
+          roundOne.getByText(plan.extend.why, { exact:true }), readyWhen,
+          milestone(plan.introduce[1]), planEvidence, coverageToggle,
+          topicCoverage.getByText('Shortest paths', { exact:true })]) {
           assert.ok(await textContrast(locator) >= 4.5, `review text contrast at ${width}px in ${colorScheme} mode`);
         }
       }
+      assert.ok(await topicCoverage.evaluate((element) => element.scrollWidth <= element.clientWidth));
+      await coverageToggle.click();
       assert.ok(await review.evaluate((element) => element.scrollWidth <= element.clientWidth));
       const timeline = page.getByRole('region', { name:'Timeline', exact:true });
       const submission = timeline.getByRole('listitem').filter({ hasText:'Accepted submission' });
@@ -461,6 +542,27 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.equal(await review.getByText(probe.successCheck, { exact:true }).count(), 0);
         assert.equal(await review.getByRole('link', { name:'Cut and deal', exact:true }).count(), 0);
         assert.equal(await review.getByText('Updated review pending', { exact:true }).isVisible(), true);
+        assert.ok(await milestone(plan.extend).isVisible());
+        assert.ok(await roundOne.getByText(plan.introduce[1].why, { exact:true }).isVisible());
+        assert.ok(await roundOne.getByText(plan.checkpoint.action, { exact:true }).isVisible());
+        assert.equal(await roundOne.getByText(plan.introduce[0].why, { exact:true }).count(), 0);
+        await coverageToggle.click();
+        assert.equal(await topicCoverage.getByText('Read and scan input', { exact:true }).count(), 0);
+
+        collection.get = async function (...args) {
+          if (this.path === questions.path) throw new Error('Progress temporarily unavailable in browser fixture');
+          return readQuestions.apply(this, args);
+        };
+        try {
+          await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
+          await coverageToggle.click();
+          assert.ok(await topicCoverage.getByText('Topic coverage is temporarily unavailable.', { exact:true }).isVisible());
+          assert.equal(await topicCoverage.getByText('No coding submission recorded', { exact:true }).count(), 0);
+          assert.equal(await roundOne.getByRole('heading', { name:'Open new topics', exact:true }).count(), 0);
+          assert.ok(await milestone(plan.extend).isVisible());
+        } finally {
+          collection.get = readQuestions;
+        }
 
         const legacySummary = 'A previous review tied the student’s progress to a single accepted submission.';
         await recommendationRef.set({ pending:true, recommendation:{ ...recommendation, analysis:{

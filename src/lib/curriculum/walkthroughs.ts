@@ -141,12 +141,12 @@ export const walkthroughs: Record<string, Walkthrough> = {
     ]
   },
   'mixed-one': {
-    title: 'Break a rule into states and moves',
-    rule: 'A token starts at zero. It can add two or three without passing five. Find the fewest moves to five.',
+    title: 'Justify a shortest answer on paper',
+    rule: 'A token starts at zero. A move adds two or three without passing five. Give the fewest moves to five and explain why fewer cannot work.',
     frames: [
-      ['Represent', 'position = 0', 'The position fixes the legal moves. No earlier position affects them.'],
-      ['Trace one move', '0 → {2, 3}', 'These are all positions reachable in one move. Five is absent.'],
-      ['Trace two moves', '2 → 5 · 3 → 5', 'Five first appears at distance two. Two different routes have the same minimum length.']
+      ['Check one move', '0 → {2, 3}', 'The only possible first positions are two and three, so one move cannot reach five.'],
+      ['Give a route', '0 → 2 → 5', 'Adding two and then three reaches five in two moves.'],
+      ['Write the conclusion', 'Minimum: 2', 'The route proves two moves suffice. Checking the first move proves two are needed.']
     ]
   },
   'mixed-two': {
@@ -155,7 +155,7 @@ export const walkthroughs: Record<string, Walkthrough> = {
     frames: [
       ['Before the key', 'S → H · locked', 'At H the door to D is locked. The side room is the only way forward.'],
       ['After the key', 'H → K → H · unlocked', 'This is the second visit to H. A visited set containing only room names would discard it.'],
-      ['At the door', 'H → D · 4 moves total', 'Room and lock status together identify a state. Four rooms and two lock states give at most eight states.']
+      ['Check the limit', '4 rooms × 2 lock states = 8 states', 'The route takes four moves. For a larger board, estimate the total states from both the room count and the possible lock configurations before testing the largest inputs.']
     ]
   },
   'written-reasoning': {

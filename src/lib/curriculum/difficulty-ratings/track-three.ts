@@ -10,6 +10,7 @@ export const trackThreeRatings = {
 		'ribbon-block': "A fixed prefix leaves only two choices for the next bead, with a single required total of B beads.",
 		'cf-633a-ebony-and-ivory': "Two fixed amounts and a target of at most 10,000 keep the number of possible totals small.",
 		'workshop-exits': "Only one slide is needed. The current row, column and nearest walls determine which stops are allowed.",
+		'nearest-marked-station': "At most 80 stations share one rule for every ride and one tie-break between equally close destinations.",
 		'shelf-pairs': "At most 40 items keep pair checking small. Each pair has two numerical conditions and counts once.",
 		'repair-roster': "At most 30 people and teams of exactly three keep the number of combinations small.",
 		'workshop-rail': "There are only two section lengths, with no restrictions between neighbouring sections.",
@@ -17,6 +18,7 @@ export const trackThreeRatings = {
 		'bank-rank-cupboard-position': "The same alternating rule determines every row, and the task asks about just one cupboard.",
 		'bank-rank-three-drawers': "Every choice has exactly three numbers from a set of at most 80, with one fixed ordering rule.",
 		'bank-count-first-mark': "The tag has just three positions. Leading zeros follow the same rules as any other digit.",
+		'bank-count-badge-drops': "Badges have at most six letters, and a drop depends only on two neighbours.",
 		'bank-courtyard-bells': "The log has at most 200 entries, drawn from two fixed schedules with one rule for simultaneous rings.",
 	},
 	Medium: {

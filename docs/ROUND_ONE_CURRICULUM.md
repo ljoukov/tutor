@@ -1,0 +1,23 @@
+# Round One curriculum audit
+
+The Round One paper asks for three programs and written answers in a single three-hour sitting. In 2026 the programs accounted for 71 of 100 marks. Some written parts can be attempted separately, and the mark scheme credits particular cases, including cases that distinguish a working small-input program from one that meets the full limits. [2027 rules](https://www.olympiad.org.uk/2027/rules.html) · [2026 paper](https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf) · [2026 marks](https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf)
+
+The December 2026 review used the public catalogue at v1.3.0, with 243 coding exercises, 170 written exercises, 15 guided topics and parts from 20 past papers. The mapped written parts account for 535 of 2,000 marks. Gemini 4 Neon examined the complete catalogue inventory and representative statement excerpts, then proposed stronger links from drills to past-paper demands. Codex verified the prioritised links against the full local statements and the official papers. The audit used public curriculum material.
+
+## Changes to practice
+
+| Need | Change | What to look for |
+| --- | --- | --- |
+| First independent evidence for Q3 shortest routes | **Nearest marked station** provides a small, directed route problem with distance, ties and unreachable destinations. It leads into implicit-state work in **Bracket swaps** and shortest-route counting in **Power-of-two corridors**. | Decide what is reachable and defend which equally near answer wins, then identify states and legal moves in a different setting. |
+| First independent evidence for Q3 bounded counts | **Badge letter drops** puts the descent rule into a small, inclusive range. Later practice can raise the range until listing candidates is impractical. | Compare results for a single badge, repeated letters and an inclusive endpoint, then demonstrate a way to count a larger range. |
+| A bridge from expansion to random access in Q2 | **Message strip positions** and **The next printed block** combine repeated blocks and position lookups before nested indexing. | Explain which block covers a boundary, produce the requested character and account for positions outside the sequence. |
+| Practise tree reconstruction before simulation in Q2 | **Build the signal tree** isolates leaf-code decoding. **Tree rotors** then asks students to simulate a walk on a decoded tree. The 2020 mark scheme credits the reconstruction separately. [2020 mark scheme](https://www.olympiad.org.uk/papers/2020/bio/bio20-marks.pdf#page=2) | Reconstruct the exact edge list for a minimal tree and a code with repeats, then keep the rotor state consistent on an unfamiliar tree. |
+| Guided routes match the skill advertised | The Roman and hex-grid drills now open the corresponding adaptations. The first mixed set starts with **Sequence digit** as its Q1 task. Both sets include independent written reasoning and ask students to distinguish small cases from full limits. | Use a shared clock, separate coding and written evidence, and keep a full unseen official paper for a no-help check. |
+
+## Next bank priorities
+
+1. **Shared hex edges.** Add a short check that asks students to identify both names for a shared physical edge and distinguish it from a border edge. Use the board’s six coordinate offsets. Continue to **Hex edge rounds** once that representation works on a fresh board. [2022 BIO Round One](https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf)
+2. **Forced choices.** Use the existing **Circular dial repair** and two-state board flips before moving to **Tri-state panel**. Add a narrow three-state strip only if students still struggle to carry a forced choice between rows. Include a case with a contradictory final row. [2013 BIO Round One](https://www.olympiad.org.uk/papers/2013/bio/bio13-exam.pdf)
+3. **Written work alongside coding.** Use the written parts of **Parsing Lists** and the existing exact-time event questions. Where a task still lacks a suitable written counterpart, add an independent trace, construction or counterexample that tests reasoning beyond the final output. [2024 BIO Round One](https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf) · [2025 BIO Round One](https://www.olympiad.org.uk/papers/2025/bio/bio25-exam.pdf)
+
+For a coached learner, build one related topic from cited work and choose a first milestone in an area without a coding submission. Confirm progress on an unfamiliar task after a delay. Mark a timed paper with its published scheme and review Q1, Q2 and Q3 coding and written marks separately. A missing mark leaves that part unmeasured.

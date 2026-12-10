@@ -79,6 +79,7 @@ export const writtenRatings = {
 	},
 	Medium: {
 		'reason-decode-across-boundary': 'Nested repeats affect the positions, and the requested range must be located without a full expansion.',
+		'reason-flat-block-boundary': 'A very long block precedes the boundary, and the zero-repeat block adds no positions.',
 		'reason-target-zeroes': 'The counts distinguish sign choices even when different choices give the same total.',
 		'reason-general-crossing': 'Equal heights give several targets, and the claimed minimum needs a justification.',
 		'reason-two-winning-lines': 'The second part asks what a single move can complete in any legal game.',

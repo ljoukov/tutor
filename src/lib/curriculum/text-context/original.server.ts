@@ -10,6 +10,11 @@ export const originalFollowups = [
     answer: 'The answer is cdabc. One outer block is abcbcbcd, eight letters long. Block eight occupies positions 57–64, so positions 63 and 64 are its final c and d. The next block starts with abc.'
   },
   {
+    id: 'reason-flat-block-boundary', questionIds: ['bank-lazy-flat-blocks'], title: 'The next printed block',
+    prompt: 'A printer writes 750,000,003 copies of `PQR`, then zero copies of `M`, then two copies of `SX`. The words are joined without spaces. Number the letters from 1.\n\nGive the five letters from position 2,250,000,008 through 2,250,000,012, inclusive. Does position 2,250,000,014 exist? Show how you found these answers without writing out the whole message.',
+    answer: 'The five letters are QRSXS. The first block is 3 × 750,000,003 = 2,250,000,009 letters long. Its final two letters are Q and R. The zero copies of M contribute no letters. The next block is SXSX, so the first three of its letters complete the requested range. The message ends at position 2,250,000,013, so position 2,250,000,014 does not exist.'
+  },
+  {
     id: 'reason-target-zeroes', questionIds: ['lc-494-target-sum'], title: 'The two zeroes',
     prompt: 'Choose a plus or minus sign separately for each entry in `0, 0, 1, 2, 3` and add the signed values. Two sign patterns count separately if they differ at any position, even when the entry at that position is zero.\n\nHow many sign patterns give a sum of zero? How many work if you add another zero at the end of the list? Explain both counts.',
     answer: 'Eight choices work. Among the nonzero entries, +1 +2 −3 and −1 −2 +3 are the only possibilities. Each of the two zeroes independently allows either sign, multiplying two possibilities by four. A third zero doubles eight to sixteen.'

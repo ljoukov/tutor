@@ -67,7 +67,7 @@ const applications: Omit<Lesson, 'steps'>[] = [
 		id: 'grid-rules', stage: 'simulation', title: 'Grid updates, regions and boundaries',
 		focus: 'Separate geometry, adjacency and effects such as scoring or gravity.',
 		checkpoints: ['Choose a coordinate convention and test a corner before testing an interior piece.', 'Distinguish a shared edge from an edge bordering empty space.'],
-		exercises: ['safe-regions', 'relief-cascade', 'triangular-tile-boundary'], written: /grid|region|gravity|tiles?|shared edge|boundar|perimeter/i
+		exercises: ['safe-regions', 'relief-cascade', 'triangular-tile-boundary'], written: /grid|region|gravity|tiles?|shared edge|boundar|perimeter/i, track: 2
 	},
 	{
 		id: 'nested-input', stage: 'simulation', title: 'Parsing and nested structures',
@@ -79,7 +79,7 @@ const applications: Omit<Lesson, 'steps'>[] = [
 		id: 'repeat-state', stage: 'simulation', title: 'Cycles and event-driven simulation',
 		focus: 'Identify the whole repeating state and jump between the events that can change it.',
 		checkpoints: ['Keep the phase or next scheduled update in the state.', 'Compare two prefixes that look the same on screen but have different next events.'],
-		exercises: ['repeating-pairs', 'dial-reunion', 'pipe-circuits'], written: /cycle|period|event|clock|termination/i
+		exercises: ['repeating-pairs', 'dial-reunion', 'pipe-circuits'], written: /cycle|period|event|clock|termination/i, track: 2
 	},
 	{
 		id: 'shortest-routes', stage: 'search', title: 'States, neighbours and shortest routes',
@@ -119,14 +119,14 @@ const applications: Omit<Lesson, 'steps'>[] = [
 	},
 	{
 		id: 'mixed-one', stage: 'exam', title: 'Mixed practice · Read, model, search',
-		focus: 'Try one problem of each Round One type. Give yourself 30 minutes for implementation and 45 minutes each for a simulation and a search problem.',
-		checkpoints: ['Get a correct answer for the smallest inputs before adding optimizations.', 'Review the failing cases and write down why any change fixed them.'],
-		exercises: ['pattern-in-trail', 'ring-draft', 'shelf-cycle-distance'], written: /invariant|termination|construct|reachab|legal move/i
+		focus: 'Try a Q1 implementation, a Q2 simulation and a Q3 search under one shared time limit. Leave time to attempt a text problem independently, even if a program is unfinished.',
+		checkpoints: ['Get a small case working and record which cases pass at the full limits.', 'Write an answer with enough reasoning for someone else to check it.'],
+		exercises: ['sequence-digit', 'ring-draft', 'shelf-cycle-distance'], written: /invariant|termination|construct|reachab|legal move/i
 	},
 	{
 		id: 'mixed-two', stage: 'exam', title: 'Mixed practice · Test the limits',
-		focus: 'Apply the same time split with harder boundaries, state transitions and counting.',
-		checkpoints: ['Estimate the largest number of states before running the program.', 'Find one case where the obvious shortcut fails and explain what information it loses.'],
+		focus: 'Test harder boundaries, state transitions and counting. When you want to check your pacing, use Paper practice to sit an unseen three-hour paper without Ask. Record both coding and written marks using that paper’s scheme.',
+		checkpoints: ['Keep a working version for small cases and test the full limits before calling it complete.', 'Attempt written parts on their own and check which marks your reasoning earns.'],
 		exercises: ['base-multiplier-catalogue', 'safe-transfer', 'parking-preference-rank'], written: /complexity|large|maximum|upper bound|worst case|counterexample/i
 	},
 	{

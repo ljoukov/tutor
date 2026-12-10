@@ -6,10 +6,11 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
   t.after(() => vite.close());
   const load = (file) => vite.ssrLoadModule('/src/lib/' + file + '.ts');
-  const [{ courseLessons }, { questions, findQuestion }, { practiceSequence }, { siteContext, sitePracticeProgress },
-    { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, ...modules] = await Promise.all([
+  const [{ courseLessons }, { questions, findQuestion, questionTrack }, { practiceSequence }, { siteContext, sitePracticeProgress },
+    { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, { bankTopicId }, { skillById }, ...modules] = await Promise.all([
     load('curriculum/topics'), load('curriculum/index'), load('curriculum/sequence'), load('server/ask-site'),
-    load('server/paper-questions'), load('curriculum/written'), load('curriculum/platform-steps'), ...['foundation','simulation','search','counting'].map((name) => load('curriculum/' + name + '-steps'))
+    load('server/paper-questions'), load('curriculum/written'), load('curriculum/platform-steps'), load('curriculum/bank-topics'),
+    load('curriculum/skills'), ...['foundation','simulation','search','counting'].map((name) => load('curriculum/' + name + '-steps'))
   ]);
   const ids = questions.map(({ id }) => id);
   assert.equal(new Set(ids).size, ids.length, 'exercise IDs must be unique');
@@ -54,8 +55,19 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   for (const lesson of courseLessons.filter(({ stage }) => stage !== 'exam')) {
     assert.ok(lesson.steps.some((id) => platformIds.has(id)), 'runnable platform practice in ' + lesson.id);
   }
+  for (const lesson of courseLessons.filter(({ stage, exercises }) => stage === 'exam' && exercises.length)) {
+    const tracks = lesson.exercises.map((id) => skillById(bankTopicId(id) ?? '')?.track ?? questionTrack(findQuestion(id)));
+    assert.deepEqual(tracks, [1, 2, 3], lesson.id + ' practises the skills of all three question types');
+  }
   const recommended = practiceSequence[0];
   assert.equal(recommended.question.id,courseLessons[0].exercises[0]);
+  const { studyDays } = await load('curriculum/plan');
+  const roman = studyDays[7].assignments[0];
+  assert.equal(roman.questionId, 'roman-run-counts');
+  assert.match(roman.description, /linked adaptation.*On the paper/u);
+  const drones = studyDays[16].assignments[1];
+  assert.equal(drones.questionId, 'hex-edge-rounds');
+  assert.match(drones.description, /Hex edge rounds.*On the paper.*f = 0/u);
   const { textProblemsForQuestion, textProblemContext } = await load('curriculum/text-problems');
   const { load: textPage } = await vite.ssrLoadModule('/src/routes/text/[id]/+page.server.ts');
   const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });

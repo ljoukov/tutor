@@ -1,7 +1,16 @@
+import { paperReference } from '../papers';
 import type { PracticeQuestion } from '../types';
 
 const largeBeaconCount = 15_000;
 const largeBeaconEvents = Array.from({ length: largeBeaconCount }, (_, index) => `1 ${index + 1}`).join('\n');
+
+const stripGroups = 3_000;
+const stripGroupLength = 2_000_000_005;
+const stripQueries = Array.from({ length: stripGroups }, (_, index) => {
+	const end = (stripGroups - index) * stripGroupLength;
+	return [end - 5, end - 4, end - 1, end].join('\n');
+}).join('\n');
+const parsingLists = paperReference(2024, 'Q2(a)');
 
 export const q2StructuresBank: PracticeQuestion[] = [
 	{
@@ -102,6 +111,41 @@ A block can contain other blocks. Each repetition of an outer block includes all
 			{ input: "6\nB 1000000000\nB 1000000000\nS 1000000000\nE\nE\nS 9", output: "999999673" },
 			{ input: "7\nB 2\nS 3\nE\nB 3\nS 4\nE\nS 5", output: "23" },
 			{ input: '12001\n' + 'B 2\n'.repeat(6000) + 'S 3\n' + 'E\n'.repeat(6000).trimEnd(), output: '663290134' },
+		],
+	},
+	{
+		id: "bank-lazy-flat-blocks",
+		unitId: "parsing",
+		adaptive: { skillId: "nested-input", role: "application", context: "repeated-message-strip" },
+		title: "Message strip positions",
+		skill: "Locate positions across repeated literal blocks",
+		prompt: `A printer takes a list of blocks in order. A block consists of a word and a repeat count. The printer writes that many copies of the word, joined end to end. A block with repeat count zero contributes no letters. The blocks are joined without spaces or separators.
+
+For each requested position, find the letter there. Position 1 is the first letter of the whole message.`,
+		input: `- The first line contains two space-separated integers, the number of blocks \`N\` and the number of positions \`Q\`.
+- Each of the next \`N\` lines contains a repeat count followed by a space and a word.
+- Each of the final \`Q\` lines contains one requested position. Positions may be in any order and can repeat.`,
+		output: "For each requested position, print the letter at that position on its own line. Print `OUT` if the position is beyond the end of the whole message.",
+		constraints: `- \`1 ≤ N, Q ≤ 12,000\`.
+- Each repeat count is an integer from \`0\` to $10^9$.
+- Each word contains 1 to 20 uppercase letters from \`A\` to \`Z\`.
+- Each requested position is an integer from \`1\` to $10^{18}$.`,
+		marks: 5,
+		difficulty: "Core",
+		hints: ["How long is each block after it is printed? Keep track of where the blocks end so you can locate many positions.", "After finding the block containing a position, what is that position counted from the start of the block?"],
+		rubric: ["Treat block boundaries and repeats as one-based positions in a single message.", "Skip zero-length blocks and handle positions beyond the final block.", "Answer many queries for large repeats without producing the expanded text."],
+		sourceRefs: [{ ...parsingLists, label: "Related BIO topic · 2024 Q2(a) · Parsing Lists" }],
+		examples: [
+			{ input: "3 8\n2 AB\n0 X\n3 CD\n1\n4\n5\n6\n9\n10\n11\n5", output: "A\nB\nC\nD\nC\nD\nOUT\nC", explanation: "The message is `ABABCDCDCD`. The zero copies of `X` add nothing. Position 4 is the last `B` and position 5 is the first `C`. Position 11 is beyond the final `D`." },
+		],
+		tests: [
+			{ input: "3 2\n0 AB\n0 C\n0 D\n1\n1000000000000000000", output: "OUT\nOUT" },
+			{ input: "1 6\n3 XYZ\n9\n1\n4\n6\n8\n10", output: "Z\nX\nX\nZ\nY\nOUT" },
+			{ input: "5 7\n0 ABC\n2 AX\n0 Z\n1 T\n0 Y\n1\n4\n5\n6\n2\n3\n6", output: "A\nX\nT\nOUT\nX\nA\nOUT" },
+			{ input: "2 5\n1000000000 ABC\n1 Z\n2999999999\n3000000000\n3000000001\n3000000002\n1000000000000000000", output: "B\nC\nZ\nOUT\nOUT" },
+			{ input: "3 6\n1 XY\n2 ABC\n2 DG\n2\n3\n5\n8\n9\n12", output: "Y\nA\nC\nC\nD\nG" },
+			{ input: "2 2\n1 ABCDEFGHIJKLMNOPQRST\n1 X\n20\n21", output: "T\nX" },
+			{ input: `${4 * stripGroups} ${4 * stripGroups}\n` + "0 Z\n1000000000 AB\n1 CDE\n2 F\n".repeat(stripGroups) + stripQueries, output: "B\nC\nF\nF\n".repeat(stripGroups).trimEnd() },
 		],
 	},
 	{

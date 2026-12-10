@@ -29,6 +29,17 @@ export interface RecommendationConversation {
   }[];
 }
 
+interface PaperSectionScore {
+  score: number | null;
+  maximum: number;
+}
+
+export interface RoundOnePaperEvidence extends PaperSectionScore {
+  year: number;
+  endedAt: number;
+  questions: { number: 1 | 2 | 3; coding: PaperSectionScore; written: PaperSectionScore }[];
+}
+
 /** All fields come from the submitting account's saved records. */
 export interface RecommendationEvidence {
   attempt: RecommendationAttempt;
@@ -36,6 +47,8 @@ export interface RecommendationEvidence {
   recentAttempts: PracticeAttempt[];
   submittedCode?: ReadonlyMap<string, WorkSnapshot>;
   recentText?: TextCompletion[];
+  /** Learner-entered marks from ended sittings. A null list means the results were unavailable. */
+  paperEvidence?: RoundOnePaperEvidence[] | null;
   conversations: RecommendationConversation[];
   activity?: { questionId: string; runs: Record<string, number>; submissions: Record<string, number>; activeSeconds: number }[];
   recentEvaluations?: {

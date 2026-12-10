@@ -5,7 +5,6 @@ const archiveTopics: Record<string, string> = {
 	'fibonacci-sum': 'integer-rules',
 	'tagged-chip-score': 'enumerate',
 	'prime-gap-pairs': 'integer-rules',
-	'roman-run-counts': 'digits-and-symbols',
 	'mirror-split-count': 'digits-and-symbols',
 	'stream-fragment': 'scan-input',
 	'mirror-change': 'digits-and-symbols',
@@ -17,9 +16,6 @@ const archiveTopics: Record<string, string> = {
 	'chalk-walk': 'rules-and-ties',
 	'tree-rotors': 'ordered-state',
 	'safe-transfer': 'grid-rules',
-	'hex-edge-rounds': 'grid-rules',
-	'jump-corridor': 'shortest-routes',
-	'bracket-swaps': 'shortest-routes',
 	'belt-sort': 'shortest-routes'
 };
 

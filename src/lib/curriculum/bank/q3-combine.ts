@@ -189,6 +189,31 @@ export const q3CombineBank: PracticeQuestion[] = [
 		]
 	},
 	{
+		id: "bank-count-badge-drops", unitId: "dynamic-programming", title: "Badge letter drops", difficulty: "Core", marks: 3,
+		skill: "Count badges in an inclusive alphabetical range",
+		prompt: "A badge code uses the letters `A`, `B`, `C` and `D`. Letters can repeat. A drop occurs whenever a letter comes earlier in the alphabet than the letter immediately before it. Two equal neighbours do not make a drop. For example, `CBA` has two drops and `CCA` has one.\n\nConsider all codes of the same length as the supplied bounds. Compare codes from left to right using the first position where they differ. Count the codes from `L` to `R`, including both bounds if they qualify, that have exactly one drop.",
+		input: "One line containing the lower code `L` and the upper code `R`, separated by a space.",
+		output: "Print the number of qualifying codes.",
+		constraints: "- Both bounds have the same length, from 1 to 6 letters inclusive.\n- Every letter is `A`, `B`, `C` or `D`.\n- `L` comes before or is equal to `R`.",
+		hints: ["How many badge codes of length six can be made using these four letters?", "For one candidate code, compare each letter with the one immediately before it."],
+		rubric: ["Use the same length as the bounds", "Count both bounds when they qualify", "Count a drop only when the next letter is strictly earlier", "Require exactly one drop across the whole code"],
+		sourceRefs: [],
+		examples: [
+			{ input: "ABB ADA", output: "3", explanation: "The qualifying codes are `ACA`, `ACB` and `ADA`. Each has a drop only between its last two letters. The upper bound `ADA` counts, while `ABB` has no drop." }
+		],
+		tests: [
+			{ input: "A D", output: "0" },
+			{ input: "AAA AAA", output: "0" },
+			{ input: "ACA ACA", output: "1" },
+			{ input: "DCA DCA", output: "0" },
+			{ input: "ABA ACA", output: "2" },
+			{ input: "BBA BDD", output: "6" },
+			{ input: "AAD BAA", output: "7" },
+			{ input: "ABCCDA CDABBC", output: "711" },
+			{ input: "AAAAAA DDDDDD", output: "1128" }
+		]
+	},
+	{
 		id: "bank-count-spaced-lamps", unitId: "dynamic-programming", title: "Spaced lamps", difficulty: "Core", marks: 4,
 		adaptive: { skillId: "bounded-counts", role: "check", context: "binary-lamp-decimal-bound" },
 		skill: "Count bounded binary patterns while remembering the previous bit",
