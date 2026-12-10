@@ -55,6 +55,7 @@ export interface ExerciseActivity {
 }
 export interface StudentReport {
   student: StudentIdentity;
+  points: number;
   date: string;
   today: string;
   offset: number | null;
@@ -72,6 +73,7 @@ export interface StudentReport {
 export interface RosterStudent extends StudentIdentity {
   activeSeconds: number | null;
   solved: number;
+  points: number;
   dailyStreak: number;
   weeklyStreak: number;
   tracks: { number: number; covered: number; total: number }[];

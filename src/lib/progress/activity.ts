@@ -64,19 +64,26 @@ export function calculateStreaks(counts: ReadonlyMap<string, number>, today: str
 
 export type Streaks = ReturnType<typeof calculateStreaks>;
 
+export function calculateXp(counts: ReadonlyMap<string, number>) {
+	let points = 0;
+	let bonusPoints = 0;
+	for (const count of counts.values()) {
+		points += count;
+		if (count >= bonusTarget) bonusPoints += 1;
+	}
+	return { points: points + bonusPoints, bonusPoints };
+}
+
 export function calculateActivity(progress: ProgressMap, today: string, streakCredits: readonly string[] = []) {
 	const counts = new Map<string, number>();
-	let solved = 0;
 	for (const record of Object.values(progress)) {
 		const first = record.firstSolved ?? earliestSolve(record.best, record.latest);
 		if (!first) continue;
 		const day = localDay(new Date(first.recordedAt), first.utcOffsetMinutes);
 		counts.set(day, (counts.get(day) ?? 0) + 1);
-		solved += 1;
 	}
-	const bonusPoints = Array.from(counts.values()).filter((count) => count >= bonusTarget).length;
 	return {
-		today, todaySolved: counts.get(today) ?? 0, points: solved + bonusPoints, bonusPoints,
+		today, todaySolved: counts.get(today) ?? 0, ...calculateXp(counts),
 		...calculateStreaks(counts, today, streakCredits)
 	};
 }

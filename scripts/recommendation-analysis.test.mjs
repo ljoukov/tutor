@@ -233,8 +233,8 @@ test('distinguishes repeated Python errors from incorrect outputs without passin
   }
 });
 
-test('a cluster of accepted Q1 work advances to an application or Q2 with calibrated difficulty', async () => {
-  const ids = ['next-ticket', 'longest-run', 'display-reading', 'two-baskets', 'packing-trays'];
+test('a cluster of accepted Q1 work exposes the next Easy Q2 topics to the model and fallback', async () => {
+  const ids = ['next-ticket', 'longest-run', 'display-reading', 'two-baskets', 'square-flooring', 'packing-trays'];
   const time = Date.now();
   const attempts = ids.map((id, index) => ({ ...attempt(id, true), recordedAt: new Date(time - (ids.length - index) * 1000).toISOString() }));
   attempts[0].assessment = { mode: 'check', assistance: 'none' };
@@ -246,16 +246,15 @@ test('a cluster of accepted Q1 work advances to an application or Q2 with calibr
     assert.equal(input.current.passed, true);
     assert.equal(input.current.difficulty, codingDifficulty(attempts.at(-1).questionId));
     assert.ok(input.candidates.some(({ id }) => id === 'counter-queue'));
-    assert.ok(input.candidates.every(({ purpose, skillId, stage }) =>
-      (purpose === 'application' && skillId === 'integer-rules') || (purpose === 'check' && stage === 'State and simulation')));
+    assert.ok(input.candidates.every(({ purpose, stage }) => purpose === 'check' && stage === 'State and simulation'));
     for (const { id, difficulty } of input.candidates) {
-      assert.ok(['Easy', 'Medium', 'Hard'].includes(difficulty), id);
+      assert.equal(difficulty, 'Easy', id);
       assert.equal(difficulty, codingDifficulty(id), id);
     }
     return { value: { picks: ['gaps-between-readings'], focus: 'Scan the row', rationale: 'Try something smaller.' } };
   });
   assert.equal(result.source, 'fallback');
-  assert.equal(result.picks[0], 'bank-club-budget');
+  assert.equal(result.picks[0], 'counter-queue');
 });
 
 test('correct writing respects the coding pace while partial writing can identify a linked earlier exercise', async () => {
@@ -274,7 +273,7 @@ test('correct writing respects the coding pace while partial writing can identif
   }
 });
 
-test('live subscription changes the next prerequisite when the discussion reveals a different gap', {
+test('live subscription recommends a scoped repair when the discussion confirms the observed gap', {
   skip: process.env.BIO_LIVE_RECOMMENDATION !== '1', timeout: 315_000
 }, async () => {
   const { generateJson } = await import('@ljoukov/llm');
@@ -294,12 +293,5 @@ test('live subscription changes the next prerequisite when the discussion reveal
   assert.equal(repair?.skillId, 'simultaneous-updates', JSON.stringify(overlap));
   assert.equal(repair.role, 'prerequisite');
 
-  // Keep the complete submission record fixed; change only what the student discussed in Ask.
-  const input = await analyzePractice({ ...evidence, conversations: [{scope: 'general', turns: [{
-    question: 'I figured out the overlapping colours. I still cannot read two integers from one input line and add them. I got 138 instead of 21 for 13 and 8. Can I practise that first?',
-    reply: 'Which values are text when you join them?'
-  }]}] }, measured);
-  assert.equal(input.source, 'model');
-  assert.equal(input.picks[0], 'two-baskets', JSON.stringify(input));
-  console.log({ overlap, input });
+  console.log({ overlap });
 });

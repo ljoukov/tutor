@@ -33,6 +33,10 @@
     {#if student}<strong>{count(student.solved)}</strong>{:else}<span class="placeholder figure"></span>{/if}
   </span>
   <span class="measure">
+    <small>XP</small>
+    {#if student}<strong>{count(student.points)}</strong>{:else}<span class="placeholder figure"></span>{/if}
+  </span>
+  <span class="measure">
     <small>Active time</small>
     {#if student}
       <strong>{#if student.activeSeconds === null}<span aria-label="No active time recorded">—</span>{:else}{duration(student.activeSeconds)}{/if}</strong>
@@ -53,7 +57,7 @@
 <svelte:head><title>Students · BIO Supervisor</title></svelte:head>
 <section class="page overview">
   <h1>Students</h1>
-  <div class="columns" aria-hidden="true"><span>Student</span><span>Streak</span><span>Solved</span><span>Active time</span><span>BIO skills covered</span><span></span></div>
+  <div class="columns" aria-hidden="true"><span>Student</span><span>Streak</span><span>Solved</span><span>XP</span><span>Active time</span><span>BIO skills covered</span><span></span></div>
   {#await data.students}
     <div class="roster-pending">
       <div class="roster" aria-hidden="true">
@@ -80,7 +84,7 @@
   .overview { max-width: 1100px; }
   h1 { font-size: clamp(2.2rem, 1.78rem + 1.9vw, 3.25rem); margin: 0 0 1.25rem; }
   .row, .columns {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.2rem, .32fr) minmax(3rem, .2fr) minmax(5rem, .32fr) minmax(11rem, .85fr) 1.25rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.2rem, .32fr) minmax(3rem, .2fr) minmax(3rem, .2fr) minmax(5rem, .32fr) minmax(11rem, .85fr) 1.25rem;
     align-items: center; gap: clamp(.45rem, 1.6vw, 1.05rem); padding-inline: .55rem;
   }
   .columns { padding-block: .6rem; color: var(--muted); font-size: .82rem; }
@@ -116,9 +120,9 @@
   }
   @media (max-width: 740px) {
     .columns { display: none; }
-    .row { grid-template-columns: repeat(3, minmax(0, 1fr)) 1.25rem; gap: .68rem .45rem; padding: .85rem .2rem; }
-    .identity { grid-area: 1 / 1 / auto / 4; }
-    .go { grid-area: 1 / 4; }
+    .row { grid-template-columns: repeat(4, minmax(0, 1fr)) 1.25rem; gap: .68rem .45rem; padding: .85rem .2rem; }
+    .identity { grid-area: 1 / 1 / auto / 5; }
+    .go { grid-area: 1 / 5; }
     .measure { grid-row: 2; }
     .streak { flex-wrap: wrap; }
     .tracks { grid-row: 3; grid-column: 1 / -1; }

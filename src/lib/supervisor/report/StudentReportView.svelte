@@ -31,11 +31,15 @@
 	const rosterUrl = '/supervisor';
 	const metrics = ['Active time', 'Code runs', 'Submissions', 'First solves'];
 	let loaded = $state.raw<{ request: typeof report; value: StudentReport | null }>();
+	let lastPoints = $state.raw<{ uid: string; points: number }>();
 	const detail = $derived(loaded?.request === report ? loaded.value : undefined);
+	const points = $derived(detail?.points ?? (lastPoints?.uid === student.uid ? lastPoints.points : undefined));
 	$effect(() => {
 		const request = report;
 		void request.then((value) => {
-			if (request === report) loaded = { request, value };
+			if (request !== report) return;
+			loaded = { request, value };
+			if (value) lastPoints = { uid: value.student.uid, points: value.points };
 		});
 	});
 
@@ -94,8 +98,20 @@
 <div class="report-page page">
 	<header class="identity">
 		<a class="back" href={rosterUrl}><ArrowLeft size={15} aria-hidden="true"/> Students</a>
-		<h1>{student.name}</h1>
-		{#if student.email}<p>{student.email}</p>{/if}
+		<div class="profile-heading">
+			<div>
+				<h1>{student.name}</h1>
+				{#if student.email}<p>{student.email}</p>{/if}
+			</div>
+			<dl class="profile-xp" aria-busy={points === undefined && detail === undefined}>
+				<dt>Total XP</dt>
+				<dd>
+					{#if points !== undefined}{count(points)}
+					{:else if detail === undefined}<span class="placeholder figure" aria-hidden="true"></span>
+					{:else}<span aria-label="XP unavailable">—</span>{/if}
+				</dd>
+			</dl>
+		</div>
 		<div class="review-links">
 			{#if analysis}<a class="review-link" href="#learning-review">Learning review</a>{/if}
 			{#if feedback}<a class="review-link" href="#student-feedback">Feedback</a>{/if}
@@ -144,6 +160,10 @@
 	.back { display:inline-flex; align-items:center; gap:.35rem; min-height:36px; margin-bottom:.45rem; color:var(--link); font-size:.9rem; font-weight:600; text-decoration:none; }
 	.back:hover, .today:hover { text-decoration:underline; text-underline-offset:.2em; }
 	h1 { max-width:100%; overflow-wrap:anywhere; font-size:clamp(2.2rem,1.78rem + 1.9vw,3.25rem); }
+	.profile-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:.85rem; }
+	.profile-xp { display:flex; flex-direction:column-reverse; align-items:flex-end; gap:.18rem; flex:none; min-width:4.5rem; margin:0; }
+	.profile-xp dt { color:var(--muted); font-size:.82rem; }
+	.profile-xp dd { margin:0; color:var(--ink); font:540 clamp(1.55rem,3.1vw,2.25rem)/1 var(--display); font-variant-numeric:tabular-nums; }
 	.review-links { display:flex; flex-wrap:wrap; gap:.9rem; }
 	.review-link { display:inline-flex; min-height:36px; align-items:center; font-size:.9rem; color:var(--link); }
 	.identity p { overflow-wrap:anywhere; color:var(--muted); font-size:.96rem; line-height:1.5; margin-top:.35rem; }

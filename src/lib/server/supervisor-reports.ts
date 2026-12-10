@@ -7,7 +7,7 @@ import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { addAttempt, earliestSolve, type PracticeAttempt } from '#lib/progress/model.js';
-import { calculateStreaks, streakCreditDates } from '#lib/progress/activity.js';
+import { calculateStreaks, calculateXp, streakCreditDates } from '#lib/progress/activity.js';
 import { progressOverview } from '#lib/progress/overview.js';
 import { activeSeconds, dayAt, moveDay, type ExerciseActivity, type RosterStudent, type StudentIdentity, type StudentReport, type TimelineEvent, type Totals } from '#lib/supervisor/report.js';
 
@@ -104,13 +104,14 @@ export async function supervisorRoster(now = Date.now()) {
       const totals = empty();
       for (const record of telemetry.docs) addMap(totals.seconds, record.get('seconds'));
       const first = firstSolves(accepted.docs.map((entry) => entry.data() as PracticeAttempt));
+      const dates = solvesByDate(first.values());
       // Coverage uses the same BIO skill grouping as the learner's Progress page.
       const progress = Object.fromEntries([...first].map(([id, attempt]) => [id, addAttempt(undefined, attempt)]));
       const { solved, tracks } = progressOverview(progress, new Date(now));
       const { dailyStreak, weeklyStreak } = calculateStreaks(
-        solvesByDate(first.values()), dayAt(now, student.offset ?? 0), streakCreditDates(doc.get('streakCredits'))
+        dates, dayAt(now, student.offset ?? 0), streakCreditDates(doc.get('streakCredits'))
       );
-      return { ...student, activeSeconds: telemetry.empty ? null : activeSeconds(totals), solved, dailyStreak, weeklyStreak,
+      return { ...student, activeSeconds: telemetry.empty ? null : activeSeconds(totals), solved, points: calculateXp(dates).points, dailyStreak, weeklyStreak,
         tracks: tracks.map(({ number, covered, skills }) => ({ number, covered, total: skills.length })) };
     }));
     for (const row of rows) if (row) students.push(row);
@@ -212,7 +213,7 @@ async function buildReport(
     const key=moveDay(date,i-days+1); const row=byDate.get(key) ?? empty(); sumInto(period,row);
     return {date:key, activeSeconds:activeSeconds(row), submissions:row.submissions, solved:row.solved, recorded:row.trackedDays>0};
   });
-  return {student,date,today,offset:selectedOffset,day:byDate.get(date) ?? empty(),lifetime,period,days,trend,
+  return {student,points:calculateXp(dates).points,date,today,offset:selectedOffset,day:byDate.get(date) ?? empty(),lifetime,period,days,trend,
     streaks:calculateStreaks(dates, date, credits),
     timeline:deduped.sort((a,b) => b.at-a.at || a.id.localeCompare(b.id)),firstRecordedDate,
     exercises:[...byExercise.values()].sort((a,b) => b.seconds-a.seconds || b.failedCases-a.failedCases || a.title.localeCompare(b.title))};

@@ -31,7 +31,7 @@ const definitions: readonly SkillDefinition[] = [
 		check: [['next-ticket', 'ticket-counter'], ['vote-cards', 'voting-rows']],
 		prerequisites: [['display-reading', 'meter-reading'], ['two-baskets', 'basket-counts']],
 		applications: [['longest-run', 'letter-runs'], ['score-after-each-round', 'running-scores']],
-		transfer: [['look-and-say', 'group-encoding'], ['separated-picks', 'ordered-selections']]
+		transfer: [['look-and-say', 'group-encoding']]
 	},
 	{
 		id: 'integer-rules', title: 'Exact arithmetic', track: 1,
@@ -108,7 +108,7 @@ const definitions: readonly SkillDefinition[] = [
 		check: [['closed-landing', 'obstructed-jumps']],
 		prerequisites: [['stepping-stones-small', 'small-jumps'], ['lc-70-climbing-stairs', 'small-jumps']],
 		applications: [['three-blue-flags', 'constrained-letters'], ['lc-494-target-sum', 'signed-sums']],
-		transfer: [['pattern-in-trail', 'string-subsequences'], ['bounded-packs', 'bounded-allocations'], ['rewritten-prefix-counts', 'rewrite-prefixes']]
+		transfer: [['pattern-in-trail', 'string-subsequences'], ['bounded-packs', 'bounded-allocations'], ['rewritten-prefix-counts', 'rewrite-prefixes'], ['separated-picks', 'ordered-selections']]
 	},
 	{
 		id: 'rank', title: 'Rank and unrank', track: 3,

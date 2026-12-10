@@ -11,6 +11,8 @@
   import { nextSolveMilestone } from '#lib/progress/activity.js';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { PythonDraftClient, type DraftSyncStatus, type EditorDraft } from '#lib/python/draft-client.js';
+  import type { PythonDraftHistory } from '#lib/python/draft.js';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import SolveCelebration from '#lib/components/SolveCelebration.svelte';
@@ -31,11 +33,12 @@
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
-  let { question, assessment, draftKey, practiceDraftKey, relatedText, onAttempt }: {
+  let { question, assessment, draftKey, practiceDraftKey, accountId, relatedText, onAttempt }: {
     question: PracticeQuestion;
     assessment: AssessmentMode | null;
     draftKey: string;
     practiceDraftKey: string;
+    accountId: string | null;
     relatedText: TextProblemLink[];
     onAttempt?: (result: AttemptResult, code: string) => void;
   } = $props();
@@ -51,6 +54,16 @@
   const runner = new PythonRunner(getPythonSettings());
 
   let editorCode = $state('');
+  let editor: ReturnType<typeof PythonEditor>;
+  let restoredDraft = $state.raw<EditorDraft>();
+  let draftClient: PythonDraftClient;
+  let draftStatus = $state<DraftSyncStatus>('idle');
+  const draftMessages = {
+    idle: ['', ''], device: ['Local', 'Draft on this device. Cloud save pending.'],
+    saving: ['Saving…', 'Saving draft to your account.'], saved: ['Saved', 'Draft saved to your account.'],
+    unavailable: ['Local', 'Cloud draft unavailable. You can keep editing on this device.'],
+    'too-large': ['Local', 'This draft is too large to save to your account.'], conflict: ['Conflict', 'Choose which draft to keep.']
+  };
   let assisted = $state(false);
   let draftRestored = $state(false);
   const helpKey = $derived(practiceDraftKey + ':help');
@@ -93,9 +106,17 @@
 
   onMount(() => {
     try {
-      editorCode = localStorage.getItem(draftKey) ?? '';
       assisted = !!assessment && (localStorage.getItem(helpKey) === 'used' || !!localStorage.getItem(practiceDraftKey)?.trim());
     } catch { assisted = !!assessment; }
+    draftClient = new PythonDraftClient(draftKey, { questionId: question.id, assessment }, accountId, {
+      restore: ({ code, history }) => {
+        editorCode = code;
+        restoredDraft = { code, history };
+      },
+      status: (status) => { draftStatus = status; },
+      assisted: () => markAssisted(false)
+    });
+    if (assisted) draftClient.noteAssistance();
     draftRestored = true;
     const helpInAnotherTab = (event: StorageEvent) => {
       if (event.key === helpKey && event.newValue === 'used') markAssisted();
@@ -104,6 +125,7 @@
     window.addEventListener('pagehide', stopOnExit, true);
     window.addEventListener('storage', helpInAnotherTab);
     return () => {
+      draftClient.dispose();
       window.removeEventListener('pagehide', stopOnExit, true);
       window.removeEventListener('storage', helpInAnotherTab);
     };
@@ -141,14 +163,15 @@
     if (draftRestored && assessment && previous && !previous.assessment) markAssisted();
   });
 
-  function markAssisted() {
+  function markAssisted(sync = true) {
     if (assisted) return;
     assisted = true;
     try { localStorage.setItem(helpKey, 'used'); } catch { /* The open check still records help. */ }
+    if (sync) draftClient?.noteAssistance();
   }
-  function setCode(next: string) {
+  function setCode(next: string, history: () => PythonDraftHistory | null) {
     editorCode = next;
-    try { localStorage.setItem(draftKey, next); } catch { /* Keep editing when storage is unavailable. */ }
+    draftClient?.edit(next, history);
   }
   function caseLabel(index: number) {
     return ranCustom ? 'Custom case' : `${action === 'run' ? 'Example' : 'Case'} ${index + 1}`;
@@ -188,8 +211,7 @@
   async function finishReset(confirmed: boolean) {
     confirmingReset = false;
     if (confirmed) {
-      if (editorCode) noteStudyEvent('edit', { operations: 1, deleted: editorCode.length, snapshot: workSnapshot('', editSnapshotLimit) });
-      setCode('');
+      editor.clear();
       lastRunCode = null; results = []; timing = undefined; error = ''; consoleTab = 'cases';
       await tick();
       document.getElementById(`${id}-code`)?.querySelector<HTMLElement>('.cm-content')?.focus();
@@ -302,12 +324,24 @@
             <button type="button" onclick={() => finishReset(true)}>Clear</button>
           {:else}
             <span>Python 3</span>
+            {#if accountId}<span class="draft-status" title={draftMessages[draftStatus][1]} role="status">
+              <span aria-hidden="true">{draftMessages[draftStatus][0]}</span><span class="sr-only">{draftMessages[draftStatus][1]}</span>
+            </span>{/if}
             <button type="button" class="icon-button" aria-label="Clear code" title="Clear code" bind:this={resetButton}
               onclick={startReset} disabled={!!progress || !editorCode}><RotateCcw size={15} aria-hidden="true" /></button>
           {/if}
         </div>
       </header>
-      <PythonEditor shortcutsId={`${id}-shortcuts`} code={editorCode} onChange={setCode} onShortcut={editorShortcut} captureWork />
+      <PythonEditor bind:this={editor} shortcutsId={`${id}-shortcuts`} code={editorCode} {restoredDraft} onChange={setCode} onShortcut={editorShortcut} captureWork />
+      {#if draftStatus === 'conflict'}
+        <div class="draft-conflict" role="group" aria-label="Draft conflict">
+          <p>Another device saved a different draft.</p>
+          <div>
+            <button type="button" onclick={() => draftClient.choose(false)}>Keep this draft</button>
+            <button type="button" onclick={() => draftClient.choose(true)}>Load cloud draft</button>
+          </div>
+        </div>
+      {/if}
     </div>
     <PaneDivider orientation="horizontal" label="Code height" panel={`${id}-code`} min={30} max={76} bind:value={editorHeight} />
     <section class="console surface" id={`${id}-results`} aria-label="Test cases and results">
@@ -334,6 +368,7 @@
   .workbench { height: 100%; display: grid; grid-template-columns: var(--description-width) var(--workspace-gap, .45rem) minmax(0, 1fr); }
   .surface { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--editor-line); border-radius: .47rem; background: var(--editor-panel); }
   .problem, .code-pane, .console { display: flex; flex-direction: column; }
+  .code-pane { position: relative; }
   .editor { display: grid; grid-template-rows: var(--editor-height) .45rem minmax(0, 1fr); min-width: 0; min-height: 0; }
   .pane-bar, .console-bar { display: flex; flex: none; align-items: center; min-height: 2.45rem; background: var(--editor-toolbar); border-bottom: 1px solid var(--editor-line); }
   .pane-bar { padding-inline: .8rem .45rem; justify-content: space-between; }
@@ -344,6 +379,12 @@
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .code-pane:has(:global(.code-area:focus-within)) .shortcut-hint { opacity: 1; }
   .editor-tools { display: flex; align-items: center; gap: .4rem; color: var(--editor-muted); font-size: .78rem; }
+  .editor-tools > span { white-space: nowrap; }
+  .draft-status { inline-size: 3.7rem; text-align: end; }
+  .draft-conflict { position: absolute; z-index: 2; inset: auto .65rem .65rem; align-self: end; width: fit-content; max-width: calc(100% - 1.3rem); background: var(--editor-toolbar); color: var(--editor-ink); border: 1px solid var(--editor-line); border-radius: .47rem; padding: .55rem .7rem; font-size: .82rem; }
+  .draft-conflict p { margin: 0 0 .35rem; }
+  .draft-conflict div { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .draft-conflict button { border: 1px solid var(--editor-line); border-radius: .32rem; padding: .35rem .5rem; color: var(--editor-ink); }
   button { border: 0; background: transparent; color: var(--editor-muted); }
   button:hover:not(:disabled) { color: var(--editor-ink); background: var(--editor-active); }
   button:disabled { opacity: .45; cursor: default; }
@@ -355,7 +396,7 @@
   .console-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--editor-line) transparent; }
   .mobile-nav { display: none; }
   @media (any-pointer: coarse) {
-    .console-bar button, .editor-tools button, .editor-tools .icon-button { min-height: 44px; min-width: 44px; }
+    .console-bar button, .editor-tools button, .editor-tools .icon-button, .draft-conflict button { min-height: 44px; min-width: 44px; }
   }
   @container workspace (max-width: 740px) {
     .workbench { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

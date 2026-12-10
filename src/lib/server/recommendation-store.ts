@@ -102,7 +102,8 @@ export async function refreshSessionAnalysis(account: string) {
 
 export async function readSessionAnalysis(account: string) {
 	const state = (await recommendationDocument(getFirestore(), recommendationJobKey(account)).get()).data() as RecommendationState | undefined;
-	return { recommendation: state?.recommendation ?? null, pending: state?.pending ?? false };
+	return { recommendation: state?.recommendation ?? null, pending: state?.pending ?? false,
+		needsRefresh: Boolean(state?.latest && state.analysisVersion !== sessionAnalysisVersion) };
 }
 
 export async function readRecommendationState(account: string) {

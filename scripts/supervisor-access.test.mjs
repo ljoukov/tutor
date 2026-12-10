@@ -264,6 +264,12 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.equal(await page.locator('input[type=date]').count(), 0);
         assert.equal(await row.getAttribute('href'), '/student/' + learnerId);
         assert.match(await row.innerText(), /Q1\s+1\/\d/);
+        const rosterXp = row.locator('.measure').filter({ has:page.getByText('XP', { exact:true }) }).locator('strong');
+        assert.equal(await rosterXp.textContent(), '1');
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          assert.ok(await textContrast(rosterXp) >= 4.5, `roster XP contrast at ${width}px in ${colorScheme} mode`);
+        }
         assert.deepEqual(await Promise.all([title.boundingBox(), navigation.boundingBox()]), before);
         assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
         assert.equal(await row.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
@@ -282,24 +288,37 @@ test('supervisor HTML and page data require the separate verified Google session
         const streak = page.getByRole('region', { name:'Streaks' });
         const loading = page.getByText('Loading student activity', {exact:true});
         const dateInput = page.getByLabel('Report date', { exact: true });
+        const xp = page.locator('.profile-xp');
+        const title = page.getByRole('heading', { name:'Sample student', exact:true });
+        const students = page.getByRole('link', { name:'Students', exact:true }).last();
         await loading.waitFor();
+        assert.equal(await xp.getAttribute('aria-busy'), 'true');
         await page.evaluate(() => document.fonts.ready);
         const heading = streak.getByRole('heading', {name:'Streaks'});
-        const before = await Promise.all([heading.boundingBox(), dateInput.boundingBox()]);
+        const fixed = [heading, dateInput, xp, title, students];
+        const before = await Promise.all(fixed.map((locator) => locator.boundingBox()));
         await page.evaluate(() => { window.replayShifts = []; });
         dayGate.resolve();
         await streak.getByText('Streak credited', {exact:true}).waitFor();
         await page.getByRole('region', { name:'Feedback from Ask' }).getByText(feedbackText).waitFor();
         assert.match(await streak.innerText(), /Day streak\s+2/);
         assert.match(await streak.innerText(), /Week streak\s+1/);
+        assert.match(await xp.innerText(), /Total XP\s+1/);
+        assert.equal(await xp.getAttribute('aria-busy'), 'false');
         assert.equal(await streak.getByRole('link', {name:/Sat,? 5 Dec · Streak credited/i}).getAttribute('aria-current'), 'date');
-        const after = await Promise.all([heading.boundingBox(), dateInput.boundingBox()]);
+        const after = await Promise.all(fixed.map((locator) => locator.boundingBox()));
         for (const [index, box] of after.entries()) {
           assert.ok(box && before[index]);
           for (const axis of ['x','y','width','height']) assert.ok(Math.abs(box[axis] - before[index][axis]) < 1);
         }
         const shift = await page.evaluate(() => window.replayShifts.reduce((total, value) => total + value, 0));
         assert.ok(shift < .001, 'the report controls have no visible shift during loading');
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          for (const item of ['dt', 'dd']) {
+            assert.ok(await textContrast(xp.locator(item)) >= 4.5, `student XP contrast at ${width}px in ${colorScheme} mode`);
+          }
+        }
       } finally {
         dayGate.resolve();
         collection.get = activityGet;
@@ -382,12 +401,17 @@ test('supervisor HTML and page data require the separate verified Google session
         const difficulty = page.locator('.review header [data-difficulty="Easy"]');
         assert.equal(await difficulty.textContent(), 'Easy');
         assert.equal(await difficulty.isVisible(), true);
+        const difficultyNote = page.locator('.review header .difficulty-note');
+        assert.deepEqual(await difficultyNote.allTextContents(), ['Each round has one value to add and one total to report.']);
+        assert.ok(await difficultyNote.isVisible());
         for (const colorScheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme });
           assert.ok(await textContrast(difficulty) >= 4.5, `full difficulty label contrast in ${colorScheme} mode`);
+          assert.ok(await textContrast(difficultyNote) >= 4.5, `problem difficulty note contrast at ${width}px in ${colorScheme} mode`);
         }
         await page.evaluate(() => document.fonts.ready);
         const before = await back.boundingBox();
+        const noteBefore = await difficultyNote.boundingBox();
         const statement = page.getByRole('heading', { name: 'Problem statement' });
         const statementBefore = await statement.boundingBox();
         await page.evaluate(() => { window.replayShifts = []; });
@@ -398,6 +422,7 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.equal(await page.locator('.selected p').first().textContent(), 'Accepted · 5/5 tests passed');
         assert.equal(await page.getByText('print(42)', {exact:true}).isVisible(), true);
         assert.deepEqual(await back.boundingBox(), before);
+        assert.deepEqual(await difficultyNote.boundingBox(), noteBefore);
         assert.deepEqual(await statement.boundingBox(), statementBefore);
         assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
         await assertNoAskMessages();
@@ -425,6 +450,18 @@ test('supervisor HTML and page data require the separate verified Google session
       await page.getByText('print(7)', {exact:true}).waitFor();
       await assertNoAskMessages();
       if (width === 1280) {
+        const attempt = { attemptId:'example', questionId:'score-after-each-round', recordedAt, passed:true, passedCases:5, totalCases:5 };
+        const progress = { [attempt.questionId]: { solved:true, attempts:1, latest:attempt, best:attempt, firstSolved:attempt } };
+        await learner.collection('questions').doc(attempt.questionId).set(progress[attempt.questionId]);
+        const { chooseNextExercise } = await vite.ssrLoadModule('/src/lib/curriculum/next-exercise.ts');
+        const currentChoice = chooseNextExercise(progress, recommendation).question;
+        assert.notEqual(currentChoice.id, probe.questionId);
+        await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
+        await review.getByRole('link', { name:currentChoice.title, exact:true }).waitFor();
+        assert.equal(await review.getByText(probe.successCheck, { exact:true }).count(), 0);
+        assert.equal(await review.getByRole('link', { name:'Cut and deal', exact:true }).count(), 0);
+        assert.equal(await review.getByText('Updated review pending', { exact:true }).isVisible(), true);
+
         const legacySummary = 'A previous review tied the student’s progress to a single accepted submission.';
         await recommendationRef.set({ pending:true, recommendation:{ ...recommendation, analysis:{
           summary:legacySummary, coaching:'trace', covered:recommendation.analysis.covered,

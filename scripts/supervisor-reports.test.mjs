@@ -16,10 +16,13 @@ test('supervisor reports join device-local days and prior attempts without expos
   t.after(() => server.close());
   const { getFirestore, learnerDocument } = await server.ssrLoadModule('/src/lib/server/firestore.ts');
   const { supervisorRoster, supervisorReport } = await server.ssrLoadModule('/src/lib/server/supervisor-reports.ts');
+  const { calculateActivity } = await server.ssrLoadModule('/src/lib/progress/activity.ts');
+  const { addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts');
   const { activeSeconds, onPageSeconds } = await server.ssrLoadModule('/src/lib/supervisor/report.ts');
   const db = getFirestore();
   const student = { uid:randomUUID(), name:'Sample student', email:'sample@example.test', lastOffsetMinutes:120 };
   const other = { uid:randomUUID(), name:'New account', email:'empty@example.test' };
+  const bonus = { uid:randomUUID(), name:'Account with a bonus', lastOffsetMinutes:120 };
   const ref = learnerDocument(db,student.uid);
   const recordedAt = '2026-05-04T23:10:00.000Z';
   const date = '2026-05-05';
@@ -27,6 +30,8 @@ test('supervisor reports join device-local days and prior attempts without expos
   const batch = db.batch();
   batch.set(ref,{identity:student,streakCredits:{'2026-05-04':{reason:'Runner unavailable'},'2026-02-30':{reason:'Invalid fixture'}}});
   batch.set(learnerDocument(db,other.uid),{identity:other});
+  const bonusRef = learnerDocument(db,bonus.uid);
+  batch.set(bonusRef,{identity:bonus});
   batch.set(ref.collection('activityDays').doc(date),{
     date, seconds:{editing:120,thinking:60,evaluating:12,idle:18,away:40}, counts:{run:3,askTurn:1,interruption:1}, operations:21,
     runCases:5, failedRunCases:2, inserted:32, deleted:7, lastOffsetMinutes:120,
@@ -48,6 +53,13 @@ test('supervisor reports join device-local days and prior attempts without expos
   batch.set(ref.collection('attempts').doc('repeat'),later);
   // Records from before firstSolved was introduced must use the actual first accepted attempt.
   batch.set(ref.collection('questions').doc('longest-run'),{solved:true,best:later});
+  const bonusSolves = [
+    { ...original, attemptId:'a', questionId:'two-baskets' },
+    { ...original, attemptId:'b', questionId:'bank-market-day', recordedAt:'2026-05-05T00:10:00.000Z' },
+    { ...original, attemptId:'c', questionId:'cut-and-deal', recordedAt:'2026-05-05T01:20:00.000Z' }
+  ];
+  for (const attempt of bonusSolves) batch.set(bonusRef.collection('attempts').doc(attempt.attemptId), attempt);
+  batch.set(bonusRef.collection('attempts').doc('repeat'), { ...bonusSolves[0], attemptId:'repeat', recordedAt:later.recordedAt });
   await batch.commit();
 
   const roster=await supervisorRoster(now);
@@ -57,13 +69,21 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(row.weeklyStreak,1);
   assert.deepEqual(row.tracks.map(({ number, covered }) => [number, covered]), [[1,1],[2,0],[3,0]]);
   assert.equal(row.solved,1);
+  assert.equal(row.points,1);
   assert.equal(roster.find((s) => s.uid===other.uid).activeSeconds,null);
+  assert.equal(roster.find((s) => s.uid===other.uid).points,0);
+  const expectedXp = calculateActivity(Object.fromEntries(bonusSolves.map((attempt) =>
+    [attempt.questionId, addAttempt(undefined, attempt)])), date).points;
+  assert.equal(expectedXp,4);
+  assert.equal(roster.find((s) => s.uid===bonus.uid).points,expectedXp);
+  assert.equal((await (await supervisorReport(bonus.uid, '2026-05-04', 7, now)).report).points,expectedXp);
   const detail=await supervisorReport(student.uid,null,7,now);
   assert.equal(detail.student.uid, student.uid);
   assert.equal(detail.today, date);
   assert.ok(detail.report instanceof Promise);
   const result=await detail.report;
   assert.equal(result.date,date);
+  assert.equal(result.points,row.points);
   assert.equal(result.streaks.dailyStreak,row.dailyStreak);
   assert.deepEqual(result.streaks.week[0],{date:'2026-05-04',solved:0,practised:false,credited:true});
   assert.equal(result.day.solved,1);
@@ -95,6 +115,7 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(old.streaks.week[0].credited,true);
   assert.equal(old.streaks.week[1].practised,false);
   assert.equal(old.day.solved,0);
+  assert.equal(old.points,row.points);
   assert.equal(old.trend.length,28);
   assert.equal(await supervisorReport('unknown-'+randomUUID(),date,7,now),null);
 });

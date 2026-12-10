@@ -3,6 +3,9 @@
   import { editSnapshotLimit, workSnapshot } from '#lib/activity/work-snapshot.js';
   import { noteStudyEvent } from '#lib/activity/events.js';
   import { protectedEditorClipboard } from '#lib/python/editor-clipboard.js';
+  import type { EditorDraft } from '#lib/python/draft-client.js';
+  import type { PythonDraftHistory } from '#lib/python/draft.js';
+  import { captureDraftHistory, restoreDraftState } from '#lib/python/draft-history.js';
   import {
     crosshairCursor, drawSelection, EditorView, highlightActiveLine,
     highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection
@@ -19,14 +22,15 @@
   import { python } from '@codemirror/lang-python';
   import { tags } from '@lezer/highlight';
 
-  let { code, shortcutsId, onChange, onShortcut, captureWork = false }: {
-    code: string; shortcutsId: string; onChange: (code: string) => void;
-    onShortcut: (event: KeyboardEvent) => void; captureWork?: boolean;
+  let { code, shortcutsId, onChange, onShortcut, captureWork = false, restoredDraft }: {
+    code: string; shortcutsId: string; onChange: (code: string, captureHistory: () => PythonDraftHistory | null) => void;
+    onShortcut: (event: KeyboardEvent) => void; captureWork?: boolean; restoredDraft?: EditorDraft;
   } = $props();
   let mount: HTMLDivElement;
   let view = $state.raw<EditorView>();
   let pasteNotice = $state(false);
   let noticeTimer: ReturnType<typeof setTimeout>;
+  let lastRestored: EditorDraft | undefined;
 
   function setPasteNotice(blocked: boolean) {
     pasteNotice = blocked;
@@ -89,54 +93,66 @@
     { tag: tags.invalid, color: 'var(--editor-error)' }
   ]);
 
+  function editorExtensions() {
+    return [
+      protectedEditorClipboard(setPasteNotice),
+      EditorView.domEventHandlers({
+        keydown(event, editor) {
+          // Leave the next Tab available for navigation even when Escape collapses a selection.
+          if (event.key === 'Escape') editor.setTabFocusMode(2000);
+          onShortcut(event);
+          return event.defaultPrevented;
+        }
+      }),
+      keymap.of([indentWithTab]),
+      EditorState.transactionExtender.of((change) =>
+        change.isUserEvent('input.indent') || change.isUserEvent('delete.dedent')
+          ? { annotations: isolateHistory.of('full') } : null),
+      editorSetup,
+      python(),
+      indentUnit.of('    '),
+      syntaxHighlighting(highlights),
+      theme,
+      EditorView.contentAttributes.of({ 'aria-label': 'Python editor', 'aria-describedby': shortcutsId, spellcheck: 'false' }),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged) return;
+        const { state } = update;
+        const next = state.doc.toString();
+        if (next !== code) {
+          let inserted = 0, deleted = 0;
+          update.changes.iterChangedRanges((oldStart, oldEnd, newStart, newEnd) => {
+            inserted += newEnd - newStart;
+            deleted += oldEnd - oldStart;
+          });
+          noteStudyEvent('edit', { operations: 1, inserted, deleted, ...(captureWork && { snapshot: workSnapshot(next, editSnapshotLimit) }) });
+          onChange(next, () => captureDraftHistory(state));
+        }
+      })
+    ];
+  }
+
   onMount(() => {
-    const editor = new EditorView({
-      doc: code,
-      parent: mount,
-      extensions: [
-        protectedEditorClipboard(setPasteNotice),
-        EditorView.domEventHandlers({
-          keydown(event, editor) {
-            // Leave the next Tab available for navigation even when Escape collapses a selection.
-            if (event.key === 'Escape') editor.setTabFocusMode(2000);
-            onShortcut(event);
-            return event.defaultPrevented;
-          }
-        }),
-        keymap.of([indentWithTab]),
-        EditorState.transactionExtender.of((change) =>
-          change.isUserEvent('input.indent') || change.isUserEvent('delete.dedent')
-            ? { annotations: isolateHistory.of('full') } : null),
-        editorSetup,
-        python(),
-        indentUnit.of('    '),
-        syntaxHighlighting(highlights),
-        theme,
-        EditorView.contentAttributes.of({ 'aria-label': 'Python editor', 'aria-describedby': shortcutsId, spellcheck: 'false' }),
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          const next = update.state.doc.toString();
-          if (next !== code) {
-            let inserted = 0, deleted = 0;
-            update.changes.iterChangedRanges((oldStart, oldEnd, newStart, newEnd) => {
-              inserted += newEnd - newStart;
-              deleted += oldEnd - oldStart;
-            });
-            noteStudyEvent('edit', { operations: 1, inserted, deleted, ...(captureWork && { snapshot: workSnapshot(next, editSnapshotLimit) }) });
-            onChange(next);
-          }
-        })
-      ]
-    });
+    lastRestored = restoredDraft;
+    const editor = new EditorView({ parent: mount, state: restoreDraftState(code, restoredDraft?.history ?? null, editorExtensions()) });
     view = editor;
     return () => { clearTimeout(noticeTimer); editor.destroy(); };
   });
 
   $effect(() => {
-    if (view && view.state.doc.toString() !== code) {
+    if (!view) return;
+    if (restoredDraft && restoredDraft !== lastRestored) {
+      lastRestored = restoredDraft;
+      view.setState(restoreDraftState(code, restoredDraft.history, editorExtensions()));
+    } else if (view.state.doc.toString() !== code) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: code } });
     }
   });
+
+  export function clear() {
+    if (view?.state.doc.length) view.dispatch({
+      changes: { from: 0, to: view.state.doc.length }, annotations: isolateHistory.of('full')
+    });
+  }
 </script>
 
 <div class="code-area">

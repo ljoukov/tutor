@@ -8,7 +8,7 @@ export const q2StateBank: PracticeQuestion[] = [
 		skill: "Undo the most recent receipt",
 		difficulty: "Core",
 		marks: 3,
-		adaptive: { skillId: "ordered-state", role: "prerequisite", context: "receipt-strip" },
+		adaptive: { skillId: "ordered-state", role: "prerequisite", context: "receipt-strip", repairFor: ["counter-queue"] },
 		prompt: `A receipt kiosk starts with an empty pile. Process the commands in order.
 
 - \`+ x\` puts receipt \`x\` on top of the pile.

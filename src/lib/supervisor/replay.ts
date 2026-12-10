@@ -7,6 +7,7 @@ export interface ReviewProblem {
   kind: 'coding' | 'written' | 'ask';
   title: string;
   difficulty?: Difficulty;
+  difficultyReason?: string;
   prompt: string;
   input?: string;
   output?: string;

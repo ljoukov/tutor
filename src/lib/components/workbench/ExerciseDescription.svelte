@@ -1,9 +1,10 @@
 <script lang="ts">
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import DifficultyNote from '#lib/components/DifficultyNote.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
   import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
-  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
+  import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { smallerExercise } from '#lib/curriculum/sequence.js';
   import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
@@ -18,6 +19,7 @@
   const runtimeLimits = `${pythonCaseTimeoutMs / 1000} seconds per test case · ${cloudPythonAddressSpaceMiB} MB memory · Python standard library only`;
   const titleId = $props.id();
   const practice = getProgress();
+  const rating = $derived(codingDifficultyRating(question.id));
   const placement = $derived(adaptiveExercise(question.id));
   const solved = $derived(new Set(Object.keys(practice.progress).filter((id) => practice.progress[id].solved)));
   const needsSupport = $derived(!solved.has(question.id) && (!assessment || assisted));
@@ -37,9 +39,10 @@
   <header>
     <div class="metadata">
       {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>{/if}
-      <DifficultyLabel difficulty={codingDifficulty(question.id)} />
+      <DifficultyLabel difficulty={rating?.difficulty} />
     </div>
     <h1 id={titleId}>{question.title}</h1>
+    <DifficultyNote reason={rating?.reason} />
   </header>
 
   <div class="prompt"><ProblemProse text={question.prompt} /></div>
@@ -115,7 +118,7 @@
 
 <style>
   article { container: statement / inline-size; min-inline-size: 0; min-block-size: 0; overflow: auto; scrollbar-color: var(--editor-line) transparent; padding: clamp(.9rem, 1.5vw, 1.55rem); background: var(--editor-panel); color: var(--editor-ink); }
-  header { margin-block-end: 1rem; }
+  header { margin-block-end: 1rem; --difficulty-note-ink: var(--editor-muted); }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }

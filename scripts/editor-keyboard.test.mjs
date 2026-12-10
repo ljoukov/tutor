@@ -1,6 +1,34 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
+
+const draftApi = /\/api\/python\/draft(?:\?|$)/u;
+const codeLines = (page) => page.getByRole('textbox', { name: 'Python editor' }).locator('.cm-line');
+
+async function mockDrafts(context, drafts, { beforeRead, beforeWrite, writes = [] } = {}) {
+  await context.route(draftApi, async (route) => {
+    const request = route.request();
+    const account = request.headers()['x-draft-account'];
+    if (request.method() === 'GET') {
+      await beforeRead?.();
+      return route.fulfill({ json: { draft: drafts.get(account) ?? null, assisted: false } });
+    }
+    assert.equal(request.method(), 'PUT');
+    const input = request.postDataJSON();
+    assert.equal(input.questionId, 'longest-run');
+    assert.equal(input.assessment, null);
+    writes.push(input);
+    if (await beforeWrite?.()) return route.fulfill({ status: 503, json: { error: 'draft_unavailable' } });
+    const current = drafts.get(account);
+    if ((current?.revision ?? null) !== input.baseRevision) {
+      return route.fulfill({ status: 409, json: { draft: current ?? null, assisted: false } });
+    }
+    const draft = { code: input.code, history: input.history, revision: input.revision, updatedAt: Date.now() };
+    drafts.set(account, draft);
+    return route.fulfill({ json: { draft, assisted: input.assisted } });
+  });
+}
 
 test('Python editor', { timeout: 180_000 }, async (t) => {
   const app = await startAskFixture(t);
@@ -42,8 +70,133 @@ test('Python editor', { timeout: 180_000 }, async (t) => {
       await editor.waitFor();
       assert.deepEqual(await contents(), ['']);
       assert.equal(await submit.isDisabled(), true);
+      await editor.focus();
+      await page.keyboard.press('ControlOrMeta+z');
+      assert.deepEqual(await contents(), ['text = input().strip()'], 'undo history survives a refresh with the draft');
     } finally {
       await context.close();
+    }
+  });
+
+  await t.test('saves changes asynchronously, retries an interrupted save and restores undo on a second device', async () => {
+    const drafts = new Map();
+    const writes = [];
+    const account = 'cross-device-draft';
+    const first = await app.session(account);
+    const next = await app.session(account);
+    const other = await app.session('unrelated-draft-account');
+    let failSave = true;
+    try {
+      await mockDrafts(first.context, drafts, { writes, beforeWrite: () => { const failed = failSave; failSave = false; return failed; } });
+      await mockDrafts(next.context, drafts);
+      await mockDrafts(other.context, drafts);
+      await first.page.clock.install();
+      await Promise.all([first.visit('/practice/longest-run'), first.page.waitForResponse(draftApi)]);
+      await first.page.getByRole('textbox', { name: 'Python editor' }).focus();
+      await first.page.keyboard.insertText('counter = 1');
+      await first.page.clock.runFor(750);
+      await first.page.keyboard.insertText('\nprint(counter)');
+      await first.page.clock.runFor(3_000);
+      assert.equal(writes.length, 0, 'typing must not write to the cloud immediately');
+      await Promise.all([
+        first.page.waitForResponse((response) => draftApi.test(response.url()) && response.status() === 503),
+        first.page.clock.fastForward(20_000)
+      ]);
+      await first.page.getByText('Cloud draft unavailable. You can keep editing on this device.', { exact: true }).waitFor();
+      assert.deepEqual(await codeLines(first.page).allTextContents(), ['counter = 1', 'print(counter)']);
+      await Promise.all([
+        first.page.waitForResponse((response) => draftApi.test(response.url()) && response.status() === 200),
+        first.page.evaluate(() => window.dispatchEvent(new Event('online')))
+      ]);
+      await first.page.getByText('Draft saved to your account.', { exact: true }).waitFor();
+      assert.equal(writes[0].revision, writes[1].revision, 'retry uses the same mutation identifier');
+      assert.equal(drafts.get(account).history.done.length, 2);
+      await first.page.clock.fastForward(45_000);
+      assert.equal(writes.length, 2, 'unchanged drafts must not write again');
+
+      await next.visit('/practice/longest-run');
+      await next.page.getByText('Draft saved to your account.', { exact: true }).waitFor();
+      assert.deepEqual(await codeLines(next.page).allTextContents(), ['counter = 1', 'print(counter)']);
+      await next.page.getByRole('textbox', { name: 'Python editor' }).focus();
+      await next.page.keyboard.press('ControlOrMeta+z');
+      assert.deepEqual(await codeLines(next.page).allTextContents(), ['counter = 1']);
+      await next.page.keyboard.press('ControlOrMeta+z');
+      assert.deepEqual(await codeLines(next.page).allTextContents(), ['']);
+      await next.page.keyboard.press('ControlOrMeta+Shift+z');
+      assert.deepEqual(await codeLines(next.page).allTextContents(), ['counter = 1']);
+
+      await Promise.all([other.visit('/practice/longest-run'), other.page.waitForResponse(draftApi)]);
+      assert.deepEqual(await codeLines(other.page).allTextContents(), ['']);
+    } finally {
+      await Promise.all([first.context.close(), next.context.close(), other.context.close()]);
+    }
+  });
+
+  await t.test('keeps an edit made before the cloud loads and leaves controls in place at both widths', async () => {
+    for (const width of [390, 1280]) {
+      const account = `delayed-draft-${width}`;
+      const drafts = new Map([[account, { code: 'print("cloud")', history: null, revision: randomUUID(), updatedAt: Date.now() }]]);
+      const gate = Promise.withResolvers();
+      const { page, visit, context } = await app.session(account, { width, height: 850 });
+      try {
+        await mockDrafts(context, drafts, { beforeRead: () => gate.promise });
+        await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+        await page.addInitScript(() => {
+          window.draftShifts = [];
+          new PerformanceObserver((list) => window.draftShifts.push(...list.getEntries().filter((entry) => !entry.hadRecentInput)))
+            .observe({ type: 'layout-shift', buffered: true });
+        });
+        await visit('/practice/longest-run');
+        if (width === 390) await page.getByRole('button', { name: 'Code', exact: true }).click();
+        const editor = page.getByRole('textbox', { name: 'Python editor' });
+        await editor.focus();
+        await page.keyboard.insertText('print("local")');
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
+        const run = page.getByRole('button', { name: 'Run', exact: true });
+        const clear = page.getByRole('button', { name: 'Clear code', exact: true });
+        const controls = await Promise.all([run.boundingBox(), clear.boundingBox()]);
+        const beforeLoad = await page.evaluate(() => performance.now());
+        gate.resolve();
+        const conflict = page.getByRole('group', { name: 'Draft conflict' });
+        await conflict.waitFor();
+        assert.deepEqual(await codeLines(page).allTextContents(), ['print("local")']);
+        assert.deepEqual(await Promise.all([run.boundingBox(), clear.boundingBox()]), controls);
+        const controlShifts = await page.evaluate((start) => window.draftShifts
+          .filter((entry) => entry.startTime >= start)
+          .flatMap((entry) => entry.sources.map(({ node }) => node instanceof HTMLElement && node.closest('header')))
+          .filter(Boolean).map((node) => node.className), beforeLoad);
+        assert.deepEqual(controlShifts, [], `cloud response moved controls at ${width}px`);
+        const contrast = await conflict.evaluate((element) => {
+          const { color, backgroundColor } = getComputedStyle(element);
+          const luminance = (value) => {
+            const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+            canvas.fillStyle = value;
+            canvas.fillRect(0, 0, 1, 1);
+            const [red, green, blue] = Array.from(canvas.getImageData(0, 0, 1, 1).data, (component) => {
+              const channel = component / 255;
+              return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+            return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+          };
+          const levels = [luminance(color), luminance(backgroundColor)];
+          return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+        });
+        assert.ok(contrast >= 4.5, 'conflict text must meet normal-text contrast');
+        if (width === 390) {
+          await conflict.getByRole('button', { name: 'Load cloud draft' }).click();
+          assert.deepEqual(await codeLines(page).allTextContents(), ['print("cloud")']);
+        } else {
+          await conflict.getByRole('button', { name: 'Keep this draft' }).click();
+          await page.getByText('Draft saved to your account.', { exact: true }).waitFor();
+          assert.equal(drafts.get(account).code, 'print("local")');
+        }
+      } finally {
+        gate.resolve();
+        await context.close();
+      }
     }
   });
 

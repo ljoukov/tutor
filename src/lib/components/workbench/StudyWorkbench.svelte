@@ -18,5 +18,5 @@
 </script>
 
 {#key draftKey}
-  <PracticeSession {question} {assessment} {draftKey} {practiceDraftKey} {relatedText} {onAttempt} />
+  <PracticeSession {question} {assessment} {draftKey} {practiceDraftKey} {accountId} {relatedText} {onAttempt} />
 {/key}

@@ -15,6 +15,34 @@ const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 const pickPart = (page, q, p) => page.getByRole('button', { name: 'Q' + q + '(' + p + ')', exact: true }).click();
 const responseBox = (page, q, p = 'b') => page.getByRole('textbox', { name: 'Q' + q + '(' + p + ')', exact: true });
 
+function difficultyContrast(note) {
+  return note.evaluate((element) => {
+    const pixel = new OffscreenCanvas(1, 1).getContext('2d');
+    function rgba(color) {
+      pixel.clearRect(0, 0, 1, 1);
+      pixel.fillStyle = color;
+      pixel.fillRect(0, 0, 1, 1);
+      return [...pixel.getImageData(0, 0, 1, 1).data];
+    }
+    function luminance(color) {
+      const values = color.slice(0, 3).map((channel) => {
+        const value = channel / 255;
+        return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * values[0] + .7152 * values[1] + .0722 * values[2];
+    }
+    const light = luminance(rgba(getComputedStyle(element).color));
+    for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+      const background = rgba(getComputedStyle(ancestor).backgroundColor);
+      if (background[3] === 255) {
+        const base = luminance(background);
+        return (Math.max(light, base) + .05) / (Math.min(light, base) + .05);
+      }
+    }
+    return 0;
+  });
+}
+
 async function startPaper(page, year) {
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name:'Main navigation' });
@@ -138,6 +166,13 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       assert.equal(await statement.getByText(/adding 0 leaves/).count(), 1);
       assert.deepEqual(await statement.getByRole('region', { name: 'Example cases' }).locator('pre').allTextContents(),
         ['4\n5 -7 0 9', '5 -2 -2 7', '4\n1 2 3 4', '1 3 6 10']);
+      const sumNote = statement.locator('header .difficulty-note');
+      assert.deepEqual(await sumNote.allTextContents(), ['Each round has one value to add and one total to report.']);
+      assert.ok(await sumNote.isVisible());
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await difficultyContrast(sumNote) >= 4.5, 'narrow problem note contrast in ' + colorScheme);
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
       const widePage = await desktop.newPage();
@@ -154,6 +189,21 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       const textPrompt = widePage.getByRole('article');
       await textPrompt.getByRole('heading', { name: 'Joining four regions' }).waitFor();
       assert.ok(await textPrompt.locator('#text-prompt').textContent());
+      const writtenNote = textPrompt.locator('header .difficulty-note');
+      assert.ok(await writtenNote.isVisible());
+      assert.doesNotMatch(await writtenNote.textContent(), /^\s*(?:Difficulty|This (?:is|problem is) marked)/i);
+      assert.ok(await difficultyContrast(writtenNote) >= 4.5);
+
+      await widePage.goto('/practice/bank-bookends');
+      const bookends = widePage.getByRole('article', { name: 'Bookends' });
+      await bookends.getByRole('heading', { name: 'Bookends', exact: true }).waitFor();
+      const bookendsNote = bookends.locator('header .difficulty-note');
+      assert.deepEqual(await bookendsNote.allTextContents(), ['The answer uses only the two ends of one row.']);
+      assert.ok(await bookendsNote.isVisible());
+      for (const colorScheme of ['light', 'dark']) {
+        await widePage.emulateMedia({ colorScheme });
+        assert.ok(await difficultyContrast(bookendsNote) >= 4.5, 'wide problem note contrast in ' + colorScheme);
+      }
 
       await widePage.goto('/practice/next-ticket?mode=check');
       const check = widePage.getByRole('article', { name: 'Next ticket' });

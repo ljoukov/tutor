@@ -17,6 +17,7 @@ For a running sum, define each output as the sum from the first value through th
 - Separate paragraphs with a blank line. Use Markdown bullets for distinct rules and numbered lists when the order matters. Use inline code for literal tokens, symbols, and tiny examples. Use a fenced `text` block for a board or aligned diagram, or the question's `figure` table when columns have meaning.
 - Use `$...$` for inline LaTeX and `$$...$$` on their own lines for a displayed expression. Prefer a plain bound such as `1 ≤ n ≤ 100` when it reads as well. In TypeScript template literals, use `String.raw` or escape LaTeX backslashes. Escape literal dollar signs in prose.
 - Keep labels such as Input, Output, Constraints and Example out of authored headings where the interface already supplies them. Use `sourceRefs` or the text problem's source field for links. Raw HTML is treated as text.
+- In `src/lib/curriculum/difficulty-ratings/`, give every rated problem a short sentence describing the demands behind its rating. Use the public rules and limits. Keep the solution technique and private grading material out of the sentence, which students see on independent checks as well.
 
 ## Text problems and official papers
 

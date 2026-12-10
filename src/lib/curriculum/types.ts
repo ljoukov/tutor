@@ -33,6 +33,7 @@ export interface AdaptiveExercise {
 	skillId: string;
 	role: 'prerequisite' | 'check' | 'application' | 'transfer';
 	context: string;
+	repairFor?: readonly string[];
 }
 
 export interface PracticeQuestion {

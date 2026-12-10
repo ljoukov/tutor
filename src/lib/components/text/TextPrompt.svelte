@@ -2,14 +2,16 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import DifficultyNote from '#lib/components/DifficultyNote.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
   import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
-  import { writtenDifficulty } from '#lib/curriculum/difficulty.js';
+  import { writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
   import type { PageData } from '../../../routes/text/[id]/$types';
   import PartContext from './PartContext.svelte';
   import QuestionRules from './QuestionRules.svelte';
   let { data, onAnswer }: { data: PageData; onAnswer: () => void } = $props();
   const question = $derived(data.writtenSubject);
+  const rating = $derived(writtenDifficultyRating(question.id));
   const context = $derived(data.textContext);
   const official = $derived(question.kind === 'paper');
   const paperUrl = $derived(question.source && /^https?:\/\//.test(question.source) ? question.source : null);
@@ -19,8 +21,9 @@
 <article data-protected-statement {@attach protectStatementClipboard}>
   <header>
     {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
-    <DifficultyLabel difficulty={writtenDifficulty(question.id)} />
+    <DifficultyLabel difficulty={rating?.difficulty} />
     <h1>{official && context?.title ? context.title : question.title}</h1>
+    <DifficultyNote reason={rating?.reason} />
   </header>
   {#if context && (context.rules || context.example || context.diagram)}
     <QuestionRules rules={context.rules} diagram={context.diagram} example={context.example} title={official ? 'Rules' : context.title} />
@@ -39,7 +42,7 @@
 
 <style>
   article { padding: clamp(1rem, 2.5vw, 2.2rem); max-width: 80ch; }
-  header { margin-bottom: 1.1rem; }
+  header { margin-bottom: 1.1rem; --difficulty-note-ink: var(--editor-muted); }
   .meta { color:var(--editor-muted); font-size:.82rem; font-weight:600; }
   h1 { font-size:clamp(1.375rem,calc(1.2rem + .5vw),1.75rem); font-weight:550; line-height:1.2; letter-spacing:-.025em; margin-top:.36rem; text-wrap:balance; }
   .prompt { margin-block-start: 1rem; --problem-prose-size: 1.0625rem; }

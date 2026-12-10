@@ -19,14 +19,18 @@ function record(questionId, passed, attemptId = questionId) {
 test('home and submit use the latest matching recommendation and reject obsolete or solved picks', () => {
   const failed = record('tray-transfers', false);
   const progress = { 'tray-transfers': failed, 'next-ticket': record('next-ticket', true) };
-  const match = { basedOnAttemptId: failed.latest.attemptId, questionId: 'tray-neighbours', reason: 'List the states reachable in one move.' };
+  const match = { basedOnAttemptId: failed.latest.attemptId, questionId: 'next-room-layer', reason: 'List the states reachable from the current layer.' };
   for (const selected of [undefined, failed.latest]) {
     const next = chooseNextExercise(progress, match, selected);
     assert.equal(next.question.id, match.questionId);
     assert.equal(next.reason, match.reason);
     assert.equal(next.kind, 'repair');
-    assert.equal(chooseNextExercise(progress, { ...match, basedOnAttemptId: 'old' }, selected).question.id, 'next-room-layer');
-    assert.equal(chooseNextExercise(progress, { ...match, questionId: 'next-ticket' }, selected).question.id, 'next-room-layer');
+    for (const stale of [{ ...match, basedOnAttemptId: 'old' }, { ...match, questionId: 'next-ticket' },
+      { ...match, questionId: 'tray-neighbours' }]) {
+      const fallback = chooseNextExercise(progress, stale, selected);
+      assert.equal(fallback.question.id, 'next-room-layer');
+      assert.notEqual(fallback.reason, match.reason);
+    }
   }
   assert.equal(chooseNextExercise({}, null).question.id, 'next-ticket');
 });
@@ -41,11 +45,15 @@ test('an all-solved account can receive a deliberate review of another exercise'
 });
 
 test('a text reflection can guide the home choice even before the first coding submission', () => {
-  const match = { questionId:'fewest-corridors', reason:'Count the first layer.', basedOnAttemptId:'text-receipt', basedOnTextAt:'2026-12-03T12:00:00.000Z' };
+  const match = {
+    questionId: 'longest-run', reason: 'Trace the final run.', relatedToText: true, basedOnTextVerdict: 'correct',
+    basedOnAttemptId: 'text-receipt', basedOnTextAt: '2026-12-03T12:00:00.000Z'
+  };
   const previous = record('tray-transfers', false);
   const progress = { 'tray-transfers': previous };
   assert.equal(chooseNextExercise({}, match).question.id, match.questionId);
   assert.equal(chooseNextExercise(progress, match).question.id, match.questionId);
+  assert.equal(chooseNextExercise({}, { ...match, questionId: 'fewest-corridors' }).question.id, 'next-ticket');
   assert.notEqual(chooseNextExercise(progress, match, previous.latest).question.id, match.questionId);
   assert.notEqual(chooseNextExercise(progress, { ...match, basedOnTextAt:'2026-12-02T10:00:00.000Z' }).question.id, match.questionId);
 });
