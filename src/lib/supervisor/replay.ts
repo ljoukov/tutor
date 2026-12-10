@@ -1,10 +1,12 @@
 import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
+import type { Difficulty } from '#lib/curriculum/difficulty.js';
 import type { PracticeQuestion } from '#lib/curriculum/types.js';
 
 export interface ReviewProblem {
   id: string;
   kind: 'coding' | 'written' | 'ask';
   title: string;
+  difficulty?: Difficulty;
   prompt: string;
   input?: string;
   output?: string;

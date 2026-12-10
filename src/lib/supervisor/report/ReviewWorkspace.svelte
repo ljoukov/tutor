@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invalidate } from '$app/navigation';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import { reportUrl } from '#lib/supervisor/report/format.js';
   import ProblemStatement from '#lib/supervisor/report/ProblemStatement.svelte';
@@ -16,7 +17,7 @@
 <div class="page review">
   <header>
     <a href={reportUrl(data.student.uid, data.date, 7)}><ArrowLeft size={15} aria-hidden="true"/>{data.student.name}</a>
-    <h1>{data.problem.title}</h1>
+    <div class="title"><h1>{data.problem.title}</h1><DifficultyLabel difficulty={data.problem.difficulty} /></div>
     {#if data.problem.kind !== 'ask'}<a class="history-link" href="#review-history">Jump to history</a>{/if}
   </header>
   <div class="desk" class:general={data.problem.kind === 'ask'}>
@@ -42,6 +43,7 @@
   .review { max-width: 1224px; }
   header { margin-block-end: 1.35rem; }
   header a { display: inline-flex; align-items: center; gap: .45rem; min-height: 36px; color: var(--link); font-size: .9rem; }
+  .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .8rem; }
   h1 { font-size: clamp(2.15rem, 5vw, 3.8rem); overflow-wrap: anywhere; }
   .history-link { display: none; }
   #review-history { min-width: 0; }

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+	import type { Difficulty } from '#lib/curriculum/difficulty.js';
 	import { localTime, problemUrl } from './format.js';
 	import { zoneLabel, type TimelineEvent } from '#lib/supervisor/report.js';
 
@@ -6,8 +8,17 @@
 	const focusEvents = new Set(['Left BIO','Returned to BIO','Started a break','Ended a break','Reason for leaving']);
 	let filter = $state('all');
 	let limit = $state(12);
+	let tooltipDismissed = $state(false);
+	const tooltipPrefix = $props.id();
+	const meanings: Record<Difficulty, string> = {
+		Easy: 'Direct implementation or a short trace.',
+		Medium: 'A modelling choice, a familiar algorithm in a new setting, or interacting rules.',
+		Hard: 'A substantial insight, an efficient approach, or tightly interacting constraints.'
+	};
 	const visible = $derived(filter === 'all' ? events : events.filter((event) => focusEvents.has(event.label)));
 </script>
+
+<svelte:window onkeydown={(event) => { if (event.key === 'Escape') tooltipDismissed = true; }} />
 
 <section aria-labelledby="session-timeline-title">
 	<header>
@@ -21,14 +32,27 @@
 	</header>
 	{#if visible.length}
 		<ol>
-			{#each visible.slice(0,limit) as event (event.id)}
+			{#each visible.slice(0,limit) as event, index (event.id)}
+				{@const tooltipId = tooltipPrefix + '-difficulty-' + index}
 				<li>
 					<time datetime={new Date(event.at).toISOString()} title={zoneLabel(event.offset)}>{localTime(event.at, event.offset)}</time>
 					<span class="event">
 						<strong>{event.label}</strong>
 						{#if event.subject && event.problemId}
-							<a href={problemUrl(uid, event.problemId, event.id, date)}>{event.subject}</a>
-						{:else if event.subject}<span>{event.subject}</span>{/if}
+							<!-- svelte-ignore a11y_no_static_element_interactions (The group only restores the tooltip on hover; its link has keyboard access.) -->
+							<span class="problem" onpointerenter={() => { tooltipDismissed = false; }}>
+								<a href={problemUrl(uid, event.problemId, event.id, date)} aria-describedby={event.difficulty ? tooltipId : undefined}
+									onfocus={() => { tooltipDismissed = false; }}>{event.subject}</a>
+								{#if event.difficulty}
+									<span class="badge"><DifficultyLabel difficulty={event.difficulty} compact /></span>
+									<span id={tooltipId} class="tooltip" role="tooltip" hidden={tooltipDismissed}>
+										<strong>{event.difficulty}</strong>
+										<span>{meanings[event.difficulty]}</span>
+										{#if event.topic}<span class="topic">Topic · {event.topic}</span>{/if}
+									</span>
+								{/if}
+							</span>
+						{:else if event.subject}<span class="subject">{event.subject}</span>{/if}
 					</span>
 					{#if event.detail}<span class="detail">{event.detail}</span>{/if}
 				</li>
@@ -51,10 +75,18 @@
 	time { font:400 .82rem var(--mono); color:var(--muted); }
 	.event { display:flex; flex-wrap:wrap; gap:.1rem .7rem; align-items:baseline; line-height:1.46; }
 	.event strong { font-weight:600; }
-	.event span, .detail, .empty { color:var(--muted); }
-	.event span, .detail { font-size:.89rem; overflow-wrap:anywhere; }
+	.subject, .detail, .empty { color:var(--muted); }
+	.subject, .detail { font-size:.89rem; overflow-wrap:anywhere; }
+	.problem { position:relative; display:inline-flex; flex-wrap:wrap; gap:.15rem .3rem; align-items:baseline; min-width:0; }
+	.problem a { overflow-wrap:anywhere; }
+	.tooltip { display:none; position:absolute; inset:100% auto auto 0; z-index:3; width:max-content; max-width:16rem;
+		gap:.2rem; padding:.55rem .7rem; border:1px solid var(--line); border-radius:.38rem; background:var(--panel); color:var(--ink);
+		box-shadow:var(--shadow); font-size:.8rem; line-height:1.4; }
+	.topic { color:var(--muted); }
 	.detail { text-align:right; }
 	.more { margin-top:.7rem; font-size:.88rem; }
+	@media(width > 820px) { .problem:is(:hover,:has(a:focus-visible)) .tooltip:not([hidden]) { display:grid; } }
+	@media(width <= 820px) { .badge { display:none; } }
 	@media(max-width:520px) {
 		li { grid-template-columns:4.1rem minmax(0,1fr); gap:.1rem .45rem; }
 		time { font-size:.73rem; }

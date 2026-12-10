@@ -2,6 +2,7 @@ import type { DocumentReference, QuerySnapshot } from '@google-cloud/firestore';
 import { getFirestore, learnerDocument } from './firestore.js';
 import type { ActivityDay, ActivityIdentity } from './activity-store.js';
 import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, type ActivityOutcome } from '#lib/activity/types.js';
+import { codingDifficulty, writtenDifficulty } from '#lib/curriculum/difficulty.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
@@ -45,22 +46,22 @@ function sumInto(into: Totals, from: Totals) {
 export const eventLabels: Record<ActivityKind, string> = { edit:'Edited code', answerEdit:'Edited an answer', run:'Ran code', submit:'Submitted', askOpen:'Opened Ask', askTurn:'Asked a question', interruption:'Left BIO', return:'Returned to BIO', breakStart:'Started a break', breakEnd:'Ended a break', returnReason:'Reason for leaving' };
 export const outcomeLabels: Record<ActivityOutcome, string> = { passed:'Passed', 'wrong-answer':'Wrong answer', 'syntax-error':'Syntax error', 'runtime-error':'Runtime error', timeout:'Timed out', stopped:'Stopped', 'runner-error':'Runner error', reference:'Checked a reference', paper:'Worked on paper', thinking:'Thinking', distracted:'Distracted', other:'Other', break:'Took a break' };
 const pageNames: Record<string, string> = { home:'Practice',practice:'Practice',progress:'Progress',papers:'Paper practice',curriculum:'Explore' };
-function subject(resource?: string) {
-  if (!resource) return null;
+function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'problemId' | 'difficulty' | 'topic'> {
+  if (!resource) return { subject: null };
   const [prefix, id] = resource.split(':');
-  if (prefix === 'paper' && id) return `${id} paper`;
-  if (/^paper-\d{4}$/.test(resource)) return `${resource.slice(6)} paper`;
+  if (prefix === 'paper' && id) return { subject: `${id} paper` };
+  if (/^paper-\d{4}$/.test(resource)) return { subject: `${resource.slice(6)} paper` };
   const key = id ?? prefix;
-  return findQuestion(key)?.title ?? findWrittenSubject(key)?.title ?? courseLessons.find((l) => l.id === key)?.title ?? pageNames[key] ?? null;
-}
-function problemFor(resource?: string) {
-  if (!resource) return;
-  const id = resource.replace(/^(?:practice|written):/, '');
-  return findQuestion(id) || findWrittenSubject(id) ? id : undefined;
+  const linked = resource === key || resource === `practice:${key}` || resource === `written:${key}`;
+  const coding = findQuestion(key);
+  if (coding) return { subject: coding.title, ...(linked && { problemId: key, difficulty: codingDifficulty(key), topic: coding.skill }) };
+  const written = findWrittenSubject(key);
+  if (written) return { subject: written.title, ...(linked && { problemId: key, difficulty: writtenDifficulty(key), topic: written.skill }) };
+  return { subject: courseLessons.find((lesson) => lesson.id === key)?.title ?? pageNames[key] ?? null };
 }
 
 function timelineEvent(event: ActivityEvent): TimelineEvent {
-  return { id:event.id, at:event.at, offset:event.offsetMinutes, label:eventLabels[event.kind], subject:subject(event.resource), problemId:problemFor(event.resource), kind:event.kind,
+  return { id:event.id, at:event.at, offset:event.offsetMinutes, label:eventLabels[event.kind], ...timelineSubject(event.resource), kind:event.kind,
     attemptId:event.attemptId, outcome:event.outcome,
     detail:event.outcome ? outcomeLabels[event.outcome] : (event.kind === 'edit' || event.kind === 'answerEdit') && event.operations ? `${event.operations} edit${event.operations === 1 ? '' : 's'}` : null };
 }
@@ -186,7 +187,7 @@ async function buildReport(
     if (dayAt(at, offset) !== date) continue;
     const problemId = doc.get('questionId') as string;
     const verdict = doc.get('grade.verdict') as string | undefined;
-    timeline.push({ id:'written-' + doc.id, at, offset, label:'Checked answer', subject:subject(problemId), problemId,
+    timeline.push({ id:'written-' + doc.id, at, offset, label:'Checked answer', ...timelineSubject(problemId), problemId,
       detail:verdict ? verdict[0].toUpperCase() + verdict.slice(1) : 'Answer recorded' });
   }
   // Use saved submissions as the source for attempts and first solves, including pre-telemetry practice.
@@ -198,7 +199,7 @@ async function buildReport(
       const row = forExercise(attempt.questionId);
       if (row) { row.submissions++; if (attempt.passed) row.accepted++; }
       timeline.push({id:'saved-'+attempt.attemptId, at:Date.parse(attempt.recordedAt), offset:attempt.utcOffsetMinutes ?? 0,
-        label:attempt.passed ? 'Accepted submission' : 'Submitted', subject:subject(attempt.questionId), problemId:attempt.questionId, attemptId:attempt.attemptId, detail:`${attempt.passedCases}/${attempt.totalCases} tests passed`});
+        label:attempt.passed ? 'Accepted submission' : 'Submitted', ...timelineSubject(attempt.questionId), problemId:attempt.questionId, attemptId:attempt.attemptId, detail:`${attempt.passedCases}/${attempt.totalCases} tests passed`});
     }
   }
   // Client submit events and saved submissions describe the same action; keep the richer result when both exist.

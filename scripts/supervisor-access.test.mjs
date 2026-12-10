@@ -8,6 +8,33 @@ import { chromium } from 'playwright-core';
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const supervisors = ['first@example.test', 'second@example.test'];
 
+function textContrast(locator) {
+  return locator.evaluate((element) => {
+    const canvas = new OffscreenCanvas(1, 1);
+    const context = canvas.getContext('2d');
+    function rgba(color) {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    }
+    function luminance(channels) {
+      const [red, green, blue] = channels.slice(0, 3).map((channel) => {
+        const value = channel / 255;
+        return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * red + .7152 * green + .0722 * blue;
+    }
+    for (let layer = element; layer; layer = layer.parentElement) {
+      const background = rgba(getComputedStyle(layer).backgroundColor);
+      if (background[3] !== 255) continue;
+      const colors = [luminance(background), luminance(rgba(getComputedStyle(element).color))];
+      return (Math.max(...colors) + .05) / (Math.min(...colors) + .05);
+    }
+    return 0;
+  });
+}
+
 test('supervisor HTML and page data require the separate verified Google session', {
   skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback emulator.'
 }, async (t) => {
@@ -38,6 +65,10 @@ test('supervisor HTML and page data require the separate verified Google session
     localDate: '2026-12-04', offsetMinutes: 0, resource: 'score-after-each-round', operations: 2, snapshot: { text: 'print(4)' } });
   await learner.collection('activityEvents').doc('run-without-ask').set({ id:'run-without-ask', kind:'run', at:Date.parse(recordedAt),
     localDate:'2026-12-04', offsetMinutes:0, resource:'cut-and-deal', outcome:'passed', cases:1, failedCases:0, snapshot:{text:'print(7)'} });
+  for (const resource of ['deck-translator', 'nested-lookup']) {
+    await learner.collection('activityEvents').doc('run-' + resource).set({ id: 'run-' + resource, kind:'run',
+      at:Date.parse(recordedAt), localDate:'2026-12-04', offsetMinutes:0, resource, outcome:'passed' });
+  }
   const ask = learner.collection('askScopes').doc(Buffer.from('exercise/score-after-each-round').toString('base64url'));
   const thread = ask.collection('threads').doc('explanation');
   const attachedCode = 'print(total(0))';
@@ -240,6 +271,43 @@ test('supervisor HTML and page data require the separate verified Google session
         collection.get = activityGet;
       }
 
+      await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
+      const timeline = page.getByRole('region', { name:'Timeline', exact:true });
+      const submission = timeline.getByRole('listitem').filter({ hasText:'Accepted submission' });
+      const problemLink = submission.getByRole('link', { name:'Running Sum of 1d Array' });
+      await problemLink.waitFor();
+      const easyBadge = submission.locator('a + .badge [data-difficulty="Easy"]');
+      assert.equal(await easyBadge.textContent(), 'E');
+      if (width === 1280) {
+        const tooltip = submission.locator('[role="tooltip"]');
+        assert.equal(await problemLink.getAttribute('aria-describedby'), await tooltip.getAttribute('id'));
+        await tooltip.waitFor({ state:'hidden' });
+        await easyBadge.hover();
+        await tooltip.waitFor();
+        assert.match(await tooltip.innerText(), /Easy[\s\S]*Direct implementation or a short trace\.[\s\S]*Carry a running total/);
+        await timeline.getByRole('heading', { name:'Timeline' }).hover();
+        await tooltip.waitFor({ state:'hidden' });
+        await problemLink.focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        assert.equal(await problemLink.evaluate((element) => element === document.activeElement), true);
+        await tooltip.waitFor();
+        await page.keyboard.press('Escape');
+        await tooltip.waitFor({ state:'hidden' });
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          for (const [difficulty, short] of [['Easy', 'E'], ['Medium', 'M'], ['Hard', 'H']]) {
+            const badge = timeline.locator('[data-difficulty="' + difficulty + '"]').first();
+            assert.equal(await badge.textContent(), short);
+            assert.ok(await textContrast(badge) >= 4.5, `${difficulty} badge contrast in ${colorScheme} mode`);
+          }
+        }
+      } else {
+        assert.equal(await easyBadge.isVisible(), false);
+        await problemLink.click();
+        await page.locator('.review header [data-difficulty="Easy"]').waitFor();
+      }
+
       const replayGate = Promise.withResolvers();
       const opened = Promise.withResolvers();
       const activityRef = learner.collection('activityEvents');
@@ -256,6 +324,13 @@ test('supervisor HTML and page data require the separate verified Google session
         await heading.waitFor();
         await opened.promise;
         await page.getByText('Loading history', { exact: true }).waitFor();
+        const difficulty = page.locator('.review header [data-difficulty="Easy"]');
+        assert.equal(await difficulty.textContent(), 'Easy');
+        assert.equal(await difficulty.isVisible(), true);
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          assert.ok(await textContrast(difficulty) >= 4.5, `full difficulty label contrast in ${colorScheme} mode`);
+        }
         await page.evaluate(() => document.fonts.ready);
         const before = await back.boundingBox();
         const statement = page.getByRole('heading', { name: 'Problem statement' });

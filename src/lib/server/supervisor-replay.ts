@@ -1,6 +1,7 @@
 import type { DocumentReference } from '@google-cloud/firestore';
 import type { ActivityEvent } from '#lib/activity/types.js';
 import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
+import { codingDifficulty, writtenDifficulty } from '#lib/curriculum/difficulty.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { textProblemContext } from '#lib/curriculum/text-problems.js';
@@ -16,13 +17,13 @@ export function reviewProblem(id: string): ReviewProblem | null {
   const coding = findQuestion(id);
   if (coding) {
     const { title, prompt, input, output, constraints, figure } = coding;
-    return { id, kind: 'coding', title, prompt, input, output, constraints, figure,
+    return { id, kind: 'coding', title, difficulty: codingDifficulty(id), prompt, input, output, constraints, figure,
       examples: coding.examples.map(({ input, output }) => ({ input, output })) };
   }
   const written = findWrittenSubject(id);
   if (!written) return null;
   const context = textProblemContext(written);
-  return { id, kind: 'written', title: written.title, prompt: written.prompt,
+  return { id, kind: 'written', title: written.title, difficulty: writtenDifficulty(id), prompt: written.prompt,
     rules: context?.rules, partContext: context?.partContext, example: context?.example, diagram: context?.diagram };
 }
 
