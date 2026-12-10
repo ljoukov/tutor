@@ -13,6 +13,7 @@ const project = 'bio-neolab';
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const sessionCookie = '__Host-bio_supervisor_session';
 const flowCookie = '__Host-bio_supervisor_flow';
+export const supervisorSignInPath = '/sign-in';
 const options = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const;
 const flowLifetime = 600;
 const sessionLifetime = 7 * 24 * 60 * 60;
@@ -28,12 +29,14 @@ export function supervisorAuthSettings() {
 
 export function supervisorReturnTo(value: string | null, origin: string) {
 	const safe = returnPath(value, origin);
-	const { pathname, search, hash } = new URL(safe, origin);
-	if (pathname === '/supervisor' || pathname === '/supervisor/') return '/' + search + hash;
-	const legacy = /^\/supervisor\/([\w-]+)\/?$/.exec(pathname);
-	if (legacy && legacy[1] !== 'sign-in') return '/student/' + legacy[1] + search + hash;
+	const { pathname } = new URL(safe, origin);
 	return ['/', '/feedback', '/feedback/'].includes(pathname) ||
 		/^\/student\/[\w-]+(?:\/problem\/[\w-]+|\/ask)?\/?$/.test(pathname) ? safe : '/';
+}
+
+export function supervisorSignInFor(url: URL) {
+	const next = supervisorReturnTo(url.pathname + url.search, url.origin);
+	return supervisorSignInPath + '?' + new URLSearchParams({ next });
 }
 
 export const supervisorSessionId = () => randomBytes(32).toString('base64url');

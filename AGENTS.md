@@ -13,6 +13,11 @@ Follow [docs/PROBLEM_FORMULATION.md](docs/PROBLEM_FORMULATION.md) when adding or
 - Check every UI change in light and dark mode. Use the existing palette tokens wherever possible, choose colors that fit the surrounding page, and verify readable contrast against the actual background in both modes.
 - Pair status colors with text or another visible cue so their meaning stays clear without color.
 
+# Compatibility and migrations
+
+- Prefer one clean implementation and remove obsolete routes, aliases, and code paths when replacing them.
+- Reserve backward compatibility for changes that affect substantial existing user data. Prefer a data migration that leaves the simpler design in place and lets you remove the old code.
+
 # BIO releases
 
 - Keep the production version in `package.json` and `package-lock.json`. For each production release, bump it once with `npm version <major|minor|patch> --no-git-tag-version`.

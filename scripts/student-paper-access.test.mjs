@@ -57,6 +57,7 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
   }
   assert.equal((await call('/supervisor',a)).status,404);
   assert.equal((await call('/supervisor/mira/__data.json',a)).status,404);
+  assert.equal((await call('/sign-in',a)).status,404);
   const sittingId = randomUUID();
   const path = '/api/papers/sitting';
   const action = (verb, extra = {}) => ({action:verb, year, id:sittingId, ...extra});

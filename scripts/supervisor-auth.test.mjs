@@ -143,10 +143,10 @@ test('host-only login cookies bind a single callback and restore only internal s
   assert.equal(flow.returnTo,next);
   assert.equal(auth.consumeSupervisorFlow(cookies,state),null);
   assert.equal(auth.supervisorReturnTo(next,origin),next);
-  assert.equal(auth.supervisorReturnTo('/supervisor/qa-user?days=7',origin),next);
-  assert.equal(auth.supervisorReturnTo('/supervisor/?days=7',origin),'/?days=7');
+  assert.equal(auth.supervisorReturnTo('/?days=7',origin),'/?days=7');
   assert.equal(auth.supervisorReturnTo('/feedback',origin),'/feedback');
-  for (const value of ['//example.test','/auth/start','/progress','/supervisor/sign-in']) {
+  for (const value of ['//example.test','/auth/start','/progress','/sign-in','/supervisor/?days=7',
+    '/supervisor/sign-in','/supervisor/qa-user?days=7']) {
     assert.equal(auth.supervisorReturnTo(value,origin),'/');
   }
 });

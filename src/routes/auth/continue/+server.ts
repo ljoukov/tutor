@@ -3,7 +3,7 @@ import { authSettings, consumeLoginFlow, setLearner } from '#lib/server/auth/ses
 import { exchangeGoogleSignIn, reportAuthFailure } from '#lib/server/auth/firebase.js';
 import { authError, authRedirect, learnerReturnTo, welcomePath } from '#lib/server/auth/response.js';
 import { supervisorMode } from '#lib/server/supervisor-access.js';
-import { consumeSupervisorFlow, setSupervisor, supervisorAuthSettings, supervisorReturnTo } from '#lib/server/auth/supervisor.js';
+import { consumeSupervisorFlow, setSupervisor, supervisorAuthSettings, supervisorReturnTo, supervisorSignInPath } from '#lib/server/auth/supervisor.js';
 import { registerActivityLearner } from '#lib/server/activity-store.js';
 
 export const GET: RequestHandler = async ({ cookies, request, url }) => {
@@ -30,7 +30,7 @@ export const GET: RequestHandler = async ({ cookies, request, url }) => {
 		if (learnerSettings) {
 			await registerActivityLearner(learner).catch(() => undefined);
 			setLearner(cookies, url, learnerSettings.secret, learner);
-		} else if (!await setSupervisor(cookies, idToken)) return authRedirect('/supervisor/sign-in?denied=1');
+		} else if (!await setSupervisor(cookies, idToken)) return authRedirect(supervisorSignInPath + '?denied=1');
 		return authRedirect(returnTo);
 	} catch (cause) {
 		reportAuthFailure('callback', cause);

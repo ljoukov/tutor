@@ -2,10 +2,11 @@ import { error, redirect } from '@sveltejs/kit';
 import { isSupervisor, supervisorMode } from './supervisor-access.js';
 import type { Learner } from '#lib/auth/types.js';
 import { validDate } from '#lib/supervisor/report.js';
+import { supervisorSignInFor } from './auth/supervisor.js';
 
 export function requireSupervisor(user: Learner | null, url: URL) {
   if (!supervisorMode) error(404, 'Page not found');
-  if (!isSupervisor(user)) redirect(303, '/supervisor/sign-in?' + new URLSearchParams({next:url.pathname+url.search}));
+  if (!isSupervisor(user)) redirect(303, supervisorSignInFor(url));
 }
 
 export function supervisorDate(user: Learner | null, url: URL) {

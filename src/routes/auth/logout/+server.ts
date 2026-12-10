@@ -4,13 +4,13 @@ import { authError, authRedirect } from '#lib/server/auth/response.js';
 import { supervisorMode } from '#lib/server/supervisor-access.js';
 import { reminderCookie } from '#lib/focus/push-policy.ts';
 import { isReminderOrigin } from '#lib/server/reminder-store.ts';
-import { clearSupervisor } from '#lib/server/auth/supervisor.js';
+import { clearSupervisor, supervisorSignInPath } from '#lib/server/auth/supervisor.js';
 
 export const POST: RequestHandler = async ({ cookies, request, url, locals }) => {
 	if (request.headers.get('origin') !== url.origin) return authError('Use the Log out button.', 403);
 	if (supervisorMode) {
 		clearSupervisor(cookies);
-		return authRedirect('/supervisor/sign-in');
+		return authRedirect(supervisorSignInPath);
 	}
 	const device = cookies.get(reminderCookie(url));
 	const origin = url.origin;

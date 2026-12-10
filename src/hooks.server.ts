@@ -1,8 +1,8 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { authSettings, getLearner } from '#lib/server/auth/session.js';
-import { authError, authRedirect, learnerReturnTo, returnPath, welcomePath } from '#lib/server/auth/response.js';
+import { authError, authRedirect, learnerReturnTo, welcomePath } from '#lib/server/auth/response.js';
 import { isSupervisor, supervisorMode } from '#lib/server/supervisor-access.js';
-import { getSupervisor, supervisorAuthSettings } from '#lib/server/auth/supervisor.js';
+import { getSupervisor, supervisorAuthSettings, supervisorSignInFor, supervisorSignInPath } from '#lib/server/auth/supervisor.js';
 import { pythonServerTimingMetric } from '#lib/components/workbench/python/run-timing.js';
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -16,15 +16,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.authConfigured = Boolean(settings);
 		event.locals.user = settings ? getLearner(event.cookies, event.url, settings.secret) : null;
 	}
-	const supervisorRoute = route === '/supervisor' || route.startsWith('/supervisor/') || route.startsWith('/student/') || route === '/feedback';
+	const supervisorSignIn = route === supervisorSignInPath;
+	const supervisorRoute = supervisorSignIn || route.startsWith('/student/') || route === '/feedback';
 	const authRoute = ['/auth/start', '/auth/continue', '/auth/logout'].includes(route);
 	if (!supervisorMode && route === '/api/feedback/summarize') return resolve(event);
 	if (!supervisorMode && supervisorRoute) return authError('Page not found.', 404);
 	if (supervisorMode) {
 		if (route !== '/' && !authRoute && !supervisorRoute) return authError('Page not found.', 404);
-		if (!authRoute && route !== '/supervisor' && route !== '/supervisor/sign-in' && !isSupervisor(event.locals.user)) {
-			const next = returnPath(event.url.pathname + event.url.search, event.url.origin);
-			return authRedirect('/supervisor/sign-in?' + new URLSearchParams({ next }));
+		if (!authRoute && !supervisorSignIn && !isSupervisor(event.locals.user)) {
+			return authRedirect(supervisorSignInFor(event.url));
 		}
 	} else if (!event.locals.user && !authRoute && route !== '/welcome' && route !== '/signed-out') {
 		if (route === '/api' || route.startsWith('/api/')) {

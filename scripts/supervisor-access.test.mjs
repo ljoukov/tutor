@@ -111,20 +111,29 @@ test('supervisor HTML and page data require the separate verified Google session
     return '__Host-bio_supervisor_session=' + jwt;
   }
   const unrelated = await cookieFor('other@example.test');
-  const oldHome = await get('/supervisor?date=2026-12-04');
-  assert.equal(oldHome.status,308);
-  assert.equal(oldHome.headers.get('location'),'/?date=2026-12-04');
+  const cookie = await cookieFor(supervisors[0]);
+  for (const retired of ['/supervisor?date=2026-12-04', '/supervisor/__data.json', '/supervisor/sign-in',
+    '/supervisor/' + learnerId + '?date=2026-12-04&days=28', '/supervisor/' + learnerId + '/__data.json']) {
+    for (const session of ['', cookie]) assert.equal((await get(retired, session)).status,404,retired);
+  }
+  const signedOutPage = await get('/sign-in');
+  assert.equal(signedOutPage.status,200);
+  assert.match(await signedOutPage.text(),/Sign in with Google/);
+  const studentTarget = '/student/' + learnerId + '?days=28';
+  const signedInRedirect = await get('/sign-in?' + new URLSearchParams({ next:studentTarget }),cookie);
+  assert.equal(signedInRedirect.status,303);
+  assert.equal(signedInRedirect.headers.get('location'),studentTarget);
   for (const cookie of ['',unrelated,'bio_session=unrelated-learner-session']) {
     const shell = await get('/',cookie);
     assert.equal(shell.status,303);
     const signIn = new URL(shell.headers.get('location'),origin);
-    assert.equal(signIn.pathname,'/supervisor/sign-in');
+    assert.equal(signIn.pathname,'/sign-in');
     assert.equal(signIn.searchParams.get('next'),'/');
-    for (const url of ['/__data.json','/supervisor/example/__data.json','/feedback/__data.json','/student/example/__data.json','/student/example/problem/score-after-each-round/__data.json']) {
+    for (const url of ['/__data.json','/feedback/__data.json','/student/example/__data.json','/student/example/problem/score-after-each-round/__data.json']) {
       const response = await get(url,cookie);
       const body = await response.json();
       assert.equal(body.type,'redirect');
-      assert.match(body.location,/^\/supervisor\/sign-in/);
+      assert.match(body.location,/^\/sign-in\?/);
     }
   }
   for (const email of supervisors) {
@@ -144,7 +153,6 @@ test('supervisor HTML and page data require the separate verified Google session
     assert.equal((await get('/api/feedback/summarize',cookie)).status,404);
     assert.equal((await get('/curriculum',cookie)).status,404);
   }
-  const cookie = await cookieFor(supervisors[0]);
   const activity = learner.collection('activityDays');
   const readActivity = activity.get;
   const gate = Promise.withResolvers();
@@ -180,9 +188,6 @@ test('supervisor HTML and page data require the separate verified Google session
   } finally {
     gate.resolve();
   }
-  const legacy = await get('/supervisor/' + learnerId + '?date=2026-12-04&days=28', cookie);
-  assert.equal(legacy.status, 308);
-  assert.equal(legacy.headers.get('location'), '/student/' + learnerId + '?date=2026-12-04&days=28');
   assert.equal((await get('/student/unknown-' + randomUUID(), cookie)).status, 404);
   const url = '/student/' + learnerId + '/problem/score-after-each-round?event=saved-example';
   const data = await get(url.replace('?', '/__data.json?'), cookie);
