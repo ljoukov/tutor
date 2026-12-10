@@ -147,9 +147,12 @@ async function buildReport(
   const attempts = submissions.docs.map((doc) => doc.data() as PracticeAttempt).sort((a,b) => a.recordedAt.localeCompare(b.recordedAt));
   const offset = student.offset ?? attempts.at(-1)?.utcOffsetMinutes ?? null;
   const today = dayAt(now, offset ?? 0), date = requested ?? today;
-  const [events, written] = await Promise.all([
+  const selectedDay = records.docs.find((record) => record.id === date);
+  const selectedOffset = (selectedDay?.data() as ActivityDay | undefined)?.lastOffsetMinutes ?? offset;
+  const [events, written, askTurns] = await Promise.all([
     ref.collection('activityEvents').where('localDate','==',date).select('id','at','offsetMinutes','kind','resource','outcome','operations','attemptId').get(),
-    ref.collection('textAttempts').select('attemptId', 'questionId', 'recordedAt', 'utcOffsetMinutes', 'grade.verdict').get()
+    ref.collection('textAttempts').select('attemptId', 'questionId', 'recordedAt', 'utcOffsetMinutes', 'grade.verdict').get(),
+    readAskTimelineDay(ref, date, selectedOffset ?? 0).catch(() => [])
   ]);
   const byDate = new Map<string, Totals>();
   const byExercise = new Map<string, ExerciseActivity>();
@@ -165,12 +168,10 @@ async function buildReport(
     return row;
   }
   function on(key: string) { let row=byDate.get(key); if (!row) { row=empty(); byDate.set(key,row); } return row; }
-  let selectedOffset = offset;
   let firstRecordedDate: string | null = null;
   for (const record of records.docs) {
     const day = record.data() as ActivityDay; addDay(on(day.date),day);
     if (day.date === date) {
-      selectedOffset = day.lastOffsetMinutes ?? offset;
       for (const [resource, details] of Object.entries(day.resources ?? {})) {
         const row = forExercise(resource);
         if (!row) continue;
@@ -184,16 +185,14 @@ async function buildReport(
   }
   const dates = solvesByDate(firstSolves(attempts).values());
   for (const [day, count] of dates) on(day).solved = count;
-  const timeline = events.docs.map((entry) => timelineEvent(entry.data() as ActivityEvent));
-  if (events.empty && !byDate.get(date)?.trackedDays) {
-    // Restore real saved questions when browser telemetry is missing. With no
-    // browser events on this date, there are no duplicate Ask rows to remove.
-    const turns = await readAskTimelineDay(ref, date, selectedOffset ?? 0).catch(() => []);
-    for (const { id, at, offset, scope } of turns) {
-      const resource = scope.startsWith('exercise/') ? scope.slice('exercise/'.length) : scope.replace(/^written\//u, 'written:');
-      const subject = scope === 'general' ? { subject:'General Ask', problemId:'general-ask' } : timelineSubject(resource);
-      timeline.push({ id:'ask-' + id, at, offset, label:eventLabels.askTurn, ...subject, detail:'Saved Ask conversation' });
-    }
+  // Saved turns supply stable replay links even when browser events arrive later.
+  // Browser question rows remain available when there are no saved turns to show.
+  const timeline = events.docs.map((entry) => timelineEvent(entry.data() as ActivityEvent))
+    .filter(({ kind }) => askTurns.length === 0 || kind !== 'askTurn');
+  for (const { id, at, offset, scope } of askTurns) {
+    const resource = scope.startsWith('exercise/') ? scope.slice('exercise/'.length) : scope.replace(/^written\//u, 'written:');
+    const subject = scope === 'general' ? { subject:'General Ask', problemId:'general-ask' } : timelineSubject(resource);
+    timeline.push({ id:'ask-' + id, at, offset, label:eventLabels.askTurn, ...subject, detail:'Saved Ask conversation' });
   }
   for (const doc of written.docs) {
     const at = Date.parse(doc.get('recordedAt'));

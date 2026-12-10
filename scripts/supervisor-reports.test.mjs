@@ -124,7 +124,7 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(answer.label,'Edited an answer');
   assert.equal(answer.subject,'2024 paper');
   assert.equal(answer.detail,'2 edits');
-  assert.ok(!result.timeline.some(({ id }) => id.startsWith('ask-')), 'tracked dates use the normal activity stream');
+  assert.ok(result.timeline.some(({ id }) => id === 'ask-still-previous-day'), 'tracked dates also show their saved questions');
   assert.equal(result.trend.length,7);
   const gap = await (await supervisorReport(student.uid,'2026-05-06',7,now)).report;
   assert.equal(gap.day.trackedDays,0);
@@ -138,7 +138,31 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.match(timelineMarkup, /Run and edit history is unavailable for/);
   assert.match(timelineMarkup, /\/problem\/longest-run\?event=ask-after-midnight-local/);
   assert.match(timelineMarkup, /\/ask\?event=ask-old-turn-without-offset/);
+  const delayed = db.batch();
+  delayed.set(ref.collection('activityDays').doc(gap.date), {
+    date:gap.date, counts:{ run:1, askTurn:1 }, lastOffsetMinutes:120
+  });
+  delayed.set(ref.collection('activityEvents').doc('delayed-run'), {
+    id:'delayed-run', kind:'run', outcome:'wrong-answer', at:nearMidnight - 1000,
+    localDate:gap.date, offsetMinutes:120, resource:'practice:longest-run'
+  });
+  delayed.set(ref.collection('activityEvents').doc('delayed-question'), {
+    id:'delayed-question', kind:'askTurn', at:nearMidnight, localDate:gap.date, offsetMinutes:120, resource:'practice:longest-run'
+  });
+  delayed.set(ref.collection('activityEvents').doc('question-without-saved-turn'), {
+    id:'question-without-saved-turn', kind:'askTurn', at:Date.parse('2026-05-04T12:00:00Z'),
+    localDate:'2026-05-04', offsetMinutes:120, resource:'practice:longest-run'
+  });
+  await delayed.commit();
+  const merged = await (await supervisorReport(student.uid,gap.date,7,now)).report;
+  assert.equal(merged.day.trackedDays,1);
+  assert.equal(merged.day.counts.run,1);
+  assert.equal(merged.day.counts.askTurn,1);
+  assert.deepEqual(merged.timeline.filter(({ label }) => label === 'Asked a question'),
+    gap.timeline.filter(({ label }) => label === 'Asked a question'));
+  assert.equal(merged.timeline.find(({ id }) => id === 'delayed-run').label,'Ran code');
   const old=await (await supervisorReport(student.uid,'2026-05-04',28,now)).report;
+  assert.equal(old.timeline.find(({ id }) => id === 'question-without-saved-turn').label,'Asked a question');
   assert.equal(old.day.trackedDays,1);
   assert.equal(old.streaks.dailyStreak,1);
   assert.equal(old.streaks.week[0].credited,true);
