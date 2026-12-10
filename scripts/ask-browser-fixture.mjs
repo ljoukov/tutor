@@ -6,6 +6,17 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
+// Exercise a client-side route change without depending on a particular navigation control.
+export async function clickClientLink(page, href) {
+  await page.locator('main').evaluate((main, href) => {
+    const link = document.createElement('a');
+    link.href = href;
+    main.append(link);
+    link.click();
+    link.remove();
+  }, href);
+}
+
 // Real sessions and rendered pages on loopback. Only the model and database transports are fixtures.
 export async function startAskFixture(t, { localFirestore = false, liveGrading = false, daytonaConfigured = false } = {}) {
   const secret = randomUUID();

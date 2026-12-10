@@ -48,7 +48,7 @@ export const coverage2011To2015: ExamQuestionCoverage[] = [
 			'Six digits: 7³ − 6³ = 127. Seven digits: 7³ = 343, since the middle digit is always 4.')
 	),
 	question(2012, 1,
-		code(24, 'Handle repeated prime factors, a leftover prime, and trial division through the square root.', 'distinct-factor-summary'),
+		code(24, 'Handle repeated prime factors, a leftover prime, and trial division through the square root.', 'distinct-factor-summary', 'bank-prime-window-count'),
 		written('b', 2, 'Generate candidates containing exactly a specified set of prime factors.',
 			'An integer qualifies if it is divisible by both 3 and 5 and has no other prime factors. Repeated factors of 3 and 5 are allowed.\n\nList the five smallest qualifying integers in increasing order.',
 			'15, 45, 75, 135, 225. Each must be 3ᵃ × 5ᵇ with both exponents positive.'),
@@ -99,7 +99,7 @@ export const coverage2011To2015: ExamQuestionCoverage[] = [
 			'4. Any of the first four cells slides right to the same endpoint; starting at the endpoint makes no move.')
 	),
 	question(2013, 3,
-		code(24, 'Represent independent presses modulo 3 and solve simultaneous constraints on overlapping cells.', 'tri-state-panel'),
+		code(24, 'Represent independent presses modulo 3 and solve simultaneous constraints on overlapping cells.', 'tri-state-panel', 'bank-three-state-strip'),
 		written('b', 2, 'Trace adjacent updates past a boundary.',
 			'Four lights numbered 1 through 4 from left to right begin at 0. A press advances that light and each of its immediate neighbours one step around `0 → 1 → 2 → 0`. The ends of the row do not wrap around.\n\nGive the four states from left to right after one press at cell 1 and one at cell 3.',
 			'1 2 1 1. Cell 2 is updated twice; all other cells are updated once.'),

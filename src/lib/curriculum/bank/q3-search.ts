@@ -6,6 +6,11 @@ const markedStationChain = [
 	'80 300 80 2', '1 3', ...Array<string>(221).fill('80 79'),
 	...Array.from({ length: 79 }, (_, i) => `${80 - i} ${79 - i}`),
 ].join('\n');
+const corridorLayers = [[1], ...Array.from({ length: 29 }, (_, i) => [2 * i + 2, 2 * i + 3]), [60]];
+const layeredCorridors = corridorLayers.slice(1).flatMap((layer, i) =>
+	layer.flatMap((to) => corridorLayers[i].map((from) => `${from} ${to}`))
+);
+const manyShortestCorridors = [`60 ${layeredCorridors.length} 1 60`, ...layeredCorridors].join('\n');
 const tallClinic = ['80 6', 'E.....', ...Array<string>(78).fill('......'), '.....P'].join('\n');
 
 export const q3SearchBank: PracticeQuestion[] = [
@@ -87,6 +92,45 @@ export const q3SearchBank: PracticeQuestion[] = [
 			{ input: "3 0 2 2\n3 1", output: "-1" },
 			{ input: markedStationChain, output: "77 3" },
 		],
+	},
+	{
+		id: "bank-shortest-corridor-counts",
+		title: "How many shortest routes?",
+		unitId: "grid-graphs",
+		skill: "Count equally short routes when they meet",
+		difficulty: "Core",
+		marks: 3,
+		adaptive: { skillId: "shortest-routes", role: "application", context: "shortest-corridor-counts" },
+		prompt: "Corridors join numbered rooms. You may walk along each corridor in either direction. A route records the rooms you visit, beginning with the starting room and finishing with the destination. Its length is the number of corridors used.\n\nFind the smallest possible length and count the routes of that length. Two routes count separately if their lists of rooms differ. If the starting room is the destination, staying in that room gives one route of length zero.",
+		input: "- The first line contains four space-separated integers `N M S T`, the number of rooms, the number of corridors, the starting room and the destination.\n- The next `M` lines each contain two space-separated room numbers, identifying the two ends of one corridor.",
+		output: "Print the minimum length followed by the number of routes of that length, separated by a space. Print `-1 0` if the destination cannot be reached.",
+		constraints: "- `1 ≤ N ≤ 60` and `0 ≤ M ≤ 1,770`.\n- Rooms are numbered from `1` through `N`.\n- Each corridor joins two different rooms. Each pair of rooms has at most one corridor, regardless of how its ends are listed.",
+		hints: [
+			"List the rooms at each distance from the start. Which rooms could come just before a room at distance three on a shortest route?",
+			"If two equally short routes reach an intermediate room, how many routes continue along its next corridor?"
+		],
+		rubric: [
+			"Count the length-zero route at the start",
+			"Find the shortest distance to each room without following longer repeats",
+			"Add the route counts when two branches reach a room at the same shortest distance"
+		],
+		sourceRefs: [],
+		examples: [
+			{
+				input: "7 9 1 7\n1 2\n1 3\n2 4\n3 4\n4 7\n1 5\n5 6\n6 4\n2 3",
+				output: "3 2",
+				explanation: "The two shortest routes are `1 2 4 7` and `1 3 4 7`. Each uses three corridors. The route through rooms 5 and 6 uses four corridors."
+			}
+		],
+		tests: [
+			{ input: "1 0 1 1", output: "0 1" },
+			{ input: "5 3 1 5\n1 2\n2 3\n4 5", output: "-1 0" },
+			{ input: "3 2 1 3\n2 1\n2 3", output: "2 1" },
+			{ input: "4 4 4 1\n1 2\n1 3\n2 4\n3 4", output: "2 2" },
+			{ input: "8 12 1 8\n1 2\n1 3\n1 4\n2 5\n2 6\n3 5\n3 6\n4 5\n4 6\n5 7\n6 7\n7 8", output: "4 6" },
+			{ input: "4 6 3 1\n1 2\n1 3\n1 4\n2 3\n2 4\n3 4", output: "1 1" },
+			{ input: manyShortestCorridors, output: "30 536870912" }
+		]
 	},
 	{
 		id: "night-bus",

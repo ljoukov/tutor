@@ -11,6 +11,7 @@ export const trackThreeRatings = {
 		'cf-633a-ebony-and-ivory': "Two fixed amounts and a target of at most 10,000 keep the number of possible totals small.",
 		'workshop-exits': "Only one slide is needed. The current row, column and nearest walls determine which stops are allowed.",
 		'nearest-marked-station': "At most 80 stations share one rule for every ride and one tie-break between equally close destinations.",
+		'bank-shortest-corridor-counts': "Every corridor counts as one step, and at most 60 rooms can be visited. Routes of the same length can merge.",
 		'shelf-pairs': "At most 40 items keep pair checking small. Each pair has two numerical conditions and counts once.",
 		'repair-roster': "At most 30 people and teams of exactly three keep the number of combinations small.",
 		'workshop-rail': "There are only two section lengths, with no restrictions between neighbouring sections.",
@@ -75,6 +76,7 @@ export const trackThreeRatings = {
 		'bank-reservoir-readings': "The level can hit the target between seconds, and draining to empty affects the level at the next interval.",
 		'bank-inspection-desk': "Up to 50,000 jobs arrive while others run. Deadlines, deadline ties and the timing of arrivals all affect the outcome.",
 		'bank-circular-dial-repair': "A press affects two neighbouring dials, including the pair that meets across the ends of the circle.",
+		'bank-three-state-strip': "The panel has just two columns, but presses affect the rows on either side and the final row can rule out every choice.",
 		'bank-survey-dispatches': "Three repeating schedules can coincide. Only minutes with exactly two signals count, and the dispatch index can be huge.",
 	},
 	Hard: {

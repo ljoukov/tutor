@@ -6,4 +6,5 @@
 </script>
 
 <svelte:head><title>{data.student.name} · BIO Supervisor</title></svelte:head>
-<StudentReportView student={data.student} date={data.date} today={data.today} days={data.days} report={data.report} feedback={data.feedback} analysis={data.analysis}/>
+<StudentReportView student={data.student} date={data.date} today={data.today} days={data.days} report={data.report} feedback={data.feedback}
+  analysis={data.analysis} progress={data.progress} paperMarks={data.paperMarks}/>

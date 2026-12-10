@@ -1,4 +1,5 @@
 import type { PracticeQuestion } from '../types';
+import { paperReference } from '../papers';
 
 export const q3CombineBank: PracticeQuestion[] = [
 	{
@@ -477,6 +478,38 @@ export const q3CombineBank: PracticeQuestion[] = [
 			{ input: "6 6\n5 1 4 2 3 5", output: "-1" },
 			{ input: "18 50\n2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2", output: "432" },
 			{ input: "2000 50\n" + "49 ".repeat(1_999) + "49", output: "1000" }
+		]
+	},
+	{
+		id: "bank-three-state-strip", unitId: "enumeration-search", title: "Two-column light panel", difficulty: "Core", marks: 3,
+		adaptive: { skillId: "event-and-constraints", role: "application", context: "two-column-light-panel" },
+		skill: "Carry the effects of presses from one row to the next",
+		prompt: "A panel has two columns of lights. Each light is in state `0`, `1` or `2`. Pressing a light advances its state and the state of each light sharing a side with it. Each affected light goes from `0` to `1`, `1` to `2` or `2` to `0`. The edges of the panel do not wrap around.\n\nChoose to press each light zero, one or two times. Count the choices that leave every light in state `0`. The order of presses does not matter. Two choices differ only if some light is pressed a different number of times.",
+		input: "- The first line contains the number of rows `H`.\n- The next `H` lines give the starting states from the top row to the bottom row. Each line contains two digits from `0` to `2`, with no space, for the left and right lights.",
+		output: "Print one integer, the number of valid choices. Print `0` if the panel cannot be cleared.",
+		constraints: "`1 ≤ H ≤ 5,000`",
+		hints: [
+			"If you decide the press counts for the first row, which presses on the second row can still change the lights in the first row?",
+			"After deciding the counts in the last row, can any further presses make its lights zero?"
+		],
+		rubric: [
+			"Use the presses in each light's row and the two neighbouring rows",
+			"Try every possible pair of first-row counts and infer the remaining counts",
+			"Check consistency at the bottom boundary without wrapping"
+		],
+		sourceRefs: [paperReference(2013, "Q3(a)")],
+		examples: [
+			{ input: "2\n10\n02", output: "3", explanation: "The top-right and bottom-left lights both start at zero. Pressing either of the other two lights advances them both, so their own press counts must match. For each common count of zero, one or two, the top-left and bottom-right lights each require a particular count to reach zero. The three press grids are `20 / 01`, `01 / 12` and `12 / 20`, with the slash separating the two rows." },
+			{ input: "2\n10\n01", output: "0" }
+		],
+		tests: [
+			{ input: "1\n12", output: "0" },
+			{ input: "1\n22", output: "3" },
+			{ input: "3\n20\n11\n02", output: "0" },
+			{ input: "4\n11\n01\n10\n20", output: "1" },
+			{ input: "5\n00\n00\n00\n00\n00", output: "9" },
+			{ input: "5000\n" + "00\n".repeat(4_999) + "00", output: "3" },
+			{ input: "5000\n" + "00\n".repeat(4_999) + "01", output: "0" }
 		]
 	},
 	{

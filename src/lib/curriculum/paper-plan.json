@@ -30,7 +30,7 @@
     {"title": "2023 3(a) · Dreaming Spires", "description": "Use all four stacks as the state. Check equal start/end and a one-move case before the full tests.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=5"}
   ],
   [
-    {"title": "LC 12 · Integer to Roman", "description": "Practice exact conversion for next day’s Q1. Test subtractive forms and combinations like 1994.", "url": "https://leetcode.com/problems/integer-to-roman/"},
+    {"title": "Roman shelf labels", "description": "Convert numbers to Roman numerals before taking on Roman rewrites. Test a subtractive form at each place.", "url": "/practice/bank-roman-label"},
     {"title": "CSES 1192 · Counting Rooms", "description": "Parse a small grid and find its four-neighbour components. Scale up only after two small grids work.", "url": "https://cses.fi/problemset/task/1192/"},
     {"title": "2023 3(b,c) · Dreaming Spires", "description": "Reuse your state generator. In (c), count states after exactly k moves, not all states seen by then.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=5"}
   ],
@@ -51,12 +51,12 @@
   ],
   [
     {"title": "2019 1(a) · Palindromic Numbers", "description": "Finish the fast version for up to 20 digits. Cross-check Day 9 and test a carry across the middle.", "url": "https://www.olympiad.org.uk/papers/2019/bio/bio19-exam.pdf#page=2"},
-    {"title": "2024 2(a) · Parsing Lists", "description": "Handle single symbols and flat E/O combinations first. Trace evaluation at index 1 and check grouping.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=3"},
+    {"title": "2024 2(a) · Parsing Lists foundations", "description": "Solve Left and right lists first. Trace the same index with the two lists in opposite orders.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=3"},
     {"title": "LC 1415 · k-th Happy String", "description": "Generate valid strings in order for tiny n. Check the first and last ranks and a rank out of range.", "url": "https://leetcode.com/problems/the-k-th-lexicographical-string-of-all-happy-strings-of-length-n/"}
   ],
   [
     {"title": "2024 1(b,c) · Integer Strings", "description": "Solve (b) and try the first query of (c). Check that the substring position is its first occurrence.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=2"},
-    {"title": "2024 2(a) · Parsing Lists", "description": "Handle T and brackets. Check the nested sample, then large indices without expanding the lists.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=3"},
+    {"title": "2024 2(a) · Parsing Lists", "description": "Use Bracketed lists to handle the third list and grouping. On the paper, check its nested sample, then large indices.", "url": "https://www.olympiad.org.uk/papers/2024/bio/bio24-exam.pdf#page=3"},
     {"title": "2020 3(a) · False Plan", "description": "Generate tiny plans in order and return the nth. Start with inputs giving at most 10,000 raw strings.", "url": "https://www.olympiad.org.uk/papers/2020/bio/bio20-exam.pdf#page=5"}
   ],
   [
@@ -81,7 +81,7 @@
   ],
   [
     {"title": "2023 1(c) · Zeckendorf Representation", "description": "Count legal triples of Fibonacci indices instead of scanning every integer up to the bound.", "url": "https://www.olympiad.org.uk/papers/2023/bio/bio23-exam.pdf#page=2"},
-    {"title": "2022 2(a) · Game of Drones", "description": "Practise shared edges on a smaller board in Hex edge rounds. On the paper, start with the official cases where f = 0.", "url": "https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf#page=3"},
+    {"title": "2022 2(a) · Game of Drones", "description": "Find both names of one edge in Shared hex edges, then simulate a whole game in Hex edge rounds. On the paper, start with the official cases where f = 0.", "url": "https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf#page=3"},
     {"title": "2022 3(a,b) · Parking", "description": "Trace (b) first. Try (a) by enumeration for at most five cars; compare with the paper sample.", "url": "https://www.olympiad.org.uk/papers/2022/bio/bio22-exam.pdf#page=5"}
   ],
   [

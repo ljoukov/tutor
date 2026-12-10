@@ -17,7 +17,6 @@
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC'
   });
   const legacyLabels = { strength: 'Strength', progress: 'Progress', 'next-step': 'Next step', uncertainty: 'Open question' };
-  const tracks = [1, 2, 3] as const;
   const coaching = {
     probe: 'Find the first step the student cannot explain yet.',
     trace: 'Have the student trace a small case.',
@@ -81,9 +80,9 @@
 
 {#snippet roundOnePlan(review: SupervisorAnalysis)}
   {@const plan = review.plan}
-  <section class="round-one-plan" aria-labelledby="round-one-plan">
-    <h3 id="round-one-plan">Round One plan</h3>
-    {#if plan && (plan.extend || plan.introduce.length || plan.checkpoint)}
+  {#if plan && (plan.extend || plan.introduce.length || plan.checkpoint)}
+    <section class="round-one-plan" aria-labelledby="round-one-plan">
+      <h3 id="round-one-plan">Round One plan</h3>
       <div class="plan-grid">
         {#if plan.extend}
           <div class="plan-column">
@@ -110,32 +109,8 @@
           </div>
         {/if}
       </div>
-    {/if}
-    <details class="topic-coverage">
-      <summary>Coding topic coverage</summary>
-      {#if review.topics === null}
-        <p class="coverage-description">Topic coverage is temporarily unavailable.</p>
-      {:else}
-        <div class="coverage-grid">
-          {#each tracks as track}
-            {@const topics = review.topics.filter((topic) => topic.track === track)}
-            {@const untried = topics.filter((topic) => !topic.attempted)}
-            <section aria-label={'Q' + track + ' topic coverage'}>
-              <h4>Q{track}</h4>
-              {#if untried.length}
-                <p class="coverage-description">No coding submission recorded</p>
-                <ul aria-label="Topics with no coding submission">
-                  {#each untried as topic (topic.id)}<li>{topic.title}</li>{/each}
-                </ul>
-              {:else}
-                <p class="coverage-description">Coding submissions recorded for all {topics.length} topics.</p>
-              {/if}
-            </section>
-          {/each}
-        </div>
-      {/if}
-    </details>
-  </section>
+    </section>
+  {/if}
 {/snippet}
 
 <section aria-labelledby="learning-review">
@@ -242,7 +217,6 @@
       <div class="status">
         <p>{review.pending ? 'The first learning review is pending.' : 'A learning review appears after a practice submission is analysed.'}</p>
       </div>
-      {@render roundOnePlan(review)}
     {/if}
   {/await}
 </section>
@@ -261,7 +235,7 @@
     border: 1px solid var(--line); border-radius: .55rem; overflow-wrap: anywhere;
   }
   .round-one-plan h3 { font: 560 1.28rem/1.2 var(--display); margin-bottom: .65rem; }
-  .plan-grid, .coverage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem 1.15rem; }
+  .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem 1.15rem; }
   .plan-column { border-top: 1px solid var(--line); padding-top: .55rem; font-size: .91rem; }
   .plan-column h4 { margin: 0 0 .35rem; color: var(--muted); font-size: .84rem; }
   .topic-name span { color: var(--muted); margin-inline-end: .24rem; font-size: .77rem; }
@@ -269,12 +243,6 @@
   .milestone strong { margin-inline-end: .1rem; }
   .new-topics { list-style: none; padding: 0; margin: 0; }
   .new-topics li + li { margin-block-start: .7rem; }
-  .topic-coverage { margin-top: .55rem; }
-  .topic-coverage summary { font-size: .84rem; min-height: 28px; padding-block: .2rem; }
-  .coverage-grid { padding-top: .5rem; }
-  .coverage-grid h4 { font-size: .87rem; }
-  .coverage-grid ul { padding-inline-start: 1.05rem; margin: .25rem 0 0; font-size: .86rem; line-height: 1.45; }
-  .coverage-description { color: var(--muted); font-size: .82rem; }
   .review-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: 1.1rem clamp(1rem, 3vw, 2.3rem); }
   .review-grid:has(> :only-child) { grid-template-columns: minmax(0, 42rem); }
   .review-grid:empty, .meta:empty { display: none; }
@@ -312,6 +280,5 @@
   @media (max-width: 720px) { .review-grid { grid-template-columns: minmax(0, 1fr); } }
   @media (any-pointer: coarse) {
     .sources a, .alternatives a { min-height: 44px; display: inline-flex; align-items: center; }
-    .topic-coverage summary { min-height: 44px; }
   }
 </style>

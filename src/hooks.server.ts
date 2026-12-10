@@ -21,9 +21,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!supervisorMode && route === '/api/feedback/summarize') return resolve(event);
 	if (!supervisorMode && supervisorRoute) return authError('Page not found.', 404);
 	if (supervisorMode) {
-		if (route === '/') return authRedirect('/supervisor');
-		if (!authRoute && !supervisorRoute) return authError('Page not found.', 404);
-		if (supervisorRoute && route !== '/supervisor/sign-in' && !isSupervisor(event.locals.user)) {
+		if (route !== '/' && !authRoute && !supervisorRoute) return authError('Page not found.', 404);
+		if (!authRoute && route !== '/supervisor' && route !== '/supervisor/sign-in' && !isSupervisor(event.locals.user)) {
 			const next = returnPath(event.url.pathname + event.url.search, event.url.origin);
 			return authRedirect('/supervisor/sign-in?' + new URLSearchParams({ next }));
 		}

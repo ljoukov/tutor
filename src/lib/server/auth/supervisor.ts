@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Cookies } from '@sveltejs/kit';
 import { z } from 'zod';
-import { FIREBASE_AUTH_API_KEY } from '$app/env/private';
+import { FIREBASE_AUTH_API_KEY, SUPERVISOR_SESSION_SECRET } from '$app/env/private';
+import type { Learner } from '#lib/auth/types.js';
 import { isSupervisor } from '../supervisor-access.js';
-import { learnerSchema, stateDigest } from './session.js';
+import { learnerSchema, readAuthCookie, signAuthCookie, stateDigest } from './session.js';
 import { returnPath } from './response.js';
 
 const project = 'bio-neolab';
@@ -14,19 +15,25 @@ const sessionCookie = '__Host-bio_supervisor_session';
 const flowCookie = '__Host-bio_supervisor_flow';
 const options = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const;
 const flowLifetime = 600;
+const sessionLifetime = 7 * 24 * 60 * 60;
 const flowSchema = z.object({
 	sessionId: z.string().regex(/^[\w-]{43}$/), stateDigest: z.string().regex(/^[\w-]{43}$/),
 	returnTo: z.string().max(512), expires: z.int()
 });
 
 export function supervisorAuthSettings() {
-	return FIREBASE_AUTH_API_KEY ? { apiKey: FIREBASE_AUTH_API_KEY } : null;
+	const secret = SUPERVISOR_SESSION_SECRET;
+	return FIREBASE_AUTH_API_KEY && secret && secret.length >= 32 ? { apiKey: FIREBASE_AUTH_API_KEY, secret } : null;
 }
 
 export function supervisorReturnTo(value: string | null, origin: string) {
 	const safe = returnPath(value, origin);
-	const path = new URL(safe, origin).pathname;
-	return path === '/supervisor' || path === '/feedback' || path === '/feedback/' || (/^\/(?:supervisor|student)\/[\w-]+(?:\/problem\/[\w-]+|\/ask)?\/?$/.test(path) && path !== '/supervisor/sign-in') ? safe : '/supervisor';
+	const { pathname, search, hash } = new URL(safe, origin);
+	if (pathname === '/supervisor' || pathname === '/supervisor/') return '/' + search + hash;
+	const legacy = /^\/supervisor\/([\w-]+)\/?$/.exec(pathname);
+	if (legacy && legacy[1] !== 'sign-in') return '/student/' + legacy[1] + search + hash;
+	return ['/', '/feedback', '/feedback/'].includes(pathname) ||
+		/^\/student\/[\w-]+(?:\/problem\/[\w-]+|\/ask)?\/?$/.test(pathname) ? safe : '/';
 }
 
 export const supervisorSessionId = () => randomBytes(32).toString('base64url');
@@ -66,22 +73,37 @@ export async function verifySupervisorIdentity(token: string, getKey: JWTVerifyG
 	return { user, expires: payload.exp! };
 }
 
-export async function getSupervisor(cookies: Cookies) {
+function saveSession(cookies: Cookies, secret: string, user: Learner) {
+	cookies.set(sessionCookie, signAuthCookie('supervisor_session', secret, sessionLifetime, user), {
+		...options, maxAge: sessionLifetime
+	});
+}
+
+export async function getSupervisor(cookies: Cookies, getKey: JWTVerifyGetKey = keys) {
+	const settings = supervisorAuthSettings();
 	const token = cookies.get(sessionCookie);
-	if (!token) return null;
+	if (!settings || !token) return null;
+	const saved = readAuthCookie(token, 'supervisor_session', settings.secret, learnerSchema);
+	if (saved) return isSupervisor(saved) ? saved : null;
+	// Upgrade any still-valid Firebase token left by the previous session format.
+	if (token.split('.').length !== 3) return null;
 	try {
-		const { user } = await verifySupervisorIdentity(token);
-		return isSupervisor(user) ? user : null;
+		const { user } = await verifySupervisorIdentity(token, getKey);
+		if (!isSupervisor(user)) return null;
+		saveSession(cookies, settings.secret, user);
+		return user;
 	} catch { return null; }
 }
 
-export async function setSupervisor(cookies: Cookies, token: string) {
-	const { user, expires } = await verifySupervisorIdentity(token);
+export async function setSupervisor(cookies: Cookies, token: string, getKey: JWTVerifyGetKey = keys) {
+	const settings = supervisorAuthSettings();
+	if (!settings) return false;
+	const { user } = await verifySupervisorIdentity(token, getKey);
 	if (!isSupervisor(user)) {
 		cookies.delete(sessionCookie, options);
 		return false;
 	}
-	cookies.set(sessionCookie, token, { ...options, maxAge: Math.min(3600, expires - Math.floor(Date.now() / 1000)) });
+	saveSession(cookies, settings.secret, user);
 	return true;
 }
 

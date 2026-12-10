@@ -7,6 +7,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { noteStudyEvent, runOutcome, setProblemEvaluating } from '#lib/activity/events.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
+  import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { nextSolveMilestone } from '#lib/progress/activity.js';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
@@ -24,7 +25,6 @@
   import RunResults from './RunResults.svelte';
   import TestCases from './TestCases.svelte';
   import PaneDivider from './PaneDivider.svelte';
-  import ProblemNavigation from './ProblemNavigation.svelte';
   import { getWorkspaceCommands } from './commands.svelte.ts';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
   import type { PythonRunTiming } from './python/run-timing';
@@ -33,13 +33,14 @@
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
-  let { question, assessment, draftKey, practiceDraftKey, accountId, relatedText, onAttempt }: {
+  let { question, assessment, draftKey, practiceDraftKey, accountId, relatedText, steppingStones, onAttempt }: {
     question: PracticeQuestion;
     assessment: AssessmentMode | null;
     draftKey: string;
     practiceDraftKey: string;
     accountId: string | null;
     relatedText: TextProblemLink[];
+    steppingStones: SteppingStone[];
     onAttempt?: (result: AttemptResult, code: string) => void;
   } = $props();
   const id = $props.id();
@@ -297,19 +298,16 @@
 </script>
 
 <div class="workbench" data-pane={mobilePane} style:--description-width={`${descriptionWidth}%`} style:--editor-height={`${editorHeight}%`}>
-  <div class="mobile-nav">
-    <div class="mobile-panes" role="group" aria-label="Workspace view">
-      {#each panes as { key, label, Icon } (key)}
-        <button type="button" aria-pressed={mobilePane === key} aria-controls={`${id}-${key}`} onclick={() => mobilePane = key}>
-          <Icon size={15} aria-hidden="true"/>{label}
-        </button>
-      {/each}
-    </div>
-    <ProblemNavigation compact />
+  <div class="mobile-panes" role="group" aria-label="Workspace view">
+    {#each panes as { key, label, Icon } (key)}
+      <button type="button" aria-pressed={mobilePane === key} aria-controls={`${id}-${key}`} onclick={() => mobilePane = key}>
+        <Icon size={15} aria-hidden="true"/>{label}
+      </button>
+    {/each}
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
-    <ExerciseDescription {question} {assessment} {assisted} relatedText={availableText} />
+    <ExerciseDescription {question} {assessment} {assisted} {steppingStones} relatedText={availableText} />
   </div>
   <PaneDivider orientation="vertical" label="Problem width" panel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
@@ -395,14 +393,13 @@
   .console-bar button, .mobile-panes button { min-height: 2.4rem; border-block: 2px solid transparent; padding: 0 .55rem; }
   .console-bar button[aria-pressed=true], .mobile-panes button[aria-pressed=true] { color: var(--editor-ink); border-bottom-color: var(--editor-focus); }
   .console-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--editor-line) transparent; }
-  .mobile-nav { display: none; }
+  .mobile-panes { display: none; }
   @media (any-pointer: coarse) {
     .console-bar button, .editor-tools button, .editor-tools .icon-button, .draft-conflict button { min-height: 44px; min-width: 44px; }
   }
   @container workspace (max-width: 740px) {
     .workbench { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .mobile-nav { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .15rem; padding-inline: .2rem; border-bottom: 1px solid var(--editor-line); background: var(--editor-toolbar); }
-    .mobile-panes { display: flex; }
+    .mobile-panes { min-width: 0; display: flex; align-items: center; padding-inline: .2rem; border-bottom: 1px solid var(--editor-line); background: var(--editor-toolbar); }
     .mobile-panes button { min-height: 44px; min-width: 44px; display: flex; align-items: center; gap: .32rem; font-weight: 650; font-size: .82rem; }
     .surface { border: 0; border-radius: 0; }
     .problem .pane-bar, .workbench[data-pane=problem] .editor, .workbench:not([data-pane=problem]) .problem { display: none; }

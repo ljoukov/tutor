@@ -6,9 +6,7 @@
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import { duration, type RosterStudent } from '#lib/supervisor/report.js';
   import { count, reportUrl } from '#lib/supervisor/report/format.js';
-  import type { PageProps } from './$types';
-
-  let { data }: PageProps = $props();
+  let { students }: { students: Promise<RosterStudent[] | null> } = $props();
 </script>
 
 {#snippet overviewRow(student?: RosterStudent)}
@@ -58,7 +56,7 @@
 <section class="page overview">
   <h1>Students</h1>
   <div class="columns" aria-hidden="true"><span>Student</span><span>Streak</span><span>Solved</span><span>XP</span><span>Active time</span><span>BIO skills covered</span><span></span></div>
-  {#await data.students}
+  {#await students}
     <div class="roster-pending">
       <div class="roster" aria-hidden="true">
         {#each [0, 1, 2] as row (row)}<div class="row">{@render overviewRow()}</div>{/each}

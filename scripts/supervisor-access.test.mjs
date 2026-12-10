@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createServer } from 'vite';
@@ -39,14 +40,15 @@ test('supervisor HTML and page data require the separate verified Google session
   skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback emulator.'
 }, async (t) => {
   assert.match(emulator, /^(?:localhost|127\.0\.0\.1|\[::1\]):\d+$/);
-  Object.assign(process.env,{ SUPERVISOR_APP:'1', SUPERVISOR_EMAILS:supervisors.join(','), GCP_PROJECT_ID:'demo-bio-threads', FIRESTORE_DATABASE_ID:'supervisor-reports-test', FIREBASE_AUTH_API_KEY:'synthetic-fixture' });
+  Object.assign(process.env,{ SUPERVISOR_APP:'1', SUPERVISOR_EMAILS:supervisors.join(','), GCP_PROJECT_ID:'demo-bio-threads', FIRESTORE_DATABASE_ID:'supervisor-reports-test', FIREBASE_AUTH_API_KEY:'synthetic-fixture', SUPERVISOR_SESSION_SECRET:randomUUID() });
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const kid = randomUUID();
   const key = { ...await exportJWK(publicKey), kid, alg:'RS256' };
   const send = globalThis.fetch;
   const googleKeys = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
   t.mock.method(globalThis,'fetch',(input, init) => String(input?.url ?? input) === googleKeys ? Response.json({keys:[key]}) : send(input,init));
-  const vite = await createServer({mode:'test',logLevel:'error',server:{host:'127.0.0.1',port:0,ws:false}});
+  const vite = await createServer({mode:'test',logLevel:'error',server:{host:'127.0.0.1',port:0,ws:false,
+    fs:{allow:[process.cwd(), await realpath('node_modules')]}}});
   t.after(() => vite.close());
   await vite.listen();
   const origin = 'http://127.0.0.1:' + vite.httpServer.address().port;
@@ -109,11 +111,16 @@ test('supervisor HTML and page data require the separate verified Google session
     return '__Host-bio_supervisor_session=' + jwt;
   }
   const unrelated = await cookieFor('other@example.test');
+  const oldHome = await get('/supervisor?date=2026-12-04');
+  assert.equal(oldHome.status,308);
+  assert.equal(oldHome.headers.get('location'),'/?date=2026-12-04');
   for (const cookie of ['',unrelated,'bio_session=unrelated-learner-session']) {
-    const shell = await get('/supervisor',cookie);
+    const shell = await get('/',cookie);
     assert.equal(shell.status,303);
-    assert.match(shell.headers.get('location'),/^\/supervisor\/sign-in/);
-    for (const url of ['/supervisor/__data.json','/supervisor/example/__data.json','/feedback/__data.json','/student/example/__data.json','/student/example/problem/score-after-each-round/__data.json']) {
+    const signIn = new URL(shell.headers.get('location'),origin);
+    assert.equal(signIn.pathname,'/supervisor/sign-in');
+    assert.equal(signIn.searchParams.get('next'),'/');
+    for (const url of ['/__data.json','/supervisor/example/__data.json','/feedback/__data.json','/student/example/__data.json','/student/example/problem/score-after-each-round/__data.json']) {
       const response = await get(url,cookie);
       const body = await response.json();
       assert.equal(body.type,'redirect');
@@ -122,11 +129,14 @@ test('supervisor HTML and page data require the separate verified Google session
   }
   for (const email of supervisors) {
     const cookie = await cookieFor(email);
-    const response = await get('/supervisor',cookie);
+    const response = await get('/',cookie);
     assert.equal(response.status,200);
     assert.match(response.headers.get('cache-control'),/private.*no-store/);
-    assert.match(await response.text(), /Loading students/);
-    const data = await get('/supervisor/__data.json',cookie);
+    assert.match(response.headers.get('set-cookie'), /Max-Age=604800/);
+    const html = await response.text();
+    assert.match(html, /Loading students/);
+    assert.doesNotMatch(html, /BIO practice/);
+    const data = await get('/__data.json',cookie);
     const [initial, ...chunks] = (await data.text()).trim().split('\n').map(JSON.parse);
     assert.equal(initial.type,'data');
     assert.ok(chunks.some((chunk) => chunk.type === 'chunk' && JSON.stringify(chunk).includes(learnerId)));
@@ -241,7 +251,19 @@ test('supervisor HTML and page data require the separate verified Google session
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     try {
       await context.addCookies([{ name: '__Host-bio_supervisor_session', value: cookie.split('=')[1], url: origin.replace('http:', 'https:') + '/', secure: true, httpOnly: true }]);
+      const firstTab = await context.newPage();
+      await firstTab.goto(origin + '/');
+      await firstTab.getByRole('heading', { name:'Students', exact:true }).waitFor();
+      const [session] = (await context.cookies(origin)).filter(({ name }) => name === '__Host-bio_supervisor_session');
+      const remaining = session.expires - Date.now() / 1000;
+      assert.ok(remaining > 604750 && remaining <= 604801, 'server issues a persistent seven-day cookie');
+      assert.equal(session.httpOnly,true);
+      assert.equal(session.secure,true);
+      await firstTab.close();
       const page = await context.newPage();
+      await page.goto(origin + '/');
+      await page.getByRole('heading', { name:'Students', exact:true }).waitFor();
+      assert.equal(new URL(page.url()).pathname,'/');
       const askMessages = page.getByRole('region', {name:'Ask conversations'});
       const noMessages = askMessages.getByText('No Ask messages in this part of the timeline.', {exact:true});
       const assertNoAskMessages = async () => {
@@ -275,11 +297,12 @@ test('supervisor HTML and page data require the separate verified Google session
         return list.apply(this, args);
       };
       try {
-        await page.goto(origin + '/supervisor?date=2026-11-01', { waitUntil:'commit' });
+        await page.goto(origin + '/?date=2026-11-01', { waitUntil:'commit' });
         await page.getByText('Loading students', { exact:true }).waitFor();
         await page.evaluate(() => document.fonts.ready);
         const title = page.getByRole('heading', { name:'Students', exact:true });
         const navigation = page.getByRole('link', { name:'BIO supervisor home' });
+        assert.equal(await navigation.getAttribute('href'), '/');
         const before = await Promise.all([title.boundingBox(), navigation.boundingBox()]);
         await page.evaluate(() => { window.replayShifts = []; });
         rosterGate.resolve();
@@ -315,6 +338,7 @@ test('supervisor HTML and page data require the separate verified Google session
         const xp = page.locator('.profile-xp');
         const title = page.getByRole('heading', { name:'Sample student', exact:true });
         const students = page.getByRole('link', { name:'Students', exact:true }).last();
+        assert.equal(await students.getAttribute('href'), '/');
         await loading.waitFor();
         assert.equal(await xp.getAttribute('aria-busy'), 'true');
         await page.evaluate(() => document.fonts.ready);
@@ -351,9 +375,8 @@ test('supervisor HTML and page data require the separate verified Google session
       const review = page.getByRole('region', { name:'Learning review' });
       const judgment = review.getByText(summary, { exact:true });
       const roundOne = review.getByRole('region', { name:'Round One plan', exact:true });
-      const topicCoverage = review.locator('details').filter({
-        has:page.locator('summary').filter({ hasText:'Coding topic coverage' })
-      });
+      const coding = page.getByRole('region', { name:'Coding progress', exact:true });
+      const topicCoverage = coding.locator('details');
       const questions = learner.collection('questions');
       const progressGate = Promise.withResolvers();
       const readQuestions = collection.get;
@@ -364,6 +387,7 @@ test('supervisor HTML and page data require the separate verified Google session
       try {
         await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04', { waitUntil:'commit' });
         await review.getByText('Loading learning review', { exact:true }).waitFor();
+        await coding.getByText('Loading coding progress', { exact:true }).waitFor();
         const controls = [
           page.getByRole('link', { name:'BIO supervisor home' }),
           page.getByRole('heading', { name:'Sample student', exact:true }),
@@ -404,13 +428,15 @@ test('supervisor HTML and page data require the separate verified Google session
       assert.match(await roundOne.innerText(), /Q3\s*Shortest paths/);
       const planEvidence = roundOne.getByRole('link', { name:/Cut and deal.*Practice run/i });
       assert.equal(await planEvidence.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?event=run-without-ask&date=2026-12-04');
-      const coverageToggle = topicCoverage.locator('summary');
+      await coding.getByText('0 coding problems solved', { exact:true }).waitFor();
+      assert.equal(await coding.getByRole('heading', { name:'Timed paper marks' }).count(), 0);
+      const coverageToggle = topicCoverage.getByText('Topics still to cover', { exact:true });
       await coverageToggle.click();
       await topicCoverage.getByText('Read and scan input', { exact:true }).waitFor();
-      for (const [track, topic] of [['Q1', 'Exact arithmetic'], ['Q2', 'Grid updates and regions'], ['Q3', 'Shortest paths']]) {
-        const trackCoverage = topicCoverage.getByRole('region', { name:track + ' topic coverage' });
-        assert.ok(await trackCoverage.getByText('No coding submission recorded', { exact:true }).isVisible());
-        assert.ok(await trackCoverage.getByRole('list', { name:'Topics with no coding submission' })
+      for (const [track, total, topic] of [['Q1', 4, 'Exact arithmetic'], ['Q2', 5, 'Grid updates and regions'], ['Q3', 6, 'Shortest paths']]) {
+        const trackCoverage = coding.getByRole('region', { name:track + ' topic coverage' });
+        assert.equal(await trackCoverage.getByText(`0 / ${total}`, { exact:true }).isVisible(), true);
+        assert.ok(await topicCoverage.getByRole('region', { name:track + ' remaining topics' })
           .getByText(topic, { exact:true }).isVisible());
       }
       const nominatedProblem = review.getByRole('link', { name:'Cut and deal', exact:true });
@@ -420,7 +446,8 @@ test('supervisor HTML and page data require the separate verified Google session
         for (const locator of [judgment, acceptance, review.getByText(probe.successCheck, { exact:true }),
           roundOne.getByText(plan.extend.why, { exact:true }), readyWhen,
           milestone(plan.introduce[1]), planEvidence, coverageToggle,
-          topicCoverage.getByText('Shortest paths', { exact:true })]) {
+          topicCoverage.getByText('Shortest paths', { exact:true }), coding.getByText('0 coding problems solved', { exact:true }),
+          coding.getByText('Q1', { exact:true }).first(), coding.getByText('0 / 4', { exact:true })]) {
           assert.ok(await textContrast(locator) >= 4.5, `review text contrast at ${width}px in ${colorScheme} mode`);
         }
       }
@@ -548,6 +575,46 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.equal(await roundOne.getByText(plan.introduce[0].why, { exact:true }).count(), 0);
         await coverageToggle.click();
         assert.equal(await topicCoverage.getByText('Read and scan input', { exact:true }).count(), 0);
+        assert.ok(await coding.getByRole('list', { name:'Covered topics' }).getByText('Read and scan input', { exact:true }).isVisible());
+
+        const { addAttempt } = await vite.ssrLoadModule('/src/lib/progress/model.ts');
+        const { progressOverview } = await vite.ssrLoadModule('/src/lib/progress/overview.ts');
+        for (const [questionId, passed] of [
+          ['next-ticket', true], ['vote-cards', true], ['cut-and-deal', true], ['counter-queue', true],
+          ['numbered-dial', true], ['closed-landing', true], ['stepping-stones-small', true], ['three-blue-flags', true],
+          ['packing-trays', false]
+        ]) {
+          progress[questionId] = addAttempt(undefined, {
+            ...attempt, attemptId: 'coverage-' + questionId, questionId, passed, passedCases: passed ? 5 : 2
+          });
+          await questions.doc(questionId).set(progress[questionId]);
+        }
+        const expected = progressOverview(progress, new Date());
+        assert.deepEqual([expected.covered, expected.total, expected.solved], [3, 15, 9]);
+        await page.goto(origin + '/student/' + learnerId + '?date=2026-12-05');
+        await coding.getByText('9 coding problems solved', { exact:true }).waitFor();
+        assert.match(await coding.locator('.total').textContent(), /3\s*\/\s*15/);
+        for (const track of expected.tracks) {
+          const section = coding.getByRole('region', { name:`Q${track.number} topic coverage` });
+          assert.equal(await section.getByText(`${track.covered} / ${track.skills.length}`, { exact:true }).isVisible(), true);
+          assert.deepEqual(await section.getByRole('listitem').allTextContents(),
+            track.skills.filter(({ stage }) => stage !== 'unstarted').map(({ title }) => title));
+        }
+        await coverageToggle.click();
+        assert.ok(await topicCoverage.getByRole('region', { name:'Q1 remaining topics' })
+          .getByRole('listitem').filter({ hasText:'Exact arithmetic' }).getByText('· Attempted', { exact:true }).isVisible());
+        assert.equal(await coding.getByRole('heading', { name:'Timed paper marks' }).count(), 0);
+
+        const sittingStart = Date.parse(recordedAt) - 60_000;
+        await learner.collection('paperSittings').doc('coverage-partial').set({
+          year:2024, startedAt:sittingStart, deadline:sittingStart + 180 * 60_000,
+          finishedAt:Date.parse(recordedAt), marks:{ q1:5 }
+        });
+        await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
+        const marks = coding.getByRole('region', { name:'Timed paper marks' });
+        await marks.getByText('2024 paper', { exact:true }).waitFor();
+        assert.match(await marks.innerText(), /Q1 coding\s+5 \/ \d+/);
+        assert.doesNotMatch(await marks.innerText(), /Q2 coding|Q1 written|0 \/| total/u);
 
         collection.get = async function (...args) {
           if (this.path === questions.path) throw new Error('Progress temporarily unavailable in browser fixture');
@@ -555,9 +622,8 @@ test('supervisor HTML and page data require the separate verified Google session
         };
         try {
           await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
-          await coverageToggle.click();
-          assert.ok(await topicCoverage.getByText('Topic coverage is temporarily unavailable.', { exact:true }).isVisible());
-          assert.equal(await topicCoverage.getByText('No coding submission recorded', { exact:true }).count(), 0);
+          await coding.getByText('Coding progress is temporarily unavailable.', { exact:true }).waitFor();
+          assert.equal(await coding.getByText(/coding problems solved/).count(), 0);
           assert.equal(await roundOne.getByRole('heading', { name:'Open new topics', exact:true }).count(), 0);
           assert.ok(await milestone(plan.extend).isVisible());
         } finally {

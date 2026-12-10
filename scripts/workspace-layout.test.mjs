@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startAskFixture } from './ask-browser-fixture.mjs';
+import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
 
 async function fixedViewport(page, state) {
   const layout = await page.evaluate(() => {
@@ -46,6 +46,44 @@ async function contrast(control) {
   });
 }
 
+test('practice descriptions expose optional stepping stones without cueing checks', { timeout: 120_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  for (const [width, colorScheme] of [[390, 'dark'], [1400, 'light']]) {
+    await t.test(`${width}px ${colorScheme}`, async () => {
+      const { context, page, visit } = await app.session(`stepping-stones-${width}`, { width, height: 620 });
+      try {
+        await page.emulateMedia({ colorScheme });
+        await visit('/practice/hex-edge-rounds');
+        const summary = page.getByText('Stepping stones', { exact: true });
+        await summary.waitFor();
+        assert.ok(await contrast(summary) >= 4.5);
+        const link = page.getByRole('link', { name: 'Shared hex edges', exact: true });
+        assert.equal(await link.count(), 0, 'links are available on disclosure');
+        if (width > 600) {
+          await summary.focus();
+          await summary.press('Enter');
+        } else {
+          await summary.click();
+        }
+        await link.waitFor();
+        assert.equal(await link.getAttribute('href'), '/practice/bank-shared-hex-edges');
+        const reason = link.locator('..').locator('p');
+        assert.match(await reason.innerText(), /edge/u);
+        assert.ok(await contrast(link) >= 4.5);
+        assert.ok(await contrast(reason) >= 4.5);
+        await fixedViewport(page, 'expanded stepping stones');
+        await link.click();
+        await page.getByRole('heading', { name: 'Shared hex edges', exact: true }).waitFor();
+        await visit('/practice/hex-edge-rounds?mode=transfer');
+        await page.getByText('Mixed check', { exact: true }).waitFor();
+        assert.equal(await summary.count(), 0, 'an independent check omits prerequisite cues');
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
+
 test('the coding workspace keeps the document fixed and supports browser fullscreen', { timeout: 120_000 }, async (t) => {
   const app = await startAskFixture(t);
   for (const [device, viewport] of [['desktop', { width: 1400, height: 570 }], ['phone', { width: 390, height: 520 }]]) {
@@ -66,6 +104,8 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         });
         await visit('/practice/longest-run');
         await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
+        assert.equal(await page.getByRole('navigation', { name: 'Practice problems', includeHidden: true }).count(), 0);
+        assert.equal(await page.getByRole('link', { name: /^(Read and scan input|Previous problem|Next problem)$/, includeHidden: true }).count(), 0);
         await fixedViewport(page, 'initial render with welcome strip');
 
         const run = page.getByRole('button', { name: 'Run', exact: true });
@@ -101,6 +141,12 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         await page.keyboard.insertText(Array.from({ length: 42 }, (_, index) => `# Line ${index + 1}`).join('\n'));
         await scrollPane(page.locator('.cm-scroller'));
         await fixedViewport(page, 'long draft');
+        const submit = page.getByRole('button', { name: 'Submit', exact: true });
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          assert.ok(await contrast(run) >= 4.5, `Run is readable on ${device} in ${colorScheme} mode`);
+          assert.ok(await contrast(submit) >= 4.5, `Submit is readable on ${device} in ${colorScheme} mode`);
+        }
 
         await ask.click();
         const panel = page.getByRole('dialog', { name: 'Ask', exact: true });
@@ -160,9 +206,8 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
 
       await enter.click();
       await exit.waitFor();
-      const path = new URL(page.url()).pathname;
-      await page.getByRole('link', { name: 'Next problem', exact: true }).click();
-      await page.waitForURL((url) => url.pathname.startsWith('/practice/') && url.pathname !== path);
+      await clickClientLink(page, '/practice/look-and-say');
+      await page.waitForURL('**/practice/look-and-say');
       assert.ok(await fullscreen(), 'practice navigation retains fullscreen');
 
       await exit.click();

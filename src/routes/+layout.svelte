@@ -36,6 +36,8 @@
 <NavigationFeedback />
 {#if data.learnerShell && data.user}
   <data.learnerShell {data} user={data.user} {children} />
+{:else if data.supervisorShell}
+  <data.supervisorShell user={data.user} {children} />
 {:else}
   {@render children()}
 {/if}

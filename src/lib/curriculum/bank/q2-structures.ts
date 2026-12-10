@@ -11,6 +11,7 @@ const stripQueries = Array.from({ length: stripGroups }, (_, index) => {
 	return [end - 5, end - 4, end - 1, end].join('\n');
 }).join('\n');
 const parsingLists = paperReference(2024, 'Q2(a)');
+const alternatingLookups = Array.from({ length: 16 }, () => "OE 2\nEO 2\nEE 2\nOO 2").join('\n');
 
 export const q2StructuresBank: PracticeQuestion[] = [
 	{
@@ -147,6 +148,79 @@ For each requested position, find the letter there. Position 1 is the first lett
 			{ input: "2 2\n1 ABCDEFGHIJKLMNOPQRST\n1 X\n20\n21", output: "T\nX" },
 			{ input: `${4 * stripGroups} ${4 * stripGroups}\n` + "0 Z\n1000000000 AB\n1 CDE\n2 F\n".repeat(stripGroups) + stripQueries, output: "B\nC\nF\nF\n".repeat(stripGroups).trimEnd() },
 		],
+	},
+	{
+		id: "bank-list-composition",
+		unitId: "parsing",
+		adaptive: { skillId: "nested-input", role: "prerequisite", context: "one-ordered-list-combination", repairFor: ["bank-list-expression"] },
+		title: "Left and right lists",
+		skill: "Use the value at one position as the next position",
+		prompt: `There are two endless lists. \`E\` contains the positive even numbers in order, starting at 2. \`O\` contains the positive odd numbers in order, starting at 1. Positions in both lists start at 1.
+
+Each request gives a left list and a right list. To find the value requested at position \`i\`:
+
+1. Read position \`i\` of the right list.
+2. Use that value as a position in the left list, and read its value.
+3. Use the value you just read as a position in the right list, and report its value.`,
+		input: "The first line contains the number of requests `Q`. Each of the next `Q` lines gives two letters with no space between them, followed by a space and the position `i`. The first letter names the left list and the second names the right list. Both letters are `E` or `O` and they may be the same.",
+		output: "Print one integer per request on its own line, in input order.",
+		constraints: "- `1 ≤ Q ≤ 64`.\n- `1 ≤ i ≤` $10^{12}$.",
+		marks: 3,
+		difficulty: "Core",
+		hints: ["Which list is read first in OE? If the first reading gives 4, what is read at position 4?"],
+		rubric: ["Use one-based positions for every lookup.", "Read the right, left and right lists in that order.", "Find values at large positions without writing out the lists."],
+		sourceRefs: [parsingLists],
+		examples: [
+			{ input: "4\nOE 2\nEO 2\nOO 1\nEE 3", output: "14\n11\n1\n24", explanation: "For `OE 2`, read `E[2] = 4`, `O[4] = 7` and `E[7] = 14`. Reversing the letters gives `O[2] = 3`, `E[3] = 6` and `O[6] = 11`. The first odd stays 1 through three `O` lookups. Three even lookups from 3 give 6, 12 and 24." },
+		],
+		tests: [
+			{ input: "1\nOE 1", output: "6" },
+			{ input: "1\nEO 1", output: "3" },
+			{ input: "2\nEE 123456789012\nOO 123456789012", output: "987654312096\n987654312089" },
+			{ input: "3\nOE 1000000000000\nEO 1000000000000\nOE 1000000000000", output: "7999999999998\n7999999999995\n7999999999998" },
+			{ input: "3\nOO 4\nEE 2\nOE 5", output: "25\n16\n38" },
+			{ input: "64\n" + alternatingLookups, output: "14\n11\n16\n9\n".repeat(16).trimEnd() },
+		]
+	},
+	{
+		id: "bank-list-expression",
+		unitId: "parsing",
+		adaptive: { skillId: "nested-input", role: "application", context: "nested-ordered-list-combinations" },
+		title: "Bracketed lists",
+		skill: "Evaluate nested list definitions with ordered position lookups",
+		prompt: `Start with three endless lists. Positions start at 1.
+
+- \`E\` lists the positive evens, starting 2, 4, 6, 8.
+- \`O\` lists the positive odds, starting 1, 3, 5, 7.
+- \`T\` lists each positive integer as many times as its value, starting 1, 2, 2, 3, 3, 3, 4, 4, 4, 4.
+
+Combining a left list \`L\` with a right list \`R\` defines a new list. For its entry at position \`i\`, read \`R\` at position \`i\`, then read \`L\` at the position given by that value. Use the second value as a position in \`R\` to get the final entry.
+
+Every pair of parentheses encloses a description that becomes one list. Within a description or a parenthesised group, count each letter and each complete group as one list. Combine the first two, then combine that result on the left with the next list on the right, and continue until one list remains. A description with just one list stays as it is.
+
+Find the entry at the requested position in the resulting list.`,
+		input: "One line contains a description using only `E`, `O`, `T`, `(` and `)`, followed by a space and the position `i`. The parentheses are balanced and every group contains at least one list.",
+		output: "Print the integer at position `i` in the resulting list.",
+		constraints: "- The description has at most 16 characters and contains 1 to 5 letters.\n- `1 ≤ i ≤` $10^8$.",
+		marks: 5,
+		difficulty: "Stretch",
+		hints: ["Trace how EOT and E(OT) are grouped before computing an entry.", "How could you request a single position from a combined list without preparing the rest of it?"],
+		rubric: ["Preserve grouping and combine adjacent lists from the left.", "Evaluate a composition in right, left, right order at one-based positions.", "Locate entries in all three base lists exactly, including the boundaries between runs of T."],
+		sourceRefs: [parsingLists],
+		examples: [
+			{ input: "EOT 31", output: "11", explanation: "`EOT` combines `EO` with `T`. First `T[31] = 8`. The entry `(EO)[8]` is `O[E[O[8]]] = O[E[15]] = O[30] = 59`. Finally `T[59] = 11`." },
+			{ input: "E(OT) 31", output: "4", explanation: "Here the right list is `OT`. It starts this request by giving `(OT)[31] = T[O[T[31]]] = 5`. Read `E[5] = 10`, then `(OT)[10] = T[O[T[10]]] = 4`." }
+		],
+		tests: [
+			{ input: "T 49995000", output: "9999" },
+			{ input: "T 49995001", output: "10000" },
+			{ input: "(EO)T 31", output: "11" },
+			{ input: "(T)(O)(E) 97", output: "110" },
+			{ input: "TT 22", output: "3" },
+			{ input: "(((((((TE))))))) 3", output: "6" },
+			{ input: "(TE)(OO)E 11", output: "818" },
+			{ input: "O(E(O(EO))) 100000000", output: "214748363233567395" }
+		]
 	},
 	{
 		id: "gallery-labels",

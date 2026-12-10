@@ -142,6 +142,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await local.click();
       await page.getByRole('heading', { name: 'Team', exact: true }).waitFor();
       assert.match(page.url(), /\/practice\/vote-cards/);
+      await page.getByLabel('BIO navigation', { exact: true }).click();
       await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
       await page.waitForURL((url) => url.searchParams.get('q') === '231A' && url.searchParams.get('skill') === 'scan-input');
       await local.waitFor();

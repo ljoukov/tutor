@@ -77,7 +77,8 @@ export function curriculumText(topic: string | null, status: { activePaper: { ye
 	const exercises = writtenForLesson(lesson);
 	const selection = [
 		...exercises.slice(0,1).flatMap(({ id }) => byId.get(id) ?? []),
-		...originals.filter((item) => item.questionIds.some((id) => lesson.exercises.includes(id))).map(({ row }) => row),
+		...originals.filter(({ questionIds, row }) => row.skillIds.includes(lesson.id) ||
+			questionIds.some((id) => lesson.exercises.includes(id))).map(({ row }) => row),
 		...exercises.slice(1).flatMap(({ id }) => byId.get(id) ?? [])
 	];
 	return {

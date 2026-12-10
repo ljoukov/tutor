@@ -6,6 +6,7 @@
   import ChartNoAxesColumnIncreasing from '@lucide/svelte/icons/chart-no-axes-column-increasing';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CodeXml from '@lucide/svelte/icons/code-xml';
+  import List from '@lucide/svelte/icons/list';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Maximize from '@lucide/svelte/icons/maximize';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -82,6 +83,9 @@
             {#each links as { href, text, Icon } (href)}
               <a {href} aria-current={active(href) ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{text}</a>
             {/each}
+            {#if practiceId && page.data.bankReturn}
+              <a href={page.data.bankReturn}><List size={16} aria-hidden="true" />Problem bank</a>
+            {/if}
             {#if practiceId && fullscreenAvailable}
               <button class="fullscreen-menu" type="button" onclick={() => {
                 navMenu?.querySelector('summary')?.focus({ preventScroll: true });

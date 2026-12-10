@@ -115,6 +115,7 @@ test('coding problems are searchable by platform and keep their source links', a
 		await runningSum.click();
 		await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).waitFor();
 		assert.equal(await page.getByRole('link', { name: 'Test data · NeuLab' }).getAttribute('href'), '/licenses/leetcode-grading-cases.txt');
+		await page.getByLabel('BIO navigation', { exact: true }).click();
 		await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
 		await page.waitForURL(bankUrl.href);
 		assert.equal(await search.inputValue(), 'LeetCode 1480');
@@ -139,6 +140,7 @@ test('coding problems are searchable by platform and keep their source links', a
 		const path = new URL(await moreProblem.getAttribute('href'), app.origin).pathname;
 		await moreProblem.click();
 		await page.waitForURL((url) => url.pathname === path);
+		await page.getByLabel('BIO navigation', { exact: true }).click();
 		await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
 		await page.waitForURL(moreUrl);
 		await moreProblem.waitFor();

@@ -6,26 +6,29 @@
   import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import { smallerExercise } from '#lib/curriculum/sequence.js';
   import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
+  import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AssessmentMode } from '#lib/progress/model.ts';
   import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
   import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
-  let { question, relatedText, assessment = null, assisted = false }: {
-    question: PracticeQuestion; relatedText: TextProblemLink[]; assessment?: AssessmentMode | null; assisted?: boolean;
+  let { question, relatedText, steppingStones, assessment = null, assisted = false }: {
+    question: PracticeQuestion; relatedText: TextProblemLink[]; steppingStones: SteppingStone[];
+    assessment?: AssessmentMode | null; assisted?: boolean;
   } = $props();
   const runtimeLimits = `${pythonCaseTimeoutMs / 1000} seconds per test case · ${cloudPythonAddressSpaceMiB} MB memory · Python standard library only`;
   const titleId = $props.id();
   const practice = getProgress();
   const rating = $derived(codingDifficultyRating(question.id));
   const placement = $derived(adaptiveExercise(question.id));
-  const solved = $derived(new Set(Object.keys(practice.progress).filter((id) => practice.progress[id].solved)));
-  const needsSupport = $derived(!solved.has(question.id) && (!assessment || assisted));
-  const smaller = $derived(needsSupport && (placement
-    ? exercisesForSkill(placement.skillId, 'prerequisite').find(({ id }) => id !== question.id && !solved.has(id))
-    : smallerExercise(question.id, solved)));
+  const needsSupport = $derived(assessment && assisted && !practice.progress[question.id]?.solved);
+  const smaller = $derived.by(() => {
+    if (!needsSupport || !placement) return;
+    const options = exercisesForSkill(placement.skillId, 'prerequisite')
+      .filter(({ id }) => id !== question.id && !practice.progress[id]?.solved);
+    return options.find(({ adaptive }) => adaptive?.repairFor?.includes(question.id)) ?? options[0];
+  });
 </script>
 
 {#snippet contract(title: string, text: string)}
@@ -43,6 +46,19 @@
     </div>
     <h1 id={titleId}>{question.title}</h1>
     <DifficultyNote reason={rating?.reason} />
+    {#if steppingStones.length}
+      <details class="stepping-stones">
+        <summary>Stepping stones</summary>
+        <ul>
+          {#each steppingStones as stone (stone.id)}
+            <li>
+              <a href={stone.href}>{stone.title}</a>
+              <p>{stone.reason}</p>
+            </li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
   </header>
 
   <div class="prompt"><ProblemProse text={question.prompt} /></div>
@@ -87,14 +103,12 @@
     </section>
   {/if}
 
-  {#if smaller || (needsSupport && assessment && placement)}
+  {#if needsSupport && placement}
     <div class="support">
       {#if smaller}
         <a class="smaller" href={`/practice/${smaller.id}`}><CornerUpLeft size={15} aria-hidden="true" /><span>Try a smaller problem <strong>{smaller.title}</strong></span></a>
       {/if}
-      {#if needsSupport && assessment && placement}
-        <a class="smaller" href={`/curriculum?topic=${placement.skillId}#worked-example`}>See a worked example</a>
-      {/if}
+      <a class="smaller" href={`/curriculum?topic=${placement.skillId}#worked-example`}>See a worked example</a>
     </div>
   {/if}
 
@@ -121,6 +135,18 @@
   header { margin-block-end: 1rem; --difficulty-note-ink: var(--editor-muted); }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
+  .stepping-stones { margin-block-start: .45rem; }
+  .stepping-stones summary {
+    width: fit-content; padding: .35rem 0; cursor: pointer; color: var(--editor-function); font-size: .9rem; font-weight: 600;
+  }
+  .stepping-stones summary:hover { text-decoration: underline; text-underline-offset: .18em; }
+  .stepping-stones ul { list-style: none; padding: .2rem 0 .25rem .75rem; margin: 0; border-inline-start: 2px solid var(--editor-line); }
+  .stepping-stones li + li { margin-block-start: .6rem; }
+  .stepping-stones a { display: inline-block; font-weight: 600; overflow-wrap: anywhere; }
+  .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
+  @media (any-pointer: coarse) {
+    .stepping-stones summary, .stepping-stones a { align-content: center; min-height: 44px; }
+  }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }
   .contract-section { margin-block-start: 1rem; }
   .support { display: flex; flex-wrap: wrap; column-gap: 1rem; margin-block-start: .6rem; }

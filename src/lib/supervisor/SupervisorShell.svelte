@@ -1,19 +1,20 @@
 <script lang="ts">
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
-  import type { LayoutProps } from './$types';
-  let { data, children }: LayoutProps = $props();
+  import type { Learner } from '#lib/auth/types.js';
+  import type { Snippet } from 'svelte';
+  let { user, children }: { user: Learner | null; children: Snippet } = $props();
 </script>
 
 <svelte:head><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <a class="skip-link button" href="#report">Skip to report</a>
 <header>
   <div class="shell">
-    <a class="brand" href="/supervisor" aria-label="BIO supervisor home" data-sveltekit-preload-data="tap"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
+    <a class="brand" href="/" aria-label="BIO supervisor home" data-sveltekit-preload-data="tap"><span class="mark"><ChartNoAxesColumn size={20}/></span><strong>BIO</strong><span>Supervisor</span></a>
     <div class="controls">
-      {#if data.user}
+      {#if user}
         <a class="feedback-link" href="/feedback">Feedback</a>
-        <AccountMenu user={data.user} />
+        <AccountMenu {user} />
       {/if}
     </div>
   </div>

@@ -8,6 +8,9 @@
 	import { activeSeconds, duration, moveDay, type StudentIdentity, type StudentReport } from '#lib/supervisor/report.js';
 	import { count, formatDay, offsetDescription, problemUrl, reportUrl } from './format.js';
 	import LearningReview from './LearningReview.svelte';
+	import CodingProgress from './CodingProgress.svelte';
+	import type { ProgressOverview } from '#lib/progress/overview.js';
+	import type { RoundOnePaperEvidence } from '#lib/progress/recommendation.js';
 	import type { SupervisorAnalysis } from '#lib/server/supervisor-analysis.js';
 	import DayActivity from './DayActivity.svelte';
 	import ActivityTrend from './ActivityTrend.svelte';
@@ -18,7 +21,7 @@
 	import StudentStreaks from './StudentStreaks.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
-	let { student, date, today, days, report, analysis, feedback }: {
+	let { student, date, today, days, report, analysis, feedback, progress, paperMarks }: {
 		student: StudentIdentity;
 		date: string | null;
 		today: string | null;
@@ -26,9 +29,11 @@
 		report: Promise<StudentReport | null>;
 		analysis?: Promise<SupervisorAnalysis | null>;
 		feedback?: Promise<StudentFeedback[] | null>;
+		progress: Promise<ProgressOverview | null>;
+		paperMarks: Promise<RoundOnePaperEvidence[]>;
 	} = $props();
 	const root = $derived('/student/' + encodeURIComponent(student.uid));
-	const rosterUrl = '/supervisor';
+	const rosterUrl = '/';
 	const metrics = ['Active time', 'Code runs', 'Submissions', 'First solves'];
 	let loaded = $state.raw<{ request: typeof report; value: StudentReport | null }>();
 	let lastPoints = $state.raw<{ uid: string; points: number }>();
@@ -113,6 +118,7 @@
 			</dl>
 		</div>
 		<div class="review-links">
+			<a class="review-link" href="#coding-progress">Coding progress</a>
 			{#if analysis}<a class="review-link" href="#learning-review">Learning review</a>{/if}
 			{#if feedback}<a class="review-link" href="#student-feedback">Feedback</a>{/if}
 			<a class="review-link" href={problemUrl(student.uid, 'general-ask', undefined, date)}>General Ask</a>
@@ -150,6 +156,9 @@
 	{:else}
 		<div class="empty"><p role="alert">Could not load student activity.</p><button class="button" type="button" onclick={() => invalidate('bio:supervisor-report')}>Try again</button></div>
 	{/if}
+	<div class="block">
+		{#key student.uid}<CodingProgress {progress} {paperMarks} />{/key}
+	</div>
 	{#if analysis}<div class="block"><LearningReview {analysis} uid={student.uid} {date} /></div>{/if}
 	{#if feedback}<div class="block"><StudentFeedbackPanel {feedback} /></div>{/if}
 </div>

@@ -213,6 +213,7 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
       await prerequisite.getByText('Q1', { exact: true }).waitFor();
       await prerequisite.click();
       await page.getByRole('heading', { name: 'Two stamps', exact: true }).waitFor();
+      await page.getByLabel('BIO navigation', { exact: true }).click();
       await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
       await page.waitForURL(filters.href);
       await prerequisite.waitFor();

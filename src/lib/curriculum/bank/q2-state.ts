@@ -1,6 +1,16 @@
 import { paperReference } from '../papers';
 import type { PracticeQuestion } from '../types';
 
+const hexSideChanges = `\`\`\`text
+Side  Row change  Column change
+   0          -1              0
+   1          -1             +1
+   2           0             +1
+   3          +1              0
+   4          +1             -1
+   5           0             -1
+\`\`\``;
+
 export const q2StateBank: PracticeQuestion[] = [
 	{
 		id: "bank-receipt-strip",
@@ -500,6 +510,79 @@ Process the entries in the given order, including entries with equal times.`,
 		hints: ["Does a corner that touches another pastry hide a complete side?"],
 		rubric: ["Counts exposed edges on the tray boundary", "Omits both sides of every shared edge"],
 		sourceRefs: []
+	},
+	{
+		id: "bank-shared-hex-edges",
+		unitId: "state-simulation",
+		title: "Shared hex edges",
+		skill: "Name a hexagon edge from the tile on either side",
+		difficulty: "Core",
+		marks: 4,
+		adaptive: { skillId: "grid-rules", role: "prerequisite", context: "shared-hexagon-edges", repairFor: ["bank-hex-gate-latches"] },
+		prompt: `A board of hexagonal tiles has \`H\` rows and \`W\` columns. Rows increase downwards and columns to the right, starting with tile \`(0, 0)\` at the top left. Each tile has sides 0 through 5. This table gives the change in row and column when you cross each side.
+
+${hexSideChanges}
+
+An edge between two tiles has two names. For example, side 2 of a tile is side 5 of its neighbour to the right. The other pairs of opposite sides are 0 with 3, and 1 with 4. If crossing a side would leave the board, that edge belongs only to the original tile.
+
+For each named edge, find its other name or report that it is on the border.`,
+		input: "- The first line contains `H W`, the board height and width.\n- The second line contains `n`, the number of edges to look up.\n- Each of the next `n` lines contains `r c s`, the row, column and side of one edge. An edge can appear more than once, including under both names.",
+		output: "Print one line per lookup in input order. If the edge is shared, print the neighbouring tile’s row, column and side, separated by spaces. Otherwise print `BORDER`.",
+		constraints: "- `1 ≤ H, W ≤ 12`\n- `1 ≤ n ≤ 1,000`\n- `0 ≤ r < H`, `0 ≤ c < W`, and `0 ≤ s ≤ 5`",
+		examples: [
+			{ input: "2 3\n4\n0 0 2\n0 1 5\n1 0 1\n0 2 1", output: "0 1 5\n0 0 2\n0 1 4\nBORDER", explanation: "The first two lookups name the same edge from opposite sides. From tile (1, 0), crossing side 1 leads to tile (0, 1) at side 4. From (0, 2), the same side leads outside the board, so the final edge is on the border." },
+			{ input: "1 1\n2\n0 0 0\n0 0 3", output: "BORDER\nBORDER" },
+		],
+		tests: [
+			{ input: "1 1\n1\n0 0 4", output: "BORDER" },
+			{ input: "1 3\n4\n0 0 0\n0 0 2\n0 2 2\n0 2 5", output: "BORDER\n0 1 5\nBORDER\n0 1 2" },
+			{ input: "3 1\n5\n0 0 3\n1 0 0\n1 0 1\n2 0 4\n2 0 0", output: "1 0 0\n0 0 3\nBORDER\nBORDER\n1 0 3" },
+			{ input: "2 2\n5\n0 1 4\n1 0 1\n0 0 4\n1 1 1\n1 1 5", output: "1 0 1\n0 1 4\nBORDER\nBORDER\n1 0 2" },
+			{ input: "3 3\n6\n1 1 0\n1 1 1\n1 1 2\n1 1 3\n1 1 4\n1 1 5", output: "0 1 3\n0 2 4\n1 2 5\n2 1 0\n2 0 1\n1 0 2" },
+			{ input: "12 12\n7\n11 11 0\n11 11 1\n0 11 4\n1 10 1\n11 0 3\n11 0 2\n11 11 0", output: "10 11 3\nBORDER\n1 10 1\n0 11 4\nBORDER\n11 1 5\n10 11 3" },
+		],
+		hints: ["Apply the row and column changes for the specified side, then check whether both new coordinates are on the board.", "The side number of the other name is the side that would take you back to the original tile."],
+		rubric: ["Handles all six neighbour directions and opposite side pairs", "Reports border edges and answers repeated lookups in order"],
+		sourceRefs: [{ ...paperReference(2022, 'Q2(a)'), label: 'Inspired by BIO 2022 Q2(a) · Game of Drones' }]
+	},
+	{
+		id: "bank-hex-gate-latches",
+		unitId: "state-simulation",
+		title: "Hex gate latches",
+		skill: "Update and read a gate by either of its names",
+		difficulty: "Core",
+		marks: 6,
+		adaptive: { skillId: "grid-rules", role: "prerequisite", context: "hex-gate-latches", repairFor: ["hex-edge-rounds"] },
+		prompt: `A garden contains \`H\` rows and \`W\` columns of hexagonal plots. Rows increase downwards and columns to the right, starting with plot \`(0, 0)\` at the top left. Each plot has six sides. This table gives the change in row and column when you cross a side.
+
+${hexSideChanges}
+
+There is one gate on each physical edge, including at the garden border. Two plots meeting at an edge have the same gate on opposite sides: 0 and 3, 1 and 4, or 2 and 5. For example, side 2 of \`(0, 0)\` and side 5 of \`(0, 1)\` are the same gate if both plots exist. A border gate can only be named from its one plot.
+
+Every gate starts closed. Process the commands in order.
+
+- \`T r c s\` toggles the gate on side \`s\` of plot \`(r, c)\`. An open gate closes and a closed gate opens.
+- \`? r c s\` checks whether the gate on that side is open, without changing it.`,
+		input: "- The first line contains `H W`, the garden height and width.\n- The second line contains `n`, the number of commands.\n- Each of the next `n` lines contains one command in the format above.",
+		output: "Print `OPEN` or `CLOSED` on its own line for each `?` command. On the final line, print the total number of gates that are open. Count each physical gate once, including open border gates.",
+		constraints: "- `1 ≤ H, W ≤ 12`\n- `0 ≤ n ≤ 1,000`\n- `0 ≤ r < H`, `0 ≤ c < W`, and `0 ≤ s ≤ 5`",
+		examples: [
+			{ input: "2 2\n9\n? 1 0 1\nT 0 1 4\n? 1 0 1\nT 1 0 1\n? 0 1 4\nT 0 0 1\n? 0 0 1\nT 0 0 2\n? 0 1 5", output: "CLOSED\nOPEN\nCLOSED\nOPEN\nOPEN\n2", explanation: "Side 4 of (0, 1) and side 1 of (1, 0) name the same gate. It opens after the first toggle and closes after the second. The border gate at (0, 0, 1) and the shared gate at (0, 0, 2), also named (0, 1, 5), remain open." },
+			{ input: "1 1\n4\nT 0 0 0\nT 0 0 3\n? 0 0 0\n? 0 0 2", output: "OPEN\nCLOSED\n2" },
+		],
+		tests: [
+			{ input: "1 1\n0", output: "0" },
+			{ input: "1 1\n7\nT 0 0 0\n? 0 0 3\n? 0 0 0\nT 0 0 3\nT 0 0 0\n? 0 0 0\n? 0 0 3", output: "CLOSED\nOPEN\nCLOSED\nOPEN\n1" },
+			{ input: "1 3\n8\nT 0 2 5\n? 0 1 2\nT 0 1 4\n? 0 0 1\n? 0 1 4\nT 0 1 2\n? 0 2 5\n? 0 0 2", output: "OPEN\nCLOSED\nOPEN\nCLOSED\nCLOSED\n1" },
+			{ input: "3 1\n7\nT 0 0 3\n? 1 0 0\nT 2 0 0\n? 1 0 3\nT 1 0 0\n? 0 0 3\n? 1 0 1", output: "OPEN\nOPEN\nCLOSED\nCLOSED\n1" },
+			{ input: "3 3\n15\nT 1 1 0\nT 1 1 1\nT 1 1 2\n? 0 1 3\n? 0 2 4\n? 1 2 5\n? 0 0 3\nT 0 1 3\nT 0 2 4\n? 1 1 0\n? 1 1 1\n? 1 1 2\nT 1 1 2\nT 1 1 2\n? 1 2 5", output: "OPEN\nOPEN\nOPEN\nCLOSED\nCLOSED\nCLOSED\nOPEN\nOPEN\n1" },
+			{ input: "2 2\n5\nT 0 1 4\nT 1 0 1\nT 0 0 4\nT 1 1 1\nT 1 1 0", output: "3" },
+			{ input: "12 12\n8\nT 11 11 0\n? 10 11 3\nT 11 11 1\n? 11 10 2\n? 11 11 1\nT 0 11 4\n? 1 10 1\nT 10 11 3", output: "OPEN\nCLOSED\nOPEN\nOPEN\n2" },
+			{ input: "12 12\n1000\n" + "T 6 6 1\nT 5 7 4\n".repeat(499) + "T 6 6 1\n? 5 7 4", output: "OPEN\n1" },
+		],
+		hints: ["If a gate has two names, choose one as its permanent name. For a border gate there is only one choice.", "When a gate toggles, add it to the collection of open gates or remove it, as appropriate."],
+		rubric: ["Reads and updates the same gate through both names", "Tracks repeated toggles in command order", "Counts each open interior or border gate once"],
+		sourceRefs: [{ ...paperReference(2022, 'Q2(a)'), label: 'Inspired by BIO 2022 Q2(a) · Game of Drones' }]
 	},
 	{
 		id: "bank-aisle-lamps",

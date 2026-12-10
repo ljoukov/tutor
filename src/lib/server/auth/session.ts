@@ -20,7 +20,7 @@ const flowSchema = z.object({
 });
 
 type Flow = z.infer<typeof flowSchema>;
-type Purpose = 'login' | 'session';
+type Purpose = 'login' | 'session' | 'supervisor_session';
 
 export function authSettings() {
 	const apiKey = FIREBASE_AUTH_API_KEY;
@@ -32,7 +32,7 @@ function secure(url: URL) {
 	return url.protocol === 'https:';
 }
 
-function cookieName(url: URL, purpose: Purpose) {
+function cookieName(url: URL, purpose: 'login' | 'session') {
 	return `${secure(url) ? '__Host-' : ''}bio_${purpose}`;
 }
 
@@ -48,29 +48,18 @@ function signature(payload: string, purpose: Purpose, secret: string) {
 	return createHmac('sha256', secret).update(`bio-auth:${purpose}:${payload}`).digest('base64url');
 }
 
-function write<T>(
-	cookies: Cookies,
-	url: URL,
-	purpose: Purpose,
-	secret: string,
-	maxAge: number,
-	data: T
-) {
+export function signAuthCookie<T>(purpose: Purpose, secret: string, maxAge: number, data: T) {
 	const expires = Math.floor(Date.now() / 1000) + maxAge;
 	const payload = Buffer.from(JSON.stringify({ expires, data })).toString('base64url');
-	cookies.set(cookieName(url, purpose), `${payload}.${signature(payload, purpose, secret)}`, {
-		...cookieOptions(url), maxAge
-	});
+	return `${payload}.${signature(payload, purpose, secret)}`;
 }
 
-function read<T>(
-	cookies: Cookies,
-	url: URL,
+export function readAuthCookie<T>(
+	raw: string | undefined,
 	purpose: Purpose,
 	secret: string,
 	schema: z.ZodType<T>
 ): T | null {
-	const raw = cookies.get(cookieName(url, purpose));
 	if (!raw || raw.length > 4096) return null;
 	const parts = /^([\w-]+)\.([\w-]{43})$/.exec(raw);
 	if (!parts) return null;
@@ -89,22 +78,26 @@ function read<T>(
 }
 
 export function saveLoginFlow(cookies: Cookies, url: URL, secret: string, flow: Flow) {
-	write(cookies, url, 'login', secret, flowLifetime, flow);
+	cookies.set(cookieName(url, 'login'), signAuthCookie('login', secret, flowLifetime, flow), {
+		...cookieOptions(url), maxAge: flowLifetime
+	});
 }
 
 export function consumeLoginFlow(cookies: Cookies, url: URL, secret: string, state: string) {
-	const flow = read(cookies, url, 'login', secret, flowSchema);
+	const flow = readAuthCookie(cookies.get(cookieName(url, 'login')), 'login', secret, flowSchema);
 	if (!flow || stateDigest(state) !== flow.stateDigest) return null;
 	cookies.delete(cookieName(url, 'login'), cookieOptions(url));
 	return flow;
 }
 
 export function setLearner(cookies: Cookies, url: URL, secret: string, learner: Learner) {
-	write(cookies, url, 'session', secret, sessionLifetime, learner);
+	cookies.set(cookieName(url, 'session'), signAuthCookie('session', secret, sessionLifetime, learner), {
+		...cookieOptions(url), maxAge: sessionLifetime
+	});
 }
 
 export function getLearner(cookies: Cookies, url: URL, secret: string) {
-	return read(cookies, url, 'session', secret, learnerSchema);
+	return readAuthCookie(cookies.get(cookieName(url, 'session')), 'session', secret, learnerSchema);
 }
 
 export function clearLearner(cookies: Cookies, url: URL) {

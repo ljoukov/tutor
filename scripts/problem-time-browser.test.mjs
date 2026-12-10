@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { startAskFixture } from './ask-browser-fixture.mjs';
+import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
 
 const first = '/practice/next-ticket';
 const timer = (page) => page.getByLabel('Time on this problem', { exact: true });
@@ -289,15 +289,13 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       await one.goto(first);
       await ready(one);
       await step(one, 20);
-      const next = one.getByRole('link', { name: 'Next problem', exact: true });
-      const nextUrl = new URL(await next.getAttribute('href'), one.url());
-      await next.evaluate((link) => link.click());
+      await clickClientLink(one, '/practice/longest-run');
       await one.clock.runFor(60);
-      await one.waitForURL(nextUrl.href, {waitUntil: 'commit'});
+      await one.waitForURL('**/practice/longest-run', {waitUntil: 'commit'});
       closeTo(await seconds(one), 0);
       await step(one, 7);
       closeTo(await seconds(one), 7);
-      await one.getByRole('link', { name: 'Previous problem', exact: true }).evaluate((link) => link.click());
+      await clickClientLink(one, first);
       await one.clock.runFor(60);
       await one.waitForURL((url) => url.pathname === first, {waitUntil: 'commit'});
       await step(one, 2);

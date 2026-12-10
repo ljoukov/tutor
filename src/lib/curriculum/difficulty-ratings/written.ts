@@ -1,5 +1,6 @@
 export const writtenRatings = {
 	Easy: {
+		'reason-hex-edge-aliases': 'Four paint instructions use fixed directions on a four-tile board.',
 		'foundation-run-trace': 'Six letters give a short trace of the current run length and the best length so far.',
 		'foundation-group-trace': 'One short word is enough to see each change of letter and where the last group ends.',
 		'foundation-rounding-trace': 'Two increases from the same small starting value let you compare two rounding schedules.',
@@ -79,7 +80,10 @@ export const writtenRatings = {
 	},
 	Medium: {
 		'reason-decode-across-boundary': 'Nested repeats affect the positions, and the requested range must be located without a full expansion.',
+		'reason-panel-total': 'Each press advances several lights, and ruling out a solution requires an argument that covers every press sequence.',
+		'reason-shared-finish': 'Two jobs can finish at one mark, and the final time depends on how much work remains when the speed changes.',
 		'reason-flat-block-boundary': 'A very long block precedes the boundary, and the zero-repeat block adds no positions.',
+		'reason-nested-large-position': 'Two nested repeats affect the position of the requested letter and the distance to the next marker.',
 		'reason-target-zeroes': 'The counts distinguish sign choices even when different choices give the same total.',
 		'reason-general-crossing': 'Equal heights give several targets, and the claimed minimum needs a justification.',
 		'reason-two-winning-lines': 'The second part asks what a single move can complete in any legal game.',

@@ -8,6 +8,7 @@ export const variables = defineEnvVars({
 	WEB_PUSH_SUBJECT: optional,
 	SUPERVISOR_APP: optional,
 	SUPERVISOR_EMAILS: optional,
+	SUPERVISOR_SESSION_SECRET: optional,
 	LLM_AUTH_URL: optional,
 	LLM_AUTH_API_KEY: optional,
 	TUTOR_MODEL: optional,

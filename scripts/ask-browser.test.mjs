@@ -3,7 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { appendReasoning } from '../src/lib/tutor/reasoning.ts';
-import { startAskFixture } from './ask-browser-fixture.mjs';
+import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
 
 function ask(page) {
   const panel = page.getByRole('dialog', { name: 'Ask', exact: true });
@@ -543,17 +543,15 @@ test('saved Ask conversations', async (t) => {
       const submitted = page.waitForRequest((req) => req.url().endsWith('/api/tutor') && req.method() === 'POST');
       await chat.send(first);
       await submitted;
-      const next = page.getByRole('link', {name:'Next problem',exact:true});
-      const nextUrl = new URL(await next.getAttribute('href'), page.url());
-      await next.click();
-      await page.waitForURL(nextUrl.href);
+      await clickClientLink(page, '/practice/look-and-say');
+      await page.waitForURL('**/practice/look-and-say');
       await chat.panel.getByRole('heading', {name:await page.locator('main h1').innerText(),exact:true}).waitFor();
       await chat.send('What about this sequence?');
       await chat.reply('What about this sequence?').waitFor();
-      assert.equal(app.posts.at(-1).scope, 'exercise/' + nextUrl.pathname.split('/').at(-1));
+      assert.equal(app.posts.at(-1).scope, 'exercise/look-and-say');
     } finally { release(); }
     assert.equal(await chat.log.getByText(first).count(), 0);
-    await page.getByRole('link', {name:'Previous problem',exact:true}).click();
+    await clickClientLink(page, '/practice/longest-run');
     await chat.panel.getByRole('heading', {name:'Longest run',exact:true}).waitFor();
     await chat.reply(first).waitFor();
     assert.equal(await chat.reply('What about this sequence?').count(), 0);

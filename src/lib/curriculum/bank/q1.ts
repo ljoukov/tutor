@@ -1,11 +1,13 @@
+import { paperReference } from '../papers';
 import type { PracticeQuestion } from '../types';
 
 type BankQuestion = Omit<PracticeQuestion, 'sourceRefs' | 'tests'> & {
+	sourceRefs?: PracticeQuestion['sourceRefs'];
 	cases: readonly (readonly [input: string, output: string])[];
 };
 
-function question({ cases, ...exercise }: BankQuestion): PracticeQuestion {
-	return { ...exercise, sourceRefs: [], tests: cases.map(([input, output]) => ({ input, output })) };
+function question({ cases, sourceRefs = [], ...exercise }: BankQuestion): PracticeQuestion {
+	return { ...exercise, sourceRefs, tests: cases.map(([input, output]) => ({ input, output })) };
 }
 
 export const q1Bank: PracticeQuestion[] = [
@@ -201,6 +203,33 @@ export const q1Bank: PracticeQuestion[] = [
 		]
 	}),
 	question({
+		id: 'bank-prime-window-count', unitId: 'integer-arithmetic', title: "Primes in a range", skill: "Check divisibility and count primes",
+		marks: 3, difficulty: 'Core', adaptive: {
+			skillId: 'integer-rules', role: 'prerequisite', context: 'prime-interval',
+			repairFor: ['distinct-factor-summary', 'prime-gap-pairs']
+		},
+		prompt: "Count the prime numbers between two given integers, including both ends of the range.\n\nA prime is an integer greater than 1 whose only positive divisors are 1 and itself. For example, 2 has exactly those divisors. The number 9 also has 3 as a divisor.",
+		input: "One line containing the lower endpoint `L` and the upper endpoint `R`, separated by a space.",
+		output: "Print the number of primes from `L` through `R` as one integer. If there are none, print `0`.",
+		constraints: "$1 \\le L \\le R \\le 1{,}000$.",
+		hints: ["If two factors multiply to give a number, can both factors be larger than its square root?"],
+		rubric: ["Includes both endpoints of the range", "Excludes 1 and recognises 2", "Rejects composites including squares of primes"],
+		sourceRefs: [paperReference(2008, 'Q1(a)'), paperReference(2012, 'Q1(a)')],
+		examples: [
+			{ input: "17 23", output: "3", explanation: "The primes in this range are 17, 19 and 23. Both endpoints count." },
+			{ input: "1 1", output: "0", explanation: "The range contains only 1, which is below the smallest prime." },
+		],
+		cases: [
+			["1 2", "1"],
+			["2 2", "1"],
+			["14 16", "0"],
+			["47 49", "1"],
+			["49 49", "0"],
+			["991 1000", "2"],
+			["1 1000", "168"],
+		]
+	}),
+	question({
 		id: 'bank-club-budget', unitId: 'integer-arithmetic', title: "Club budget", skill: "Allocate indivisible shares by exact remainders",
 		marks: 5, difficulty: 'Stretch', adaptive: { skillId: 'integer-rules', role: 'application', context: 'club-budget' },
 		prompt: "Divide a budget of `P` pence among `N` clubs according to their weights. A club with weight $w$ is entitled to the exact share $P \\times w / W$, where $W$ is the sum of all weights.\n\n1. Give every club the whole-penny part of its exact share.\n2. Give any pennies left over to clubs in order of decreasing fractional remainder, at most one extra penny per club. Clubs with equal remainders go in input order.",
@@ -333,6 +362,32 @@ export const q1Bank: PracticeQuestion[] = [
 			["7654\n4", "7654"],
 			["0001\n1", "0010"],
 			["1003\n1000000000000000000", "1003"],
+		]
+	}),
+	question({
+		id: 'bank-roman-label', unitId: 'strings-digits', title: "Roman shelf labels", skill: "Write a number in standard Roman numerals",
+		marks: 3, difficulty: 'Core', adaptive: {
+			skillId: 'digits-and-symbols', role: 'prerequisite', context: 'roman-conversion', repairFor: ['roman-run-counts']
+		},
+		prompt: "A museum prints each shelf number as a standard Roman numeral. Given one shelf number in decimal, find its label.\n\nJoin the Roman spellings of the thousands, hundreds, tens and units in that order. A zero digit adds no letters.\n\n- Write one `M` for each thousand.\n- For hundreds, tens and units, the letters for one and five of that place are `C` and `D`, `X` and `L`, or `I` and `V`, respectively. For digits 1 to 3, repeat the one letter that many times. For digits 5 to 8, write the five letter followed by one letter for each unit left in that place. For example, seven tens use `LXX`.\n- Use the special pairs `IV`, `IX`, `XL`, `XC`, `CD` and `CM` for 4, 9, 40, 90, 400 and 900, respectively. These pairs apply within a decimal place only.",
+		input: "One line containing the decimal shelf number `N`.",
+		output: "Print its Roman numeral on one line, in uppercase without spaces.",
+		constraints: "`N` is an integer from 1 to 3999.",
+		hints: ["Could you spell each decimal place without knowing the other three digits?"],
+		rubric: ["Builds the numeral from largest place to smallest", "Omits zero places", "Uses the 4 and 9 pairs in each place"],
+		sourceRefs: [{ label: "LeetCode 12 · Integer to Roman", url: "https://leetcode.com/problems/integer-to-roman/" }],
+		examples: [
+			{ input: "2446", output: "MMCDXLVI", explanation: "The four contributions are `MM` for 2000, `CD` for 400, `XL` for 40 and `VI` for 6." },
+			{ input: "1009", output: "MIX", explanation: "The hundreds and tens contribute nothing. Join `M` for 1000 and `IX` for 9." },
+		],
+		cases: [
+			["1", "I"],
+			["49", "XLIX"],
+			["449", "CDXLIX"],
+			["994", "CMXCIV"],
+			["3000", "MMM"],
+			["3868", "MMMDCCCLXVIII"],
+			["3999", "MMMCMXCIX"],
 		]
 	}),
 	question({

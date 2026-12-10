@@ -2,13 +2,13 @@ import { findQuestion } from '#lib/curriculum/index.js';
 import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
 import { skillById } from '#lib/curriculum/skills.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
+import type { ProgressMap } from '#lib/progress/model.js';
 import { summarizeSkills } from '#lib/progress/skill-progress.js';
-import { readProgress } from './progress-store.js';
 import { readSessionAnalysis } from './recommendation-store.js';
 
-export async function supervisorAnalysis(account: string) {
+export async function supervisorAnalysis(account: string, progressRead: Promise<ProgressMap | null>) {
   const [{ recommendation, pending, needsRefresh }, progress] = await Promise.all([
-    readSessionAnalysis(account), readProgress(account, { repairLegacy: false }).catch(() => null)
+    readSessionAnalysis(account), progressRead
   ]);
   const next = recommendation?.questionId && progress && Object.keys(progress).length
     ? chooseNextExercise(progress, { ...recommendation, questionId: recommendation.questionId }) : undefined;
@@ -47,7 +47,6 @@ export async function supervisorAnalysis(account: string) {
     }) ?? [],
     assessment,
     plan,
-    topics,
     sourceTitles
   };
 }

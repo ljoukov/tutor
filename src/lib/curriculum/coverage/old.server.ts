@@ -1,7 +1,7 @@
 import type { ExamPart, ExamPartCoverage, ExamQuestionCoverage } from '../coverage-types';
 
-function code(marks: number, skill: string, practiceId: string, drillIds: string[] = []): ExamPartCoverage {
-	return { part: 'a', kind: 'code', marks, skill, practiceIds: [practiceId], drillIds };
+function code(marks: number, skill: string, practice: string | string[], drillIds: string[] = []): ExamPartCoverage {
+	return { part: 'a', kind: 'code', marks, skill, practiceIds: typeof practice === 'string' ? [practice] : practice, drillIds };
 }
 
 function written(
@@ -50,7 +50,7 @@ export const coverage2007To2010: ExamQuestionCoverage[] = [
 			'R → RR and S → RR send the distinct strings R and S to RR. With one symbol and one deterministic rule of output length k ≥ 2, output length k times the input length determines the input length. A one-symbol alphabet has just one string of each length.', 'rewritten-prefix-counts')
 	] },
 	{ year: 2008, track: 1, parts: [
-		code(25, 'Detect primes with a sieve and count each unordered complementary pair once, including a valid equal pair.', 'prime-gap-pairs', ['lc:2761', 'lc:204']),
+		code(25, 'Detect primes with a sieve and count each unordered complementary pair once, including a valid equal pair.', ['prime-gap-pairs', 'bank-prime-window-count'], ['lc:2761', 'lc:204']),
 		written('b', 3, 'List every prime complement in sorted order, keeping an equal pair once.',
 			'List every pair of primes that add to 26. The two primes may be equal, and swapping their order does not create a new pair.',
 			'3 + 23, 7 + 19, and 13 + 13. Check candidate smaller primes through 13 inclusive.', 'prime-gap-pairs'),
