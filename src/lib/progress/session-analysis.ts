@@ -1,4 +1,4 @@
-export const sessionAnalysisVersion = 6;
+export const sessionAnalysisVersion = 7;
 export const coachingApproaches = ['probe', 'trace', 'reflect', 'verify', 'fade-support'] as const;
 export type CoachingApproach = typeof coachingApproaches[number];
 
@@ -32,6 +32,11 @@ export interface ReviewClaim {
   evidence: AnalysisSource[];
 }
 
+export interface ReviewPattern extends ReviewClaim {
+  comparison: 'across-problems' | 'within-problem';
+  nextCheck: string;
+}
+
 export interface TrainingStep {
   topicId: string;
   why: string;
@@ -46,6 +51,7 @@ export interface RoundOnePlan {
 
 export interface PerformanceReview extends ReviewContext {
   profile: {
+    pattern?: ReviewPattern;
     strengths: ReviewClaim[];
     growthEdge: ReviewClaim | null;
     outlook: ReviewClaim | null;

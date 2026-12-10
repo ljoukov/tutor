@@ -167,6 +167,15 @@ function distinct(options: PracticeChoice[]) {
 	return shortlist;
 }
 
+function withAlternativeChoices(priority: PracticeChoice[], progress: ProgressMap, forward: () => PracticeChoice[]) {
+	const options = distinct(priority);
+	const count = options.filter(({ question }, index) => index === 0 || !progress[question.id]?.solved).length;
+	if (!count || count >= 3) return options;
+	const included = new Set(options.map(({ question }) => question.id));
+	const alternatives = distinct(forward()).filter(({ question }) => !included.has(question.id) && !progress[question.id]?.solved);
+	return [...options, ...alternatives.slice(0, Math.min(3 - count, choiceLimit - options.length))];
+}
+
 function isEasy({ question }: PracticeChoice) {
 	return codingDifficulty(question.id) === 'Easy';
 }
@@ -240,19 +249,22 @@ function introductoryOptions(progress: ProgressMap, attempted: ReturnType<typeof
 	});
 	if (!unvisited.length) return [];
 
-	if (current && attempted.get(current.id)?.length === 1 && canIntroduce(current.id, attempted)) {
-		const followups = [...choices(current, 'application', progress), ...choices(current, 'check', progress), ...shortIntroductions(current, progress)]
-			.filter((option) => !progress[option.question.id] && isEasy(option));
-		if (followups.length) return followups;
-	}
-
 	const track = (option: PracticeChoice) => skillById(option.skillId)!.track;
 	const started = new Map<Skill['track'], number>();
 	for (const skill of skills) {
 		if (attempted.has(skill.id)) started.set(skill.track, (started.get(skill.track) ?? 0) + 1);
 	}
 	const tracks = [...new Set(unvisited.map(track))].sort((a, b) => (started.get(a) ?? 0) - (started.get(b) ?? 0) || a - b);
-	return unvisited.filter((option) => track(option) === tracks[0]);
+	const openings = tracks.flatMap((number) => unvisited.filter((option) => track(option) === number));
+
+	if (current && attempted.get(current.id)?.length === 1 && canIntroduce(current.id, attempted)) {
+		const followups = [...choices(current, 'application', progress), ...choices(current, 'check', progress), ...shortIntroductions(current, progress)]
+			.filter((option) => !progress[option.question.id] && isEasy(option));
+		if (followups.length) return [...followups, ...openings.slice(0, Math.max(0, 3 - followups.length))];
+	}
+
+	const preferred = openings.filter((option) => track(option) === tracks[0]);
+	return preferred.length >= 3 ? preferred : openings.slice(0, 3);
 }
 
 function introductoryChoices(options: PracticeChoice[]) {
@@ -349,16 +361,23 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	const repair = current && prior && !prior.passed ? repairChoice(current, progress, prior.questionId) : undefined;
 	if (introductory.length || performance.accepted.size < 3) {
 		const foundations = introductory.length ? introductory : revisitFoundations(progress, attempted, performance);
+		const withFoundations = (priority: PracticeChoice[]) => withAlternativeChoices(priority, progress, () =>
+			introductoryChoices(different.flatMap((skill) => {
+				const fresh = attempted.has(skill.id) ? choices(skill, 'application', progress) : [
+					...choices(skill, 'check', progress), ...shortIntroductions(skill, progress)
+				];
+				return fresh.filter(isEasy).slice(0, 1);
+			})));
 		if (current && prior && !prior.passed) {
 			const next = foundations.filter(({ skillId }) => skillId !== current.id);
 			if (repair && isWithinIntroductoryLevel(repair)) next.unshift(repair);
-			return distinct(introductoryChoices(next));
+			return withFoundations(introductoryChoices(next));
 		}
 		if (current && prior && currentExercise?.role === 'prerequisite' && unresolvedDifficulty(current.id, progress)) {
 			const checks = focusedCheckAfterRepair(current, progress, prior.questionId).filter(isWithinIntroductoryLevel);
 			const easy = checks.filter(isEasy);
 			const followups = easy.length ? easy : checks.length ? checks : shortIntroductions(current, progress);
-			if (followups.length) return distinct(introductoryChoices(followups));
+			if (followups.length) return withFoundations(introductoryChoices(followups));
 		}
 		// A spaced check can be the second problem in a topic during the introductory pass.
 		const reviews = [...mixedReviews, ...reviewApplications].filter((option) =>
@@ -366,40 +385,42 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 		const next = introductoryChoices(foundations);
 		const earlier = prior?.passed ? earlierFoundation(progress, attempted, prior.questionId, now) : undefined;
 		if (earlier && next.length) {
-			return distinct([next[0], { ...earlier, introductory: true }, ...reviews.slice(0, 3), ...next.slice(1)]);
+			return withFoundations([next[0], { ...earlier, introductory: true }, ...reviews.slice(0, 3), ...next.slice(1)]);
 		}
-		return distinct([...reviews.slice(0, 3), ...next]);
+		return withFoundations([...reviews.slice(0, 3), ...next]);
 	}
 
+	const otherApplications = different.flatMap((skill) => choices(skill, 'application', progress).slice(0, 1));
+	const withForwardChoices = (priority: PracticeChoice[]) => withAlternativeChoices(priority, progress,
+		() => [...advancingChecks, ...interleaved, ...mixedReviews, ...otherApplications]);
 	if (current && prior) {
 		if (!prior.passed) {
-			return distinct([...(repair ? [repair] : []), ...interleaved, ...transfers]);
+			return withForwardChoices([...(repair ? [repair] : []), ...interleaved, ...transfers]);
 		}
 		if (currentExercise?.role === 'check') {
 			const applicationsOnLevel = comfortable ? advancedApplications(current, progress) : [];
-			if (applicationsOnLevel.length) return distinct([...applicationsOnLevel.slice(0, 4), ...advancingChecks]);
+			if (applicationsOnLevel.length) return withForwardChoices([...applicationsOnLevel.slice(0, 4), ...advancingChecks]);
 			const applications = choices(current, 'application', progress, prior.questionId);
-			if (!comfortable && applications.length) return distinct(applications);
+			if (!comfortable && applications.length) return withForwardChoices(applications);
 		}
 		const lastCheck = evidence.get(current.id)?.checks.at(-1)?.attempt;
 		if (currentExercise?.role === 'prerequisite' && ((!lastCheck && !comfortable) || unresolvedDifficulty(current.id, progress))) {
 			const checksAfterRepair = focusedCheckAfterRepair(current, progress, prior.questionId);
-			if (checksAfterRepair.length) return distinct(checksAfterRepair);
+			if (checksAfterRepair.length) return withForwardChoices(checksAfterRepair);
 			const applications = choices(current, 'application', progress);
-			if (applications.length) return distinct(applications);
+			if (applications.length) return withForwardChoices(applications);
 		}
 	}
 
-	if (mixedReviews.length) return distinct(mixedReviews);
-	if (reviewApplications.length) return distinct(reviewApplications);
+	if (mixedReviews.length) return withForwardChoices(mixedReviews);
+	if (reviewApplications.length) return withForwardChoices(reviewApplications);
 	if (prior?.passed && current && !passedHard && (currentExercise?.role === 'application' || comfortable)) {
 		const applications = advancedApplications(current, progress);
-		if (applications.length) return distinct([...applications.slice(0, 4), ...(comfortable ? advancingChecks : [])]);
+		if (applications.length) return withForwardChoices([...applications.slice(0, 4), ...(comfortable ? advancingChecks : [])]);
 	}
 	// A review of the same skill may wait one more problem so the method is not telegraphed.
-	const otherApplications = different.flatMap((skill) => choices(skill, 'application', progress).slice(0, 1));
 	const onLevel = [...advancingChecks, ...otherApplications.filter(({ skillId }) => skillById(skillId)?.track === preferredTrack)];
-	if (prior?.passed && onLevel.length) return distinct(onLevel);
+	if (prior?.passed && onLevel.length) return withForwardChoices(onLevel);
 	const ordinary = distinct([...interleaved, ...transfers, ...otherApplications,
 		...(current ? choices(current, 'check', progress, prior?.questionId) : [])]);
 	if (ordinary.length) return ordinary;
@@ -424,23 +445,52 @@ export function practiceOptionsForText(progress: ProgressMap, relatedIds: readon
 	return distinct([...relevant, ...forward]);
 }
 
-export function chooseNextExercise(
-	progress: ProgressMap, recommendation: NextProblemRecommendation | null, submitted?: PracticeAttempt, now = new Date()
-) {
+function nextPracticeContext(progress: ProgressMap, recommendation: NextProblemRecommendation | null,
+	submitted: PracticeAttempt | undefined, now: Date) {
 	const prior = submitted ?? latestCodingAttempt(progress);
 	const textDate = recommendation?.basedOnTextAt;
 	const latestText = !submitted && textDate && (!prior || textDate > prior.recordedAt ||
 		(textDate === prior.recordedAt && recommendation!.basedOnAttemptId >= prior.attemptId));
+	const currentRecommendation = recommendation && (latestText || prior?.attemptId === recommendation.basedOnAttemptId)
+		? recommendation : null;
 	const options = latestText && recommendation
-		? practiceOptionsForText(progress, recommendation.relatedToText === false ? [] : [recommendation.questionId],
-			recommendation.relatedToText ? recommendation.basedOnTextVerdict : undefined, now)
+		? practiceOptionsForText(progress, recommendation.relatedPicks ?? (recommendation.relatedToText === false ? [] : [recommendation.questionId]),
+			recommendation.relatedPicks?.length || recommendation.relatedToText ? recommendation.basedOnTextVerdict : undefined, now)
 		: practiceOptions(progress, submitted, now);
-	if (recommendation && (latestText || prior?.attemptId === recommendation.basedOnAttemptId)) {
-		const suggested = options.find(({ question }) => question.id === recommendation.questionId);
-		if (suggested) {
-			const resultAccepted = latestText ? !writtenNeedsRepair(recommendation.basedOnTextVerdict) : prior?.passed;
-			return { ...suggested, reason: suggested.kind === 'transfer' || resultAccepted ? suggested.reason : recommendation.reason };
-		}
+	const suggested = options.find(({ question }) => question.id === currentRecommendation?.questionId);
+	const resultAccepted = latestText ? !writtenNeedsRepair(currentRecommendation?.basedOnTextVerdict) : prior?.passed;
+	const primary = suggested && currentRecommendation
+		? { ...suggested, reason: suggested.kind === 'transfer' || resultAccepted ? suggested.reason : currentRecommendation.reason }
+		: options[0];
+	return { primary, options, picks: currentRecommendation?.picks ?? [] };
+}
+
+export function chooseNextExercise(
+	progress: ProgressMap, recommendation: NextProblemRecommendation | null, submitted?: PracticeAttempt, now = new Date()
+) {
+	return nextPracticeContext(progress, recommendation, submitted, now).primary;
+}
+
+export function rankPracticeAlternatives<T extends { skillId: string }>(
+	primarySkillId: string, eligible: readonly T[], ranked: readonly T[] = []
+) {
+	const selected = new Set(ranked);
+	const topics = new Set([primarySkillId, ...ranked.map(({ skillId }) => skillId)]);
+	const varied: T[] = [];
+	const repeated: T[] = [];
+	for (const option of eligible) {
+		if (selected.has(option)) continue;
+		(topics.has(option.skillId) ? repeated : varied).push(option);
+		topics.add(option.skillId);
 	}
-	return options[0];
+	return [...selected, ...varied, ...repeated].slice(0, 2);
+}
+
+export function choosePracticeRecommendations(progress: ProgressMap, recommendation: NextProblemRecommendation | null, now = new Date()) {
+	const { primary, options, picks } = nextPracticeContext(progress, recommendation, undefined, now);
+	if (!primary) return [];
+	const eligible = options.filter(({ question }) => question.id !== primary.question.id && !progress[question.id]?.solved);
+	const byId = new Map(eligible.map((option) => [option.question.id, option]));
+	const ranked = picks.flatMap((id) => byId.get(id) ?? []);
+	return [primary, ...rankPracticeAlternatives(primary.skillId, eligible, ranked)];
 }

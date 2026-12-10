@@ -11,15 +11,17 @@ type AnalysisAgentRequest<Schema extends z.ZodType> = {
 	files: Record<string, unknown>;
 	archive?: SessionArchive;
 	reference: (source: AnalysisSource) => string;
+	workKeys: ReadonlySet<string>;
 	signal: AbortSignal;
 };
 
 const pathSchema = z.string().startsWith('/').max(400);
 const chunkSize = 7000;
 
-export async function investigateSessions<Schema extends z.ZodType>(request: AnalysisAgentRequest<Schema>): Promise<{ value: z.output<Schema> }> {
+export async function investigateSessions<Schema extends z.ZodType>(request: AnalysisAgentRequest<Schema>) {
 	let remainingCalls = 28;
 	let remainingBytes = 148_000;
+	const inspectedWork = new Set<string>();
 	const virtualFiles = new Map(Object.entries(request.files).map(([name, value]) =>
 		['/review/' + name + '.json', JSON.stringify(value, null, 2) ?? 'null']));
 
@@ -39,7 +41,7 @@ export async function investigateSessions<Schema extends z.ZodType>(request: Ana
 		thinkingLevel: 'xhigh', thinkingLevelPolicy: 'strict', signal: request.signal, maxSteps: 10,
 		instructions: request.instructions + `
 
-The attached virtual filesystem contains saved evidence for this learner. Start with /review and use list_session_files to explore. Open the exact Ask replies, graded attempts and session events with read_session_file before drawing a conclusion about their reasoning or comparing revisions. Use the saved problem formulation when available. A current formulation for an older record is historical context only. Explore selectively around the latest work and earlier findings. Read independent files in parallel when useful and follow nextCursor or nextOffset for more. Missing captures do not establish what happened. Cite the supplied evidenceKey for each new finding. When ready, call submit_recommendation once. Do not put personal identifiers or raw code or dialogue into the assessment.`,
+The attached virtual filesystem contains saved evidence for this learner. Start with /review and use list_session_files to explore. Compare two useful episodes before spending the budget on more recent verdicts. Find a before-or-after change on one problem and inspect work involving the same decision in a different setting, or find a contrast between what the learner did and the help supplied. Open the actual drafts, submissions or written answers and exact Ask replies with read_session_file. An across-problems pattern needs evidence from a work record you opened in each setting. Use the saved problem formulation when available. A current formulation for an older record is historical context only. Read independent files in parallel and follow nextCursor or nextOffset for more. Cite the supplied evidenceKey for each new finding. When ready, call submit_recommendation once. Do not put personal identifiers or raw code or dialogue into the assessment.`,
 		input: JSON.stringify(request.inventory),
 		tools: {
 			list_session_files: tool({
@@ -61,21 +63,30 @@ The attached virtual filesystem contains saved evidence for this learner. Start 
 			read_session_file: tool({
 				description: 'Read a listed file from the session archive. A current public problem can also be opened directly at /problems/python/{id}.json or /problems/written/{id}.json. Follow nextOffset for the rest of a long file. Cite evidenceKey when using a historical record.',
 				inputSchema: z.object({ path: pathSchema, offset: z.number().int().min(0).max(1_000_000).nullish() }),
-				execute: ({ path, offset }) => explore(async () => {
-					const from = offset ?? 0;
-					const file = virtualFiles.get(path);
-					if (file !== undefined) {
-						const end = from + chunkSize;
-						return { status: 'ok', path, text: file.slice(from, end), nextOffset: end < file.length ? end : null };
-					}
-					const read = await request.archive?.read({ path, offset: from });
-					if (!read) return { status: 'not-found', path };
-					if ('evidence' in read && read.evidence) {
-						const { evidence, ...result } = read;
-						return { ...result, evidenceKey: request.reference(evidence) };
-					}
-					return read;
-				})
+				execute: async ({ path, offset }) => {
+					let openedWork: string[] = [];
+					const result = await explore(async () => {
+						const from = offset ?? 0;
+						const file = virtualFiles.get(path);
+						if (file !== undefined) {
+							const end = from + chunkSize;
+							const text = file.slice(from, end);
+							openedWork = [...text.matchAll(/"evidence": "(E\d+)"/gu)].map(([, key]) => key).filter((key) => request.workKeys.has(key));
+							return { status: 'ok', path, text, nextOffset: end < file.length ? end : null };
+						}
+						const read = await request.archive?.read({ path, offset: from });
+						if (!read) return { status: 'not-found', path };
+						if ('evidence' in read && read.evidence) {
+							const { evidence, work, ...page } = read;
+							const evidenceKey = request.reference(evidence);
+							if (work) openedWork = [evidenceKey];
+							return { ...page, evidenceKey };
+						}
+						return read;
+					});
+					if (result.status === 'ok') for (const key of openedWork) inspectedWork.add(key);
+					return result;
+				}
 			}),
 			submit_recommendation: tool({
 				description: 'Finish the review with the recommendation and evidence-linked assessment.',
@@ -85,5 +96,5 @@ The attached virtual filesystem contains saved evidence for this learner. Start 
 	});
 	const submission = result.steps.at(-1)?.toolCalls.findLast((call) => call.toolName === 'submit_recommendation' && !call.error);
 	if (!submission) throw new Error('The session analysis did not submit a recommendation.');
-	return { value: request.schema.parse(submission.input) };
+	return { value: request.schema.parse(submission.input), inspectedWork };
 }

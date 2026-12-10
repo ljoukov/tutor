@@ -14,6 +14,7 @@ export interface SavedRecommendation extends PracticeRecommendation {
 	basedOnTextAt?: string;
 	basedOnTextVerdict?: TextGrade['verdict'];
 	relatedToText?: boolean;
+	relatedPicks?: string[];
 	updatedAt: string;
 }
 

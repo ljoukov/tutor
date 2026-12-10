@@ -204,6 +204,13 @@ test('supervisor HTML and page data require the separate verified Google session
     observation: 'A clear trace on a fresh task would support moving to interacting state changes.',
     evidence: strength.evidence
   };
+  const pattern = {
+    comparison:'across-problems',
+    title:'State and output ordering',
+    observation:'A running value and an ordered sequence place different demands on what must survive one operation.',
+    nextCheck:'Have the student predict the next two outputs from a fresh sequence before writing code.',
+    evidence:[...strength.evidence, { problemId:'cut-and-deal', event:'run-without-ask', at:recordedAt, label:'Practice run' }]
+  };
   const probe = {
     questionId:'cut-and-deal',
     why:'A new context tests the ability to track which state changes on each step.',
@@ -240,7 +247,7 @@ test('supervisor HTML and page data require the separate verified Google session
     updatedAt:recordedAt, source:'model', picks:[probe.questionId], focus:'State updates', rationale:'Use another context.',
     analysis:{
       summary, coaching:'probe', covered:{ from:recordedAt, to:recordedAt, coding:1, written:0, ask:1 },
-      profile:{ strengths:[strength], growthEdge, outlook, probe, plan }
+      profile:{ pattern, strengths:[strength], growthEdge, outlook, probe, plan }
     }
   };
   const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
@@ -374,6 +381,7 @@ test('supervisor HTML and page data require the separate verified Google session
 
       const review = page.getByRole('region', { name:'Learning review' });
       const judgment = review.getByText(summary, { exact:true });
+      const patternRegion = review.getByRole('region', { name:pattern.title, exact:true });
       const roundOne = review.getByRole('region', { name:'Round One plan', exact:true });
       const coding = page.getByRole('region', { name:'Coding progress', exact:true });
       const topicCoverage = coding.locator('details');
@@ -412,6 +420,10 @@ test('supervisor HTML and page data require the separate verified Google session
         probe.why, probe.successCheck, probe.ifReady, probe.ifBlocked]) {
         assert.ok(await review.getByText(passage, { exact:true }).isVisible());
       }
+      assert.ok(await patternRegion.getByText(pattern.observation, { exact:true }).isVisible());
+      assert.ok(await patternRegion.getByText('What to check next ' + pattern.nextCheck, { exact:true }).isVisible());
+      assert.equal(await patternRegion.getByRole('link', { name:/Cut and deal.*Practice run/i }).getAttribute('href'),
+        '/student/' + learnerId + '/problem/cut-and-deal?event=run-without-ask&date=2026-12-04');
       const acceptance = review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first();
       assert.equal(await acceptance.getAttribute('href'), url + '&date=2026-12-04');
       for (const heading of ['Build on current skills', 'Open new topics', 'Contest checkpoint']) {
@@ -443,7 +455,8 @@ test('supervisor HTML and page data require the separate verified Google session
       assert.equal(await nominatedProblem.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?date=2026-12-04');
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
-        for (const locator of [judgment, acceptance, review.getByText(probe.successCheck, { exact:true }),
+        for (const locator of [judgment, acceptance, patternRegion.getByText(pattern.observation, { exact:true }),
+          review.getByText(probe.successCheck, { exact:true }),
           roundOne.getByText(plan.extend.why, { exact:true }), readyWhen,
           milestone(plan.introduce[1]), planEvidence, coverageToggle,
           topicCoverage.getByText('Shortest paths', { exact:true }), coding.getByText('0 coding problems solved', { exact:true }),
@@ -568,6 +581,7 @@ test('supervisor HTML and page data require the separate verified Google session
         await review.getByRole('link', { name:currentChoice.title, exact:true }).waitFor();
         assert.equal(await review.getByText(probe.successCheck, { exact:true }).count(), 0);
         assert.equal(await review.getByRole('link', { name:'Cut and deal', exact:true }).count(), 0);
+        assert.ok(await patternRegion.getByText(pattern.observation, { exact:true }).isVisible());
         assert.equal(await review.getByText('Updated review pending', { exact:true }).isVisible(), true);
         assert.ok(await milestone(plan.extend).isVisible());
         assert.ok(await roundOne.getByText(plan.introduce[1].why, { exact:true }).isVisible());

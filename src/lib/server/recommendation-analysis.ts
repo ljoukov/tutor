@@ -1,7 +1,7 @@
 import { generateJson } from '@ljoukov/llm';
 import { z } from 'zod';
 import { codingDifficulty } from '#lib/curriculum/difficulty.js';
-import { practiceOptions, practiceOptionsForText } from '#lib/curriculum/next-exercise.js';
+import { practiceOptions, practiceOptionsForText, rankPracticeAlternatives } from '#lib/curriculum/next-exercise.js';
 import { practiceSequence } from '#lib/curriculum/sequence.js';
 import { adaptiveExercise, skillById } from '#lib/curriculum/skills.js';
 import { courseStages } from '#lib/curriculum/topics.js';
@@ -9,12 +9,14 @@ import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/tex
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import { recommendationScope, type PracticeRecommendation, type RecommendationEvidence } from '#lib/progress/recommendation.js';
-import { coachingApproaches, type AnalysisSource, type PerformanceReview, type ReviewClaim, type RoundOnePlan, type SessionAnalysis } from '#lib/progress/session-analysis.js';
+import { coachingApproaches, type AnalysisSource, type PerformanceReview, type ReviewClaim, type ReviewPattern, type RoundOnePlan, type SessionAnalysis } from '#lib/progress/session-analysis.js';
 import { summarizeSkills, type SkillSummary } from '#lib/progress/skill-progress.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 import { investigateSessions, type SessionArchive } from './recommendation-agent.js';
 
 const claimSchema = () => z.object({ title: z.string(), observation: z.string(), evidence: z.array(z.string()) });
+const patternSchema = z.object({ ...claimSchema().shape,
+  comparison: z.enum(['across-problems', 'within-problem']), nextCheck: z.string() });
 const probeSchema = z.object({
   questionId: z.string(), why: z.string(), successCheck: z.string(), ifReady: z.string(), ifBlocked: z.string()
 });
@@ -26,10 +28,12 @@ const planSchema = z.object({
 });
 const analysisSchema = z.object({
   summary: z.string(), strengths: z.array(claimSchema()), growthEdge: claimSchema().nullable(), outlook: claimSchema().nullable(),
-  probe: probeSchema.nullable(), coaching: z.enum(coachingApproaches), plan: planSchema.optional()
+  pattern: patternSchema.nullable().optional(), probe: probeSchema.nullable(), coaching: z.enum(coachingApproaches), plan: planSchema.optional()
 });
 const schema = z.object({ picks: z.array(z.string()), focus: z.string(), rationale: z.string(), assessment: analysisSchema });
-const instructions = `Choose the next one to three BIO Round One Python exercises for this student. Return ordered IDs from the supplied candidates; the first is what they will open next. The curriculum has already limited what can be assigned now. Candidate track numbers correspond to BIO questions Q1, Q2 and Q3. A check isolates a skill. A repair addresses a specific sticking point with a smaller task. An application puts a skill to use. A transfer asks the student to recognise the approach in a different setting on a later day. If choosing a transfer, describe it as a fresh problem and never name the technique in the rationale.
+const instructions = `Rank the BIO Round One Python exercises this student could do next. Return up to three distinct IDs from the supplied candidates. Give three when at least three are available, two when two are available, and one when only one is available. The first is the main recommendation; the others are choices the student could start now in its place, not tasks that depend on finishing the first. Choose the main recommendation for its immediate coaching value. Among similarly appropriate alternatives, prefer different useful topics or demands over several near copies. In introductory practice, favour reachable uncovered topics, especially across question types. If the main choice addresses a specific sticking point, use the alternatives to offer productive work in another foundation. Keep the order meaningful and justify only the first choice in focus and rationale.
+
+The curriculum has already limited what can be assigned now. Candidate track numbers correspond to BIO questions Q1, Q2 and Q3. A check isolates a skill. A repair addresses a specific sticking point with a smaller task. An application puts a skill to use. A transfer asks the student to recognise the approach in a different setting on a later day. If choosing a transfer first, describe it as a fresh problem and never name the technique in the rationale.
 
 During foundation coverage, choose Easy tasks for new topics. A focused repair or recheck of a recorded difficulty may use Medium when no suitable Easy task fits. Build breadth across all three question types before increasing the depth of a familiar topic. A short second Easy problem can consolidate a first Easy exposure. Multiple successes on variations of the same idea establish what happened within that topic, not readiness in another one. In the skill inventory, attempted means a submission is recorded and covered means a related task was accepted. The solo stage requires a designated independent check. The transfer stage requires an independent pass in a different setting on a later day after that check. A single unassisted acceptance can demonstrate a specific move without earning either milestone. Look at what the code actually demonstrates when an exercise draws on more than one skill. Prefer a new basic topic when the curriculum rotates and a self-contained task when prior work relied on cues. An introductory prerequisite exercise is a first look at an unfamiliar topic. Its role alone is not evidence of a gap. Say what decision the new problem tests and why it belongs now. During foundation coverage, ifReady should move to another eligible basic decision. Once the pool offers deeper practice, use demonstrated readiness and delayed transfer to choose it.
 
@@ -41,9 +45,11 @@ Plan beyond the next exercise. BIO Round One is a three-hour paper with three qu
 
 Use priorAssessment as a compact, fallible account of earlier work. Reopen exact evidence when revising consequential judgments. Look at new problem starts and Ask since the anchor submission before endorsing a previous recommendation. Separate product feedback and runner failures from learning evidence. Treat acceptance as a result and code revisions as evidence of method. Inspect the draft before help, what the cue supplied and what actually changed afterward. Look for a corrected error that recurs on a later task, or a passing example followed by a failed full check on the same code. Separate language reference, prompt interpretation, debugging and design help. An assistance flag without an observed cue leaves the kind of help unknown. No recorded help is not proof of independence. Do not turn submission counts, test totals, timing, inactivity, task labels or sparse data into proxies for learning speed or contest readiness.
 
-Write the supervisor assessment as a performance brief for a coach stretching a high-potential competitive programmer. Work across days and different problems where possible. Inspect a strong example and a contrasting stall or repair. Compare what the learner initiated, what changed after a cue, and whether the move reappeared on unfamiliar work. Infer specific abilities such as building a state model, choosing an invariant or representation, constructing a counterexample, or testing a diagnosis. Explain how the evidence changes the coaching decision. If sampling is concentrated in one topic or question type, say which skills remain untested and which transferable behavior the next accessible problem can help observe. An untried topic is an open question, not an observed gap. Calibrate to each claim's evidence and support conditions. Avoid inferring IQ, ceiling, motivation, personality or competition rank.
+Write the supervisor assessment as a performance brief for a coach stretching a high-potential competitive programmer. Compare the same decision in two episodes, preferably on different days and under different demands. Find where the learner initiated a move, where it recurred or broke down, and what changed before versus after feedback. For example, an Ask turn explaining list syntax does not explain a later decision about what state to retain. A patch that works after a specific cue shows response to that cue; carrying the decision to a different problem can show more, depending on the recorded support. Check for a plausible alternative such as task wording, a separate implementation error, or missing captures. Give priority to the comparison that would change the coaching decision, even if it tempers a more favourable impression. If sampling is concentrated, identify the transferable behaviour a new topic could help observe. An untried topic is an open question. Avoid inferring IQ, ceiling, motivation, personality or competition rank.
 
-Return a summary of at most 350 characters that identifies the present performance pattern. Add up to three strengths, each a distinct demonstrated ability, and one growthEdge naming the most consequential unresolved decision. For outlook, state a plausible near-term advance, the evidence behind it, and what still needs confirmation. A claim has a short title (max 75 characters), a plain-language judgment (max 400 characters) and one to three exact evidence keys. Use null for an unsupported edge or outlook and omit strengths that repeat the same ability. Use specific evidence and interpretations instead of a task diary or generic confidence rating. Distinguish single sightings, repeated performance, response to a relevant cue and later transfer. Avoid repeating the summary, the claim or the probe in another field.
+Return a summary of at most 350 characters about the decisions the learner handles and the conditions under which that holds. Leave counts, coverage and verdict recaps to the progress view. If the work supports a useful comparison, add one pattern. Its observation (max 400 characters) should name what changed or remained stable across the episodes and qualify what it implies. Use across-problems only with work evidence from each of at least two different problems. Use within-problem for two different events in the same problem, including a draft, code submission or written answer. Cite two or three exact evidence keys. In nextCheck (max 260 characters), specify an observable outcome that would distinguish between the explanations or cause the coach to revise the judgment. Use null when there is insufficient comparative evidence. Pair an exact code or written artifact with the relevant cue where possible. A verdict, run count, problem title or prior review alone cannot establish a change in method.
+
+Add up to three strengths, each a distinct demonstrated ability, and one growthEdge naming the most consequential unresolved decision. For outlook, state a plausible near-term advance, the evidence behind it, and what still needs confirmation. A claim has a short title (max 75 characters), a plain-language judgment (max 400 characters) and one to three exact evidence keys. Use null for an unsupported edge or outlook and omit strengths that repeat the same ability. Keep the comparison, strengths, recommendation and broader plan complementary.
 
 Always supply a plan for the next stretch of practice. In plan.extend, choose one topic from skills that builds on evidence from current or earlier work. Explain the bridge from the observed ability or gap to the new demand and cite one to three evidence keys. In plan.introduce, choose up to two topics with attempted false, favoring different question types and different topics from extend. Explain which recurring contest demand each would add and specify a first milestone. No event citation is needed for an unattempted topic. Treat it as a coverage priority, not a diagnosed weakness or a subject guaranteed to appear. Use canonical topic IDs from skills for every step. Keep why and milestone to 260 characters each. Describe observable outcomes over several exercises or sessions, not the next click or a repeat of the current probe. In plan.checkpoint, give one action and a standard, each within 260 characters. Choose the checkpoint that fits the evidence, such as explaining a new simulation by hand, deciding a method on an unlabeled mixed set, or marking a timed paper against its scheme. If little written or timed evidence is available, arrange a first check rather than estimating a score. Use null for an unsupported extension or checkpoint and an empty introduce list when no new topics remain. Revisit prior strategic priorities when fresh evidence changes them. Keep the immediate recommendation within the current candidates even when the broader plan includes different topics.
 
@@ -72,6 +78,7 @@ function candidates(evidence: RecommendationEvidence) {
     skillId === repairSkill || hasRelevantDiscussion || earlierCheck).map(({ question, skillId, kind, reason, introductory, earlierCheck }) => ({
     ...catalog.get(question.id),
     id: question.id, title: question.title, skill: question.skill, difficulty: codingDifficulty(question.id), skillId,
+    topic: skillById(skillId)?.title ?? catalog.get(question.id)?.topic,
     track: skillById(skillId)?.track, purpose: kind, reason, ...(introductory && { introductory: true }),
     ...(earlierCheck && { earlierCheck })
   }));
@@ -81,7 +88,8 @@ function fallbackFor(pool: ReturnType<typeof candidates>): PracticeRecommendatio
   const first = pool[0];
   if (!first) return { picks: [], focus: '', rationale: '', source: 'fallback' };
   return {
-    picks: pool.slice(0, 3).map(({ id }) => id), focus: first.purpose === 'transfer' ? 'Independent check' : first.skill,
+    picks: [first, ...rankPracticeAlternatives(first.skillId, pool.slice(1))].map(({ id }) => id),
+    focus: first.purpose === 'transfer' ? 'Independent check' : first.skill,
     rationale: first.reason,
     source: 'fallback'
   };
@@ -191,7 +199,8 @@ function trainingPlan(value: z.infer<typeof planSchema>, skills: SkillSummary[],
 }
 
 function buildAssessment(
-  value: unknown, sources: Map<string, AnalysisSource>, skills: SkillSummary[], recordedAt: string, nextId?: string
+  value: unknown, sources: Map<string, AnalysisSource>, inspectedWork: ReadonlySet<string>,
+  skills: SkillSummary[], recordedAt: string, nextId?: string
 ): PerformanceReview | undefined {
   const result = analysisSchema.safeParse(value);
   if (!result.success) return;
@@ -210,8 +219,22 @@ function buildAssessment(
   const strengths = data.strengths.map(claim).filter((value) => value !== null).slice(0, 3);
   const growthEdge = claim(data.growthEdge);
   const outlook = claim(data.outlook);
+  let pattern: ReviewPattern | undefined;
+  if (data.pattern) {
+    const comparison = data.pattern.comparison;
+    const comparisonClaim = claim(data.pattern);
+    const nextCheck = assessmentText(data.pattern.nextCheck, 260);
+    const events = new Set(comparisonClaim?.evidence.map(({ event }) => event));
+    const work = new Set(data.pattern.evidence.filter((key) => inspectedWork.has(key)).map((key) => sources.get(key)?.event));
+    const workProblems = new Set(comparisonClaim?.evidence.flatMap(({ event, problemId }) => problemId && work.has(event) ? [problemId] : []));
+    const qualifies = comparison === 'across-problems' ? workProblems.size >= 2
+      : workProblems.size === 1 && comparisonClaim?.evidence.every(({ problemId }) => problemId && workProblems.has(problemId));
+    if (comparisonClaim && events.size >= 2 && nextCheck && qualifies) {
+      pattern = { ...comparisonClaim, comparison, nextCheck };
+    }
+  }
   const plan = data.plan && trainingPlan(data.plan, skills, sources);
-  const evidence = [...new Map([...strengths, growthEdge, outlook, plan?.extend].flatMap((item) =>
+  const evidence = [...new Map([...strengths, growthEdge, outlook, pattern, plan?.extend].flatMap((item) =>
     item?.evidence.map((source) => [source.event, source] as const) ?? [])).values()];
   const dates = evidence.map(({ at }) => at).sort();
   if (!dates.length && !plan) return;
@@ -227,7 +250,7 @@ function buildAssessment(
     if (why && successCheck && ifReady && ifBlocked) probe = { questionId, why, successCheck, ifReady, ifBlocked };
   }
   return {
-    summary, coaching: data.coaching, profile: { strengths, growthEdge, outlook, probe, ...(plan && { plan }) },
+    summary, coaching: data.coaching, profile: { strengths, growthEdge, outlook, probe, ...(pattern && { pattern }), ...(plan && { plan }) },
     covered: { from: dates[0] ?? recordedAt, to: dates.at(-1) ?? recordedAt, coding: evidence.filter(({ event }) => event.startsWith('saved-')).length,
       written: evidence.filter(({ event }) => event.startsWith('written-')).length,
       ask: evidence.filter(({ event }) => event.startsWith('ask-')).length }
@@ -239,8 +262,9 @@ function priorReview(previous: SessionAnalysis, reference: (source: AnalysisSour
   const context = { through: previous.covered.to, summary: previous.summary };
   if (!('profile' in previous)) return { ...context, findings: previous.findings.map(({ kind, observation, evidence }) =>
     ({ kind, observation, evidence: evidence.map(reference) })) };
-  const { strengths, growthEdge, outlook, plan } = previous.profile;
+  const { strengths, growthEdge, outlook, pattern, plan } = previous.profile;
   return { ...context, strengths: strengths.map(cited), growthEdge: growthEdge && cited(growthEdge), outlook: outlook && cited(outlook),
+    ...(pattern && { pattern: cited(pattern) }),
     ...(plan && { plan: { ...plan, extend: plan.extend && cited(plan.extend) } }) };
 }
 
@@ -254,6 +278,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
       best: [record.best.passedCases, record.best.totalCases], latest: [record.latest.passedCases, record.latest.totalCases] }] : [];
   });
   const sources = new Map<string, AnalysisSource>();
+  const workKeys = new Set<string>();
   const keys = new Map<string, string>();
   const reference = (source: AnalysisSource) => {
     const existing = keys.get(source.event);
@@ -271,16 +296,20 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     const snapshot = evidence.submittedCode?.get(attempt.attemptId);
     const code = snapshot?.text.slice(0, Math.min(attempt.attemptId === evidence.attempt.attemptId ? 6000 : 2200, codeBudget));
     codeBudget -= code?.length ?? 0;
+    const key = reference({ problemId: attempt.questionId, event: 'saved-' + attempt.attemptId,
+      at: attempt.recordedAt, label: attempt.passed ? 'Accepted submission' : 'Code submission' });
+    if (code?.trim()) workKeys.add(key);
     return { ...resultOf(attempt), difficulty: catalog.get(attempt.questionId)?.difficulty,
       skill: catalog.get(attempt.questionId)?.skill,
-      evidence: reference({ problemId: attempt.questionId, event: 'saved-' + attempt.attemptId,
-        at: attempt.recordedAt, label: attempt.passed ? 'Accepted submission' : 'Code submission' }),
-      ...(code && { submittedCodeExcerpt: code }) };
+      evidence: key, ...(code && { submittedCodeExcerpt: code }) };
   };
-  const written = (attempt: TextCompletion, current = false) => ({
-    ...textResult(attempt, current), evidence: reference({ problemId: attempt.questionId, event: 'written-' + attempt.attemptId,
-      at: attempt.recordedAt, label: 'Written answer' })
-  });
+  const written = (attempt: TextCompletion, current = false) => {
+    const key = reference({ problemId: attempt.questionId, event: 'written-' + attempt.attemptId,
+      at: attempt.recordedAt, label: 'Written answer' });
+    const result = textResult(attempt, current);
+    if (result.writtenAnswer.trim()) workKeys.add(key);
+    return { ...result, evidence: key };
+  };
   const previous = evidence.previous?.analysis;
   const payload = {
     current: 'kind' in evidence.attempt ? written(evidence.attempt, true)
@@ -313,12 +342,12 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     if (!input.includes(JSON.stringify(key))) sources.delete(key);
   }
   const signal = AbortSignal.timeout(150_000);
-  const { value } = generate ? await generate({
+  const { value, inspectedWork } = generate ? { ...(await generate({
     provider: 'openai', access: 'subscription', model: 'gpt-6.2-sol', speed: 'standard',
     thinkingLevel: 'xhigh', thinkingLevelPolicy: 'strict', telemetry: false, schema,
     signal, openAiSchemaName: 'bio_practice_recommendation', instructions, input
-  }) : await investigateSessions({
-    schema, instructions, signal, archive, reference,
+  })), inspectedWork: workKeys } : await investigateSessions({
+    schema, instructions, signal, archive, reference, workKeys,
     inventory: {
       current: {
         id: evidence.attempt.questionId, at: evidence.attempt.recordedAt, evidence: payload.current.evidence,
@@ -342,7 +371,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   const { picks, focus, rationale } = value;
   const withAnalysis = (recommendation: PracticeRecommendation) => {
     const nextId = recommendation.source === 'model' ? recommendation.picks[0] : undefined;
-    const analysis = buildAssessment(value.assessment, sources, skills, evidence.attempt.recordedAt, nextId);
+    const analysis = buildAssessment(value.assessment, sources, inspectedWork, skills, evidence.attempt.recordedAt, nextId);
     return { ...recommendation, ...(analysis && { analysis }) };
   };
   if (!picks.length || picks.length > 3 || new Set(picks).size !== picks.length || !picks.every((id) => allowed.has(id)) ||

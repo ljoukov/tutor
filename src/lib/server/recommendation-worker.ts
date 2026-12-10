@@ -62,12 +62,15 @@ export async function processRecommendationJob(key: string, revision: string, an
 		}
 		const questionId = result.picks[0] ?? null;
 		const submitted = state.attempt;
+		const relatedPicks = 'kind' in submitted
+			? result.picks.filter((pick) => textProblemsForQuestion(pick).some(({ id }) => id === submitted.questionId))
+			: [];
 		const committed = await saveRecommendationResult(key, revision, lease, {
 			...result, basedOnAttemptId: submitted.attemptId, questionId,
 			...('kind' in submitted && {
 				basedOnTextAt: submitted.recordedAt,
 				...(submitted.grade && { basedOnTextVerdict: submitted.grade.verdict }),
-				relatedToText: Boolean(questionId && textProblemsForQuestion(questionId).some(({ id }) => id === submitted.questionId))
+				relatedToText: Boolean(questionId && relatedPicks.includes(questionId)), relatedPicks
 			}),
 			reason: result.rationale, updatedAt: new Date().toISOString()
 		});

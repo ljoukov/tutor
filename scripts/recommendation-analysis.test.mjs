@@ -91,6 +91,36 @@ test('keeps supported performance claims, deduplicates links, and counts only ci
   assert.deepEqual(result.analysis.covered, { from: completed.recordedAt, to: completed.recordedAt, coding: 1, written: 0, ask: 0 });
 });
 
+test('a deeper pattern requires distinct work, rather than a comparison of verdicts', async () => {
+  const submittedCode = new Map([
+    [completed.attemptId, { text: 'best = max(best, current)' }],
+    [current.attemptId, { text: 'pairs = list(zip(row[::2], row[1::2]))' }]
+  ]);
+  const assess = (code, comparison = 'across-problems', repeat = false) => analyzePractice({ ...evidence, submittedCode: code },
+    async ({ input }) => {
+      const payload = JSON.parse(input);
+      const currentKey = payload.current.evidence;
+      const earlierKey = payload.recentSubmissions[0].evidence;
+      return { value: {
+        picks: [payload.candidates[0].id], focus: 'Carry state across a boundary.', rationale: 'Trace the next adjacent pair.',
+        assessment: { summary: 'The iteration rule changes with the shape of the input.', strengths: [], growthEdge: null,
+          outlook: null, probe: null, coaching: 'trace', pattern: {
+            title: 'Preserving state versus skipping a shared item', comparison,
+            observation: 'The earlier scan carries a maximum across runs. The pair loop advances by two and leaves the middle item out of one pair.',
+            nextCheck: 'Before coding a fresh three-item rule, have the learner mark every pair that includes the centre item.',
+            evidence: [earlierKey, repeat ? earlierKey : currentKey, 'invented']
+          } }
+      } };
+    });
+  const accepted = await assess(submittedCode);
+  assert.equal(accepted.analysis.profile.pattern.comparison, 'across-problems');
+  assert.deepEqual(accepted.analysis.profile.pattern.evidence.map(({ problemId }) => problemId), ['longest-run', 'adjacent-colours']);
+  assert.equal(accepted.analysis.covered.coding, 2);
+  assert.equal((await assess(new Map())).analysis, undefined, 'verdicts alone do not establish reasoning');
+  assert.equal((await assess(submittedCode, 'across-problems', true)).analysis, undefined, 'two references to one event are one observation');
+  assert.equal((await assess(submittedCode, 'within-problem')).analysis, undefined, 'within-problem means one problem');
+});
+
 test('recent run results and earlier assessment citations share a bounded practice-review prompt', async () => {
   const priorSource = { problemId:'longest-run', event:'saved-historical-private-identifier',
     at:'2026-10-03T10:00:00.000Z', label:'Accepted submission' };
@@ -347,7 +377,9 @@ test('live subscription recommends a scoped repair when the discussion confirms 
   skip: process.env.BIO_LIVE_RECOMMENDATION !== '1', timeout: 315_000
 }, async () => {
   const { generateJson } = await import('@ljoukov/llm');
+  let choices;
   async function measured(request) {
+    choices = JSON.parse(request.input).candidates;
     const generated = await generateJson(request);
     const serving = generated.result;
     assert.equal(serving.requestedSpeed, 'standard');
@@ -358,10 +390,14 @@ test('live subscription recommends a scoped repair when the discussion confirms 
   }
   const overlap = await analyzePractice(evidence, measured);
   assert.equal(overlap.source, 'model');
+  assert.equal(overlap.picks.length, Math.min(3, choices.length));
+  const selected = overlap.picks.map((id) => choices.find((choice) => choice.id === id));
+  assert.ok(selected.every(Boolean));
+  assert.ok(selected.slice(1).every(({ purpose }) => purpose !== 'repair'));
   assert.match(overlap.focus + ' ' + overlap.rationale, /adjacent|consecutive|pair|overlap/i);
   const repair = adaptiveExercise(overlap.picks[0]);
   assert.equal(repair?.skillId, 'simultaneous-updates', JSON.stringify(overlap));
   assert.equal(repair.role, 'prerequisite');
 
-  console.log({ overlap });
+  console.log({ picks: selected.map(({ title, topic, purpose }) => ({ title, topic, purpose })), rationale: overlap.rationale });
 });

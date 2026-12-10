@@ -33,6 +33,33 @@ async function recordLayoutShifts(page) {
   });
 }
 
+async function textContrast(locator) {
+  return locator.evaluate((element) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+    function pixels(css) {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = css;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data];
+    }
+    function luminance(color) {
+      const [r, g, b] = color.slice(0, 3).map((channel) => {
+        const srgb = channel / 255;
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const foreground = luminance(pixels(getComputedStyle(element).color));
+    for (let node = element; node; node = node.parentElement) {
+      const background = pixels(getComputedStyle(node).backgroundColor);
+      if (background[3] !== 255) continue;
+      const surface = luminance(background);
+      return (Math.max(surface, foreground) + 0.05) / (Math.min(surface, foreground) + 0.05);
+    }
+    return 0;
+  });
+}
+
 test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, async (t) => {
   const app = await startAskFixture(t);
   const { addAttempt } = await app.loadModule('/src/lib/progress/model.ts');
@@ -80,6 +107,99 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       await context.close();
     }
   });
+
+  for (const width of [390, 1280]) {
+    await t.test(`ranked practice choices retain their slots at ${width}px`, async () => {
+      const account = `refresh-choices-${width}`;
+      const { page, context, visit } = await app.session(account, { width, height: 900 });
+      const releaseProgress = Promise.withResolvers();
+      const releaseRecommendation = Promise.withResolvers();
+      const prior = attempt('repayment-rounding');
+      const loaded = { [prior.questionId]: addAttempt(undefined, prior) };
+      const ranked = {
+        questionId: 'open-neighbours', picks: ['open-neighbours', 'partner-bracket', 'two-step-dial'],
+        basedOnAttemptId: prior.attemptId, reason: 'Read a fresh grid.'
+      };
+      let held = false;
+      try {
+        await context.route('**/api/progress', async (route) => {
+          if (held) await releaseProgress.promise;
+          await route.fulfill({ json: { progress: held ? loaded : {} } });
+        });
+        await context.route('**/api/recommendations', async (route) => {
+          if (held) await releaseRecommendation.promise;
+          await route.fulfill({ json: { recommendation: held ? ranked : null, pending: false } });
+        });
+        await visit('/');
+        await page.getByRole('link', { name: 'Start practice', exact: true }).waitFor();
+        await page.evaluate((id) => localStorage.removeItem(`bio-tutor:account:v2:${id}:progress`), account);
+        await recordLayoutShifts(page);
+        held = true;
+        await page.reload({ waitUntil: 'commit' });
+        await page.getByRole('status', { name: 'Finding your next problem' }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const alternatives = page.locator('[aria-label="More practice choices"]');
+        const links = alternatives.getByRole('link');
+        const main = page.getByRole('link', { name: 'Continue practice', exact: true });
+        const mainCard = page.locator('.continue');
+        const ask = page.getByRole('button', { name: 'Ask', exact: true });
+        const readPositions = async () => ({
+          destinations: await box(page, 'Browse topics'), ask: await ask.boundingBox(), recommendation: await mainCard.boundingBox()
+        });
+        const pending = await readPositions();
+        assert.equal(await links.count(), 0, 'unresolved choice slots are not interactive');
+        releaseProgress.resolve();
+        await page.getByRole('heading', { name: 'The counter queue', exact: true }).waitFor();
+        await links.nth(1).waitFor();
+        const fallback = await readPositions();
+        releaseRecommendation.resolve();
+        await page.getByRole('heading', { name: 'Open neighbours', exact: true }).waitFor();
+        await links.nth(1).waitFor();
+        assert.equal(await links.count(), 2);
+        assert.equal(await main.getAttribute('href'), '/practice/open-neighbours?topic=grid-rules&mode=check');
+        assert.equal(await mainCard.getByText('Grid updates and regions', { exact: true }).count(), 1);
+        assert.equal(await mainCard.locator('[data-difficulty="Easy"]').textContent(), 'E');
+        for (const [index, id, topic, title] of [
+          [0, 'partner-bracket', ['nested-input', 'Parsing nested input'], 'Find the partner'],
+          [1, 'two-step-dial', ['repeat-state', 'Cycles and repeated state'], 'Two-step dial']
+        ]) {
+          const card = links.nth(index);
+          assert.equal(await card.getAttribute('href'), `/practice/${id}?topic=${topic[0]}&mode=check`);
+          assert.ok(await card.getByText(topic[1], { exact: true }).isVisible());
+          assert.ok(await card.getByText(title, { exact: true }).isVisible());
+          assert.equal(await card.locator('[data-difficulty="Easy"]').textContent(), 'E');
+        }
+        assert.equal(await alternatives.getByRole('link', { name: /\bEasy\b/ }).count(), 2);
+        const [left, right] = [await links.first().boundingBox(), await links.last().boundingBox()];
+        const finished = await readPositions();
+        assert.ok(left.y >= finished.recommendation.y + finished.recommendation.height - 1);
+        if (width > 600) {
+          assert.ok(Math.abs(left.y - right.y) <= 1);
+          assert.ok(right.x >= left.x + left.width - 1);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const observed = await shifts(page);
+        for (const stage of [fallback, finished]) {
+          stable(pending.destinations, stage.destinations, 'y', 'Practice destinations', observed);
+          stable(pending.ask, stage.ask, 'x', 'Header Ask control', observed);
+          stable(pending.ask, stage.ask, 'y', 'Header Ask control', observed);
+          stable(pending.recommendation, stage.recommendation, 'height', 'Primary recommendation', observed);
+        }
+        assert.ok(observed.reduce((sum, shift) => sum + shift.value, 0) < 0.01, JSON.stringify(observed));
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          for (const difficulty of [mainCard.locator('[data-difficulty="Easy"]'), ...await links.locator('[data-difficulty="Easy"]').all()]) {
+            assert.ok(await textContrast(difficulty) >= 4.5, `difficulty contrast in ${colorScheme} mode`);
+          }
+          assert.ok(await textContrast(links.first().getByText('Parsing nested input', { exact: true })) >= 4.5);
+        }
+      } finally {
+        releaseProgress.resolve();
+        releaseRecommendation.resolve();
+        await context.close();
+      }
+    });
+  }
 
   await t.test('restoring Ask and the streak leaves the desktop content and header in place', async () => {
     const account = 'refresh-desktop';

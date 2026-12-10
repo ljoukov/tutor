@@ -134,6 +134,14 @@
       {#if assessment}
         <p class="thesis">{assessment.summary}</p>
       {/if}
+      {#if profile?.pattern}
+        <section class="work-pattern" aria-labelledby="work-pattern-title">
+          <h3 id="work-pattern-title">{profile.pattern.title}</h3>
+          <p>{profile.pattern.observation}</p>
+          <p class="milestone"><strong>What to check next</strong> {profile.pattern.nextCheck}</p>
+          {@render sources(profile.pattern.evidence, review.sourceTitles)}
+        </section>
+      {/if}
       {@render roundOnePlan(review)}
       <div class="review-grid">
         {#if profile && (profile.strengths.length || profile.growthEdge || profile.outlook)}
@@ -230,11 +238,12 @@
     max-width: 65ch; margin: 0 0 1.2rem;
     font: 520 clamp(1.22rem, 2.25vw, 1.6rem)/1.28 var(--display);
   }
-  .round-one-plan {
+  .round-one-plan, .work-pattern {
     margin-block: 0 1.25rem; padding: .95rem clamp(.75rem, 2vw, 1.2rem); background: var(--panel);
     border: 1px solid var(--line); border-radius: .55rem; overflow-wrap: anywhere;
   }
-  .round-one-plan h3 { font: 560 1.28rem/1.2 var(--display); margin-bottom: .65rem; }
+  .round-one-plan h3, .work-pattern h3 { font: 560 1.28rem/1.2 var(--display); margin-bottom: .65rem; }
+  .work-pattern p { max-inline-size: 75ch; }
   .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem 1.15rem; }
   .plan-column { border-top: 1px solid var(--line); padding-top: .55rem; font-size: .91rem; }
   .plan-column h4 { margin: 0 0 .35rem; color: var(--muted); font-size: .84rem; }

@@ -28,7 +28,7 @@ export async function supervisorAnalysis(account: string, progressRead: Promise<
     checkpoint: savedPlan.checkpoint
   } : null;
   const claims = assessment && ('profile' in assessment
-    ? [...assessment.profile.strengths, assessment.profile.growthEdge, assessment.profile.outlook]
+    ? [...assessment.profile.strengths, assessment.profile.growthEdge, assessment.profile.outlook, assessment.profile.pattern]
     : assessment.findings);
   const cited = [...(claims || []).flatMap((claim) => claim?.evidence ?? []), ...(plan?.extend?.evidence ?? [])];
   const sourceIds = new Set(cited.map(({ problemId }) => problemId ?? 'general-ask'));

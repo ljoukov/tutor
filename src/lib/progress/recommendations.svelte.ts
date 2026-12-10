@@ -4,11 +4,13 @@ import type { TextGrade } from './text-completion';
 
 export interface NextProblemRecommendation {
   questionId: string;
+  picks?: string[];
   reason: string;
   basedOnAttemptId: string;
   basedOnTextAt?: string;
   basedOnTextVerdict?: TextGrade['verdict'];
   relatedToText?: boolean;
+  relatedPicks?: string[];
 }
 interface RecommendationResponse {
   recommendation: NextProblemRecommendation | null;

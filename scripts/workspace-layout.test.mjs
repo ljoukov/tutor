@@ -57,7 +57,7 @@ test('practice descriptions expose optional stepping stones without cueing check
         const summary = page.getByText('Stepping stones', { exact: true });
         await summary.waitFor();
         assert.ok(await contrast(summary) >= 4.5);
-        const link = page.getByRole('link', { name: 'Shared hex edges', exact: true });
+        const link = page.getByRole('link', { name: 'Hex gate latches', exact: true });
         assert.equal(await link.count(), 0, 'links are available on disclosure');
         if (width > 600) {
           await summary.focus();
@@ -66,13 +66,16 @@ test('practice descriptions expose optional stepping stones without cueing check
           await summary.click();
         }
         await link.waitFor();
-        assert.equal(await link.getAttribute('href'), '/practice/bank-shared-hex-edges');
+        assert.equal(await link.getAttribute('href'), '/practice/bank-hex-gate-latches');
         const reason = link.locator('..').locator('p');
         assert.match(await reason.innerText(), /edge/u);
         assert.ok(await contrast(link) >= 4.5);
         assert.ok(await contrast(reason) >= 4.5);
         await fixedViewport(page, 'expanded stepping stones');
         await link.click();
+        await page.getByRole('heading', { name: 'Hex gate latches', exact: true }).waitFor();
+        await summary.click();
+        await page.getByRole('link', { name: 'Shared hex edges', exact: true }).click();
         await page.getByRole('heading', { name: 'Shared hex edges', exact: true }).waitFor();
         await visit('/practice/hex-edge-rounds?mode=transfer');
         await page.getByText('Mixed check', { exact: true }).waitFor();
