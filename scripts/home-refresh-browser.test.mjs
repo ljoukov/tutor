@@ -96,6 +96,9 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       const during = await box(page, 'Browse topics');
       releaseRecommendation.resolve();
       await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).waitFor();
+      const title = await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).boundingBox();
+      const action = await page.getByText('Continue practice', { exact: true }).boundingBox();
+      assert.ok(Math.abs(action.y - title.y - title.height - 8) <= 1, 'the action follows the title by one spacing step');
       const after = await box(page, 'Browse topics');
       const observed = await shifts(page);
       stable(before, during, 'y', 'Browse topics during progress loading', observed);
@@ -170,13 +173,14 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
           assert.equal(await card.locator('[data-difficulty="Easy"]').textContent(), 'E');
         }
         assert.equal(await alternatives.getByRole('link', { name: /\bEasy\b/ }).count(), 2);
-        const [left, right] = [await links.first().boundingBox(), await links.last().boundingBox()];
+        const [firstRow, secondRow] = [await links.first().boundingBox(), await links.last().boundingBox()];
         const finished = await readPositions();
-        assert.ok(left.y >= finished.recommendation.y + finished.recommendation.height - 1);
-        if (width > 600) {
-          assert.ok(Math.abs(left.y - right.y) <= 1);
-          assert.ok(right.x >= left.x + left.width - 1);
-        }
+        assert.ok(firstRow.y >= finished.recommendation.y + finished.recommendation.height - 1);
+        assert.ok(secondRow.y >= firstRow.y + firstRow.height - 1);
+        assert.equal(firstRow.x, finished.recommendation.x);
+        assert.equal(secondRow.x, firstRow.x);
+        assert.equal(firstRow.width, finished.recommendation.width);
+        assert.equal(secondRow.width, firstRow.width);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const observed = await shifts(page);
         for (const stage of [fallback, finished]) {

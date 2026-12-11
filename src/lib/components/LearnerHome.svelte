@@ -31,7 +31,7 @@
       label: practice.progress[next.question.id]?.solved ? 'Revisit problem' : practiced ? 'Continue practice' : 'Start practice',
       href: next.href
     }
-    : null);
+    : { heading: 'Pick a problem', label: 'Problem bank', href: '/curriculum?view=bank' });
 
   function topic(choice: PracticeChoice) {
     const skill = skillById(choice.skillId);
@@ -49,6 +49,19 @@
   {/if}
 {/snippet}
 
+{#snippet choiceDetails(heading: string, context?: string, difficulty?: ReturnType<typeof codingDifficulty>, id?: string)}
+  <div class="choice-details">
+    {#if context}
+      <p class="choice-topic"><span>{context}</span>{#if difficulty}&nbsp;{@render difficultyBadge(difficulty)}{/if}</p>
+    {/if}
+    <h2 class="choice-title" {id}>{heading}</h2>
+  </div>
+{/snippet}
+
+{#snippet placeholder()}
+  <div class="choice-details" aria-hidden="true"><span class="placeholder-topic"></span><span class="placeholder-title"></span></div>
+{/snippet}
+
 <svelte:head><title>BIO practice</title></svelte:head>
 
 <div class="page home">
@@ -56,44 +69,33 @@
     <p class="greeting"><DailyWelcome fallback="British Informatics Olympiad · Round 1" /></p>
     <h1>BIO practice</h1>
   </header>
-  <section class="continue" aria-label={opening ? 'Next problem' : undefined}
-    aria-labelledby={opening ? undefined : 'next-title'}>
-    <div class="card-details">
-      <div class="problem-context">
-        {#if !opening && primary}
-          {#if primary.context}<p>{primary.context}</p>{/if}
-          {@render difficultyBadge(primary.difficulty)}
-        {/if}
-      </div>
-      <div class="card-title">
-        {#if opening}<div class="card-placeholder" role="status" aria-label="Finding your next problem"></div>
-        {:else}<h2 id="next-title" title={primary?.heading}>{primary?.heading ?? 'Pick a problem'}</h2>{/if}
-      </div>
-    </div>
-    <div class="card-action">
-      {#if !opening}
-        <a class="button start" href={primary?.href ?? '/curriculum?view=bank'}>
-          {primary?.label ?? 'Problem bank'}<ArrowRight size={17} aria-hidden="true" />
-        </a>
-      {/if}
-    </div>
-  </section>
-  <div class="alternatives" role={alternatives.length && !opening ? 'group' : undefined}
-    aria-label={alternatives.length && !opening ? 'More practice choices' : undefined}>
+  <section class="recommendations" aria-label="Recommended practice">
     {#if opening}
-      {#each [0, 1] as slot (slot)}
-        <div class="alternative placeholder" aria-hidden="true"><span></span><span></span></div>
-      {/each}
+      <div class="choice continue" role="status" aria-label="Finding your next problem">
+        {@render placeholder()}
+        <span class="placeholder-action" aria-hidden="true"></span>
+      </div>
+      <div class="more-choices" aria-hidden="true">
+        <div class="choice">{@render placeholder()}</div>
+        <div class="choice">{@render placeholder()}</div>
+      </div>
     {:else}
-      {#each alternatives as choice (choice.question.id)}
-        <a class="alternative" href={choice.href} title={choice.question.title}>
-          <span class="alternative-topic"><span>{topic(choice)}</span>{@render difficultyBadge(codingDifficulty(choice.question.id))}</span>
-          <span class="alternative-title">{choice.question.title}</span>
-          <ArrowRight class="alternative-arrow" size={16} aria-hidden="true" />
-        </a>
-      {/each}
+      <a class="choice continue" href={primary.href} aria-label={primary.label} aria-describedby="next-title">
+        {@render choiceDetails(primary.heading, primary.context, primary.difficulty, 'next-title')}
+        <span class="button primary choice-action">{primary.label}<ArrowRight size={16} aria-hidden="true" /></span>
+      </a>
+      {#if alternatives.length}
+        <div class="more-choices" role="group" aria-label="More practice choices">
+          {#each alternatives as choice (choice.question.id)}
+            <a class="choice" href={choice.href}>
+              {@render choiceDetails(choice.question.title, topic(choice), codingDifficulty(choice.question.id))}
+              <ArrowRight class="choice-arrow" size={16} aria-hidden="true" />
+            </a>
+          {/each}
+        </div>
+      {/if}
     {/if}
-  </div>
+  </section>
   <HomeDestinations />
   {#if preview?.example}
     <WorkedExample example={preview.example} previewHref={preview.href} />
@@ -105,33 +107,46 @@
   header { margin-bottom: clamp(1.4rem, 3vw, 2.1rem); }
   .greeting { min-block-size: 1lh; margin: 0 0 .55rem; line-height: 1.55; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   h1 { font-size: clamp(2.5rem, 2.15rem + 2vw, 3.55rem); }
-  .continue { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.25rem; padding: 1.15rem clamp(1.15rem, 3vw, 2rem); border: 1px solid var(--hero-line); border-radius: .7rem; background: var(--hero); }
-  .card-details { display: grid; gap: .35rem; min-inline-size: 0; }
-  .problem-context { display: flex; align-items: baseline; gap: .65rem; height: 1lh; font-size: .92rem; line-height: 1.4; }
-  .problem-context p { color: var(--hero-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .difficulty-badge { flex: none; }
+  .recommendations {
+    --row-gap: .5rem;
+    --row-padding: .75rem;
+    --row-inset: 1rem;
+    border-block: 1px solid var(--line);
+  }
+  .choice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: var(--row-gap) var(--row-inset);
+    min-block-size: 4.6875rem;
+    padding: var(--row-padding) var(--row-inset);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .choice.continue { min-block-size: 5.875rem; padding-block: 1rem; background: var(--hero); }
+  .more-choices .choice { border-block-start: 1px solid var(--line); }
+  a.choice:hover { background: var(--hero-panel); }
+  a.choice.continue:hover { background: var(--hover); }
+  a.choice:hover .choice-action { background: var(--accent-hover); border-color: var(--accent-hover); }
+  a.choice:focus-visible { outline-offset: -3px; }
+  .choice-topic { color: var(--muted); font-size: .875rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .choice-title { margin-block-start: .25rem; font-size: clamp(1.24rem, 1.12rem + .4vw, 1.46rem); font-weight: 545; line-height: 1.12; overflow-wrap: anywhere; }
+  .continue .choice-title { font-size: var(--section-title); }
+  .choice-action { justify-self: start; white-space: nowrap; }
+  .choice :global(.choice-arrow) { color: var(--muted); }
+  .difficulty-badge { white-space: nowrap; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .card-title { block-size: 2lh; font-size: clamp(1.65rem, 1.45rem + 1vw, 2.15rem); line-height: 1.13; }
-  .card-placeholder { inline-size: min(65%, 13rem); block-size: .52em; margin-block-start: .22em; background: var(--hero-line); border-radius: .15em; }
-  .card-title h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: inherit; line-height: inherit; }
-  .card-action { min-block-size: 44px; inline-size: 12.25rem; max-inline-size: 100%; }
-  .start { inline-size: 100%; gap: .65rem; min-height: 44px; background: var(--accent); color: var(--on-accent); border-color: transparent; white-space: nowrap; }
-  .start:hover { background: var(--accent-hover); }
-  .alternatives { --choice-height: 5.05rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; min-block-size: var(--choice-height); margin-block-start: .65rem; }
-  .alternative { position: relative; display: flex; flex-direction: column; justify-content: center; gap: .22rem; min-inline-size: 0; block-size: var(--choice-height); padding: .55rem 2.1rem .55rem .85rem; border: 1px solid var(--line); border-radius: .56rem; color: var(--ink); background: var(--panel); text-decoration: none; }
-  .alternative:hover { background: var(--hero-panel); }
-  .alternative:focus-visible { outline-offset: 2px; }
-  .alternative-topic { display: flex; align-items: baseline; gap: .35rem; min-inline-size: 0; color: var(--muted); font-size: .79rem; line-height: 1.25; }
-  .alternative-topic > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-inline-size: 0; overflow: hidden; overflow-wrap: anywhere; }
-  .alternative-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: .96rem; line-height: 1.2; font-weight: 660; }
-  .alternative :global(.alternative-arrow) { position: absolute; inset-inline-end: .8rem; inset-block-start: calc(50% - 8px); color: var(--muted); }
-  .placeholder > span { inline-size: 57%; block-size: .5rem; border-radius: .17rem; background: var(--soft); }
-  .placeholder > span:last-child { inline-size: 73%; block-size: .67rem; margin-block-start: .18rem; }
+  .placeholder-topic, .placeholder-title, .placeholder-action { display: block; border-radius: .25rem; background: var(--line); }
+  .placeholder-topic { inline-size: min(60%, 9rem); block-size: .5rem; margin-block: .35rem .6rem; }
+  .placeholder-title { inline-size: min(80%, 13rem); block-size: .75rem; margin-block: .35rem; }
+  .placeholder-action { inline-size: 10rem; block-size: 44px; border-radius: .42rem; }
   @media (max-width: 540px) {
-    .continue { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
-    .alternatives { --choice-height: 5.65rem; gap: .45rem; }
-    .alternative { padding-inline: .57rem; }
-    .alternative-topic { font-size: .75rem; }
-    .alternative :global(.alternative-arrow) { display: none; }
+    .recommendations { --row-inset: var(--row-padding); }
+    .choice.continue { grid-template-columns: minmax(0, 1fr); min-block-size: 8.625rem; align-content: start; }
+  }
+  @media (max-width: 360px) {
+    /* Reserve room for a title to wrap while keeping the action directly below it. */
+    .choice.continue { min-block-size: 10.25rem; }
   }
 </style>
