@@ -86,7 +86,11 @@
   dd { margin: 0; font-variant-numeric: tabular-nums; }
   @media (any-pointer: coarse) { summary { min-height: 44px; } }
   @media (max-width: 500px) {
-    summary { min-width: 3.6rem; gap: .13rem; padding-inline: .08rem; font-size: .8rem; }
+    summary { min-width: 3.05rem; gap: .12rem; padding-inline: .08rem; font-size: .76rem; }
     summary :global(svg) { width: 14px; }
+  }
+  @media (max-width: 360px) {
+    summary { min-width: 44px; padding-inline: 0; }
+    summary :global(svg) { width: 12px; }
   }
 </style>

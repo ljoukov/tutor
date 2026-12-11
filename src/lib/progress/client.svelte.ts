@@ -1,7 +1,7 @@
 import { submissionSnapshotLimit, workSnapshot, type WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { createRecommendations } from './recommendations.svelte.ts';
 import { resolve } from '$app/paths';
-import { calculateActivity, localDay, nextSolveMilestone, solveCelebration, type SolveCelebration } from './activity';
+import { calculateActivity, localDay, submissionXp } from './activity';
 import {
 	addAttempt, progressAccountHeader, type AttemptResult, type PracticeAttempt, type ProgressMap,
 	type QuestionProgress
@@ -65,7 +65,6 @@ export function createProgress() {
 	let hasProgressSnapshot = $state(false);
 	let initialSyncFinished = $state(false);
 	let now = $state.raw(new Date());
-	let celebration = $state.raw<SolveCelebration | null>(null);
 	let lastSubmission = $state.raw<PracticeAttempt | null>(null);
 	let scope = storageScope(null);
 	let started = false;
@@ -80,6 +79,8 @@ export function createProgress() {
 		return combined;
 	});
 	const activity = $derived(calculateActivity(progress, localDay(now), syncStatus === 'locked' ? [] : streakCredits));
+	const lastSubmissionXp = $derived(lastSubmission?.passed
+		? submissionXp(scope.accountId === null ? progress : remote, lastSubmission, streakCredits) : null);
 
 	function mergeSaved(saved: ProgressMap) {
 		now = new Date();
@@ -87,7 +88,11 @@ export function createProgress() {
 		for (const [questionId, record] of Object.entries(saved)) {
 			// Firestore attempt totals increase on every distinct event. A slower tab or
 			// older GET must not replace an already acknowledged solve with stale data.
-			if (!next[questionId] || record.attempts >= next[questionId].attempts) next[questionId] = record;
+			const current = next[questionId];
+			const latest = !current || record.attempts >= current.attempts ? record : current;
+			const bestQuality = record.bestQuality && record.bestQuality.gems > (current?.bestQuality?.gems ?? 0)
+				? record.bestQuality : current?.bestQuality;
+			next[questionId] = bestQuality ? { ...latest, bestQuality } : latest;
 		}
 		remote = next;
 		hasProgressSnapshot = true;
@@ -128,9 +133,12 @@ export function createProgress() {
 		const headers = { [progressAccountHeader]: accountId };
 		const signal = current.cancel.signal;
 
-		async function updateStatus(response: Response) {
+		async function updateStatus(response: Response, questionId?: string) {
 			const detail = await response.json().catch(() => null);
 			if (signal.aborted) return;
+			if (questionId && detail?.error === 'analysis_pending' && detail.progress) {
+				updateCache({ ...remote, [questionId]: detail.progress });
+			}
 			syncStatus = response.status === 401 || response.status === 409
 				? 'locked'
 				: detail?.error === 'unconfigured' ? 'local' : 'offline';
@@ -175,7 +183,7 @@ export function createProgress() {
 					continue;
 				}
 				if (!result.ok) {
-					await updateStatus(result);
+					await updateStatus(result, attempt.questionId);
 					return;
 				}
 				const { progress: saved } = await result.json() as { progress: QuestionProgress };
@@ -229,7 +237,6 @@ export function createProgress() {
 		remote = {};
 		streakCredits = [];
 		pending = [];
-		celebration = null;
 		lastSubmission = null;
 		syncStatus = 'local';
 		progressReady = false;
@@ -274,8 +281,6 @@ export function createProgress() {
 	function recordAttempt(questionId: string, result: AttemptResult, code?: string, problemSnapshot?: string) {
 		now = new Date();
 		mergeQueue(browserQueue(scope.queuePrefix));
-		const milestone = nextSolveMilestone(activity);
-		const firstSolve = syncStatus !== 'locked' && result.passed && !progress[questionId]?.solved;
 		const attempt = {
 			...result, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
 			utcOffsetMinutes: -now.getTimezoneOffset(), ...(problemSnapshot && { problemSnapshot })
@@ -284,10 +289,7 @@ export function createProgress() {
 		const queued = code === undefined ? attempt : { ...attempt, sourceCode: workSnapshot(code, submissionSnapshotLimit) };
 		pending = [...pending, queued];
 		store(`${scope.queuePrefix}${attempt.attemptId}`, queued);
-		const reward = firstSolve ? solveCelebration(attempt.attemptId, questionId, activity, milestone) : null;
-		celebration = reward;
 		void sync();
-		return reward;
 	}
 
 	return {
@@ -301,11 +303,9 @@ export function createProgress() {
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },
 		refreshRecommendation: recommendations.refresh,
+		refreshProgress: sync,
 		get lastSubmission() { return lastSubmission; },
-		get celebration() { return celebration; },
-		dismissCelebration(id: string) {
-			if (celebration?.id === id) celebration = null;
-		},
+		get lastSubmissionXp() { return lastSubmissionXp; },
 		get syncStatus() { return syncStatus; },
 		start,
 		setAccount,

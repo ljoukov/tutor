@@ -41,9 +41,9 @@
     .streak-label { display: none; }
     .streak-compact { display: inline; }
   }
-  @media (max-width: 500px) {
-    a { gap: .35rem; font-size: .84rem; } small { font-size: .7rem; }
-    a > span { gap: .12rem; } .streak :global(svg) { width: 14px; }
-    .count { min-inline-size: 1.5rem; }
+  @media (max-width: 540px) {
+    a { gap: .22rem; font-size: .78rem; } small { font-size: .64rem; }
+    a > span { gap: .11rem; } .streak :global(svg) { width: 12px; }
+    .count { min-inline-size: 0; inline-size: 3ch; }
   }
 </style>

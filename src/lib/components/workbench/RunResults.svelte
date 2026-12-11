@@ -18,11 +18,11 @@
     stopped: boolean;
     ranCustom: boolean;
     submittedAttempt: PracticeAttempt | null;
-    nextStepsButton?: HTMLButtonElement;
-    onNextSteps?: () => void;
+    receiptButton?: HTMLButtonElement;
+    onReceipt?: () => void;
     onAsk: (index: number, label: string) => void;
   }
-  let { results, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, nextStepsButton = $bindable(), onNextSteps, onAsk }: Props = $props();
+  let { results, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, receiptButton = $bindable(), onReceipt, onAsk }: Props = $props();
   const paperLock = getPaperLock();
   const checkingPaper = $derived(paperLock.status === 'loading' && !paperLock.active);
   const showAsk = $derived(paperLock.allowsAssistance || checkingPaper);
@@ -95,9 +95,9 @@
       </div>
       {#if selected.status !== 'passed'}
         {#if showAsk}{@render askButton(index, labels[selected.status], 'Ask about this result')}{/if}
-      {:else if onNextSteps || (checkingPaper && submittedAttempt?.passed)}
-        <button class="next-steps" type="button" aria-haspopup="dialog" bind:this={nextStepsButton}
-          disabled={!onNextSteps} title={checkingPaper ? 'Checking paper status' : undefined} onclick={onNextSteps}>Next steps</button>
+      {:else if onReceipt || (checkingPaper && submittedAttempt?.passed)}
+        <button class="submission-details" type="button" aria-haspopup="dialog" bind:this={receiptButton}
+          disabled={!onReceipt} title={checkingPaper ? 'Checking paper status' : undefined} onclick={onReceipt}>Submission details</button>
       {/if}
     </div>
     {#if submittedAttempt && !submittedAttempt.passed && !stale && paperLock.allowsAssistance}
@@ -136,8 +136,8 @@
   .failure, :global(.case-picker svg.failure) { color: var(--editor-error); }
   :global(.case-picker svg.passed) { color: var(--editor-pass); }
   .ask { border: 1px solid var(--editor-line); border-radius: .34rem; color: var(--editor-function); background: var(--editor-toolbar); padding: .35rem .5rem; font-size: .8rem; font-weight: 600; }
-  .next-steps { min-height: 32px; padding: .15rem .4rem; border: 0; border-radius: .3rem; color: var(--editor-function); background: transparent; font-size: .82rem; text-decoration: underline; text-underline-offset: .2em; }
-  .ask:disabled, .next-steps:disabled { opacity: .55; cursor: wait; }
+  .submission-details { min-height: 32px; padding: .15rem .4rem; border: 0; border-radius: .3rem; color: var(--editor-function); background: transparent; font-size: .82rem; text-decoration: underline; text-underline-offset: .2em; }
+  .ask:disabled, .submission-details:disabled { opacity: .55; cursor: wait; }
   .continue { margin-top: .5rem; }
   .continue :global(.next-exercise) { padding-inline: 0; }
   .activity { width: .7rem; aspect-ratio: 1; border: 1px solid var(--editor-line); border-block-start-color: var(--editor-focus); border-radius: 100%; animation: rotate .8s linear infinite; }

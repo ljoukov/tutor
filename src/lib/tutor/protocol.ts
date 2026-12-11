@@ -1,4 +1,5 @@
-export type TutorAction = 'hint' | 'ask';
+export type TutorAction = 'hint' | 'ask' | 'quality';
+export const qualityAskPrompt = 'How can I improve my solution quality?';
 export const sitePages = ['practice', 'curriculum', 'papers', 'progress'] as const;
 export type SitePage = typeof sitePages[number];
 
@@ -13,6 +14,7 @@ export interface AskMessageContext {
 export interface TutorMessage {
   role: 'user' | 'assistant';
   text: string;
+  qualityReview?: true;
   context?: AskMessageContext;
 }
 
@@ -43,13 +45,14 @@ export interface TutorTurnRequest extends TutorPracticeRequest {
   caseLabel?: string;
 }
 
-export type TutorResponse = { kind: 'hint' | 'answer'; text: string; reasoning?: string[] };
+export type AskNotice = 'warning' | 'closed';
+export type TutorResponse = { kind: 'hint' | 'answer'; text: string; reasoning?: string[]; notice?: AskNotice; qualityReview?: true };
 export type TutorPending = { status: 'pending' };
 export type AskStreamEvent =
   | { type: 'thinking' }
   | { type: 'reasoning'; block: number; delta: string }
   | { type: 'answer'; delta: string }
-  | { type: 'finished'; reply: string; reasoning?: string[] }
+  | { type: 'finished'; reply: string; reasoning?: string[]; notice?: AskNotice; qualityReview?: true }
   | { type: 'failed'; message: string };
 export type TutorAccessProblem = 'sign-in-required' | 'unconfigured';
 export interface TutorStatus {
@@ -58,5 +61,5 @@ export interface TutorStatus {
 export interface TutorError {
   message: string;
   access?: TutorAccessProblem;
-  code?: 'in-progress' | 'conflict' | 'paper-active' | 'account-changed';
+  code?: 'in-progress' | 'conflict' | 'paper-active' | 'account-changed' | 'conversation-closed';
 }

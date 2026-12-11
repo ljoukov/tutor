@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DocumentSnapshot } from '@google-cloud/firestore';
-import type { TutorPracticeRequest } from '#lib/tutor/protocol.js';
+import type { AskNotice, TutorPracticeRequest } from '#lib/tutor/protocol.js';
 import type { AskStoredTurn, AskThreadSummary, AskThreadView } from '#lib/tutor/threads.js';
 import { buildAskHistory } from '#lib/tutor/history.js';
 import { queueFeedback } from './feedback-store.js';
@@ -17,6 +17,8 @@ export const askLeaseDuration = 4 * 60_000;
 interface StoredThread extends AskThreadSummary {
 	pendingId: string | null;
 	pendingUntil: number;
+	warned?: true;
+	closed?: true;
 }
 
 interface TurnRecord extends AskStoredTurn {
@@ -27,9 +29,11 @@ interface TurnRecord extends AskStoredTurn {
 
 export class AskStoreError extends Error {
 	readonly status: number;
-	constructor(status: number, message: string) {
+	readonly code?: 'conversation-closed';
+	constructor(status: number, message: string, code?: 'conversation-closed') {
 		super(message);
 		this.status = status;
+		this.code = code;
 	}
 }
 
@@ -72,7 +76,6 @@ export async function readThreadView(account: string, scope: string, page: Threa
 		const activeId = activeThread(state);
 		const threadId = page.threadId ?? activeId;
 		const thread = threads.doc(threadId);
-		if (threadId !== activeId && !reservedThreads(state).includes(threadId) && !(await tx.get(thread)).exists) throw new AskStoreError(404, 'Conversation not found.');
 
 		let recent = threads.orderBy('updatedAt', 'desc');
 		if (page.beforeThread) {
@@ -82,13 +85,14 @@ export async function readThreadView(account: string, scope: string, page: Threa
 		}
 		let messages = thread.collection('turns').orderBy('sequence', 'desc');
 		if (page.beforeTurn !== undefined) messages = messages.startAfter(page.beforeTurn);
-		const [historyPage, messagePage] = await Promise.all([
-			tx.get(recent.limit(threadPageSize + 1)), tx.get(messages.limit(turnPageSize + 1))
+		const [header, historyPage, messagePage] = await Promise.all([
+			tx.get(thread), tx.get(recent.limit(threadPageSize + 1)), tx.get(messages.limit(turnPageSize + 1))
 		]);
+		if (threadId !== activeId && !reservedThreads(state).includes(threadId) && !header.exists) throw new AskStoreError(404, 'Conversation not found.');
 		const history = historyPage.docs.slice(0, threadPageSize).map(summary);
 		const turns = messagePage.docs.slice(0, turnPageSize).reverse().map(publicTurn);
 		return {
-			activeId, threadId, turns, threads: history,
+			activeId, threadId, turns, threads: history, ...(header.get('closed') === true && { closed: true }),
 			beforeTurn: messagePage.size > turnPageSize ? turns[0].sequence : null,
 			beforeThread: historyPage.size > threadPageSize ? history.at(-1)!.id : null
 		};
@@ -118,9 +122,16 @@ export async function changeThread(account: string, scope: string, action: 'new'
 	return readThreadView(account, scope, { threadId: chosen });
 }
 
+type Answered = { kind: 'answered'; reply: string; reasoning?: string[]; notice?: AskNotice; qualityReview?: true };
+
+function answered(turn: TurnRecord): Answered {
+	const { reply, reasoning, notice, qualityReview } = turn;
+	return { kind: 'answered', reply, ...(reasoning?.length && { reasoning }), ...(notice && { notice }), ...(qualityReview && { qualityReview }) };
+}
+
 type Started =
 	| { kind: 'claimed'; lease: string }
-	| { kind: 'answered'; reply: string; reasoning?: string[] }
+	| Answered
 	| { kind: 'busy'; lease?: string; runId?: string | null };
 
 function requestSnapshot(request: TutorPracticeRequest): TutorPracticeRequest {
@@ -147,9 +158,8 @@ export async function beginAskTurn(
 		if (existing && (request.action !== existing.request.action || request.text !== existing.request.text)) {
 			throw new AskStoreError(409, 'This message already exists.');
 		}
-		if (existing?.status === 'answered') return {
-			kind: 'answered', reply: existing.reply, ...(existing.reasoning?.length && { reasoning: existing.reasoning })
-		};
+		if (existing?.status === 'answered') return answered(existing);
+		if (record?.closed) throw new AskStoreError(409, 'This Ask conversation has ended.', 'conversation-closed');
 		const now = Date.now();
 		if (record?.pendingId && record.pendingUntil > now) {
 			if (record.pendingId === turnId && existing?.status === 'pending' && existing.lease) {
@@ -185,7 +195,7 @@ export async function beginAskTurn(
 		tx.set(thread, {
 			id: threadId, title, updatedAt: now, turnCount: Math.max(sequence, record?.turnCount ?? 0),
 			pendingId: turnId, pendingUntil: leaseUntil
-		} satisfies StoredThread);
+		} satisfies StoredThread, { merge: true });
 		return { kind: 'claimed', lease };
 	});
 }
@@ -202,31 +212,38 @@ export async function attachAskRun(account: string, scope: string, threadId: str
 }
 
 export async function readAskClaim(account: string, scope: string, threadId: string, turnId: string, lease: string) {
-	const turns = scopeRef(account, scope).collection('threads').doc(threadId).collection('turns');
-	const saved = (await turns.doc(turnId).get()).data() as TurnRecord | undefined;
+	const thread = scopeRef(account, scope).collection('threads').doc(threadId);
+	const turns = thread.collection('turns');
+	const [record, turn] = await getFirestore().getAll(thread, turns.doc(turnId));
+	const saved = turn.data() as TurnRecord | undefined;
 	if (saved?.status !== 'pending' || saved.lease !== lease || saved.leaseUntil <= Date.now()) return null;
 	const prior = await turns.where('sequence', '<', saved.sequence).orderBy('sequence', 'desc').limit(16).get();
-	const answered = prior.docs.reverse().map(publicTurn).filter((item) => item.status === 'answered');
-	return { ...saved.request, ...buildAskHistory(answered), ...(saved.problemSnapshot && { problemSnapshot: saved.problemSnapshot }) };
+	const history = prior.docs.reverse().map(publicTurn).filter((item) => item.status === 'answered' && !item.notice);
+	return {
+		request: { ...saved.request, ...buildAskHistory(history) },
+		problemSnapshot: saved.problemSnapshot,
+		caseLabel: saved.caseLabel,
+		previousWork: history.at(-1)?.request,
+		warned: record.get('warned') === true
+	};
 }
 
 type AskStreamState =
 	| { kind: 'pending'; runId: string | null }
-	| { kind: 'answered'; reply: string; reasoning?: string[] }
+	| Answered
 	| { kind: 'failed' };
 
 export async function readAskStream(account: string, scope: string, threadId: string, turnId: string): Promise<AskStreamState | null> {
 	const ref = scopeRef(account, scope).collection('threads').doc(threadId).collection('turns').doc(turnId);
 	const saved = (await ref.get()).data() as TurnRecord | undefined;
 	if (!saved) return null;
-	if (saved.status === 'answered') return {
-		kind: 'answered', reply: saved.reply, ...(saved.reasoning?.length && { reasoning: saved.reasoning })
-	};
+	if (saved.status === 'answered') return answered(saved);
 	if (saved.status !== 'pending' || saved.leaseUntil <= Date.now()) return { kind: 'failed' };
 	return { kind: 'pending', runId: saved.runId ?? null };
 }
 
-async function finishTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, reply?: string, reasoning?: string[]) {
+async function finishTurn(account: string, scope: string, threadId: string, turnId: string, lease: string,
+	reply?: { text: string; reasoning?: string[]; notice?: AskNotice; qualityReview?: true }) {
 	const thread = scopeRef(account, scope).collection('threads').doc(threadId);
 	const turn = thread.collection('turns').doc(turnId);
 	const recent = learnerDocument(getFirestore(), account).collection('askActivity').doc('recent');
@@ -239,17 +256,24 @@ async function finishTurn(account: string, scope: string, threadId: string, turn
 			tx.set(recent, { scopes: [{ scope, threadId }, ...scopes.filter((entry) => entry.scope !== scope)].slice(0, 12) });
 		}
 		tx.update(turn, {
-			status: reply === undefined ? 'failed' : 'answered', reply: reply ?? '', lease: null, leaseUntil: 0, runId: null,
+			status: reply === undefined ? 'failed' : 'answered', reply: reply?.text ?? '', lease: null, leaseUntil: 0, runId: null,
 			...(reply !== undefined && { answeredAt: Date.now() }),
-			...(reply !== undefined && reasoning?.length && { reasoning })
+			...(reply?.reasoning?.length && { reasoning: reply.reasoning }),
+			...(reply?.notice && { notice: reply.notice }),
+			...(reply?.qualityReview && { qualityReview: reply.qualityReview })
 		});
-		tx.update(thread, { pendingId: null, pendingUntil: 0, updatedAt: Date.now() });
+		tx.update(thread, {
+			pendingId: null, pendingUntil: 0, updatedAt: Date.now(),
+			...(reply?.notice === 'warning' && { warned: true }),
+			...(reply?.notice === 'closed' && { closed: true })
+		});
 		return true;
 	});
 }
 
-export function completeAskTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, reply: string, reasoning?: string[]) {
-	return finishTurn(account, scope, threadId, turnId, lease, reply, reasoning);
+export function completeAskTurn(account: string, scope: string, threadId: string, turnId: string, lease: string, text: string,
+	reasoning?: string[], notice?: AskNotice, qualityReview?: true) {
+	return finishTurn(account, scope, threadId, turnId, lease, { text, reasoning, notice, qualityReview });
 }
 
 export async function failAskTurn(account: string, scope: string, threadId: string, turnId: string, lease: string) {

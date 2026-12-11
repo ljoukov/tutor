@@ -57,8 +57,8 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   const retry = await store.beginAskTurn(account, scope, thread, firstId, { ...original, code: 'print(9)', runOutput: 'Newer run' });
   assert.equal(retry.kind, 'claimed');
   const claim = await store.readAskClaim(account, scope, thread, firstId, retry.lease);
-  assert.equal(claim.code, original.code);
-  assert.equal(claim.runOutput, original.runOutput);
+  assert.equal(claim.request.code, original.code);
+  assert.equal(claim.request.runOutput, original.runOutput);
   assert.equal(await store.readAskClaim(account, scope, thread, firstId, reservation.lease), null);
   assert.equal(await store.attachAskRun(account, scope, thread, firstId, reservation.lease, 'wrun_a'), false);
   assert.deepEqual(await store.readAskStream(account, scope, thread, firstId), { kind: 'pending', runId: null });
@@ -75,10 +75,11 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   });
   assert.equal(second.kind, 'claimed');
   const grounded = await store.readAskClaim(account, scope, thread, secondId, second.lease);
-  assert.equal(grounded.code, 'print(4)');
-  assert.deepEqual(grounded.history[0].context.attachedRun, { label: 'Example 1', code: original.code, output: original.runOutput });
-  assert.ok(grounded.history.some((message) => message.text.includes(reply)));
-  assert.equal(grounded.history.some((message) => message.text.includes('Small examples')), false);
+  assert.equal(grounded.request.code, 'print(4)');
+  assert.deepEqual(grounded.request.history[0].context.attachedRun, { label: 'Example 1', code: original.code, output: original.runOutput });
+  assert.ok(grounded.request.history.some((message) => message.text.includes(reply)));
+  assert.equal(grounded.request.history.some((message) => message.text.includes('Small examples')), false);
+  assert.equal(grounded.previousWork.code, original.code);
   await store.completeAskTurn(account, scope, thread, secondId, second.lease, 'Which case did you run?');
 
   const saved = await store.readThreadView(account, scope);
@@ -105,6 +106,29 @@ test('Firestore keeps Ask threads private, resumable, and safe to retry', {
   await assert.rejects(store.readThreadView(other, scope, { threadId: newer }), { status: 404 });
   assert.deepEqual((await store.readThreadView(account, 'general')).turns, []);
   assert.deepEqual((await store.readThreadView(account, 'written/foundation-run-trace')).turns, []);
+
+  const warningId = randomUUID();
+  const warning = await store.beginAskTurn(account, scope, thread, warningId, { ...original, text: 'First comment' });
+  assert.equal((await store.readAskClaim(account, scope, thread, warningId, warning.lease)).warned, false);
+  assert.equal(await store.completeAskTurn(account, scope, thread, warningId, warning.lease, 'Keep it respectful.', undefined, 'warning'), true);
+  assert.equal((await store.readThreadView(account, scope)).closed, undefined);
+  const closureId = randomUUID();
+  const request = { ...original, text: 'Second comment' };
+  const closure = await store.beginAskTurn(account, scope, thread, closureId, request);
+  const afterWarning = await store.readAskClaim(account, scope, thread, closureId, closure.lease);
+  assert.equal(afterWarning.warned, true);
+  assert.equal(afterWarning.previousWork.code, 'print(4)');
+  assert.equal(await store.completeAskTurn(account, scope, thread, closureId, closure.lease, 'Conversation ended.', undefined, 'closed'), true);
+  const closedThread = await store.readThreadView(account, scope);
+  assert.equal(closedThread.closed, true);
+  assert.deepEqual(closedThread.turns.slice(-2).map((turn) => turn.notice), ['warning', 'closed']);
+  assert.deepEqual(await store.readAskStream(account, scope, thread, closureId),
+    { kind: 'answered', reply: 'Conversation ended.', notice: 'closed' });
+  assert.equal((await store.beginAskTurn(account, scope, thread, closureId, request)).notice, 'closed');
+  await assert.rejects(store.beginAskTurn(account, scope, thread, randomUUID(), original), { status: 409, code: 'conversation-closed' });
+  assert.equal((await store.changeThread(account, scope, 'select', newer)).closed, undefined);
+  const fresh = await store.beginAskTurn(account, scope, newer, randomUUID(), original);
+  assert.equal(fresh.kind, 'claimed');
 
   // Seed enough history to cross both page boundaries, including timestamp ties.
   const general = learnerDocument(db, account).collection('askScopes').doc(Buffer.from('general').toString('base64url'));

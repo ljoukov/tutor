@@ -18,6 +18,8 @@
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import SolveCelebration from '#lib/components/SolveCelebration.svelte';
+  import PracticeToolbar from './PracticeToolbar.svelte';
+  import { prepareAwardAudio } from '#lib/progress/award-audio.js';
   import ExerciseDescription from './ExerciseDescription.svelte';
   import PythonEditor from './PythonEditor.svelte';
   import type { TextProblemLink } from './RelatedText.svelte';
@@ -76,7 +78,7 @@
   let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
   let celebrateOnSubmit = $state(false);
   let solveDialog: ReturnType<typeof SolveCelebration>;
-  let nextStepsButton = $state<HTMLButtonElement>();
+  let receiptButton = $state<HTMLButtonElement>();
   const accepted = $derived(submittedAttempt?.passed && paperLock.allowsAssistance ? submittedAttempt : null);
   let action = $state<Action>('run');
   let progress = $state<PythonProgress | null>(null);
@@ -158,7 +160,10 @@
     if (!questionId) return;
     return ask.attachExercise(() => {
       if (question?.id !== questionId) return;
-      return { questionId, title: question.title, code: editorCode, runOutput: lastOutput(), onHelp: markAssisted };
+      const result = stale ? undefined : submittedAttempt?.passed ? 'accepted'
+        : (error && !stopped) || results.some((entry) => entry.status !== 'passed') ? 'failed'
+        : results.length ? 'passed' : undefined;
+      return { questionId, title: question.title, code: editorCode, runOutput: lastOutput(), result, onHelp: markAssisted };
     });
   });
   $effect(() => {
@@ -238,6 +243,7 @@
     const version = ++runVersion;
     const submittedCode = editorCode;
     const submittedAssistance = assisted ? 'used' as const : 'none' as const;
+    if (next === 'submit' && paperLock.allowsAssistance) prepareAwardAudio();
     if (next === 'submit' && !practice.progress[question.id]?.solved) {
       new Image().src = medalArtwork[nextSolveMilestone(practice.activity)];
     }
@@ -306,6 +312,7 @@
         <Icon size={15} aria-hidden="true"/>{label}
       </button>
     {/each}
+    <div class="mobile-tools"><PracticeToolbar questionId={question.id} compact /></div>
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
@@ -352,7 +359,7 @@
       <div class="console-scroll">
         {#if consoleTab === 'result'}
           <RunResults {results} {timing} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
-            bind:nextStepsButton onNextSteps={accepted ? () => solveDialog.showNextSteps() : undefined} onAsk={askAboutResult} />
+            bind:receiptButton onReceipt={accepted ? () => solveDialog.showReceipt() : undefined} onAsk={askAboutResult} />
         {:else}
           <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />
         {/if}
@@ -362,7 +369,13 @@
 </div>
 
 <SolveCelebration bind:this={solveDialog} attempt={accepted} relatedText={availableText} autoOpen={celebrateOnSubmit && !stale}
-  onClose={() => nextStepsButton?.focus({ preventScroll: true })} />
+  onResults={() => { mobilePane = 'results'; consoleTab = 'result'; }}
+  onImprove={() => {
+    if (!editorCode.trim() && lastRunCode) editorCode = lastRunCode;
+    mobilePane = 'code';
+    ask.reviewQuality(question.id);
+  }}
+  onClose={() => receiptButton?.focus({ preventScroll: true })} />
 
 <style>
   .workbench { height: 100%; display: grid; grid-template-columns: var(--description-width) var(--workspace-gap, .45rem) minmax(0, 1fr); }
@@ -396,6 +409,8 @@
   .console-bar button[aria-pressed=true], .mobile-panes button[aria-pressed=true] { color: var(--editor-ink); border-bottom-color: var(--editor-focus); }
   .console-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--editor-line) transparent; }
   .mobile-panes { display: none; }
+  .mobile-tools { display: none; margin-inline-start: auto; }
+  @media (max-width: 540px) { .mobile-tools { display: block; } }
   @media (any-pointer: coarse) {
     .console-bar button, .editor-tools button, .editor-tools .icon-button, .draft-conflict button { min-height: 44px; min-width: 44px; }
   }

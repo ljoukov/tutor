@@ -594,7 +594,8 @@ test('supervisor HTML and page data require the separate verified Google session
       await assertNoAskMessages();
       if (width === 1280) {
         const attempt = { attemptId:'example', questionId:'score-after-each-round', recordedAt, passed:true, passedCases:5, totalCases:5 };
-        const progress = { [attempt.questionId]: { solved:true, attempts:1, latest:attempt, best:attempt, firstSolved:attempt } };
+        const progress = { [attempt.questionId]: { solved:true, attempts:1, latest:attempt, best:attempt, firstSolved:attempt,
+          bestQuality: { gems: 2, attemptId: attempt.attemptId } } };
         await learner.collection('questions').doc(attempt.questionId).set(progress[attempt.questionId]);
         const { chooseNextExercise } = await vite.ssrLoadModule('/src/lib/curriculum/next-exercise.ts');
         const currentChoice = chooseNextExercise(progress, recommendation).question;
@@ -612,6 +613,15 @@ test('supervisor HTML and page data require the separate verified Google session
         await coverageToggle.click();
         assert.equal(await topicCoverage.getByText('Read and scan input', { exact:true }).count(), 0);
         assert.ok(await coding.getByRole('list', { name:'Covered topics' }).getByText('Read and scan input', { exact:true }).isVisible());
+        const quality = coding.getByRole('region', { name: 'Quality Gems' });
+        await quality.getByText('2 from 1 rated problem', { exact: true }).waitFor();
+        await quality.getByText('Best score by problem', { exact: true }).click();
+        await quality.getByText('Running Sum of 1d Array', { exact: true }).waitFor();
+        assert.match(await quality.getByRole('listitem').innerText(), /2 \/ 3/);
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          assert.ok(await textContrast(quality.getByText('2 / 3', { exact: true })) >= 4.5);
+        }
 
         const { addAttempt } = await vite.ssrLoadModule('/src/lib/progress/model.ts');
         const { progressOverview } = await vite.ssrLoadModule('/src/lib/progress/overview.ts');

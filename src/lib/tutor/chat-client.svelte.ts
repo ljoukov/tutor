@@ -57,7 +57,9 @@ function streamEvent(line: string): AskStreamEvent {
       if (text(event.delta)) return event;
       break;
     case 'finished':
-      if (text(event.reply) && (summaries === undefined || Array.isArray(summaries) && summaries.every(text))) return event;
+      if (text(event.reply) && (summaries === undefined || Array.isArray(summaries) && summaries.every(text))
+        && (event.notice === undefined || event.notice === 'warning' || event.notice === 'closed')
+        && (event.qualityReview === undefined || event.qualityReview === true)) return event;
       break;
     case 'failed':
       if (text(event.message)) return event;
@@ -187,6 +189,7 @@ export class SubjectChat {
       replace = true;
     }
     browserValue('sessionStorage', this.prefix + ':selected', view.threadId);
+    thread.closed ||= view.closed === true;
     const previous = new Map(thread.turns.map((turn) => [turn.id, turn]));
     const active = this.cursor?.threadId === thread.id ? previous.get(this.cursor.turnId) : undefined;
     const received = view.turns.map((item) => {
@@ -207,7 +210,7 @@ export class SubjectChat {
     const localIds = new Set(local.map((item) => item.id));
     const overlaps = thread.turns.some((t) => receivedIds.has(t.id));
     const earlier = replace || !overlaps ? [] : thread.turns.filter((t) => !receivedIds.has(t.id) && !localIds.has(t.id));
-    const unsaved = local.filter((t) => !receivedIds.has(t.id));
+    const unsaved = thread.closed ? [] : local.filter((t) => !receivedIds.has(t.id));
     this.saveOutbox(thread.id, unsaved);
     thread.turns = [...earlier, ...received, ...unsaved.map((turn) => turn.id === active?.id ? active : turn)];
     if (replace || !earlier.length) this.beforeTurn = view.beforeTurn;
@@ -330,7 +333,7 @@ export class SubjectChat {
   }
 
   send(request: TutorPracticeRequest, clearDraft: boolean, caseLabel?: string) {
-    if (this.availability !== 'ready' || this.generationUnavailable || !this.thread.id || this.busy || this.destroyed) return;
+    if (this.availability !== 'ready' || this.generationUnavailable || !this.thread.id || this.thread.closed || this.busy || this.destroyed) return;
     const turn: Turn = { id:crypto.randomUUID(), request, caseLabel, contextLabel:this.label(request), reply:'', status:'pending', error:'' };
     this.thread.turns.push(turn);
     noteStudyEvent('askTurn');
@@ -341,7 +344,7 @@ export class SubjectChat {
   private async deliver(id: string) {
     const thread = this.thread;
     const turn = thread.turns.find((item) => item.id === id);
-    if (!turn || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
+    if (!turn || thread.closed || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
     ++this.revision;
     this.writing = true;
     turn.status = 'pending';
@@ -357,6 +360,7 @@ export class SubjectChat {
     }
     this.saveOutbox(thread.id, [...this.outbox(thread.id).filter((t) => t.id !== id), turn]);
     let admitted = false;
+    let closedElsewhere = false;
     try {
       const response = await this.postTurn(thread.id, turn);
       const body: TutorResponse | TutorError | TutorPending = await response.json();
@@ -364,6 +368,13 @@ export class SubjectChat {
         admitted = true;
       } else if ('message' in body) {
         if (response.status === 409 && body.code === 'in-progress') return;
+        if (response.status === 409 && body.code === 'conversation-closed') {
+          admitted = true;
+          closedElsewhere = true;
+          thread.closed = true;
+          thread.turns = thread.turns.filter((item) => item.id !== id);
+          return;
+        }
         turn.status = 'failed';
         turn.error = body.message;
         if (!this.destroyed && this.thread === thread) {
@@ -377,6 +388,9 @@ export class SubjectChat {
         turn.status = 'answered';
         turn.reply = body.text;
         turn.reasoning = body.reasoning;
+        turn.notice = body.notice;
+        turn.qualityReview = body.qualityReview;
+        if (body.notice === 'closed') thread.closed = true;
       } else { throw new Error(); }
     } catch {
       // The POST may have reached the server before the connection closed.
@@ -388,14 +402,15 @@ export class SubjectChat {
       this.saveOutbox(thread.id, remaining);
       if (!this.destroyed) {
         this.channel?.postMessage(thread.id);
-        this.followPending();
+        if (closedElsewhere) void this.refresh();
+        else this.followPending();
       }
     }
   }
 
   retry(id: string) {
     const turn = this.thread.turns.find((item) => item.id === id);
-    if (!turn || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
+    if (!turn || this.thread.closed || this.availability !== 'ready' || this.writing || this.switching || this.destroyed) return;
     if (turn.status === 'pending' && turn.interrupted) {
       turn.interrupted = false;
       this.error = '';
@@ -481,6 +496,9 @@ export class SubjectChat {
                   turn.status = 'answered';
                   turn.reply = event.reply;
                   turn.reasoning = event.reasoning ?? turn.reasoning;
+                  turn.notice = event.notice;
+                  turn.qualityReview = event.qualityReview;
+                  if (event.notice === 'closed') this.thread.closed = true;
                   this.saveOutbox(cursor.threadId, this.outbox(cursor.threadId).filter((item) => item.id !== turn.id));
                 } else {
                   turn.status = 'failed';

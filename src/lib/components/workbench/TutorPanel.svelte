@@ -2,14 +2,15 @@
   import { tick } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
+  import Gem from '@lucide/svelte/icons/gem';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Terminal from '@lucide/svelte/icons/terminal';
   import type { Conversation, RunContext, Turn } from '#lib/tutor/context.svelte.ts';
-  import type { TutorStatus } from '#lib/tutor/protocol.ts';
+  import type { TutorAction, TutorStatus } from '#lib/tutor/protocol.ts';
   import AskDictation from './AskDictation.svelte';
 
   type Availability = TutorStatus['status'] | 'idle' | 'loading' | 'error' | 'paper-active' | 'account-changed';
-  let { active, availability, errorMessage, thread, busy, retryDisabled, isExercise, suggestion, run, signInHref, prepareSignIn,
+  let { active, availability, errorMessage, thread, busy, retryDisabled, isExercise, canReviewQuality, canHint, suggestion, suggestionAction, run, signInHref, prepareSignIn,
     onSend, onRetry, onReconnect, onDraft, hasEarlier, loadingEarlier, onEarlier }: {
     active: boolean;
     availability: Availability;
@@ -18,11 +19,14 @@
     busy: boolean;
     retryDisabled: boolean;
     isExercise: boolean;
+    canReviewQuality: boolean;
+    canHint: boolean;
     suggestion: string;
+    suggestionAction: TutorAction;
     run: RunContext | null;
     signInHref: string;
     prepareSignIn: () => void;
-    onSend: (action: 'ask' | 'hint', text?: string, fromComposer?: boolean) => void;
+    onSend: (action: TutorAction, text?: string, fromComposer?: boolean) => void;
     onRetry: (id: string) => void;
     onReconnect: () => void;
     onDraft: (value: string) => void;
@@ -39,6 +43,8 @@
   let voicePreview = $state('');
   const visibleDraft = $derived(recording ? appendTranscript(thread.draft, voicePreview) : thread.draft);
   const hasHint = $derived(thread.turns.some((turn) => turn.request.action === 'hint' && turn.status === 'answered'));
+  const showSuggestion = $derived(!thread.turns.length && !run);
+  const showQualityShortcut = $derived(canReviewQuality && (!showSuggestion || suggestionAction !== 'quality'));
   let lastAvailability: Availability | undefined;
   let lastScroll: { thread: Conversation; first?: string; last?: string; status?: string; notice?: string; reply?: string; reasoning?: string; renderer: boolean } | undefined;
   let following = true;
@@ -106,8 +112,8 @@
     return (draft + separator + text.trim()).slice(0, 2000);
   }
 
-  function send(action: 'ask' | 'hint', text?: string, fromComposer = false) {
-    if (busy || recording || availability !== 'ready') return;
+  function send(action: TutorAction, text?: string, fromComposer = false) {
+    if (busy || recording || availability !== 'ready' || thread.closed) return;
     lastScroll = undefined;
     onSend(action, text, fromComposer);
   }
@@ -149,8 +155,10 @@
           {loadingEarlier ? 'Loading…' : 'Earlier messages'}
         </button>
       {/if}
-      {#if !thread.turns.length && !run}
-        <button class="suggestion" type="button" disabled={busy || recording} onclick={() => send('ask', suggestion)}><CornerDownRight size={14} aria-hidden="true" />{suggestion}</button>
+      {#if showSuggestion}
+        <button class="suggestion" type="button" disabled={busy || recording} onclick={() => send(suggestionAction, suggestion)}>
+          {#if suggestionAction === 'quality'}<Gem size={15} aria-hidden="true" />{:else}<CornerDownRight size={14} aria-hidden="true" />{/if}{suggestion}
+        </button>
       {/if}
       {#each thread.turns as turn (turn.id)}
         {@const notice = turnNotice(turn)}
@@ -169,7 +177,12 @@
           {:else if turn.request.action === 'hint'}
             <p class="message student"><span class="sr-only">You: </span>Get a hint</p>
           {/if}
-          {#if Reply}
+          {#if turn.notice}
+            <div class="conduct-notice">
+              <strong>{turn.notice === 'warning' ? 'Warning' : 'Conversation ended'}</strong>
+              <p>{turn.reply}</p>
+            </div>
+          {:else if Reply}
             <Reply {turn} />
           {:else if turn.reply}
             <p class="message" aria-busy={turn.status === 'pending' && !turn.interrupted}><span class="sr-only">Reply: </span>{turn.reply}</p>
@@ -177,31 +190,36 @@
           <div class="notice" class:error={interrupted} class:sr-only={!notice}>
             <p role="status">{notice}</p>
             {#if interrupted}
-              <button type="button" disabled={retryDisabled || recording || (busy && !turn.interrupted)} onclick={() => onRetry(turn.id)}>Retry</button>
+              <button type="button" disabled={thread.closed || retryDisabled || recording || (busy && !turn.interrupted)} onclick={() => onRetry(turn.id)}>Retry</button>
             {/if}
           </div>
         </div>
       {/each}
       {#if errorMessage}<div class="error"><p role="status">{errorMessage}</p><button type="button" onclick={onReconnect}>Try again</button></div>{/if}
     </div>
-    <form class="composer" onsubmit={(e) => { e.preventDefault(); sendDraft(); }}>
-      {#if isExercise}
-        <button type="button" class="hint" onclick={() => send('hint')} disabled={busy || recording}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>
-      {/if}
-      <div class="field">
-        <textarea rows="1" aria-label="Ask a question" placeholder="Ask or share feedback…" bind:this={composer} value={visibleDraft} readonly={recording}
-          oninput={(e) => onDraft(e.currentTarget.value)} maxlength="2000" onkeydown={composerKey}></textarea>
-        {#key thread}
-          {@const destination = thread}
-          <AskDictation disabled={!active || thread.draft.length >= 2000} bind:recording
-            onPreview={(text) => { if (destination === thread) voicePreview = text; }}
-            onTranscript={(text) => {
-              if (active && availability === 'ready' && destination === thread) onDraft(appendTranscript(destination.draft, text));
-            }} />
-        {/key}
-        <button type="submit" class="send" aria-label="Send" disabled={busy || recording || !thread.draft.trim()}><ArrowUp size={18} aria-hidden="true" /></button>
-      </div>
-    </form>
+    {#if !thread.closed}
+      <form class="composer" onsubmit={(e) => { e.preventDefault(); sendDraft(); }}>
+        {#if canHint || showQualityShortcut}
+          <div class="prompts">
+            {#if canHint}<button type="button" class="hint" onclick={() => send('hint')} disabled={busy || recording}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>{/if}
+            {#if showQualityShortcut}<button type="button" class="hint" onclick={() => send('quality')} disabled={busy || recording}><Gem size={15} aria-hidden="true" />Review code quality</button>{/if}
+          </div>
+        {/if}
+        <div class="field">
+          <textarea rows="1" aria-label="Ask a question" placeholder="Ask or share feedback…" bind:this={composer} value={visibleDraft} readonly={recording}
+            oninput={(e) => onDraft(e.currentTarget.value)} maxlength="2000" onkeydown={composerKey}></textarea>
+          {#key thread}
+            {@const destination = thread}
+            <AskDictation disabled={!active || thread.draft.length >= 2000} bind:recording
+              onPreview={(text) => { if (destination === thread) voicePreview = text; }}
+              onTranscript={(text) => {
+                if (active && availability === 'ready' && destination === thread) onDraft(appendTranscript(destination.draft, text));
+              }} />
+          {/key}
+          <button type="submit" class="send" aria-label="Send" disabled={busy || recording || !thread.draft.trim()}><ArrowUp size={18} aria-hidden="true" /></button>
+        </div>
+      </form>
+    {/if}
   {/if}
 </div>
 
@@ -221,6 +239,8 @@
   .notice, .error, .availability { font-size: .88rem; color: var(--muted); }
   .notice { margin-block-end: .72rem; }
   .notice p { margin: 0; }
+  .conduct-notice { margin-block-end: .75rem; padding: .48rem .66rem; border-inline-start: 3px solid var(--editor-error); border-radius: .25rem; color: var(--editor-error); background: var(--editor-error-bg); font-size: .88rem; line-height: 1.45; }
+  .conduct-notice p { margin: .12rem 0 0; }
   .error { display: flex; align-items: center; justify-content: flex-start; gap: .5rem; margin-block-end: .72rem; color: var(--editor-error); }
   .availability { padding: .9rem; }
   button, .login { display: inline-flex; gap: .4rem; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: .38rem; min-height: 35px; padding: .4rem .65rem; color: var(--ink); background: var(--panel); font: inherit; font-size: .82rem; cursor: pointer; }
@@ -228,6 +248,7 @@
   button:hover:not(:disabled) { background: var(--hover); }
   .login { background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 640; }
   .composer { display: grid; justify-items: start; gap: .45rem; padding: .68rem var(--ask-content-gutter, .8rem) .75rem; border-top: 1px solid var(--line); }
+  .prompts { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
   .hint { border: 0; color: var(--sage); padding: 0 .2rem; min-height: 30px; }
   .field { width: 100%; display: flex; align-items: flex-end; gap: .2rem; padding: .22rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
   .field:focus-within { border-color: var(--link); }

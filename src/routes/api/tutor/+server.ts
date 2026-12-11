@@ -10,7 +10,7 @@ import { problemSnapshotPattern } from '#lib/server/problem-snapshots.js';
 import { activePaperSitting } from '#lib/server/paper-sittings.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
-import { sitePages } from '#lib/tutor/protocol.js';
+import { qualityAskPrompt, sitePages } from '#lib/tutor/protocol.js';
 import type { TutorAccessProblem, TutorError, TutorResponse, TutorStatus } from '#lib/tutor/protocol.js';
 import { runAskReply } from '../../../workflows/ask-reply.js';
 import type { RequestHandler } from './$types';
@@ -18,7 +18,7 @@ import type { RequestHandler } from './$types';
 const maxBodyBytes = 64 * 1024;
 const count = z.number().int().min(0).max(10_000);
 const requestSchema = z.object({
-	action: z.enum(['hint', 'ask']),
+	action: z.enum(['hint', 'ask', 'quality']),
 	questionId: z.string().trim().min(1).max(180).optional(),
 	writtenId: z.string().trim().min(1).max(180).optional(),
 	writtenAnswer: z.string().max(6000).optional(),
@@ -43,7 +43,8 @@ const requestSchema = z.object({
 		text: z.string().trim().min(1).max(2000)
 	})).max(8).optional()
 }).refine((value) => [value.questionId, value.writtenId, value.page].filter(Boolean).length === 1)
-  .refine((value) => value.action === 'ask' ? Boolean(value.text) : Boolean(value.questionId || value.writtenId))
+	.refine((value) => value.action === 'hint' ? Boolean(value.questionId || value.writtenId) : Boolean(value.text))
+	.refine((value) => value.action !== 'quality' || Boolean(value.questionId && value.code?.trim() && !value.caseLabel && value.text === qualityAskPrompt))
   .refine((value) => !value.caseLabel || Boolean((value.questionId && value.runOutput) || (value.writtenId && (value.code || value.runOutput))))
   .refine((value) => value.code === undefined && value.runOutput === undefined || Boolean(value.questionId || (value.writtenId && value.caseLabel)))
   .refine((value) => !value.writtenAnswer || Boolean(value.writtenId))
@@ -116,7 +117,8 @@ export const POST: RequestHandler = async (event) => {
 		if (claim.kind === 'answered') {
 			return json({
 				kind: input.action === 'hint' ? 'hint' : 'answer', text: claim.reply,
-				...(claim.reasoning && { reasoning: claim.reasoning })
+				...(claim.reasoning && { reasoning: claim.reasoning }), ...(claim.notice && { notice: claim.notice }),
+				...(claim.qualityReview && { qualityReview: claim.qualityReview })
 			} satisfies TutorResponse, { headers: privateHeaders });
 		}
 		if (claim.kind === 'busy' && !claim.lease) {
@@ -147,7 +149,7 @@ export const POST: RequestHandler = async (event) => {
 			await failAskTurn(account, scope, threadId, turnId, lease).catch(() => {});
 		}
 		if (error instanceof AskStoreError) {
-			return problem(error.message, error.status, undefined, error.status === 409 ? 'conflict' : undefined);
+			return problem(error.message, error.status, undefined, error.code ?? (error.status === 409 ? 'conflict' : undefined));
 		}
 		logAsk({ turnId, stage: 'admission', outcome: 'failed' }, error);
 		return problem('Could not reply. Try again.', 502);

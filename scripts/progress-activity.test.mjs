@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addAttempt } from '../src/lib/progress/model.ts';
-import { calculateActivity, localDay, nextSolveMilestone, solveCelebration } from '../src/lib/progress/activity.ts';
+import { calculateActivity, localDay, nextSolveMilestone, solveCelebration, submissionXp } from '../src/lib/progress/activity.ts';
 
 function attempt(questionId, recordedAt, { passed = true, offset = 0 } = {}) {
 	return {
@@ -148,4 +148,18 @@ test('saved summaries from earlier versions still count without a recorded devic
 	record(progress, attempt('legacy', '2026-10-28T12:00:00.000Z'));
 	assert.equal(progress.legacy.firstSolved.attemptId, passed.attemptId);
 	assert.equal(calculateActivity(progress, today).points, 1);
+});
+test('the receipt waits for a first solve, explains a repeat, and locates the third solve chronologically', () => {
+	const accepted = (id, time) => ({ attemptId: id, questionId: id, recordedAt: `2026-12-11T${time}:00Z`,
+		passed: true, passedCases: 7, totalCases: 7, utcOffsetMinutes: 0 });
+	const first = accepted('two-baskets', '09:03');
+	const repeat = { ...first, attemptId: 'two-baskets-repeat', recordedAt: '2026-12-11T10:30:00Z' };
+	const third = accepted('display-reading', '09:20');
+	const attempts = [first, accepted('next-ticket', '09:06'), third, accepted('vote-cards', '09:22')];
+	const progress = Object.fromEntries(attempts.map((attempt) => [attempt.questionId, addAttempt(undefined, attempt)]));
+	assert.deepEqual(submissionXp({}, first), { status: 'pending' });
+	assert.deepEqual(submissionXp(progress, repeat), { status: 'repeat' });
+	assert.equal(submissionXp(progress, first).reward.milestone, 'solve');
+	assert.equal(submissionXp(progress, third).reward.milestone, 'bonus');
+	assert.equal(submissionXp(progress, attempts.at(-1)).reward.milestone, 'solve');
 });

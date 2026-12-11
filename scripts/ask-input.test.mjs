@@ -87,6 +87,19 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
   assert.deepEqual(JSON.parse(await finished.text()), { type: 'finished', reply, reasoning });
   const replay = await post({ ...input, scope, threadId, turnId });
   assert.deepEqual(await replay.json(), { kind: 'answer', text: reply, reasoning });
+
+  const closedTurnId = randomUUID();
+  const closingInput = { ...input, text: 'A later comment' };
+  const closure = await beginAskTurn(id, scope, threadId, closedTurnId, closingInput);
+  assert.equal(await completeAskTurn(id, scope, threadId, closedTurnId, closure.lease, 'Conversation ended.', undefined, 'closed'), true);
+  const closed = await reconnect({ turnId: closedTurnId });
+  assert.deepEqual(JSON.parse(await closed.text()), { type: 'finished', reply: 'Conversation ended.', notice: 'closed' });
+  const closedReplay = await post({ ...closingInput, scope, threadId, turnId: closedTurnId });
+  assert.deepEqual(await closedReplay.json(), { kind: 'answer', text: 'Conversation ended.', notice: 'closed' });
+  const blocked = await post({ ...input, scope, threadId });
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).code, 'conversation-closed');
+
   await startPaperSitting(id, 2024, randomUUID());
   assert.equal((await reconnect()).status, 423);
 });

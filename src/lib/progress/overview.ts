@@ -1,4 +1,4 @@
-import { questions } from '#lib/curriculum/index.js';
+import { findQuestion, questions } from '#lib/curriculum/index.js';
 import { bioTracks } from '#lib/curriculum/units.js';
 import type { ProgressMap } from './model.js';
 import { summarizeSkills, type SkillSummary } from './skill-progress.js';
@@ -33,7 +33,11 @@ export function progressOverview(progress: ProgressMap, now: Date) {
 		{ id: 'full-track', earned: tracks.some((track) => track.covered === track.skills.length) },
 		{ id: 'all-topics', earned: covered === total }
 	];
-	return { tracks, covered, total, solo, transfer, solved, achievements };
+	const rated = Object.entries(progress).flatMap(([id, record]) => record.bestQuality && record.solved
+		? [{ id, title: findQuestion(id)?.title ?? id, gems: record.bestQuality.gems }] : [])
+		.sort((a, b) => a.title.localeCompare(b.title));
+	const quality = { gems: rated.reduce((sum, entry) => sum + entry.gems, 0), rated };
+	return { tracks, covered, total, solo, transfer, solved, achievements, quality };
 }
 
 export type ProgressOverview = ReturnType<typeof progressOverview>;

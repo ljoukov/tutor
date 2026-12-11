@@ -1,34 +1,52 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
   import X from '@lucide/svelte/icons/x';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import { codingDifficulty } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
   import { chooseNextExercise, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
-  import type { SolveCelebration as Reward } from '#lib/progress/activity.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import type { PracticeAttempt } from '#lib/progress/model.ts';
+  import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.ts';
+  import type { QualityStatus } from '#lib/progress/quality.ts';
   import AwardMedal from '#lib/components/AwardMedal.svelte';
+  import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+  import QualityGem from '#lib/components/QualityGem.svelte';
+  import GemBurst from '#lib/components/GemBurst.svelte';
+  import { playAwardSound } from '#lib/progress/award-audio.js';
   import RelatedText, { type TextProblemLink } from './workbench/RelatedText.svelte';
 
-  let { attempt, relatedText, autoOpen, onClose }: {
+  let { attempt, relatedText, autoOpen, onClose, onResults, onImprove }: {
     attempt: PracticeAttempt | null;
     relatedText: TextProblemLink[];
     autoOpen: boolean;
     onClose: () => void;
+    onResults: () => void;
+    onImprove: () => void;
   } = $props();
   const practice = getProgress();
   const titleId = $props.id();
   let dialog: HTMLDialogElement;
   let titleElement: HTMLHeadingElement;
+  let qualitySlot = $state<HTMLDivElement>();
   let lastOpened: string | undefined;
-  let reward = $state.raw<Reward | null>(null);
+  let lastXpAward: string | undefined;
+  let lastGemAward: string | undefined;
+  let screen = $state<'receipt' | 'next'>('receipt');
   let nextStep = $state.raw<PracticeChoice>();
-  const title = $derived(reward?.milestone === 'bonus' ? 'Daily bonus earned'
+  let visible = $state(false);
+  let qualityAttempt = $state<string>();
+  let quality = $state.raw<QualityStatus>({ status: 'pending' });
+  let gemBurst = $state<{ x: number; y: number; gems: 1 | 2 | 3 }>();
+  const account = $derived(page.data.user?.id);
+  const xp = $derived(practice.lastSubmission?.attemptId === attempt?.attemptId ? practice.lastSubmissionXp : null);
+  const reward = $derived(screen === 'receipt' && xp?.status === 'earned' ? xp.reward : null);
+  const title = $derived(screen === 'next' ? 'Up next' : reward?.milestone === 'bonus' ? 'Daily bonus earned'
     : reward?.milestone === 'streak' ? `${reward.dailyStreak}-day streak!`
-    : reward ? 'Problem solved!' : 'Up next');
+    : reward ? 'Problem solved!' : 'Submission accepted');
   const labels = { repair: 'Try a smaller problem', transfer: 'Start mixed check', check: 'Start quick check', application: 'Open problem' };
 
   const confetti = Array.from({ length: 66 }, (_, index) => {
@@ -42,18 +60,69 @@
     nextStep = chooseNextExercise(practice.progress, practice.recommendation, submitted, practice.now);
   }
 
-  async function show(submitted: PracticeAttempt, earned: Reward | null) {
-    reward = earned;
-    if (!earned) selectNextStep(submitted);
+  async function show(submitted: PracticeAttempt, view: typeof screen) {
+    screen = view;
+    if (view === 'next') selectNextStep(submitted);
     await tick();
     if (!dialog.isConnected || attempt?.attemptId !== submitted.attemptId) return;
     if (!dialog.open) dialog.showModal();
+    visible = true;
     titleElement.focus({ preventScroll: true });
   }
 
-  export function showNextSteps() {
-    if (attempt?.passed) void show(attempt, null);
+  export function showReceipt() {
+    if (attempt?.passed) void show(attempt, 'receipt');
   }
+
+  $effect(() => {
+    if (!visible || !account || !attempt?.passed) return;
+    const attemptId = attempt.attemptId;
+    const controller = new AbortController();
+    const endpoint = resolve('/api/quality') + '?' + new URLSearchParams({ attempt: attemptId });
+    const headers = { [progressAccountHeader]: account };
+    const expires = Date.now() + 115_000;
+    let timer: number;
+    qualityAttempt = attemptId;
+    quality = { status: 'pending' };
+    async function check() {
+      try {
+        const response = await fetch(endpoint, { headers, signal: controller.signal });
+        if ([400, 401, 404, 409].includes(response.status)) {
+          if (!controller.signal.aborted) quality = { status: 'unavailable' };
+          return;
+        }
+        if (response.ok) {
+          const result: QualityStatus = await response.json();
+          if (controller.signal.aborted) return;
+          if (result.status !== 'pending') {
+            quality = result;
+            if (result.status === 'rated') void practice.refreshProgress();
+            return;
+          }
+        }
+      } catch { /* Retry while the submission syncs or the review is running. */ }
+      if (controller.signal.aborted) return;
+      if (Date.now() >= expires) quality = { status: 'unavailable' };
+      else timer = window.setTimeout(check, 2500);
+    }
+    void check();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  });
+
+  $effect(() => {
+    if (!visible || !reward || lastXpAward === reward.id) return;
+    lastXpAward = reward.id;
+    playAwardSound('xp');
+  });
+
+  $effect(() => {
+    if (!visible || screen !== 'receipt' || !attempt || qualityAttempt !== attempt.attemptId || quality.status !== 'rated' || !quality.earned
+      || lastGemAward === attempt.attemptId || !qualitySlot) return;
+    lastGemAward = attempt.attemptId;
+    const slot = qualitySlot.getBoundingClientRect();
+    gemBurst = { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2, gems: quality.gems };
+    playAwardSound('gem');
+  });
 
   $effect(() => {
     if (!attempt?.passed) {
@@ -63,31 +132,62 @@
     const submitted = attempt;
     if (lastOpened === submitted.attemptId) return;
     lastOpened = submitted.attemptId;
-    untrack(() => {
-      const event = practice.celebration;
-      const earned = event?.id === submitted.attemptId ? event : null;
-      if (earned) practice.dismissCelebration(earned.id);
-      if (autoOpen) void show(submitted, earned);
-    });
+    untrack(() => { if (autoOpen) void show(submitted, 'receipt'); });
   });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={titleId} data-milestone={reward?.milestone} onclose={onClose}>
+<dialog bind:this={dialog} aria-labelledby={titleId} data-milestone={reward?.milestone} onclose={() => { visible = false; gemBurst = undefined; onClose(); }}>
   {#if reward && reward.milestone !== 'solve'}
     <div class="confetti" aria-hidden="true">
       {#each confetti as style, index (index)}<i {style}></i>{/each}
     </div>
   {/if}
-  <div class="card" class:award={reward !== null}>
-    <button type="button" class="close" aria-label={reward ? 'Dismiss award' : 'Close next steps'}
+  <div class="card" class:award={screen === 'receipt'}>
+    <button type="button" class="close" aria-label={reward ? 'Dismiss award' : screen === 'receipt' ? 'Close submission details' : 'Close next steps'}
       onclick={() => dialog.close()}><X size={19} aria-hidden="true" /></button>
-    {#if reward}
-      <AwardMedal milestone={reward.milestone} size={reward.milestone === 'solve' ? 146 : 178} />
+    {#if screen === 'receipt'}
+      <div class="receipt-medal">
+        {#if reward}<AwardMedal milestone={reward.milestone} size={138} />
+        {:else}<CircleCheck size={54} strokeWidth={1.6} aria-hidden="true" />{/if}
+      </div>
     {/if}
     <h2 id={titleId} tabindex="-1" bind:this={titleElement}>{title}</h2>
-    {#if reward}
-      <p class="earned">{reward.milestone === 'bonus' ? '+2 XP' : '+1 XP'}</p>
-      <button type="button" class="button primary continue" onclick={showNextSteps}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
+    {#if screen === 'receipt'}
+      <div class="xp-receipt" role="status">
+        {#if reward}
+          <p class="earned">{reward.milestone === 'bonus' ? '+2 XP' : '+1 XP'}</p>
+          <p>{reward.milestone === 'bonus' ? 'First solve and daily bonus.' : 'First accepted submission for this problem.'}</p>
+        {:else if xp?.status === 'repeat'}
+          <p class="earned repeat">0 new XP</p>
+          <p>You already earned XP for this problem.</p>
+        {:else if practice.syncStatus === 'offline' || practice.activityStatus === 'unavailable'}
+          <p>XP will update when progress syncs.</p>
+        {:else}
+          <LoadingStatus label="Checking XP…" compact />
+        {/if}
+      </div>
+    {/if}
+    {#if screen === 'receipt' && account && attempt?.passed}
+      <div class="quality-slot" bind:this={qualitySlot}>
+        {#if quality.status === 'pending'}
+          <LoadingStatus label="Checking solution quality…" compact />
+        {:else if quality.status === 'rated'}
+          {#if quality.gems < 3}
+            <button type="button" class="quality" onclick={() => { dialog.close(); onImprove(); }}>
+              <QualityGem artwork={quality.gems} size={56} /><span><strong>{quality.gems} / 3 Quality Gems</strong><small>Improve solution quality</small></span>
+            </button>
+          {:else}
+            <a class="quality" href={resolve('/progress') + '#quality-gems'}>
+              <QualityGem artwork={3} size={56} /><span><strong>3 / 3 Quality Gems</strong><small>View Progress</small></span>
+            </a>
+          {/if}
+        {:else}
+          <p class="quality-unavailable" role="status">Quality review unavailable.</p>
+        {/if}
+      </div>
+    {/if}
+    {#if screen === 'receipt'}
+      <button type="button" class="button primary continue" onclick={() => { if (attempt) void show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
     {:else}
       {#if nextStep}
         <div class="recommendation">
@@ -105,9 +205,10 @@
         <a class="button primary" href={resolve('/curriculum')}>Browse curriculum <ArrowRight size={16} aria-hidden="true" /></a>
       {/if}
       {#if relatedText.length}<RelatedText items={relatedText} afterSolve />{/if}
-      <button type="button" class="review" onclick={() => dialog.close()}>Review results</button>
+      <button type="button" class="review" onclick={() => { onResults(); dialog.close(); }}>Back to test results</button>
     {/if}
   </div>
+  {#if gemBurst}<GemBurst {...gemBurst} />{/if}
 </dialog>
 
 <style>
@@ -120,9 +221,19 @@
   .card.award { display: grid; justify-items: center; width: min(100%, 20rem); text-align: center; border-color: color-mix(in srgb, var(--aura) 52%, var(--line)); background: radial-gradient(ellipse at 50% 29%, color-mix(in srgb, var(--aura) 22%, var(--panel)), var(--panel) 77%); box-shadow: 0 0 5rem color-mix(in srgb, var(--aura) 25%, transparent), var(--shadow); }
   h2 { max-width: calc(100% - 1.8rem); font-size: clamp(1.6rem, 6vw, 2rem); }
   h2:focus { outline: none; }
-  .award h2 { margin-top: .25rem; }
+  .award h2 { display: grid; align-items: center; min-block-size: 2.2em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
+  .receipt-medal { display: grid; place-items: center; width: 8.625rem; height: 8.625rem; color: var(--sage); }
+  .xp-receipt { display: grid; min-block-size: 3.25rem; justify-items: center; align-content: center; margin-top: .18rem; }
+  .xp-receipt p:not(.earned) { color: var(--muted); font-size: .82rem; line-height: 1.35; }
   .earned { margin-top: .2rem; color: var(--sage); font-size: 1.05rem; font-weight: 650; }
+  .earned.repeat { color: var(--ink); }
   .continue { margin-top: .9rem; }
+  .quality-slot { display: grid; align-items: center; min-block-size: 4.2rem; margin-top: .45rem; }
+  .quality { display: inline-flex; align-items: center; gap: .45rem; justify-self: start; padding: .25rem .65rem .25rem .35rem; min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; color: var(--link); background: var(--panel); text-align: start; text-decoration: none; }
+  .quality:hover { background: var(--hover); }
+  .quality span { display: grid; gap: .08rem; }
+  .quality strong, .quality small, .quality-unavailable { font-size: .82rem; }
+  .quality small, .quality-unavailable { color: var(--muted); }
   .close { position: absolute; inset-inline-end: .35rem; inset-block-start: .35rem; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: transparent; }
   .close:hover, .review:hover { color: var(--ink); background: var(--hover); }
   .recommendation { margin-block: .6rem 1rem; }

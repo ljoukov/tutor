@@ -32,7 +32,8 @@ function frame(event: AskStreamEvent) {
 
 function terminal(state: Awaited<ReturnType<typeof readAskStream>>): AskStreamEvent | undefined {
 	if (state?.kind === 'answered') return {
-		type: 'finished', reply: state.reply, ...(state.reasoning && { reasoning: state.reasoning })
+		type: 'finished', reply: state.reply, ...(state.reasoning && { reasoning: state.reasoning }),
+		...(state.notice && { notice: state.notice }), ...(state.qualityReview && { qualityReview: state.qualityReview })
 	};
 	if (state?.kind === 'failed') return { type: 'failed', message: retryReply };
 }

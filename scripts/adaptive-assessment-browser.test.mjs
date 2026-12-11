@@ -53,7 +53,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     const nextSteps = page.getByRole('dialog', { name: 'Up next' });
     await nextSteps.waitFor();
     assert.doesNotMatch(await nextSteps.innerText(), /smaller problem|topic guide/i);
-    await nextSteps.getByRole('button', { name: 'Review results' }).click();
+    await nextSteps.getByRole('button', { name: 'Back to test results' }).click();
     assert.doesNotMatch(await page.getByRole('article').innerText(), /smaller problem|topic guide/i);
 
     await visit('/practice/bank-warmest-room');

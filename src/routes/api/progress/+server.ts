@@ -92,7 +92,7 @@ export const POST: RequestHandler = async (event) => {
 		} catch {
 			// The progress and outbox record are already committed. Retrying the same
 			// receipt only retries dispatch; the solve and its XP count once.
-			return json({ error: 'analysis_pending' }, { status: 503, headers: { ...noStore, 'retry-after': '2' } });
+			return json({ error: 'analysis_pending', progress }, { status: 503, headers: { ...noStore, 'retry-after': '2' } });
 		}
 		return json({ progress }, { headers: noStore });
 	} catch (error) {

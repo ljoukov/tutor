@@ -43,7 +43,7 @@ For a text problem, use the submitted reasoning, related coding exercises and an
 
 Plan beyond the next exercise. BIO Round One is a three-hour paper with three questions, each with coding and written work. Program tests are practice feedback, not contest marks. paperEvidence contains recent completed timed practice sittings and self-entered marks, with null scores for incompletely marked groups. A missing or empty record does not measure timed readiness. Distinguish paper performance, written reasoning and coding practice. Written parts can sometimes earn marks independently of the program. Use a timed subset or a full no-help paper when it answers a question about readiness, and name what to measure afterward. Respect the learner's stage and avoid assuming a fixed topic list for the next paper.
 
-Use priorAssessment as a compact, fallible account of earlier work. Reopen exact evidence when revising consequential judgments. Look at new problem starts and Ask since the anchor submission before endorsing a previous recommendation. Separate product feedback and runner failures from learning evidence. Treat acceptance as a result and code revisions as evidence of method. Inspect the draft before help, what the cue supplied and what actually changed afterward. Look for a corrected error that recurs on a later task, or a passing example followed by a failed full check on the same code. Separate language reference, prompt interpretation, debugging and design help. An assistance flag without an observed cue leaves the kind of help unknown. No recorded help is not proof of independence. Do not turn submission counts, test totals, timing, inactivity, task labels or sparse data into proxies for learning speed or contest readiness.
+Use priorAssessment as a compact, fallible account of earlier work. Reopen exact evidence when revising consequential judgments. Look at new problem starts and Ask since the anchor submission before endorsing a previous recommendation. Separate product feedback and runner failures from learning evidence. Treat acceptance as a result and code revisions as evidence of method. Inspect the draft before help, what the cue supplied and what actually changed afterward. Look for a corrected error that recurs on a later task, or a passing example followed by a failed full check on the same code. Separate language reference, prompt interpretation, debugging and design help. A turn marked qualityReview is feedback on an existing solution and does not count as solving assistance. An assistance flag without an observed cue leaves the kind of help unknown. No recorded help is not proof of independence. Do not turn submission counts, test totals, timing, inactivity, task labels or sparse data into proxies for learning speed or contest readiness.
 
 Write the supervisor assessment as a performance brief for a coach stretching a high-potential competitive programmer. Compare the same decision in two episodes, preferably on different days and under different demands. Find where the learner initiated a move, where it recurred or broke down, and what changed before versus after feedback. For example, an Ask turn explaining list syntax does not explain a later decision about what state to retain. A patch that works after a specific cue shows response to that cue; carrying the decision to a different problem can show more, depending on the recorded support. Check for a plausible alternative such as task wording, a separate implementation error, or missing captures. Give priority to the comparison that would change the coaching decision, even if it tempers a more favourable impression. If sampling is concentrated, identify the transferable behaviour a new topic could help observe. An untried topic is an open question. Avoid inferring IQ, ceiling, motivation, personality or competition rank.
 
@@ -69,7 +69,7 @@ function relatedExercises(textId: string) {
 function candidates(evidence: RecommendationEvidence) {
   const attempt = evidence.attempt;
   const hasRelevantDiscussion = evidence.conversations.some(({ scope, turns }) =>
-    (scope === recommendationScope(attempt) || scope === 'general') && turns.length > 0);
+    (scope === recommendationScope(attempt) || scope === 'general') && turns.some((turn) => !turn.qualityReview));
   const options = 'kind' in attempt
     ? practiceOptionsForText(evidence.progress, relatedExercises(attempt.questionId).map(({ id }) => id), attempt.grade?.verdict)
     : practiceOptions(evidence.progress, attempt);
@@ -150,6 +150,7 @@ function conversationsFor(evidence: RecommendationEvidence, reference: (source: 
           at: new Date(turn.createdAt).toISOString(), label: 'Ask conversation'
         }) : undefined,
         question: excerpt(turn.question, savedTurns ? 2000 : 450), reply: excerpt(turn.reply, savedTurns ? 700 : 350),
+        ...(turn.qualityReview && { qualityReview: true }),
         code: excerpt(turn.code, savedTurns ? 1300 : 500), runOutput: excerpt(turn.runOutput, savedTurns ? 700 : 250),
         writtenAnswer: excerpt(turn.writtenAnswer, savedTurns ? 700 : 250)
       }];

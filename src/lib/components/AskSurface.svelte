@@ -12,7 +12,7 @@
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import X from '@lucide/svelte/icons/x';
   import { getAsk, type RunContext } from '#lib/tutor/context.svelte.ts';
-  import type { SitePage, TutorPracticeRequest } from '#lib/tutor/protocol.ts';
+  import { qualityAskPrompt, type SitePage, type TutorAction, type TutorPracticeRequest } from '#lib/tutor/protocol.ts';
   import { browserValue, SubjectChat } from '#lib/tutor/chat-client.svelte.ts';
   import { writtenDraftKey } from '#lib/tutor/written-location.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -51,7 +51,16 @@
   });
   const title = $derived(written?.title ?? (questionId ? page.data.question?.title : undefined) ?? 'BIO practice');
   const context = $derived(scope === 'general' && sitePage !== 'practice' ? selectedTopic?.title ?? (paperYear ? 'Round One · ' + paperYear : pageLabels[sitePage]) : undefined);
-  const suggested = $derived(questionId ? 'Where should I start?' : written ? 'How should I approach this question?' : choices[sitePage]);
+  const hasCode = $derived(!!exercise?.code.trim());
+  const solved = $derived(!!questionId && (exercise?.result === 'accepted' || practice.progress[questionId]?.solved === true));
+  const suggested = $derived.by(() => {
+    if (!questionId) return written ? 'How should I approach this question?' : choices[sitePage];
+    if (!hasCode) return solved ? 'How could I revisit this problem?' : 'Where should I start?';
+    if (exercise?.result === 'failed') return 'Help me debug this result';
+    if (solved) return 'Review code quality';
+    return exercise?.result === 'passed' ? 'What else should I test?' : 'What should I check in my code?';
+  });
+  const suggestedAction = $derived<TutorAction>(questionId && hasCode && solved && exercise?.result !== 'failed' ? 'quality' : 'ask');
   const chat = $derived(new SubjectChat(account, scope, contextForTurn));
   const panelKey = $derived('bio:ask:open:' + encodeURIComponent(account ?? 'guest'));
 
@@ -79,9 +88,10 @@
     return { ...location, nextQuestionId:pickNext?.(practice.progress, practice.recommendation, undefined, practice.now)?.question.id, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
   }
 
-  function send(action: 'ask' | 'hint', text?: string, fromComposer = false) {
-    if (questionId && exercise?.questionId === questionId && (action === 'hint' || text?.trim())) exercise.onHelp?.();
-    chat.send({ ...snapshot(), action, text }, fromComposer);
+  function send(action: TutorAction, text?: string, fromComposer = false) {
+    if (chat.thread.closed) return;
+    if (questionId && exercise?.questionId === questionId && action === 'hint') exercise.onHelp?.();
+    chat.send({ ...snapshot(), action, text: action === 'quality' ? qualityAskPrompt : text }, fromComposer);
   }
 
   // Transfer only an explicitly selected attachment across the Google redirect in this tab.
@@ -147,7 +157,20 @@
   $effect(() => { if (workspace) expanded = false; });
   $effect(() => {
     if (ask.open && questionId && exercise?.questionId === questionId &&
-      chat.thread.turns.some((turn) => turn.status === 'answered')) exercise.onHelp?.();
+      chat.thread.turns.some((turn) => turn.status === 'answered' && !turn.qualityReview && !turn.notice)) exercise.onHelp?.();
+  });
+  $effect(() => {
+    if (!mounted || !ask.open || !questionId || ask.qualityRequest !== questionId || !exercise?.code.trim()
+      || chat.availability !== 'ready' || chat.generationUnavailable || chat.busy) return;
+    const current = chat;
+    untrack(() => {
+      const input = snapshot();
+      ask.qualityRequest = null;
+      historyOpen = false;
+      void current.choose('new').then((selected) => {
+        if (selected && chat === current && ask.open) current.send({ ...input, action: 'quality', text: qualityAskPrompt }, false);
+      });
+    });
   });
 
   // General Ask uses the same recommendation as Home. Load the exercise bank only when relevant.
@@ -159,7 +182,7 @@
 
   $effect(() => {
     const selected = ask.run;
-    if (!mounted || !ask.open || !selected || scope === 'general' || chat.availability !== 'ready' || chat.generationUnavailable || chat.busy) return;
+    if (!mounted || !ask.open || !selected || scope === 'general' || chat.availability !== 'ready' || chat.generationUnavailable || chat.busy || chat.thread.closed) return;
     untrack(() => {
       historyOpen = false;
       const attachment = snapshot(selected);
@@ -232,7 +255,9 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') dismiss(e); }} onfocus={() => { if (ask.open && mounted) void chat.refresh(); }} />
+<svelte:window onkeydown={(event) => {
+  if (event.key === 'Escape' && dialog?.open && !document.querySelector('dialog:modal')) dismiss(event);
+}} onfocus={() => { if (ask.open && mounted) void chat.refresh(); }} />
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
 <dialog id="bio-ask" class:overlay={!workspace} class:docked class:expanded bind:this={dialog} aria-label="Ask" oncancel={dismiss} onclick={backdrop}>
   <div class="heading">
@@ -275,8 +300,9 @@
     </section>
   {:else if mounted}
     {#if context}<div class="subject">{context}</div>{/if}
-    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} retryDisabled={chat.switching || chat.writing || chat.generationUnavailable} isExercise={!!questionId}
-      suggestion={suggested} run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.retry(id)}
+    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} retryDisabled={chat.switching || chat.writing || chat.generationUnavailable} isExercise={!!questionId} canReviewQuality={hasCode}
+      canHint={!!questionId && (!solved || exercise?.result === 'failed')} suggestion={suggested} suggestionAction={suggestedAction}
+      run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.retry(id)}
       onReconnect={() => chat.connect()} onDraft={(value) => chat.draft(value)} hasEarlier={chat.beforeTurn !== null}
       loadingEarlier={chat.loadingEarlier} onEarlier={() => chat.earlier()} />
   {/if}

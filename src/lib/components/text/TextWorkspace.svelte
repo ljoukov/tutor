@@ -9,6 +9,7 @@
   import { noteAnswerEdit } from '#lib/activity/events.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+  import ProblemTime from '#lib/components/ProblemTime.svelte';
   import type { PageData } from '../../../routes/text/[id]/$types';
   import TextPrompt from './TextPrompt.svelte';
   import TextCompletionControls from './TextCompletionControls.svelte';
@@ -137,10 +138,13 @@
       </div>
     </section>
   </div>
+  {#if data.user && !lock.active}
+    <div class="written-clock"><ProblemTime account={data.user.id} resource={'written:' + subject.id} /></div>
+  {/if}
 </div>
 
 <style>
-  .text-frame { container:text-workspace / inline-size; display:flex; flex-direction:column; height:calc(100dvh - var(--app-header-height,48px)); min-width:0;
+  .text-frame { position:relative; container:text-workspace / inline-size; display:flex; flex-direction:column; height:calc(100dvh - var(--app-header-height,48px)); min-width:0;
     color:var(--editor-ink); background:var(--workspace); }
   .panes { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:var(--workspace-gap, .45rem);
     padding:var(--workspace-inset, .38rem); padding-inline-end:var(--workspace-end-inset, var(--workspace-inset, .38rem));
@@ -149,6 +153,8 @@
   .pane-head,.desktop-tabs,.mobile-tabs { flex:none; display:flex; align-items:center; min-height:39px; padding:0 .6rem; background:var(--editor-toolbar); border-bottom:1px solid var(--editor-line); }
   .pane-head { gap:.44rem; font-size:.92rem; font-weight:650; }
   .mobile-tabs { display:none; }
+  .written-clock { position:absolute; z-index:3; inset-block-start:var(--workspace-inset, .38rem); inset-inline-end:var(--workspace-inset, .38rem); }
+  .desktop-tabs { padding-inline-end:5rem; }
   .scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
   nav button { display:inline-flex; align-items:center; gap:.35rem; align-self:stretch; min-height:38px; border:0; border-bottom:2px solid transparent; padding:0 .65rem; background:none; color:var(--editor-muted); font:inherit; font-size:.88rem; font-weight:610; }
   nav button[aria-pressed="true"] { color:var(--editor-ink); border-bottom-color:var(--editor-pass); }
@@ -167,7 +173,9 @@
   .scratch { padding:.65rem; }
   .scratch .save { margin-top:.55rem; }
   @container text-workspace (max-width:720px) {
-    .mobile-tabs { display:flex; gap:.2rem; padding-inline:.35rem; }
+    .mobile-tabs { display:flex; gap:.2rem; padding-inline:.25rem 3.15rem; }
+    .mobile-tabs button { padding-inline:.43rem; }
+    .written-clock { inset-block-start:0; inset-inline-end:.2rem; }
     .panes { display:flex; padding:0; }
     .panel { flex:1; border:0; border-radius:0; }
     .desktop-tabs,.pane-head { display:none; }

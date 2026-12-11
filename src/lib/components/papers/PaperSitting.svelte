@@ -190,7 +190,7 @@
 	.back:hover,.source:hover { text-decoration:underline; }
 	header,.tools,.review-top,.review-end,.confirm,footer { display:flex; align-items:center; gap:.8rem; }
 	.review-top { justify-content:space-between; flex-wrap:wrap; }
-	header { position:sticky; inset-block-start:var(--app-header-height, 69px); z-index:2; background:var(--paper); padding-block:.55rem; border-bottom:1px solid var(--line); justify-content:space-between; }
+	header { position:sticky; inset-block-start:var(--app-header-height, 48px); z-index:2; background:var(--paper); padding-block:.55rem; border-bottom:1px solid var(--line); justify-content:space-between; }
 	.tools { justify-content:flex-end; min-block-size:44px; white-space:nowrap; }
 	.eyebrow { margin:0 0 .3rem; color:var(--muted); font:.74rem var(--mono); letter-spacing:.08em; text-transform:uppercase; }
 	h1,h2 { margin:0; font-family:'Newsreader Variable',serif; font-weight:520; line-height:1.08; }

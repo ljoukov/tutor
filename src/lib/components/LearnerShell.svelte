@@ -73,7 +73,7 @@
 
 <ActivityTracker account={user.id} />
 <div class="app" class:workspace class:coding
-  class:timed={page.route.id === '/curriculum/papers/sit/[year]'} style:--focus-extra={focusHeight + 'px'} style:--ask-workspace-width={Math.min(askWidth, askMaxWidth) + 'px'}>
+  style:--focus-extra={focusHeight + 'px'} style:--ask-workspace-width={Math.min(askWidth, askMaxWidth) + 'px'}>
   <AppHeader {user} {fullscreenAvailable} {fullscreenActive} {toggleFullscreen} />
   <PracticeFocus bind:height={focusHeight} />
   <div class="page-shell" class:docked>
@@ -88,14 +88,12 @@
 </div>
 
 <style>
-  .app { --ask-width: 328px; --app-header-height: calc(69px + var(--focus-extra, 0px)); }
+  .app { --ask-width: 328px; --app-bar-height: 47px; --app-header-height: calc(var(--app-bar-height) + 1px + var(--focus-extra, 0px)); }
   .app.workspace {
-    --app-header-height: calc(48px + var(--focus-extra, 0px));
     --ask-width: var(--ask-workspace-width);
     --workspace-inset: .38rem;
     --workspace-gap: .45rem;
   }
-  .app.timed { --app-header-height: calc(52px + var(--focus-extra, 0px)); }
   main { min-width: 0; }
   .workspace main { min-height: calc(100dvh - var(--app-header-height)); }
   .page-shell.docked {

@@ -44,7 +44,7 @@
     highlightSpecialChars(),
     history(),
     foldGutter(),
-    drawSelection(),
+    drawSelection({ cursorBlinkRate: 1400 }),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
@@ -68,15 +68,22 @@
     '&': { backgroundColor: 'var(--editor-bg)', color: 'var(--editor-ink)', height: '100%' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'var(--mono, monospace)', lineHeight: '1.65', overflow: 'auto' },
-    '.cm-content': { padding: '.75rem 0 1rem', caretColor: 'var(--editor-focus)' },
+    '.cm-content': { padding: '.75rem 0 1rem', caretColor: 'var(--editor-ink)' },
     '.cm-line': { padding: '0 .85rem' },
     '.cm-gutters': { border: 'none', backgroundColor: 'var(--editor-bg)', color: 'var(--editor-muted)', minInlineSize: '2.7rem' },
     '.cm-gutterElement': { paddingInline: '.55rem' },
     // CodeMirror draws the selection behind the line, so the line tint must let it show through.
     '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--editor-focus) 10%, transparent)' },
     '.cm-activeLineGutter': { backgroundColor: 'var(--editor-active)' },
-    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--editor-focus)' },
-    '.cm-matchingBracket': { backgroundColor: 'var(--editor-line)', outline: '1px solid var(--editor-muted)' },
+    '.cm-cursor, .cm-dropCursor': { borderLeft: '2px solid var(--editor-ink)', marginLeft: '-1px' },
+    '.cm-cursor': { boxSizing: 'content-box', marginTop: '-1px', paddingBottom: '2px' },
+    '&.cm-focused .cm-matchingBracket': {
+      backgroundColor: 'color-mix(in srgb, var(--editor-muted) 12%, transparent)',
+      textDecoration: 'underline solid var(--editor-muted)', textUnderlineOffset: '.16em', textDecorationThickness: '1.5px'
+    },
+    '&.cm-focused .cm-nonmatchingBracket': {
+      backgroundColor: 'transparent', textDecoration: 'underline wavy var(--editor-error)', textUnderlineOffset: '.16em'
+    },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--editor-selection)' },
     '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--editor-toolbar)', color: 'var(--editor-ink)', borderColor: 'var(--editor-line)' },
     '.cm-searchMatch, .cm-selectionMatch': { backgroundColor: 'var(--editor-selection)', outlineColor: 'var(--editor-focus)' },
@@ -169,4 +176,7 @@
   pre { position: absolute; inset: 0; pointer-events: none; overflow: hidden; margin: 0; padding: .75rem 1rem .75rem 3.55rem; font: inherit; font-family: var(--mono, monospace); line-height: 1.65; color: var(--editor-ink); }
   .clipboard-notice { position: absolute; inset: auto .8rem .8rem auto; z-index: 2; pointer-events: none; }
   .clipboard-notice.visible { padding: .38rem .6rem; border: 1px solid var(--editor-line); border-radius: .35rem; background: var(--editor-toolbar); color: var(--editor-ink); font-size: .8rem; }
+  @media (prefers-reduced-motion: reduce) {
+    .code-area :global(.cm-focused > .cm-scroller > .cm-cursorLayer) { animation-name: none !important; }
+  }
 </style>

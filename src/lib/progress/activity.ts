@@ -1,4 +1,4 @@
-import { earliestSolve, type ProgressMap } from './model.ts';
+import { earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from './model.ts';
 
 const dayMs = 86_400_000;
 export const bonusTarget = 3;
@@ -64,6 +64,10 @@ export function calculateStreaks(counts: ReadonlyMap<string, number>, today: str
 
 export type Streaks = ReturnType<typeof calculateStreaks>;
 
+function firstSolve(record?: QuestionProgress) {
+	return record?.firstSolved ?? earliestSolve(record?.best, record?.latest);
+}
+
 export function calculateXp(counts: ReadonlyMap<string, number>) {
 	let points = 0;
 	let bonusPoints = 0;
@@ -77,7 +81,7 @@ export function calculateXp(counts: ReadonlyMap<string, number>) {
 export function calculateActivity(progress: ProgressMap, today: string, streakCredits: readonly string[] = []) {
 	const counts = new Map<string, number>();
 	for (const record of Object.values(progress)) {
-		const first = record.firstSolved ?? earliestSolve(record.best, record.latest);
+		const first = firstSolve(record);
 		if (!first) continue;
 		const day = localDay(new Date(first.recordedAt), first.utcOffsetMinutes);
 		counts.set(day, (counts.get(day) ?? 0) + 1);
@@ -107,4 +111,22 @@ export function nextSolveMilestone(activity: PracticeActivity): SolveCelebration
 export function solveCelebration(id: string, questionId: string, activity: PracticeActivity, milestone: SolveCelebration['milestone']): SolveCelebration {
 	const { dailyStreak, weeklyStreak, points, todaySolved } = activity;
 	return { id, questionId, milestone, dailyStreak, weeklyStreak, points, todaySolved };
+}
+
+export type SubmissionXp = { status: 'pending' | 'repeat' } | { status: 'earned'; reward: SolveCelebration };
+
+export function submissionXp(progress: ProgressMap, attempt: PracticeAttempt, credits: readonly string[] = []): SubmissionXp {
+	const first = firstSolve(progress[attempt.questionId]);
+	if (!first) return { status: 'pending' };
+	if (first.attemptId !== attempt.attemptId) {
+		return { status: earliestSolve(first, attempt)?.attemptId === first.attemptId ? 'repeat' : 'pending' };
+	}
+	const prior = Object.fromEntries(Object.entries(progress).filter(([, record]) => {
+		const solved = firstSolve(record);
+		return solved && solved.attemptId !== first.attemptId && earliestSolve(solved, first)?.attemptId === solved.attemptId;
+	}));
+	const day = localDay(new Date(first.recordedAt), first.utcOffsetMinutes);
+	const before = calculateActivity(prior, day, credits);
+	const after = calculateActivity({ ...prior, [attempt.questionId]: progress[attempt.questionId] }, day, credits);
+	return { status: 'earned', reward: solveCelebration(attempt.attemptId, attempt.questionId, after, nextSolveMilestone(before)) };
 }

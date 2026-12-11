@@ -71,6 +71,25 @@ test('practice welcome, reminders, return, break and resumed session', async (t)
       assert.equal(await checkin.getByText('What took you away?',{exact:true}).count(),0);
       await checkin.getByRole('button',{name:'Resume practice'}).click();
       assert.deepEqual(await page.evaluate(()=>window.returnReasons),['thinking']);
+      const returnAfterSubmission = async () => {
+        await reload();
+        if (device === 'phone') await page.getByRole('group', { name: 'Workspace view' }).getByRole('button', { name: 'Code' }).click();
+        await editor.focus();
+        await page.clock.fastForward(21 * 60_000);
+        await page.evaluate(() => window.testVisibility(true));
+        await page.clock.fastForward(124_000);
+        await page.evaluate(() => window.testVisibility(false));
+        assert.equal(await checkin.count(), 0, 'a submitted exercise has no return prompt');
+      };
+      await editor.fill('print(-1)');
+      await page.getByRole('button', { name: 'Submit', exact: true }).click();
+      await page.getByText(/^0\/\d+ cases passed$/).waitFor();
+      await returnAfterSubmission();
+      await editor.fill('print(int(input()) + 1)');
+      await page.getByRole('button', { name: 'Submit', exact: true }).click();
+      const receipt = page.getByRole('dialog').filter({ has: page.getByText('+1 XP', { exact: true }) });
+      await receipt.getByRole('button', { name: 'Dismiss award' }).click();
+      await returnAfterSubmission();
       await context.close();
     });
   }

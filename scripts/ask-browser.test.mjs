@@ -30,6 +30,150 @@ function ask(page) {
 test('saved Ask conversations', async (t) => {
   const app = await startAskFixture(t);
 
+  await t.test('quality reviews preserve independent work and a lower gem award opens a new review', async () => {
+    const { page, context, visit, reload } = await app.session('ask-quality', { width: 390, height: 844 });
+    const chat = ask(page);
+    const prompt = 'How can I improve my solution quality?';
+    const review = 'The name `n` is fine here. If you keep the next number in a variable, make its purpose clear.';
+    const scope = 'exercise/next-ticket';
+    const pending = Promise.withResolvers();
+    let rated = false;
+    let saved;
+    app.scriptAnswer(prompt, { reply: review, qualityReview: true });
+    await context.route('**/api/quality?*', async (route) => {
+      pending.resolve();
+      await route.fulfill({ json: rated ? { status: 'rated', gems: 2, earned: 2 } : { status: 'pending' } });
+    });
+    await context.route('**/api/progress', async (route) => {
+      const request = route.request();
+      if (request.method() === 'POST') saved = request.postDataJSON();
+      if (request.method() === 'GET' && rated && saved) {
+        const record = { attempts: 1, solved: true, best: saved, latest: saved, firstSolved: saved,
+          bestQuality: { gems: 2, attemptId: saved.attemptId } };
+        return route.fulfill({ json: { progress: { 'next-ticket': record } } });
+      }
+      await route.fallback();
+    });
+    try {
+      await context.addInitScript(() => {
+        window.awardNotes = [];
+        const createOscillator = AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator = function () {
+          const oscillator = createOscillator.call(this);
+          const start = oscillator.start.bind(oscillator);
+          oscillator.start = (at) => {
+            window.awardNotes.push({ wave: oscillator.type, hz: oscillator.frequency.value, at });
+            start(at);
+          };
+          return oscillator;
+        };
+      });
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
+      await visit('/practice/next-ticket?mode=check');
+      await chat.open();
+      const quality = chat.panel.getByRole('button', { name: 'Review code quality' });
+      assert.equal(await quality.count(), 0);
+      await chat.close();
+      await page.getByRole('button', { name: 'Code', exact: true }).click();
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      await editor.focus();
+      await page.keyboard.insertText('n = int(input())\nprint(n + 1)');
+      await chat.open();
+      await quality.click();
+      await chat.log.getByText(/If you keep the next number/).waitFor();
+      const first = app.posts.find((post) => post.scope === scope && post.action === 'quality');
+      assert.equal(first.code, 'n = int(input())\nprint(n + 1)');
+      await reload();
+      await chat.log.getByText(/If you keep the next number/).waitFor();
+      await chat.close();
+      await page.getByRole('button', { name: 'Code', exact: true }).click();
+      await page.getByRole('button', { name: 'Submit', exact: true }).click();
+      const award = page.getByRole('dialog', { name: /streak|solved|earned/iu });
+      await award.getByText('Checking solution quality…').waitFor();
+      await page.waitForFunction(() => window.awardNotes.some((note) => note.wave === 'triangle' && note.hz > 500));
+      await pending.promise;
+      rated = true;
+      const improve = award.getByRole('button', { name: /Improve solution quality/u });
+      await improve.waitFor();
+      const facet = award.locator('[data-gems="2"] i').first();
+      await facet.waitFor();
+      await page.waitForFunction(() => window.awardNotes.some((note) => note.wave === 'sine' && note.hz > 2600));
+      const notes = await page.evaluate(() => window.awardNotes);
+      const xp = notes.find((note) => note.wave === 'triangle');
+      const gem = notes.find((note) => note.wave === 'sine' && note.hz > 2600);
+      assert.ok(gem.at > xp.at);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await facet.waitFor({ state: 'hidden' });
+      const badge = improve.locator('img');
+      assert.ok(await badge.evaluate((img) => img.decode().then(() => img.naturalWidth > 0)));
+      assert.match(await improve.innerText(), /2 \/ 3 Quality Gems/);
+      assert.deepEqual(saved.assessment, { mode: 'check', assistance: 'none' });
+      const reviewedAgain = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/tutor'
+        && request.method() === 'POST' && request.postDataJSON().action === 'quality');
+      await improve.click();
+      await reviewedAgain;
+      await chat.log.getByText(/If you keep the next number/).waitFor();
+      assert.equal(await page.locator('.workbench').getAttribute('data-pane'), 'code');
+      const reviews = app.posts.filter((post) => post.scope === scope && post.action === 'quality');
+      assert.equal(reviews.length, 2);
+      assert.notEqual(reviews[0].threadId, reviews[1].threadId);
+      await visit('/progress');
+      const gems = page.getByRole('region', { name: 'Quality Gems', exact: true });
+      await gems.getByText(/2 from 1 solution/).waitFor();
+      await gems.getByText('First Quality Gem', { exact: true }).waitFor();
+      await page.setViewportSize({ width: 1440, height: 850 });
+      await page.emulateMedia({ colorScheme: 'light' });
+      await reload();
+      await gems.getByText(/2 from 1 solution/).waitFor();
+      assert.equal(await gems.locator('img').count(), 3);
+    } finally { await context.close(); }
+  });
+
+  await t.test('conduct notices are readable in both themes and closure survives reload', async () => {
+    const { page, context, visit, reload } = await app.session('ask-conduct');
+    const chat = ask(page);
+    const warning = chat.log.getByText('Warning', { exact: true });
+    const ended = chat.log.getByText('Conversation ended', { exact: true });
+    const newConversation = chat.panel.getByRole('button', { name: 'New conversation' });
+    app.scriptAnswer('First comment', { notice: 'warning', reply: 'Keep your messages respectful.' });
+    app.scriptAnswer('Second comment', { notice: 'closed', reply: 'You can start a new conversation.' });
+    try {
+      await page.emulateMedia({ colorScheme: 'light' });
+      await visit('/practice/display-reading');
+      await chat.open();
+      await chat.send('First comment');
+      await warning.waitFor();
+      const contrast = () => warning.evaluate((element) => {
+        const luminance = (color) => color.match(/\d+/g).map(Number).slice(0, 3)
+          .map((channel) => channel / 255)
+          .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+        const foreground = getComputedStyle(element).color;
+        const [ink, paper] = [foreground, getComputedStyle(element.parentElement).backgroundColor].map(luminance);
+        return { foreground, ratio: (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05) };
+      });
+      const light = await contrast();
+      assert.ok(light.ratio >= 4.5);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      const dark = await contrast();
+      assert.notEqual(dark.foreground, light.foreground);
+      assert.ok(dark.ratio >= 4.5);
+      await chat.send('Can we keep working?');
+      await chat.reply('Can we keep working?').waitFor();
+      await chat.send('Second comment');
+      await ended.waitFor();
+      await chat.field.waitFor({ state: 'hidden' });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await reload();
+      await ended.waitFor();
+      await chat.field.waitFor({ state: 'hidden' });
+      await newConversation.click();
+      await chat.field.waitFor();
+      await chat.send('A new question');
+      await chat.reply('A new question').waitFor();
+    } finally { await context.close(); }
+  });
+
   await t.test('the desktop Ask divider is draggable and keyboard accessible, and code renders during streaming', async () => {
     const { page, visit, context } = await app.session('ask-code', { width: 1440, height: 900 });
     const chat = ask(page);

@@ -1,4 +1,4 @@
-import type { TutorPracticeRequest } from './protocol.js';
+import type { AskNotice, TutorPracticeRequest } from './protocol.js';
 
 export type AskScope = 'general' | `exercise/${string}` | `written/${string}`;
 
@@ -17,6 +17,8 @@ export interface AskStoredTurn {
 	caseLabel?: string;
 	reply: string;
 	reasoning?: string[];
+	notice?: AskNotice;
+	qualityReview?: true;
 	status: 'pending' | 'failed' | 'answered';
 	createdAt: number;
 	answeredAt?: number;
@@ -25,6 +27,7 @@ export interface AskStoredTurn {
 export interface AskThreadView {
 	activeId: string;
 	threadId: string;
+	closed?: true;
 	turns: AskStoredTurn[];
 	beforeTurn: number | null;
 	threads: AskThreadSummary[];

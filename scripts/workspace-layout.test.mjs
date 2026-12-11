@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { join } from 'node:path';
 import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
 
 async function fixedViewport(page, state) {
@@ -164,16 +165,14 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         await fixedViewport(page, 'reloaded workspace');
 
         if (device === 'phone') {
-          await page.getByLabel('BIO navigation', { exact: true }).click();
           const enter = page.getByRole('button', { name: 'Enter fullscreen', exact: true });
-          assert.ok(await contrast(enter) >= 4.5, 'the dark menu fullscreen label has readable contrast');
+          assert.ok(await contrast(enter) >= 3, 'the dark toolbar fullscreen icon has readable contrast');
           await enter.click();
           await page.waitForFunction(() => Boolean(document.fullscreenElement));
           await fixedViewport(page, 'narrow fullscreen');
           await page.evaluate(() => document.exitFullscreen());
           await clickClientLink(page, '/progress');
           await page.waitForURL('**/progress');
-          await page.getByLabel('Account for Andrew', { exact: true }).click();
           await enter.click();
           await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
         } else {
@@ -234,25 +233,110 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.waitForFunction(() => window.scrollY > 0);
 
-      const account = page.getByLabel('Account for workspace-fullscreen', { exact: true });
-      await account.press('Enter');
-      const accountMenu = account.locator('..');
-      const menuExit = accountMenu.getByRole('button', { name: 'Exit fullscreen', exact: true });
-      await menuExit.waitFor();
+      await exit.waitFor();
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
-        assert.ok(await contrast(menuExit) >= 4.5, `fullscreen menu text has sufficient contrast in ${colorScheme} mode`);
+        assert.ok(await contrast(exit) >= 3, `fullscreen toolbar icon has sufficient contrast in ${colorScheme} mode`);
       }
-      await menuExit.press('Enter');
+      await exit.press('Enter');
       await page.waitForFunction(() => !document.fullscreenElement);
-      assert.ok(await account.evaluate((trigger) => document.activeElement === trigger));
-
-      await account.press('Enter');
-      await accountMenu.getByRole('button', { name: 'Enter fullscreen', exact: true }).press('Enter');
+      assert.ok(await enter.evaluate((button) => document.activeElement === button));
+      await enter.press('Enter');
       await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
       await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Progress', exact: true }).click();
       await page.waitForURL('**/progress');
       assert.ok(await fullscreen(), 'regular app navigation retains fullscreen');
+    } finally { await context.close(); }
+  });
+
+  await t.test('the shared bar keeps its height, control order, and positions across delayed reloads', async () => {
+    for (const width of [320, 1440]) {
+      const { page, visit, context } = await app.session('shared-bar-' + width, { width, height: 780 });
+      let gate;
+      try {
+        await page.emulateMedia({ colorScheme: width < 600 ? 'dark' : 'light', reducedMotion: 'reduce' });
+        await page.addInitScript(() => {
+          window.barShifts = [];
+          new PerformanceObserver((list) => window.barShifts.push(...list.getEntries().filter((entry) =>
+            !entry.hadRecentInput && entry.sources.some(({ node }) => node instanceof Element && node.closest('.app > header')))))
+            .observe({ type: 'layout-shift', buffered: true });
+        });
+        await context.route('**/api/progress', async (route) => {
+          if (gate) await gate.promise;
+          await route.fulfill({ json: { progress: {} } });
+        });
+        const bar = page.locator('.app > header');
+        const progress = bar.getByRole('link', { name: /View progress/ });
+        const fullscreen = bar.getByRole('button', { name: 'Enter fullscreen' });
+        const ask = bar.locator('.ask');
+        const profile = bar.getByLabel(`Account for shared-bar-${width}`);
+        const timer = bar.getByLabel('Time on this problem');
+        const boxes = () => Promise.all([bar, progress, fullscreen, ask, profile].map((control) => control.boundingBox()));
+        for (const href of ['/', '/curriculum', '/progress', '/curriculum/papers', '/text/foundation-run-trace', '/practice/two-baskets']) {
+          await visit(href);
+          assert.equal((await bar.boundingBox()).height, 48, href);
+          assert.equal(await timer.count(), href.startsWith('/practice/') ? 1 : 0, href);
+          const controls = [...(href.startsWith('/practice/') ? [timer] : []), progress, fullscreen, ask, profile];
+          let end = 0;
+          for (const control of controls) {
+            const box = await control.boundingBox();
+            assert.ok(box && box.x >= end - .5 && box.x + box.width <= width + .5, `${href} at ${width}px: ${JSON.stringify(box)}`);
+            end = box.x + box.width;
+          }
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), href);
+          if (process.env.BIO_HEADER_REVIEW) {
+            await bar.screenshot({ path: join(process.env.BIO_HEADER_REVIEW, `${width}-${href.replaceAll('/', '-') || 'home'}.png`) });
+          }
+        }
+        for (const href of ['/practice/two-baskets', '/progress']) {
+          await visit(href);
+          await page.evaluate(() => {
+            for (const key of Object.keys(localStorage)) if (key.endsWith(':progress')) localStorage.removeItem(key);
+          });
+          gate = Promise.withResolvers();
+          await page.reload({ waitUntil: 'commit' });
+          await bar.waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const before = await boxes();
+          await page.evaluate(() => { window.barShifts.length = 0; });
+          gate.resolve();
+          await progress.getByText('0', { exact: true }).first().waitFor();
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          assert.deepEqual(await boxes(), before, `${href} at ${width}px retains its header positions`);
+          assert.equal(await page.evaluate(() => window.barShifts.length), 0, `${href} at ${width}px`);
+          gate = undefined;
+        }
+      } finally {
+        gate?.resolve();
+        await context.close();
+      }
+    }
+  });
+
+  await t.test('the focused caret stays distinct beside matched brackets in both themes', async () => {
+    const { context, page, visit } = await app.session('caret-contrast');
+    try {
+      await visit('/practice/two-baskets');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const editor = page.getByRole('textbox', { name: 'Python editor' });
+      await editor.fill('a, b = input().split()');
+      await editor.press('End');
+      const cursor = page.locator('.cm-cursor-primary');
+      const bracket = page.locator('.cm-matchingBracket').last();
+      await bracket.waitFor();
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await contrast(cursor) >= 4.5, colorScheme);
+        assert.equal(await cursor.evaluate((element) => getComputedStyle(element).borderLeftWidth), '2px');
+        assert.equal(await cursor.evaluate((element) => getComputedStyle(element.parentElement).animationName), 'none');
+        const style = await bracket.evaluate((element) => ({
+          outline: getComputedStyle(element).outlineStyle, decoration: getComputedStyle(element).textDecorationLine
+        }));
+        assert.deepEqual(style, { outline: 'none', decoration: 'underline' });
+        const [caret, match] = await Promise.all([cursor.boundingBox(), bracket.boundingBox()]);
+        assert.ok(caret.height >= match.height, 'the caret spans the matched glyph');
+        assert.ok(Math.abs(caret.x + caret.width / 2 - match.x - match.width) < 2, 'the caret sits at the end of the line');
+      }
     } finally { await context.close(); }
   });
 });

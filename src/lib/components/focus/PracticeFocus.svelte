@@ -12,11 +12,15 @@
   const paper = getPaperLock();
   const practice = getProgress();
   const account = $derived(page.data.user?.id ?? null);
-  const subject = $derived(page.url.pathname.startsWith('/practice/') ? page.params.id : page.data.writtenSubject?.id);
+  const codingId = $derived(page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
+  const subject = $derived(codingId ?? page.data.writtenSubject?.id);
+  const canCheckIn = $derived(!!subject && paper.allowsAssistance &&
+    (!codingId || (practice.progressReady && !practice.progress[codingId])));
   const goal = $derived.by(() => {
     if (!paper.allowsAssistance) return '';
     if (page.data.writtenSubject) return 'Try writing your reasoning in one sentence.';
     if (subject) {
+      if (!practice.progressReady || practice.progress[subject]?.solved) return '';
       const previous = practice.progress[subject]?.latest;
       return previous && !previous.passed ? 'Try tracing the input from your last attempt.' : 'Try the first example by hand.';
     }
@@ -31,7 +35,7 @@
   });
   $effect(() => {
     const id = subject;
-    const active = !!id && paper.allowsAssistance && !page.url.pathname.startsWith('/curriculum/papers/sit/');
+    const active = !!id && canCheckIn;
     untrack(() => focus.enter(active));
   });
   $effect(() => {
@@ -44,11 +48,11 @@
 
 <div class="strip" bind:clientHeight={height}>
   <span class="sr-only" role="status" aria-live="polite">
-    {#if focus.active && paper.allowsAssistance && focus.prompt === 'return'}An optional practice check-in is available.
-    {:else if focus.active && paper.allowsAssistance && focus.prompt === 'resume'}Welcome back. You can resume practice.{/if}
+    {#if canCheckIn && focus.active && focus.prompt === 'return'}An optional practice check-in is available.
+    {:else if canCheckIn && focus.active && focus.prompt === 'resume'}Welcome back. You can resume practice.{/if}
   </span>
   <span class="sr-only" role="status">{focus.settingFeedback}</span>
-  {#if paper.allowsAssistance && focus.active && (focus.paused || focus.prompt)}
+  {#if canCheckIn && focus.active && (focus.paused || focus.prompt)}
     <aside class="return" aria-label="Practice check-in">
       {#if focus.paused}
         <Coffee size={16} aria-hidden="true" /><strong>On a break</strong>

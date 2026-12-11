@@ -128,8 +128,8 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
     try {
       await visit('/practice/next-ticket');
       const account = page.getByLabel('Account for phone-account-menu', { exact: true });
-      const controls = [page.getByLabel('BIO navigation'), page.getByRole('button', { name: 'Run', exact: true }),
-        page.getByRole('button', { name: 'Submit', exact: true }), page.getByLabel('Time on this problem', { exact: true }),
+      const controls = [page.getByLabel('BIO navigation'), page.getByLabel('Time on this problem', { exact: true }),
+        page.getByRole('link', { name: /View progress/ }), page.getByRole('button', { name: 'Enter fullscreen', exact: true }),
         page.getByRole('button', { name: 'Ask', exact: true }), account];
       let end = 0;
       for (const control of controls) {
@@ -137,6 +137,9 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
         assert.ok(rect && rect.x >= end - 1 && rect.x + rect.width <= 321, control + ': ' + JSON.stringify({ end, rect }));
         end = rect.x + rect.width;
       }
+      const workspace = page.getByRole('group', { name: 'Workspace view' });
+      assert.ok(await workspace.getByRole('button', { name: 'Run', exact: true }).isVisible());
+      assert.ok(await workspace.getByRole('button', { name: 'Submit', exact: true }).isVisible());
       await account.click();
       const menu = account.locator('..');
       assert.equal(await menu.getByText('phone-account-menu@example.test').isVisible(), true);

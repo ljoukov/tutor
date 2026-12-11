@@ -23,6 +23,7 @@ export interface RecommendationConversation {
     turnId?: string;
     createdAt?: number;
     reply: string;
+    qualityReview?: true;
     code?: string;
     runOutput?: string;
     writtenAnswer?: string;

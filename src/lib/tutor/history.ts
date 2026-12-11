@@ -4,6 +4,7 @@ interface AnsweredTurn {
   request: TutorPracticeRequest;
   reply: string;
   caseLabel?: string;
+  qualityReview?: true;
 }
 
 /** Only answered turns preceding the new message can become model history. */
@@ -11,7 +12,7 @@ export function buildAskHistory(turns: AnsweredTurn[]): { history: TutorMessage[
   const recent = turns.slice(-4);
   const lastAttachment = recent.findLastIndex((turn) => Boolean(turn.caseLabel));
   const history: TutorMessage[] = [];
-  for (const [index, { request, reply, caseLabel }] of recent.entries()) {
+  for (const [index, { request, reply, caseLabel, qualityReview }] of recent.entries()) {
     let context: AskMessageContext | undefined;
     if (caseLabel) {
       // Retain the actual input and code of the last attached test even if the editor has since changed.
@@ -24,7 +25,7 @@ export function buildAskHistory(turns: AnsweredTurn[]): { history: TutorMessage[
       context = { writtenAnswer: request.writtenAnswer };
     }
     history.push({ role: 'user', text: request.text || 'Give me a hint.', ...(context && { context }) });
-    history.push({ role: 'assistant', text: reply });
+    history.push({ role: 'assistant', text: reply, ...(qualityReview && { qualityReview }) });
   }
   const lastHint = turns.findLast(({ request }) => request.action === 'hint');
   return { history, ...(lastHint && { previousHint: lastHint.reply.slice(0, 500) }) };

@@ -1,3 +1,5 @@
+import type { SolutionQuality } from './quality.js';
+
 export type AssessmentMode = 'check' | 'transfer';
 
 export interface AssessmentAttempt {
@@ -29,6 +31,7 @@ export interface QuestionProgress {
 	firstSolved?: PracticeAttempt;
 	firstIndependent?: PracticeAttempt;
 	lastIndependent?: PracticeAttempt;
+	bestQuality?: SolutionQuality;
 }
 
 export type ProgressMap = Record<string, QuestionProgress>;
@@ -70,6 +73,7 @@ export function addAttempt(previous: QuestionProgress | undefined, attempt: Prac
 		latest: attempt.recordedAt >= previous.latest.recordedAt ? attempt : previous.latest,
 		...(firstSolved && { firstSolved }),
 		...(firstIndependent && { firstIndependent }),
-		...(lastIndependent && { lastIndependent })
+		...(lastIndependent && { lastIndependent }),
+		...(previous.bestQuality && { bestQuality: previous.bestQuality })
 	};
 }

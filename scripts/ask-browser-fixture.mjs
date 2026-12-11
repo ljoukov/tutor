@@ -105,7 +105,8 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
     const summaries = [...data.threads].map(([id, turns]) => ({
       id, title: turns[0].request.text, updatedAt: turns.at(-1).createdAt, turnCount: turns.length
     })).sort((a, b) => b.updatedAt - a.updatedAt);
-    return { activeId: data.activeId, threadId, turns: data.threads.get(threadId) ?? [],
+    const turns = data.threads.get(threadId) ?? [];
+    return { activeId: data.activeId, threadId, turns, ...(turns.some((turn) => turn.notice === 'closed') && { closed: true }),
       beforeTurn: null, threads: summaries, beforeThread: null };
   }
 
@@ -169,13 +170,17 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
       const turns = data.threads.get(request.threadId) ?? [];
       data.threads.set(request.threadId, turns);
       let turn = turns.find((item) => item.id === request.turnId);
+      if (!turn && turns.some((item) => item.notice === 'closed')) {
+        return route.fulfill({ status: 409, json: { code: 'conversation-closed', message: 'This Ask conversation has ended.' } });
+      }
       if (!turn) {
         turn = { id: request.turnId, sequence: turns.length + 1, request, caseLabel: request.caseLabel,
           reply: '', status: 'pending', createdAt: Date.now() };
         turns.push(turn);
       }
       if (turn.status === 'answered') {
-        return route.fulfill({ json: { kind: request.action === 'hint' ? 'hint' : 'answer', text: turn.reply, reasoning: turn.reasoning } });
+        return route.fulfill({ json: { kind: request.action === 'hint' ? 'hint' : 'answer', text: turn.reply, reasoning: turn.reasoning,
+          notice: turn.notice, qualityReview: turn.qualityReview } });
       }
       const key = streamKey(currentAccount, request.scope, request.threadId, request.turnId);
       const existing = streams.get(key);
@@ -203,7 +208,9 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
             turn.status = 'answered';
             turn.reply = script?.reply ?? 'Reply to: ' + (request.text || 'Hint');
             turn.reasoning = script?.reasoning;
-            stream.events.push({ type: 'finished', reply: turn.reply, reasoning: turn.reasoning });
+            turn.notice = script?.notice;
+            turn.qualityReview = script?.qualityReview;
+            stream.events.push({ type: 'finished', reply: turn.reply, reasoning: turn.reasoning, notice: turn.notice, qualityReview: turn.qualityReview });
           }
           stream.finished = true;
           for (const flush of stream.readers) flush();

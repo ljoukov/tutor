@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invalidate } from '$app/navigation';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+  import QualityGem from '#lib/components/QualityGem.svelte';
   import type { ProgressOverview } from '#lib/progress/overview.js';
   import type { RoundOnePaperEvidence } from '#lib/progress/recommendation.js';
 
@@ -78,6 +79,36 @@
     {/if}
   </div>
 
+  <section class="quality" aria-labelledby="supervisor-quality-title" aria-busy={latest === undefined}>
+    <div class="quality-summary">
+      <QualityGem artwork={3} size={48} />
+      <div>
+        <h3 id="supervisor-quality-title">Quality Gems</h3>
+        {#if overview}
+          {#if overview.quality.rated.length}
+            <p><strong>{overview.quality.gems}</strong> from {overview.quality.rated.length} {overview.quality.rated.length === 1 ? 'rated problem' : 'rated problems'}</p>
+          {:else}
+            <p>No rated solutions yet.</p>
+          {/if}
+        {:else if latest === undefined}
+          <LoadingStatus label="Loading Quality Gems…" compact />
+        {:else}
+          <p role="status">Quality Gems are temporarily unavailable.</p>
+        {/if}
+      </div>
+    </div>
+    {#if overview?.quality.rated.length}
+      <details class="quality-breakdown">
+        <summary>Best score by problem</summary>
+        <ul>
+          {#each overview.quality.rated as entry (entry.id)}
+            <li><span>{entry.title}</span><strong>{entry.gems} / 3</strong></li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+  </section>
+
   {#await paperMarks then papers}
     {#if papers.length}
       <section class="paper-marks" aria-labelledby="paper-marks-title">
@@ -129,6 +160,14 @@
   .pending-count { width: 4.1rem; height: 1.7rem; border-radius: .23rem; background: var(--soft); margin-block: .6rem; }
   .unavailable { margin-block-start: .75rem; color: var(--muted); }
   .paper-marks { margin-block-start: 1.1rem; }
+  .quality { margin-block-start: 1rem; min-block-size: 7rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+  .quality-summary { display: flex; align-items: center; gap: .55rem; }
+  .quality-summary p { color: var(--muted); font-size: .88rem; }
+  .quality-summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .quality-breakdown { margin-block-start: .25rem; }
+  .quality-breakdown ul { padding: 0; margin: .1rem 0 0; list-style: none; }
+  .quality-breakdown li { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; border-block-start: 1px solid var(--line); padding: .35rem 0; font-size: .88rem; }
+  .quality-breakdown strong { flex: none; font-variant-numeric: tabular-nums; }
   .paper-marks ul { list-style: none; margin: .42rem 0 0; padding: 0; }
   .paper-marks > ul > li { border-block-start: 1px solid var(--line); padding-block: .55rem; font-size: .9rem; }
   time { margin-inline: .4rem .65rem; }

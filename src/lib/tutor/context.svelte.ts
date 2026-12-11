@@ -1,12 +1,13 @@
 import { createContext } from 'svelte';
 import { noteStudyEvent } from '#lib/activity/events.js';
-import type { TutorPracticeRequest } from './protocol';
+import type { AskNotice, TutorPracticeRequest } from './protocol';
 
 interface ExerciseContext {
   questionId: string;
   title: string;
   code: string;
   runOutput: string;
+  result?: 'failed' | 'passed' | 'accepted';
   onHelp?: () => void;
 }
 
@@ -28,6 +29,8 @@ export interface Turn {
   request: TutorPracticeRequest;
   reply: string;
   reasoning?: string[];
+  notice?: AskNotice;
+  qualityReview?: true;
   status: 'pending' | 'failed' | 'answered';
   phase?: 'connecting' | 'thinking' | 'reasoning' | 'streaming';
   interrupted?: boolean;
@@ -39,6 +42,7 @@ export interface Turn {
 export class Conversation {
   turns = $state<Turn[]>([]);
   draft = $state('');
+  closed = $state(false);
   constructor(readonly id: string) {}
 }
 
@@ -47,6 +51,7 @@ class AskState {
   exercise = $state<ReadExerciseContext | null>(null);
   written = $state<(() => WrittenContext) | null>(null);
   run = $state.raw<RunContext | null>(null);
+  qualityRequest = $state<string | null>(null);
   trigger: HTMLElement | null = null;
 
   attachExercise(read: ReadExerciseContext) {
@@ -73,9 +78,15 @@ class AskState {
     this.show();
   }
 
+  reviewQuality(questionId: string) {
+    this.qualityRequest = questionId;
+    this.show();
+  }
+
   hide() {
     this.open = false;
     this.run = null;
+    this.qualityRequest = null;
   }
 }
 

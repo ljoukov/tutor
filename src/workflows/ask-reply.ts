@@ -65,8 +65,9 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		const { workflowRunId } = getWorkflowMetadata();
 		runId = workflowRunId;
 		if (!await attachAskRun(account, scope, threadId, turnId, lease, workflowRunId)) return;
-		const request = await readAskClaim(account, scope, threadId, turnId, lease);
-		if (!request) return;
+		const claim = await readAskClaim(account, scope, threadId, turnId, lease);
+		if (!claim) return;
+		const { request, previousWork, problemSnapshot, caseLabel, warned } = claim;
 		stage = 'paper-status';
 		if (await activePaperSitting(account)) throw new Error('paper-active');
 
@@ -74,7 +75,7 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		const coaching = problemId ? await askCoachingContext(account, problemId).catch(() => undefined) : undefined;
 		stage = 'model';
 		const reply = await coach(request, AbortSignal.timeout(95_000), publish, {
-			account, coaching, problemSnapshot: request.problemSnapshot,
+			account, coaching, previousWork, problemSnapshot, caseLabel, warned,
 			onTool(_name, succeeded) {
 				toolCalls++;
 				if (!succeeded) toolFailures++;
@@ -89,11 +90,12 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		stage = 'publish-reply';
 		await flush();
 		stage = 'save-reply';
-		if (!await completeAskTurn(account, scope, threadId, turnId, lease, reply.text, reply.reasoning)) return;
+		if (!await completeAskTurn(account, scope, threadId, turnId, lease, reply.text, reply.reasoning, reply.notice, reply.qualityReview)) return;
 
 		stage = 'publish-reply';
-		if (!sentAnswer) await writer.write({ type: 'answer', delta: reply.text });
-		await writer.write({ type: 'finished', reply: reply.text, ...(reply.reasoning && { reasoning: reply.reasoning }) });
+		if (!sentAnswer && !reply.notice) await writer.write({ type: 'answer', delta: reply.text });
+		await writer.write({ type: 'finished', reply: reply.text, ...(reply.reasoning && { reasoning: reply.reasoning }),
+			...(reply.notice && { notice: reply.notice }), ...(reply.qualityReview && { qualityReview: reply.qualityReview }) });
 		logAsk({ ...trace(), stage, outcome: reply.source === 'fallback' ? 'fallback' : 'answered', model: reply.model });
 	} catch (error) {
 		await flush()?.catch(() => {});

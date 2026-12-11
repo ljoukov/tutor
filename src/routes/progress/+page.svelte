@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Gem from '@lucide/svelte/icons/gem';
 	import History from '@lucide/svelte/icons/history';
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+	import QualityGem from '#lib/components/QualityGem.svelte';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressAchievements from '#lib/components/sections/ProgressAchievements.svelte';
 	import ProgressOverview from '#lib/components/sections/ProgressOverview.svelte';
@@ -10,7 +12,9 @@
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
 	import { progressOverview } from '#lib/progress/overview.js';
+	import { qualityMilestones } from '#lib/progress/quality.js';
 	import type { PageProps } from './$types';
+	import { onMount } from 'svelte';
 
 	let { data }: PageProps = $props();
 	const practice = getProgress();
@@ -19,6 +23,10 @@
 	const overview = $derived(progressOverview(practice.progress, practice.now));
 	const loading = $derived(!practice.progressReady);
 	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && practice.activityStatus === 'unavailable');
+	const reviewed = $derived(overview.quality.rated.map(({ gems }) => gems));
+	const gems = $derived(overview.quality.gems);
+
+	onMount(() => { void practice.refreshProgress(); });
 
 	function paperHref(year: number, attempt: string) {
 		return resolve('/curriculum/papers/sit/[year]', { year: String(year) }) + '?' + new URLSearchParams({ attempt });
@@ -66,6 +74,28 @@
 					<ProgressTrack {track} {loading} />
 				{/each}
 			</div>
+		</section>
+		<section class="quality-card" id="quality-gems" aria-labelledby="quality-title">
+			<h2 id="quality-title"><Gem size={18} aria-hidden="true" /> Quality Gems</h2>
+			<div class="quality-value">
+				{#if loading}
+					<LoadingStatus label="Loading Quality Gems…" compact />
+				{:else if gems}
+					<p><strong>{gems}</strong> from {reviewed.length} {reviewed.length === 1 ? 'solution' : 'solutions'}</p>
+				{:else}
+					<p>No Quality Gems yet.</p>
+				{/if}
+			</div>
+			<ul class="quality-milestones" aria-label="Quality Gem milestones">
+				{#each qualityMilestones as milestone (milestone.id)}
+					{@const earned = !loading && milestone.reached(gems, reviewed)}
+					<li class:earned>
+						<QualityGem artwork={milestone.id} size={74} />
+						<strong>{milestone.title}</strong>
+						<small>{earned ? 'Earned' : milestone.target}</small>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
@@ -120,6 +150,17 @@
 	.activity { min-width: 0; }
 	.activity h2 { margin-bottom: .55rem; }
 	.papers, .streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
+	.quality-card { max-width: 36rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); }
+	.quality-card h2 { display: flex; align-items: center; gap: .5rem; }
+	.quality-card h2 :global(svg) { color: var(--link); }
+	.quality-value { display: grid; align-items: center; min-block-size: 2.4rem; margin-top: .25rem; color: var(--muted); font-size: .9rem; }
+	.quality-value strong { font-size: 1.2rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+	.quality-milestones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: .65rem 0 0; margin: 0; border-top: 1px solid var(--line); gap: .35rem; }
+	.quality-milestones li { display: grid; justify-items: center; align-content: start; gap: .12rem; text-align: center; line-height: 1.3; }
+	.quality-milestones li :global(img) { filter: saturate(.42); opacity: .75; max-width: 100%; }
+	.quality-milestones .earned :global(img) { filter: none; opacity: 1; }
+	.quality-milestones strong { font-size: .83rem; font-weight: 630; }
+	.quality-milestones small { font-size: .73rem; color: var(--muted); }
 	.papers { max-width: 34rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); }
 	.papers h2 { margin-bottom: .65rem; }
 	.papers ul { list-style: none; padding: 0; margin: 0; }
