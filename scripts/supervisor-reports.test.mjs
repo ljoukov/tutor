@@ -137,6 +137,8 @@ test('supervisor reports join device-local days and prior attempts without expos
   const timelineMarkup = render(EventTimeline, { props:{ events:gap.timeline, uid:student.uid, date:gap.date, tracked:false } }).body;
   assert.match(timelineMarkup, /Run and edit history is unavailable for/);
   assert.match(timelineMarkup, /\/problem\/longest-run\?event=ask-after-midnight-local/);
+  assert.equal(gap.timeline.find(({ id }) => id === 'saved-repeat')?.rating?.score, 900);
+  assert.match(timelineMarkup, /data-rating="900"/);
   assert.match(timelineMarkup, /\/ask\?event=ask-old-turn-without-offset/);
   const delayed = db.batch();
   delayed.set(ref.collection('activityDays').doc(gap.date), {

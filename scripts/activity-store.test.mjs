@@ -16,6 +16,7 @@ async function load(t) {
     store: await server.ssrLoadModule('/src/lib/server/activity-store.ts'),
     firestore: await server.ssrLoadModule('/src/lib/server/firestore.ts'),
     api: await server.ssrLoadModule('/src/routes/api/activity/+server.ts'),
+    summary: await server.ssrLoadModule('/src/routes/api/activity/summary/+server.ts'),
     problemTime: await server.ssrLoadModule('/src/lib/server/problem-time-store.ts')
   };
 }
@@ -87,7 +88,7 @@ test('Firestore serialises overlapping tabs, accounts, midnight and offline repl
   assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
   process.env.GCP_PROJECT_ID = 'demo-bio-activity';
   process.env.FIRESTORE_DATABASE_ID = 'tutor';
-  const { store, firestore, api } = await load(t);
+  const { store, firestore, api, summary } = await load(t);
   const db = firestore.getFirestore();
   const user = { id: randomUUID(), email:'student@example.test', name:'Student' };
   const other = { id: randomUUID(), email:'other@example.test', name:'Other' };
@@ -147,4 +148,13 @@ test('Firestore serialises overlapping tabs, accounts, midnight and offline repl
   assert.equal((await post(user,base,'https://bio.test',other.id)).status,409);
   assert.equal((await post(user,{slices:[],events:[{...event('run'),rawText:'private'}]})).status,400);
   assert.equal((await post(user,base)).status,200);
+  const getSummary = (signed, account=signed?.id) => summary.GET({
+    request: new Request('https://bio.test/api/activity/summary',{ headers:{'x-bio-progress-account':account??''} }),
+    locals:{user:signed} });
+  assert.equal((await getSummary(null)).status,401);
+  assert.equal((await getSummary(user,other.id)).status,409);
+  const time = await getSummary(user);
+  assert.match(time.headers.get('cache-control'), /private, no-store/);
+  assert.deepEqual((await time.json()).days, [{date:one,activeSeconds:0},{date:two,activeSeconds:20}]);
+  assert.deepEqual((await (await getSummary(other)).json()).days, [{date:one,activeSeconds:0},{date:two,activeSeconds:0}]);
 });

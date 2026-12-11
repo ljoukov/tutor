@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, skills;
+let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, codingDifficultyRating, skills;
 let progressOverview;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
@@ -16,7 +16,7 @@ before(async () => {
 	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
 	({ progressOverview } = await server.ssrLoadModule('/src/lib/progress/overview.ts'));
 	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
-	({ codingDifficulty } = await server.ssrLoadModule('/src/lib/curriculum/difficulty.ts'));
+	({ codingDifficulty, codingDifficultyRating } = await server.ssrLoadModule('/src/lib/curriculum/difficulty.ts'));
 });
 
 after(async () => server?.close());
@@ -219,7 +219,7 @@ test('assisted acceptance supports a simple follow-up without counting as indepe
 	assert.doesNotMatch(next.reason, /smaller|easier/);
 });
 
-test('the clean path starts each Q track within five exercises and samples all Easy topics before escalation', () => {
+test('the clean path samples all three tracks and escalates without finishing every Easy topic', () => {
 	const progress = {};
 	const selected = [];
 	let latest;
@@ -233,11 +233,13 @@ test('the clean path starts each Q track within five exercises and samples all E
 		assert.equal(codingDifficulty(choice.question.id), 'Easy');
 		selected.push(choice.skillId);
 	}
-	assert.deepEqual(selected.slice(0, 6).map((id) => skillById(id).track), [1, 1, 2, 2, 3, 3]);
+	assert.deepEqual(selected.slice(0, 5).map((id) => skillById(id).track), [1, 1, 2, 2, 3]);
 	const coverage = new Set(selected);
-	assert.deepEqual(coverage, new Set(skills.map(({ id }) => id)));
+	assert.ok(coverage.size < skills.length);
 	assert.ok(skills.every(({ id }) => selected.filter((skillId) => skillId === id).length <= 2));
-	assert.equal(chooseNextExercise(progress, null, latest, inSession).introductory, undefined);
+	const rated = chooseNextExercise(progress, null, latest, inSession);
+	assert.equal(rated.introductory, undefined);
+	assert.ok(codingDifficultyRating(rated.question.id).score >= 1000);
 
 	for (const id of ['cut-and-deal', 'cf-520b-two-buttons']) {
 		const accepted = attempt(id, { recordedAt: secondDay });
@@ -329,6 +331,25 @@ test('a first Medium counting solve rotates to an unseen topic during breadth', 
 	assert.ok(options.length);
 	assert.ok(options.every(({ skillId, question, introductory }) =>
 		introductory && skillId !== 'count' && codingDifficulty(question.id) === 'Easy'));
+});
+
+test('a strong independent counting solve opens a harder check and varied choices without waiting for full breadth', () => {
+	const counting = attempt('separated-picks', { mode: 'transfer' });
+	const later = attempt('rail-switch-log', { recordedAt: secondDay });
+	const progress = records(attempt('next-ticket', { mode: 'check' }), counting, later);
+	const options = practiceOptions(progress, later, now);
+	assert.equal(options[0].skillId, 'count');
+	assert.equal(codingDifficultyRating(options[0].question.id).score, 1500);
+	assert.equal(options[0].targetRating, 1500);
+	assert.match(options[0].href, /mode=check$/);
+	assert.ok(new Set(options.slice(0, 3).map(({ skillId }) => skillId)).size >= 2);
+	assert.ok(options.filter(({ skillId }) => skillId !== 'count').every(({ question }) => codingDifficultyRating(question.id).score <= 1200));
+	assert.ok(options.every(({ question }) => codingDifficultyRating(question.id).score >= 1100));
+	const old = { basedOnAttemptId: later.attemptId, questionId: 'open-neighbours', reason: 'Try the introductory task.' };
+	assert.equal(chooseNextExercise(progress, old, later, now).question.id, options[0].question.id);
+
+	const assisted = { ...counting, assessment: { mode: 'transfer', assistance: 'used' } };
+	assert.ok(practiceOptions(records(assisted, later), later, now).every(({ introductory }) => introductory));
 });
 
 test('an earlier failed Easy solo check stays as an alternative after an unrelated pass', () => {

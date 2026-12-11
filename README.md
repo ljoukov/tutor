@@ -48,6 +48,10 @@ npm run check
 npm run build
 ```
 
+For local Google sign-in with live BIO records, use the dedicated development Firebase project's web key in the ignored `.env.development.local`. Set `BIO_DEV_AUTH_PROJECT=bio-neolab-dev`, a local random `AUTH_SESSION_SECRET`, `GCP_PROJECT_ID=bio-neolab` and `FIRESTORE_DATABASE_ID=tutor`. Sign in to the Google Cloud CLI as a principal with access to look up Firebase users and read and write the BIO database. Open `http://localhost:5173` after starting the server. The Google account must already have a BIO account. Local practice writes to the same account record as production.
+
+To run the local Supervisor alongside the learner site, add the approved `SUPERVISOR_EMAILS` and a separate random `SUPERVISOR_SESSION_SECRET` to that file. Run `SUPERVISOR_APP=1 npm run dev -- --port 5174` and open `http://localhost:5174`.
+
 Run `npm test` with Chrome installed. The suite runs one test file at a time. To include the database and cross-device scenarios, set `FIRESTORE_EMULATOR_HOST` to a running loopback Firestore emulator. The live model comparison is enabled separately with `BIO_LIVE_RECOMMENDATION=1` and the LLM Auth settings.
 
 Run `npm run test:ask:live` after changing Ask prompts, model settings, or reply handling. Use `BIO_LIVE_SESSION_ANALYSIS=1 node --test scripts/recommendation-agent.test.mjs` to exercise the session-analysis tools with synthetic evidence and the real model. Both use local LLM Auth credentials. Production Ask diagnostics are available in Vercel runtime logs and in the `bio-ask` log in Google Cloud Logging.
@@ -75,6 +79,8 @@ Rate the exercise as published in BIO practice. Consider the simplest reliable f
 The number of marked cases tells little about difficulty. In BIO 2026, Playing Codes and Raindrop Numbers both have 11 coding cases. Raindrop Numbers includes values near 9 × 10¹⁸, which make direct enumeration impractical. [BIO 2026 paper](https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf) · [Mark scheme](https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf)
 
 External problems provide calibration points. Codeforces rates contest difficulty against the ability of participants. LeetCode's Hard Sliding Puzzle has a full solution using breadth-first search once the board is represented as a graph. The BIO labels describe the exercise and tests used here. Official paper marks follow their own marking schemes. [Codeforces ratings](https://codeforces.com/blog/entry/62865) · [Sliding Puzzle](https://leetcode.com/problems/sliding-puzzle/)
+
+Every practice problem shows a numeric rating next to its difficulty. Matching Codeforces problems use the published rating. BIO coding ratings estimate the difficulty of the easiest reliable full solution, given its implementation demands and the published limits. Written ratings estimate the reasoning needed to complete a text problem. The coding recommendations use the coding ratings and independent passes to choose the next challenge in each topic. A failed check can still lead to a shorter repair and a fresh check.
 
 ## Deploy
 

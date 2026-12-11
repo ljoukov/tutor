@@ -7,7 +7,7 @@
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import ProblemRow from '#lib/components/ProblemRow.svelte';
   import CourseWrittenExercises from './CourseWrittenExercises.svelte';
-  import { difficulties, type Difficulty } from '#lib/curriculum/difficulty.js';
+  import { difficulties, writtenDifficultyRating, type Difficulty } from '#lib/curriculum/difficulty.js';
   import { codingLibrary, matchesSearch, searchLibrary, searchTerms } from '#lib/curriculum/exercise-library.js';
   import { curriculumBankHref, curriculumBankReturn } from '#lib/curriculum/navigation.js';
   import { skills } from '#lib/curriculum/skills.js';
@@ -67,11 +67,11 @@
     Boolean(practice.progress[question.id]?.solved) === (activeStatus === 'solved')
   ) : baseCoding);
   const terms = $derived(searchTerms(query));
-  const written = $derived((textRows ?? []).filter(({ title, prompt, detail, difficulty, track, skillIds }) =>
+  const written = $derived((textRows ?? []).filter(({ id, title, prompt, detail, difficulty, track, skillIds }) =>
     (!activeTrack || activeTrack === track) &&
     (!activeSkill || skillIds.includes(activeSkill)) &&
     (!activeDifficulty || activeDifficulty === difficulty) &&
-    (!terms.length || matchesSearch([title, prompt, detail, difficulty, ...skillIds.map((id) => skillNames.get(id))].join(' '), terms))
+    (!terms.length || matchesSearch([title, prompt, detail, difficulty, writtenDifficultyRating(id)?.score, ...skillIds.map((id) => skillNames.get(id))].join(' '), terms))
   ));
   const count = $derived(activeKind === 'written' ? written.length : codings.length);
   const loadingText = $derived(activeKind === 'written' && !textRows);
@@ -221,10 +221,10 @@
       <CourseWrittenExercises exercises={written.slice(0, pageLimit)} location={bankLocation} showTrack />
     {:else}
       <div class="problem-list">
-        {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, track } (question.id)}
+        {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, rating, track } (question.id)}
           <div class="library-result">
             <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
-              {difficulty} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
+              {difficulty} {rating} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
             {#if source}
               <a class="original" href={source.url} target="_blank" rel="noreferrer"
                 aria-label={'Source for ' + question.title + ' on ' + source.platform + ' (opens in a new tab)'}>

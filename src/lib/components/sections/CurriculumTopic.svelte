@@ -2,7 +2,7 @@
   import { invalidate } from '$app/navigation';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
+  import { codingDifficulty, codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
   import { curriculumBankHref, curriculumTopicHref } from '#lib/curriculum/navigation.js';
   import { skillById } from '#lib/curriculum/skills.js';
@@ -75,7 +75,7 @@
         <div>
           <p>Suggested problem</p>
           {#if next}
-            <div class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel difficulty={codingDifficulty(next.question.id)} /></div>
+            <div class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel difficulty={codingDifficulty(next.question.id)} rating={codingDifficultyRating(next.question.id)} /></div>
           {:else if checking}
             <LoadingStatus label="Finding your next problem…" compact />
           {:else if allSolved}
@@ -102,7 +102,7 @@
           <h4 id="topic-coding-title">Coding problems</h4>
           <div class="problem-list">
             {#each alternatives as question (question.id)}
-              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)} difficulty={codingDifficulty(question.id)}
+              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)} difficulty={codingDifficulty(question.id)} rating={codingDifficultyRating(question.id)}
                 solved={solved(question.id)} href={topicProblemHref(question.id, lesson.id)} />
             {/each}
           </div>

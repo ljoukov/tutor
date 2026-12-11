@@ -46,6 +46,8 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
     try {
       await visit('/curriculum/papers?written=' + partB + '#paper-2022');
       await follow(page, '/text/' + partB);
+      assert.equal(await page.locator('article [data-rating]').innerText(), '1100');
+      await page.getByText(/The five-letter word must stay fixed/).waitFor();
       await page.getByRole('button', {name:'Write an answer'}).click();
       await answer(page).waitFor();
       await page.getByRole('button', {name:'Question', exact:true}).click();

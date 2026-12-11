@@ -18,8 +18,8 @@
 <div class="page review">
   <header>
     <a href={reportUrl(data.student.uid, data.date, 7)}><ArrowLeft size={15} aria-hidden="true"/>{data.student.name}</a>
-    <div class="title"><h1>{data.problem.title}</h1><DifficultyLabel difficulty={data.problem.difficulty} /></div>
-    <DifficultyNote reason={data.problem.difficultyReason} />
+    <div class="title"><h1>{data.problem.title}</h1><span><DifficultyLabel rating={data.problem.rating} /></span></div>
+    <DifficultyNote reason={data.problem.rating?.reason} />
     {#if data.problem.kind !== 'ask'}<a class="history-link" href="#review-history">Jump to history</a>{/if}
   </header>
   <div class="desk" class:general={data.problem.kind === 'ask'}>

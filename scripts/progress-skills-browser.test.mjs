@@ -308,3 +308,87 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
     }
   });
 });
+
+test('Practice time shows daily and lifetime totals without moving the Progress layout', { timeout: 60_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const { dayAfter, localDay } = await app.loadModule('/src/lib/progress/activity.ts');
+  const today = localDay(new Date());
+  const previous = dayAfter(today, -8);
+  const saved = [
+    { date: today, activeSeconds: 1800 },
+    { date: dayAfter(today, -1), activeSeconds: 0 },
+    { date: previous, activeSeconds: 4500 }
+  ];
+
+  for (const width of [320, 1280]) {
+    const account = `time-${width}`;
+    const { page, context, visit, reload, switchAccount } = await app.session(account, { width, height: 920 });
+    const release = Promise.withResolvers();
+    let offline = false;
+    try {
+      await page.addInitScript(() => {
+        window.practiceTimeShifts = [];
+        new PerformanceObserver((list) => {
+          for (const item of list.getEntries()) if (!item.hadRecentInput) window.practiceTimeShifts.push(item.value);
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await context.route('**/api/activity/summary', async (route) => {
+        await release.promise;
+        const current = route.request().headers()['x-bio-progress-account'];
+        if (current !== account) return route.fulfill({ json: { days: [] } });
+        return offline ? route.fulfill({ status: 503, json: { error: 'unavailable' } }) :
+          route.fulfill({ json: { days: saved } });
+      });
+      await visit('/progress');
+      const panel = page.getByRole('region', { name: 'Practice time', exact: true });
+      const topics = page.getByRole('heading', { name: 'By question', exact: true });
+      const navigation = page.locator('.app > header .bar');
+      await panel.getByText('Loading active time…', { exact: true }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await panel.scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() =>
+        requestAnimationFrame(() => { window.practiceTimeShifts = []; resolve(); }))));
+      const positions = async () => ({
+        nav: await navigation.boundingBox(), panel: await panel.boundingBox(), topics: await topics.boundingBox()
+      });
+      const pending = await positions();
+      release.resolve();
+      const dayRow = (date) => panel.locator('.days div').filter({ has: page.locator(`time[datetime="${date}"]`) });
+      await panel.getByText('1h 45m', { exact: true }).waitFor();
+      assert.equal(await dayRow(today).getByText('30 min', { exact: true }).count(), 1);
+      assert.equal(await dayRow(dayAfter(today, -1)).getByText('0 min', { exact: true }).count(), 1);
+      assert.equal(await dayRow(dayAfter(today, -2)).getByText('No activity record', { exact: true }).count(), 1);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const loaded = await positions();
+      for (const name of ['nav', 'panel', 'topics']) {
+        assert.ok(Math.abs(pending[name].y - loaded[name].y) <= 1, `activity moved ${name} at ${width}px`);
+      }
+      assert.ok(await page.evaluate(() => window.practiceTimeShifts.reduce((sum, shift) => sum + shift, 0)) < .01);
+
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth));
+        if (process.env.BIO_TIME_SCREENSHOTS) {
+          await panel.screenshot({ path: join(process.env.BIO_TIME_SCREENSHOTS, `${width}-${colorScheme}.png`) });
+        }
+      }
+      await panel.getByRole('button', { name: 'Earlier week' }).click();
+      await dayRow(previous).getByText('1h 15m', { exact: true }).waitFor();
+      assert.ok(await panel.getByRole('button', { name: 'Earlier week' }).isDisabled());
+      await panel.getByRole('button', { name: 'Later week' }).click();
+      await dayRow(today).getByText('30 min', { exact: true }).waitFor();
+
+      offline = true;
+      await reload();
+      await panel.getByText('Showing your last synced time.', { exact: true }).waitFor();
+      assert.ok(await panel.getByText('1h 45m', { exact: true }).isVisible());
+      await switchAccount(`other-time-${width}`);
+      await reload();
+      await panel.getByText('No active time recorded yet.', { exact: true }).waitFor();
+      assert.equal(await panel.getByText('1h 45m', { exact: true }).count(), 0);
+    } finally {
+      release.resolve();
+      await context.close();
+    }
+  }
+});

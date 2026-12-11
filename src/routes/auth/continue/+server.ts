@@ -5,6 +5,7 @@ import { authError, authRedirect, learnerReturnTo, welcomePath } from '#lib/serv
 import { supervisorMode } from '#lib/server/supervisor-access.js';
 import { consumeSupervisorFlow, setSupervisor, supervisorAuthSettings, supervisorReturnTo, supervisorSignInPath } from '#lib/server/auth/supervisor.js';
 import { registerActivityLearner } from '#lib/server/activity-store.js';
+import { developmentAuthProject, resolveDevelopmentLearner } from '#lib/server/auth/development.js';
 
 export const GET: RequestHandler = async ({ cookies, request, url }) => {
 	if (request.method !== 'GET') return authError('Open the sign-in link in your browser.', 405);
@@ -26,10 +27,12 @@ export const GET: RequestHandler = async ({ cookies, request, url }) => {
 	if (!code || extraCode !== undefined) return authError('Google sign-in could not finish. Go back and try again.', 400);
 
 	try {
-		const { learner, idToken } = await exchangeGoogleSignIn(settings.apiKey, url, flow.sessionId);
+		const { learner, idToken, googleSubject } = await exchangeGoogleSignIn(settings.apiKey, url, flow.sessionId);
 		if (learnerSettings) {
-			await registerActivityLearner(learner).catch(() => undefined);
-			setLearner(cookies, url, learnerSettings.secret, learner);
+			const account = developmentAuthProject ? await resolveDevelopmentLearner(learner, googleSubject) : learner;
+			if (!account) return authError('This Google account has no active BIO learner account.', 403);
+			await registerActivityLearner(account).catch(() => undefined);
+			setLearner(cookies, url, learnerSettings.secret, account);
 		} else if (!await setSupervisor(cookies, idToken)) return authRedirect(supervisorSignInPath + '?denied=1');
 		return authRedirect(returnTo);
 	} catch (cause) {

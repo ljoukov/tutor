@@ -162,6 +162,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
         assert.equal(await main.getAttribute('href'), '/practice/open-neighbours?topic=grid-rules&mode=check');
         assert.equal(await mainCard.getByText('Grid updates and regions', { exact: true }).count(), 1);
         assert.equal(await mainCard.locator('[data-difficulty="Easy"]').textContent(), 'E');
+        assert.equal(await mainCard.locator('[data-rating]').innerText(), '900');
         for (const [index, id, topic, title] of [
           [0, 'partner-bracket', ['nested-input', 'Parsing nested input'], 'Find the partner'],
           [1, 'two-step-dial', ['repeat-state', 'Cycles and repeated state'], 'Two-step dial']
@@ -194,6 +195,9 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
           await page.emulateMedia({ colorScheme });
           for (const difficulty of [mainCard.locator('[data-difficulty="Easy"]'), ...await links.locator('[data-difficulty="Easy"]').all()]) {
             assert.ok(await textContrast(difficulty) >= 4.5, `difficulty contrast in ${colorScheme} mode`);
+          }
+          for (const rating of [mainCard.locator('[data-rating]'), ...await links.locator('[data-rating]').all()]) {
+            assert.ok(await textContrast(rating) >= 4.5, `rating contrast in ${colorScheme} mode`);
           }
           assert.ok(await textContrast(links.first().getByText('Parsing nested input', { exact: true })) >= 4.5);
         }

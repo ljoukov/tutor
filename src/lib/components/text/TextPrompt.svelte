@@ -21,7 +21,7 @@
 <article data-protected-statement {@attach protectStatementClipboard}>
   <header>
     {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
-    <DifficultyLabel difficulty={rating?.difficulty} />
+    <DifficultyLabel {rating} />
     <h1>{official && context?.title ? context.title : question.title}</h1>
     <DifficultyNote reason={rating?.reason} />
   </header>

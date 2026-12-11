@@ -1,5 +1,5 @@
 import { bankTopicId } from './bank-topics';
-import { codingDifficulty } from './difficulty';
+import { codingDifficultyRating } from './difficulty';
 import { questions, questionTrack, units } from './index';
 import { skillById } from './skills';
 
@@ -34,10 +34,11 @@ export const codingLibrary = questions.map((question) => {
 	const source = question.sourceRefs.map((ref) => platformProblem(ref.url, /LeetCode\s+(\d+)/i.exec(ref.label)?.[1])).find(Boolean);
 	const skillId = bankTopicId(question.id);
 	const skillTitle = skillId && skillById(skillId)?.title;
-	const difficulty = codingDifficulty(question.id);
+	const rating = codingDifficultyRating(question.id);
+	const difficulty = rating?.difficulty;
 	return {
-		question, source, skillId, difficulty, track: questionTrack(question),
-		search: searchText(question.title, question.skill, source, [difficulty, unitTitles.get(question.unitId), skillTitle].join(' '))
+		question, source, skillId, difficulty, rating, track: questionTrack(question),
+		search: searchText(question.title, question.skill, source, [difficulty, rating?.score, unitTitles.get(question.unitId), skillTitle].join(' '))
 	};
 });
 

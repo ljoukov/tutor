@@ -16,6 +16,7 @@ export const variables = defineEnvVars({
 	DAYTONA_TARGET: optional,
 	FIREBASE_AUTH_API_KEY: optional,
 	AUTH_SESSION_SECRET: optional,
+	BIO_DEV_AUTH_PROJECT: optional,
 	GCP_PROJECT_ID: optional,
 	FIRESTORE_DATABASE_ID: optional,
 	FIRESTORE_SERVICE_ACCOUNT_JSON: optional,

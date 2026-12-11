@@ -7,8 +7,9 @@ import type { Learner } from '#lib/auth/types.js';
 import { isSupervisor } from '../supervisor-access.js';
 import { learnerSchema, readAuthCookie, signAuthCookie, stateDigest } from './session.js';
 import { returnPath } from './response.js';
+import { developmentAuthProject } from './development.js';
 
-const project = 'bio-neolab';
+const project = developmentAuthProject ?? 'bio-neolab';
 // Google's published discovery document for https://securetoken.google.com/bio-neolab.
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const sessionCookie = '__Host-bio_supervisor_session';

@@ -3,7 +3,7 @@ import { getFirestore, learnerDocument } from './firestore.js';
 import { readAskTimelineDay } from './ask-evidence.js';
 import type { ActivityDay, ActivityIdentity } from './activity-store.js';
 import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, type ActivityOutcome } from '#lib/activity/types.js';
-import { codingDifficulty, writtenDifficulty } from '#lib/curriculum/difficulty.js';
+import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
@@ -47,17 +47,20 @@ function sumInto(into: Totals, from: Totals) {
 export const eventLabels: Record<ActivityKind, string> = { edit:'Edited code', answerEdit:'Edited an answer', run:'Ran code', submit:'Submitted', askOpen:'Opened Ask', askTurn:'Asked a question', interruption:'Left BIO', return:'Returned to BIO', breakStart:'Started a break', breakEnd:'Ended a break', returnReason:'Reason for leaving' };
 export const outcomeLabels: Record<ActivityOutcome, string> = { passed:'Passed', 'wrong-answer':'Wrong answer', 'syntax-error':'Syntax error', 'runtime-error':'Runtime error', timeout:'Timed out', stopped:'Stopped', 'runner-error':'Runner error', reference:'Checked a reference', paper:'Worked on paper', thinking:'Thinking', distracted:'Distracted', other:'Other', break:'Took a break' };
 const pageNames: Record<string, string> = { home:'Practice',practice:'Practice',progress:'Progress',papers:'Paper practice',curriculum:'Explore' };
-function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'problemId' | 'difficulty' | 'topic'> {
+function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'problemId' | 'rating' | 'topic'> {
   if (!resource) return { subject: null };
   const [prefix, id] = resource.split(':');
   if (prefix === 'paper' && id) return { subject: `${id} paper` };
   if (/^paper-\d{4}$/.test(resource)) return { subject: `${resource.slice(6)} paper` };
   const key = id ?? prefix;
   const linked = resource === key || resource === `practice:${key}` || resource === `written:${key}`;
-  const coding = findQuestion(key);
-  if (coding) return { subject: coding.title, ...(linked && { problemId: key, difficulty: codingDifficulty(key), topic: coding.skill }) };
-  const written = findWrittenSubject(key);
-  if (written) return { subject: written.title, ...(linked && { problemId: key, difficulty: writtenDifficulty(key), topic: written.skill }) };
+  const problem = findQuestion(key) ?? findWrittenSubject(key);
+  if (problem) {
+    if (!linked) return { subject: problem.title };
+    const rating = codingDifficultyRating(key) ?? writtenDifficultyRating(key);
+    return { subject: problem.title, problemId: key, topic: problem.skill,
+      rating: rating && { score: rating.score, source: rating.source, difficulty: rating.difficulty } };
+  }
   return { subject: courseLessons.find((lesson) => lesson.id === key)?.title ?? pageNames[key] ?? null };
 }
 

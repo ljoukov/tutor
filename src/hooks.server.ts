@@ -4,8 +4,17 @@ import { authError, authRedirect, learnerReturnTo, welcomePath } from '#lib/serv
 import { isSupervisor, supervisorMode } from '#lib/server/supervisor-access.js';
 import { getSupervisor, supervisorAuthSettings, supervisorSignInFor, supervisorSignInPath } from '#lib/server/auth/supervisor.js';
 import { pythonServerTimingMetric } from '#lib/components/workbench/python/run-timing.js';
+import { developmentAuthProject } from '#lib/server/auth/development.js';
 
 export const handle: Handle = async ({ event, resolve }) => {
+	if (developmentAuthProject && event.url.hostname !== 'localhost') {
+		if (event.url.hostname !== '127.0.0.1' || !['GET', 'HEAD'].includes(event.request.method)) {
+			return authError('The BIO development server is available on localhost.', 403);
+		}
+		const canonical = new URL(event.url);
+		canonical.hostname = 'localhost';
+		return authRedirect(canonical);
+	}
 	const route = event.route.id ?? event.url.pathname;
 	const pythonStarted = route === '/api/python/run' && event.request.method === 'POST' ? performance.now() : undefined;
 	if (supervisorMode) {

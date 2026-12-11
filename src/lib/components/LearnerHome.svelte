@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
-  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
+  import { codingDifficultyRating, type ProblemRating } from '#lib/curriculum/difficulty.js';
   import { choosePracticeRecommendations, type PracticeChoice } from '#lib/curriculum/next-exercise.js';
   import { skillById } from '#lib/curriculum/skills.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -26,7 +26,7 @@
         href: '/curriculum/papers/sit/' + paper.active.year + '?' + new URLSearchParams({ attempt: paper.active.id }) }
     : next ? {
       heading: next.question.title,
-      difficulty: codingDifficulty(next.question.id),
+      rating: codingDifficultyRating(next.question.id),
       context: topic(next),
       label: practice.progress[next.question.id]?.solved ? 'Revisit problem' : practiced ? 'Continue practice' : 'Start practice',
       href: next.href
@@ -40,19 +40,17 @@
   }
 </script>
 
-{#snippet difficultyBadge(difficulty: ReturnType<typeof codingDifficulty>)}
-  {#if difficulty}
-    <span class="difficulty-badge" title={difficulty + ' difficulty'}>
-      <DifficultyLabel {difficulty} compact />
-      <span class="sr-only">{difficulty} difficulty</span>
+{#snippet difficultyBadge(rating: ProblemRating)}
+    <span class="difficulty-badge">
+      <DifficultyLabel difficulty={rating.difficulty} {rating} compact />
+      <span class="sr-only">{rating.difficulty} difficulty</span>
     </span>
-  {/if}
 {/snippet}
 
-{#snippet choiceDetails(heading: string, context?: string, difficulty?: ReturnType<typeof codingDifficulty>, id?: string)}
+{#snippet choiceDetails(heading: string, context?: string, rating?: ProblemRating, id?: string)}
   <div class="choice-details">
     {#if context}
-      <p class="choice-topic"><span>{context}</span>{#if difficulty}&nbsp;{@render difficultyBadge(difficulty)}{/if}</p>
+      <p class="choice-topic"><span>{context}</span>{#if rating}&nbsp;{@render difficultyBadge(rating)}{/if}</p>
     {/if}
     <h2 class="choice-title" {id}>{heading}</h2>
   </div>
@@ -81,14 +79,14 @@
       </div>
     {:else}
       <a class="choice continue" href={primary.href} aria-label={primary.label} aria-describedby="next-title">
-        {@render choiceDetails(primary.heading, primary.context, primary.difficulty, 'next-title')}
+        {@render choiceDetails(primary.heading, primary.context, primary.rating, 'next-title')}
         <span class="button primary choice-action">{primary.label}<ArrowRight size={16} aria-hidden="true" /></span>
       </a>
       {#if alternatives.length}
         <div class="more-choices" role="group" aria-label="More practice choices">
           {#each alternatives as choice (choice.question.id)}
             <a class="choice" href={choice.href}>
-              {@render choiceDetails(choice.question.title, topic(choice), codingDifficulty(choice.question.id))}
+              {@render choiceDetails(choice.question.title, topic(choice), codingDifficultyRating(choice.question.id))}
               <ArrowRight class="choice-arrow" size={16} aria-hidden="true" />
             </a>
           {/each}

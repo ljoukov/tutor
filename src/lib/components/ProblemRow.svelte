@@ -3,10 +3,10 @@
   import Check from '@lucide/svelte/icons/check';
   import Play from '@lucide/svelte/icons/play';
   import DifficultyLabel from './DifficultyLabel.svelte';
-  import type { Difficulty } from '#lib/curriculum/difficulty.js';
+  import type { Difficulty, ProblemRating } from '#lib/curriculum/difficulty.js';
 
-  let { title, description, difficulty, track, href, external = false, solved = false }: {
-    title: string; description?: string; difficulty?: Difficulty; track?: number | string; href: string; external?: boolean; solved?: boolean;
+  let { title, description, difficulty, rating, track, href, external = false, solved = false }: {
+    title: string; description?: string; difficulty?: Difficulty; rating?: ProblemRating; track?: number | string; href: string; external?: boolean; solved?: boolean;
   } = $props();
 </script>
 
@@ -14,10 +14,10 @@
   {#if track}<span class="track" data-track={track}>Q{track}</span>{/if}
   <div class="details">
     <strong>{title}</strong>
-    {#if difficulty || description}
+    {#if difficulty || rating || description}
       <span class="metadata">
-        <DifficultyLabel {difficulty} />
-        {#if description}<span class="description" class:separated={difficulty}>{description}</span>{/if}
+        <span><DifficultyLabel {difficulty} {rating} /></span>
+        {#if description}<span class="description" class:separated={difficulty || rating}>{description}</span>{/if}
       </span>
     {/if}
   </div>

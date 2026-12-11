@@ -8,7 +8,7 @@ export function localDay(time: Date, utcOffsetMinutes = -time.getTimezoneOffset(
 }
 
 // Arithmetic on civil date labels must not gain or lose an hour across a DST transition.
-function dayAfter(date: string, days: number) {
+export function dayAfter(date: string, days: number) {
 	return new Date(Date.parse(date + 'T00:00:00Z') + days * dayMs).toISOString().slice(0, 10);
 }
 

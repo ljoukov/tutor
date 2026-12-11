@@ -18,14 +18,14 @@ export function reviewProblem(id: string): ReviewProblem | null {
   if (coding) {
     const { title, prompt, input, output, constraints, figure } = coding;
     const rating = codingDifficultyRating(id);
-    return { id, kind: 'coding', title, difficulty: rating?.difficulty, difficultyReason: rating?.reason, prompt, input, output, constraints, figure,
+    return { id, kind: 'coding', title, rating, prompt, input, output, constraints, figure,
       examples: coding.examples.map(({ input, output }) => ({ input, output })) };
   }
   const written = findWrittenSubject(id);
   if (!written) return null;
   const rating = writtenDifficultyRating(id);
   const context = textProblemContext(written);
-  return { id, kind: 'written', title: written.title, difficulty: rating?.difficulty, difficultyReason: rating?.reason, prompt: written.prompt,
+  return { id, kind: 'written', title: written.title, rating, prompt: written.prompt,
     rules: context?.rules, partContext: context?.partContext, example: context?.example, diagram: context?.diagram };
 }
 

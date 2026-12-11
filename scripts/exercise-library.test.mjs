@@ -92,6 +92,7 @@ test('coding problems are searchable by platform and keep their source links', a
 		const local = codingLink(library, 'cf-520b-two-buttons');
 		await local.waitFor();
 		await local.getByText('Two Buttons', { exact: true }).waitFor();
+		assert.equal(await local.locator('[data-rating]').innerText(), '1400');
 		assert.equal(await library.getByRole('link', { name: /Source for Two Buttons/ }).getAttribute('href'), 'https://codeforces.com/problemset/problem/520/B');
 
 		for (const [searchTerm, title, slug, source] of [
@@ -156,10 +157,10 @@ test('the bank combines question, topic and difficulty filters for coding and te
 		await visit(bankPage);
 		await page.waitForFunction(() => {
 			const heading = document.querySelector('main h1');
-			const navigation = document.querySelector('nav[aria-label="Main navigation"]');
-			if (!heading || !navigation) return false;
+			const header = document.querySelector('header:has(> .bar)');
+			if (!heading || !header) return false;
 			const top = heading.getBoundingClientRect().top;
-			return top >= navigation.getBoundingClientRect().bottom && top < innerHeight;
+			return top >= header.getBoundingClientRect().bottom && top < innerHeight;
 		});
 		const library = page.getByRole('region', { name: 'Problem bank' });
 		const search = library.getByRole('searchbox');
@@ -217,6 +218,7 @@ test('the bank combines question, topic and difficulty filters for coding and te
 		await search.fill('Trace the current and best run');
 		const written = library.locator('a[href^="/text/foundation-run-trace"]');
 		await written.getByText('Easy', { exact: true }).waitFor();
+		assert.equal(await written.locator('[data-rating]').innerText(), '800');
 		assert.equal(await topic.inputValue(), 'scan-input');
 		assert.equal(await track.inputValue(), '1');
 		assert.equal(await library.getByRole('combobox', { name: 'Status' }).count(), 0);

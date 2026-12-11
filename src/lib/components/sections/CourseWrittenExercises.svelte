@@ -2,7 +2,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { page } from '$app/state';
 	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
-	import type { Difficulty } from '#lib/curriculum/difficulty.js';
+	import { writtenDifficultyRating, type Difficulty } from '#lib/curriculum/difficulty.js';
 	import type { Track } from '#lib/curriculum/types.js';
 	import { writtenLocation } from '#lib/tutor/written-location.js';
 
@@ -24,7 +24,7 @@
 					<span>{exercise.title}</span>
 					{#if exercise.difficulty || exercise.detail}
 						<span class="metadata">
-							<DifficultyLabel difficulty={exercise.difficulty} />
+							<span><DifficultyLabel difficulty={exercise.difficulty} rating={writtenDifficultyRating(exercise.id)} /></span>
 							{#if exercise.detail}<small class:separated={exercise.difficulty}>{exercise.detail}</small>{/if}
 						</span>
 					{/if}

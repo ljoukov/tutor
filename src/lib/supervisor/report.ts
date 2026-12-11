@@ -1,6 +1,9 @@
 import type { Streaks } from '#lib/progress/activity.js';
 import type { ActivityKind, ActivityMode } from '#lib/activity/types.js';
-import type { Difficulty } from '#lib/curriculum/difficulty.js';
+import { activeActivitySeconds } from '#lib/activity/time-summary.js';
+import type { ProblemRatingLabel } from '#lib/curriculum/difficulty.js';
+
+export { duration } from '#lib/activity/time-summary.js';
 
 export interface StudentIdentity {
   uid: string;
@@ -37,7 +40,7 @@ export interface TimelineEvent {
   subject: string | null;
   detail: string | null;
   problemId?: string;
-  difficulty?: Difficulty;
+  rating?: ProblemRatingLabel;
   topic?: string;
   attemptId?: string;
   kind?: ActivityKind;
@@ -92,20 +95,11 @@ export function validDate(value: string | null): value is string {
 }
 
 export function activeSeconds(totals: Totals) {
-  const { editing, thinking, reading, ask } = totals.seconds;
-  return editing + thinking + reading + ask;
+  return activeActivitySeconds(totals.seconds);
 }
 
 export function onPageSeconds(totals: Totals) {
   return activeSeconds(totals) + totals.seconds.idle + (totals.seconds.evaluating ?? 0);
-}
-
-export function duration(seconds: number) {
-  if (seconds < 1) return '0 min';
-  if (seconds < 60) return '<1 min';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 export function zoneLabel(offset: number | null) {

@@ -18,6 +18,7 @@ import { q2StateBank } from './bank/q2-state';
 import { q2StructuresBank } from './bank/q2-structures';
 import { q3SearchBank } from './bank/q3-search';
 import { q3CombineBank } from './bank/q3-combine';
+import { ratedPractice } from './bank/rated-practice';
 import { units } from './units';
 import type { PaperReference, PracticeQuestion, Track } from './types';
 
@@ -52,7 +53,8 @@ export const questions = [
 	...q2StateBank,
 	...q2StructuresBank,
 	...q3SearchBank,
-	...q3CombineBank
+	...q3CombineBank,
+	...ratedPractice
 ].map((question) => {
 	const tests = supplementalTests[question.id];
 	if (!tests) return question;

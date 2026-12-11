@@ -5,6 +5,7 @@ import {
 	GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID
 } from '$app/env/private';
 import { googleWorkloadAuth } from './google-workload-auth.js';
+import { developmentAuthProject, developmentGoogleAuth } from './auth/development.js';
 
 let firestore: Firestore | undefined;
 
@@ -21,6 +22,8 @@ export function getFirestore() {
 		firestore = new Firestore({ ...settings, credentials });
 	} else if (GCP_WORKLOAD_IDENTITY_POOL_ID || process.env.VERCEL) {
 		firestore = new Firestore({ ...settings, auth: googleWorkloadAuth(projectId, ['https://www.googleapis.com/auth/datastore']) });
+	} else if (developmentAuthProject && !process.env.FIRESTORE_EMULATOR_HOST) {
+		firestore = new Firestore({ ...settings, auth: developmentGoogleAuth(projectId) });
 	} else {
 		firestore = new Firestore(settings);
 	}

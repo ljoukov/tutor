@@ -9,9 +9,11 @@
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
 	import ProgressAchievements from '#lib/components/sections/ProgressAchievements.svelte';
 	import ProgressOverview from '#lib/components/sections/ProgressOverview.svelte';
+	import ProgressTime from '#lib/components/sections/ProgressTime.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
+	import { localDay } from '#lib/progress/activity.js';
 	import { progressOverview } from '#lib/progress/overview.js';
 	import { qualityMilestones } from '#lib/progress/quality.js';
 	import type { PageProps } from './$types';
@@ -24,6 +26,7 @@
 	const overview = $derived(progressOverview(practice.progress, practice.now));
 	const loading = $derived(!practice.progressReady);
 	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && practice.activityStatus === 'unavailable');
+	const showActivity = $derived(practice.syncStatus !== 'locked' && !paperLock.active);
 	const reviewed = $derived(overview.quality.rated.length);
 	const perfectSolutions = $derived(overview.quality.rated.filter(({ gems }) => gems === 3).length);
 	const gems = $derived(overview.quality.gems);
@@ -37,7 +40,7 @@
 
 <svelte:head>
 	<title>Progress · BIO</title>
-	<meta name="description" content="See your BIO Round One topic coverage, achievements, streaks and timed-paper results." />
+	<meta name="description" content="See your BIO Round One topic coverage, practice time, achievements, streaks and timed-paper results." />
 </svelte:head>
 
 <div class="page progress-page">
@@ -65,7 +68,15 @@
 				<div class="streak-card"><PracticeActivity {loading} /></div>
 			</section>
 		</div>
+	{/if}
 
+	{#if showActivity && data.user}
+		{#key data.user.id}
+			<ProgressTime account={data.user.id} today={localDay(practice.now)} />
+		{/key}
+	{/if}
+
+	{#if showActivity && !offlineWithoutResults}
 		<section class="topics" aria-labelledby="topics-title">
 			<div class="section-heading topics-heading">
 				<h2 id="topics-title">By question</h2>

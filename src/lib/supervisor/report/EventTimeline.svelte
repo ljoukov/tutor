@@ -44,13 +44,13 @@
 						{#if event.subject && event.problemId}
 							<!-- svelte-ignore a11y_no_static_element_interactions (The group only restores the tooltip on hover; its link has keyboard access.) -->
 							<span class="problem" onpointerenter={() => { tooltipDismissed = false; }}>
-								<a href={problemUrl(uid, event.problemId, event.id, date)} aria-describedby={event.difficulty ? tooltipId : undefined}
+								<a href={problemUrl(uid, event.problemId, event.id, date)} aria-describedby={event.rating ? tooltipId : undefined}
 									onfocus={() => { tooltipDismissed = false; }}>{event.subject}</a>
-								{#if event.difficulty}
-									<span class="badge"><DifficultyLabel difficulty={event.difficulty} compact /></span>
+								{#if event.rating}
+									<span class="badge"><DifficultyLabel rating={event.rating} compact /></span>
 									<span id={tooltipId} class="tooltip" role="tooltip" hidden={tooltipDismissed}>
-										<strong>{event.difficulty}</strong>
-										<span>{meanings[event.difficulty]}</span>
+										<strong>{event.rating.difficulty}</strong>
+										<span>{meanings[event.rating.difficulty]}</span>
 										{#if event.topic}<span class="topic">Topic · {event.topic}</span>{/if}
 									</span>
 								{/if}
@@ -90,7 +90,6 @@
 	.detail { text-align:right; }
 	.more { margin-top:.7rem; font-size:.88rem; }
 	@media(width > 820px) { .problem:is(:hover,:has(a:focus-visible)) .tooltip:not([hidden]) { display:grid; } }
-	@media(width <= 820px) { .badge { display:none; } }
 	@media(max-width:520px) {
 		li { grid-template-columns:4.1rem minmax(0,1fr); gap:.1rem .45rem; }
 		li time { font-size:.73rem; }

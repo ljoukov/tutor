@@ -12,6 +12,7 @@ const authUriResponse = z.object({
 const signInResponse = z.object({
 	localId: z.string(),
 	providerId: z.literal(googleProvider),
+	federatedId: z.string().optional(),
 	email: z.email().max(254),
 	emailVerified: z.literal(true),
 	displayName: z.string().optional(),
@@ -71,5 +72,6 @@ export async function exchangeGoogleSignIn(apiKey: string, requestUri: URL, sess
 		name: (result.displayName?.trim() || result.firstName?.trim() || result.email.split('@')[0]).slice(0, 160),
 		email: result.email
 	});
-	return { learner, idToken: result.idToken };
+	const googleSubject = /^https:\/\/accounts\.google\.com\/(\d+)$/.exec(result.federatedId ?? '')?.[1];
+	return { learner, idToken: result.idToken, googleSubject };
 }

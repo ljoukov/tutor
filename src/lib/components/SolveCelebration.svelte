@@ -6,7 +6,7 @@
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
-  import { codingDifficulty } from '#lib/curriculum/difficulty.js';
+  import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
   import { chooseNextExercise, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -194,7 +194,7 @@
           <h3>{nextStep.question.title}</h3>
           <div class="problem-meta">
             {#if nextStep.kind === 'application'}<span>Q{questionTrack(nextStep.question)}</span>{/if}
-            <DifficultyLabel difficulty={codingDifficulty(nextStep.question.id)} />
+            <span><DifficultyLabel rating={codingDifficultyRating(nextStep.question.id)} /></span>
           </div>
           <a class="button primary" href={nextStep.href} aria-label={labels[nextStep.kind] + ' · ' + nextStep.question.title}>
             {labels[nextStep.kind]} <ArrowRight size={16} aria-hidden="true" />

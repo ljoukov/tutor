@@ -48,7 +48,7 @@
   <header>
     <div class="metadata">
       {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>{/if}
-      <DifficultyLabel difficulty={rating?.difficulty} />
+      <DifficultyLabel difficulty={rating?.difficulty} {rating} />
     </div>
     <h1 id={titleId}>{question.title}</h1>
     <DifficultyNote reason={rating?.reason} />

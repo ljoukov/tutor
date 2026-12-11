@@ -494,7 +494,10 @@ test('supervisor HTML and page data require the separate verified Google session
       const problemLink = submission.getByRole('link', { name:'Running Sum of 1d Array' });
       await problemLink.waitFor();
       const easyBadge = submission.locator('a + .badge [data-difficulty="Easy"]');
+      const compactRating = submission.locator('a + .badge [data-rating="800"]');
       assert.equal(await easyBadge.textContent(), 'E');
+      assert.equal(await compactRating.innerText(), '800');
+      assert.ok(await easyBadge.isVisible() && await compactRating.isVisible());
       if (width === 1280) {
         const tooltip = submission.locator('[role="tooltip"]');
         assert.equal(await problemLink.getAttribute('aria-describedby'), await tooltip.getAttribute('id'));
@@ -518,9 +521,9 @@ test('supervisor HTML and page data require the separate verified Google session
             assert.equal(await badge.textContent(), short);
             assert.ok(await textContrast(badge) >= 4.5, `${difficulty} badge contrast in ${colorScheme} mode`);
           }
+          assert.ok(await textContrast(compactRating) >= 4.5, `timeline rating contrast in ${colorScheme} mode`);
         }
       } else {
-        assert.equal(await easyBadge.isVisible(), false);
         await problemLink.click();
         await page.locator('.review header [data-difficulty="Easy"]').waitFor();
       }
@@ -542,14 +545,18 @@ test('supervisor HTML and page data require the separate verified Google session
         await opened.promise;
         await page.getByText('Loading history', { exact: true }).waitFor();
         const difficulty = page.locator('.review header [data-difficulty="Easy"]');
+        const rating = page.locator('.review header [data-rating="800"]');
         assert.equal(await difficulty.textContent(), 'Easy');
         assert.equal(await difficulty.isVisible(), true);
+        assert.ok(await rating.isVisible());
+        assert.equal(await rating.innerText(), '800');
         const difficultyNote = page.locator('.review header .difficulty-note');
         assert.deepEqual(await difficultyNote.allTextContents(), ['Each round has one value to add and one total to report.']);
         assert.ok(await difficultyNote.isVisible());
         for (const colorScheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme });
           assert.ok(await textContrast(difficulty) >= 4.5, `full difficulty label contrast in ${colorScheme} mode`);
+          assert.ok(await textContrast(rating) >= 4.5, `problem rating contrast in ${colorScheme} mode`);
           assert.ok(await textContrast(difficultyNote) >= 4.5, `problem difficulty note contrast at ${width}px in ${colorScheme} mode`);
         }
         await page.evaluate(() => document.fonts.ready);
