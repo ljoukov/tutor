@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
@@ -19,6 +20,71 @@ function qSummary(page, track, covered, total) {
   return page.getByRole('region', { name: 'Core topics covered' })
     .getByRole('link', { name: new RegExp(`^Q${track} .*, ${covered} of ${total} topics covered$`) });
 }
+
+test('Quality Gems show distinct earned and locked milestones without moving the shelf after sync', { timeout: 60_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const questionIds = ['two-baskets', 'next-ticket', 'display-reading', 'longest-run', 'packing-trays'];
+  const progress = Object.fromEntries(questionIds.map((questionId) => {
+    const attemptId = `rating-${questionId}`;
+    const attempt = { questionId, attemptId, recordedAt: '2026-12-10T12:00:00Z', passed: true, passedCases: 7, totalCases: 7 };
+    return [questionId, { attempts: 1, solved: true, best: attempt, latest: attempt, firstSolved: attempt,
+      bestQuality: { gems: 3, attemptId } }];
+  }));
+
+  for (const width of [320, 1440]) {
+    const { page, context, reload } = await app.session(`quality-milestones-${width}`, { width, height: 960 });
+    const sync = Promise.withResolvers();
+    let currentProgress = { 'two-baskets': progress['two-baskets'] };
+    try {
+      await context.route('**/api/progress', async (route) => {
+        await sync.promise;
+        await route.fulfill({ json: { progress: currentProgress } });
+      });
+      await page.goto('/progress#quality-gems', { waitUntil: 'domcontentloaded' });
+      const shelf = page.getByRole('region', { name: 'Quality Gems', exact: true });
+      const milestones = shelf.getByRole('list', { name: 'Quality Gem milestones' });
+      await shelf.getByText('Loading Quality Gems…', { exact: true }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const pendingHeight = (await shelf.boundingBox()).height;
+      assert.equal(await milestones.getByText('Locked', { exact: true }).count(), 0);
+      sync.resolve();
+
+      await shelf.getByText('3 from 1 solution', { exact: true }).waitFor();
+      assert.ok(Math.abs((await shelf.boundingBox()).height - pendingHeight) <= .5, 'rating status does not move the shelf');
+      const header = await page.getByRole('banner').boundingBox();
+      assert.ok((await shelf.boundingBox()).y >= header.y + header.height, 'the linked shelf is visible below the sticky header');
+      assert.equal(await milestones.getByRole('listitem').count(), 9);
+      assert.equal(await milestones.getByText('Earned', { exact: true }).count(), 2);
+      assert.equal(await milestones.getByText('Locked', { exact: true }).count(), 7);
+      await milestones.getByRole('listitem').last().scrollIntoViewIfNeeded();
+      await milestones.locator('img').evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
+      const stateOf = (title) => milestones.getByRole('listitem').filter({ hasText: title });
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        const artworkStyle = (title) => stateOf(title).locator('img').evaluate((image) => {
+          const { filter, opacity } = getComputedStyle(image);
+          return { filter, opacity };
+        });
+        assert.deepEqual(await artworkStyle('Perfect Cut'), { filter: 'none', opacity: '1' });
+        assert.deepEqual(await artworkStyle('Gem Collection'), { filter: 'grayscale(1)', opacity: '0.28' });
+        assert.ok(await shelf.evaluate((element) => element.scrollWidth <= element.clientWidth));
+        if (process.env.BIO_QUALITY_SCREENSHOTS) {
+          await shelf.screenshot({ path: join(process.env.BIO_QUALITY_SCREENSHOTS, `${width}-${colorScheme}.png`) });
+        }
+      }
+
+      currentProgress = progress;
+      await reload();
+      await shelf.getByText('15 from 5 solutions', { exact: true }).waitFor();
+      await stateOf('Star Cut').getByText('Earned', { exact: true }).waitFor();
+      await stateOf('Sapphire Shield').getByText('Locked', { exact: true }).waitFor();
+      await stateOf('Sunstone Crown').getByText('Earn 200 gems', { exact: true }).waitFor();
+    } finally {
+      sync.resolve();
+      await context.close();
+    }
+  }
+});
 
 test('a confirmed streak credit preserves the day without changing solves or XP', { timeout: 60_000 }, async (t) => {
   const app = await startAskFixture(t);

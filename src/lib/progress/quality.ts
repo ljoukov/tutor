@@ -8,9 +8,15 @@ export type QualityStatus =
 	| { status: 'rated'; gems: SolutionQuality['gems']; earned?: number };
 
 export const qualityMilestones = [
-	{ id: 'first-gem', title: 'First Quality Gem', target: 'Earn 1 gem', reached: (total: number) => total >= 1 },
-	{ id: 'perfect-cut', title: 'Perfect Cut', target: 'Earn 3 on one solution', reached: (_total: number, scores: number[]) => scores.includes(3) },
-	{ id: 'ten-gems', title: 'Gem Collection', target: 'Earn 10 gems', reached: (total: number) => total >= 10 }
+	{ id: 'first-gem', title: 'First Quality Gem', gems: 1 },
+	{ id: 'perfect-cut', title: 'Perfect Cut', perfectSolutions: 1 },
+	{ id: 'ten-gems', title: 'Gem Collection', gems: 10 },
+	{ id: 'five-perfect', title: 'Star Cut', perfectSolutions: 5 },
+	{ id: '25-gems', title: 'Sapphire Shield', gems: 25 },
+	{ id: '50-gems', title: 'Amber Crown', gems: 50 },
+	{ id: 'fifteen-perfect', title: 'Diamond Laureate', perfectSolutions: 15 },
+	{ id: '100-gems', title: 'Moonlit Crown', gems: 100 },
+	{ id: '200-gems', title: 'Sunstone Crown', gems: 200 }
 ] as const;
 
 export type GemArtwork = SolutionQuality['gems'] | (typeof qualityMilestones)[number]['id'];

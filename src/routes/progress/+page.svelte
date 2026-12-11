@@ -3,6 +3,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Gem from '@lucide/svelte/icons/gem';
 	import History from '@lucide/svelte/icons/history';
+	import Lock from '@lucide/svelte/icons/lock';
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import QualityGem from '#lib/components/QualityGem.svelte';
 	import PracticeActivity from '#lib/components/PracticeActivity.svelte';
@@ -23,7 +24,8 @@
 	const overview = $derived(progressOverview(practice.progress, practice.now));
 	const loading = $derived(!practice.progressReady);
 	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && practice.activityStatus === 'unavailable');
-	const reviewed = $derived(overview.quality.rated.map(({ gems }) => gems));
+	const reviewed = $derived(overview.quality.rated.length);
+	const perfectSolutions = $derived(overview.quality.rated.filter(({ gems }) => gems === 3).length);
 	const gems = $derived(overview.quality.gems);
 
 	onMount(() => { void practice.refreshProgress(); });
@@ -81,18 +83,25 @@
 				{#if loading}
 					<LoadingStatus label="Loading Quality Gems…" compact />
 				{:else if gems}
-					<p><strong>{gems}</strong> from {reviewed.length} {reviewed.length === 1 ? 'solution' : 'solutions'}</p>
+					<p><strong>{gems}</strong> from {reviewed} {reviewed === 1 ? 'solution' : 'solutions'}</p>
 				{:else}
 					<p>No Quality Gems yet.</p>
 				{/if}
 			</div>
-			<ul class="quality-milestones" aria-label="Quality Gem milestones">
+			<ul class="quality-milestones" role="list" aria-label="Quality Gem milestones" aria-busy={loading}>
 				{#each qualityMilestones as milestone (milestone.id)}
-					{@const earned = !loading && milestone.reached(gems, reviewed)}
+					{@const earned = !loading && ('gems' in milestone ? gems >= milestone.gems : perfectSolutions >= milestone.perfectSolutions)}
 					<li class:earned>
-						<QualityGem artwork={milestone.id} size={74} />
+						<QualityGem artwork={milestone.id} size={74} loading="lazy" />
 						<strong>{milestone.title}</strong>
-						<small>{earned ? 'Earned' : milestone.target}</small>
+						<small class="milestone-state">
+							{#if earned}Earned
+							{:else if !loading}<Lock size={12} aria-hidden="true" /> Locked{/if}
+						</small>
+						<small>
+							{#if 'gems' in milestone}Earn {milestone.gems} {milestone.gems === 1 ? 'gem' : 'gems'}
+							{:else}Score 3/3 on {milestone.perfectSolutions} {milestone.perfectSolutions === 1 ? 'solution' : 'solutions'}{/if}
+						</small>
 					</li>
 				{/each}
 			</ul>
@@ -150,17 +159,18 @@
 	.activity { min-width: 0; }
 	.activity h2 { margin-bottom: .55rem; }
 	.papers, .streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
-	.quality-card { max-width: 36rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); }
+	.quality-card { max-width: 36rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); scroll-margin-block-start: calc(var(--app-bar-height) + .75rem); }
 	.quality-card h2 { display: flex; align-items: center; gap: .5rem; }
 	.quality-card h2 :global(svg) { color: var(--link); }
 	.quality-value { display: grid; align-items: center; min-block-size: 2.4rem; margin-top: .25rem; color: var(--muted); font-size: .9rem; }
 	.quality-value strong { font-size: 1.2rem; color: var(--ink); font-variant-numeric: tabular-nums; }
-	.quality-milestones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: .65rem 0 0; margin: 0; border-top: 1px solid var(--line); gap: .35rem; }
+	.quality-milestones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: .65rem 0 0; margin: 0; border-top: 1px solid var(--line); gap: .9rem .35rem; }
 	.quality-milestones li { display: grid; justify-items: center; align-content: start; gap: .12rem; text-align: center; line-height: 1.3; }
-	.quality-milestones li :global(img) { filter: saturate(.42); opacity: .75; max-width: 100%; }
+	.quality-milestones li :global(img) { filter: grayscale(1); opacity: .28; max-width: 100%; }
 	.quality-milestones .earned :global(img) { filter: none; opacity: 1; }
 	.quality-milestones strong { font-size: .83rem; font-weight: 630; }
 	.quality-milestones small { font-size: .73rem; color: var(--muted); }
+	.milestone-state { display: flex; align-items: center; gap: .25rem; min-block-size: 1.3em; font-weight: 630; }
 	.papers { max-width: 34rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); }
 	.papers h2 { margin-bottom: .65rem; }
 	.papers ul { list-style: none; padding: 0; margin: 0; }
@@ -175,4 +185,5 @@
 	.marking { font-size: .83rem; text-align: end; }
 	.paper-status { min-block-size: 49px; display: flex; align-items: center; border-top: 1px solid var(--line); padding: .43rem 0; font-size: .9rem; }
 	@media (max-width: 46rem) { .activity-grid, .tracks { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 26rem) { .quality-milestones { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
