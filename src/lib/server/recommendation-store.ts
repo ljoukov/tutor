@@ -103,7 +103,11 @@ export async function refreshSessionAnalysis(account: string) {
 
 export async function readSessionAnalysis(account: string) {
 	const state = (await recommendationDocument(getFirestore(), recommendationJobKey(account)).get()).data() as RecommendationState | undefined;
-	return { recommendation: state?.recommendation ?? null, pending: state?.pending ?? false,
+	const saved = state?.recommendation;
+	const recommendation = saved ? {
+		...saved, analysis: saved.analysis?.version === sessionAnalysisVersion ? saved.analysis : undefined
+	} : null;
+	return { recommendation, pending: state?.pending ?? false,
 		needsRefresh: Boolean(state?.latest && state.analysisVersion !== sessionAnalysisVersion) };
 }
 
@@ -119,10 +123,9 @@ export async function askCoachingContext(account: string, problemId: string) {
 	const analysis = recommendation?.analysis;
 	if (!analysis || Date.now() - Date.parse(analysis.covered.to) > 45 * 86_400_000) return undefined;
 	const role = adaptiveExercise(problemId)?.role;
-	const edge = 'profile' in analysis ? analysis.profile.growthEdge : analysis.findings.find((finding) =>
-		finding.kind === 'next-step' && finding.evidence.some((source) => source.problemId === problemId));
-	const relatedObservation = role !== 'check' && role !== 'transfer' && edge?.evidence.some((source) => source.problemId === problemId)
-		? edge.observation : undefined;
+	const observation = analysis.observation;
+	const relatedObservation = role !== 'check' && role !== 'transfer' && observation?.evidence.some((source) => source.problemId === problemId)
+		? observation.text : undefined;
 	return { approach: analysis.coaching, ...(relatedObservation && { relatedObservation }) };
 }
 

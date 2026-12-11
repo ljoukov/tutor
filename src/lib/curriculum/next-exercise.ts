@@ -420,11 +420,14 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	const easyPass = prior?.passed && codingDifficulty(prior.questionId) === 'Easy';
 	const introductory = introductoryOptions(progress, attempted, easyPass ? current : undefined);
 	const repair = current && prior && !prior.passed ? repairChoice(current, progress, prior.questionId) : undefined;
+	const otherApplications = () => different.flatMap((skill) => choices(skill, 'application', progress).slice(0, 1));
+	const withForwardChoices = (priority: PracticeChoice[]) => withAlternativeChoices(priority, progress,
+		() => [...advancingChecks, ...interleaved, ...mixedReviews, ...otherApplications()]);
 	const rated = ratedOptions(progress, attempted, prior);
 	if (rated.length) {
 		if (current && prior && currentExercise?.role === 'prerequisite' && unresolvedDifficulty(current.id, progress)) {
 			const check = focusedCheckAfterRepair(current, progress, prior.questionId)[0];
-			if (check) return distinct([check, ...rated]);
+			if (check) return withForwardChoices([check, ...rated]);
 		}
 		const earlier = prior?.passed ? earlierFoundation(progress, attempted, prior.questionId, now) : undefined;
 		const review = mixedReviews.find((option) => {
@@ -432,7 +435,7 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 			const score = codingDifficultyRating(option.question.id)?.score;
 			return target !== undefined && score !== undefined && Math.abs(score - target) <= 200 && score <= target;
 		});
-		return distinct([...(repair ? [repair] : []), rated[0], ...(earlier ? [earlier] : []), ...(review ? [review] : []), ...rated.slice(1)]);
+		return withForwardChoices([...(repair ? [repair] : []), rated[0], ...(earlier ? [earlier] : []), ...(review ? [review] : []), ...rated.slice(1)]);
 	}
 	if (introductory.length || performance.accepted.size < 3) {
 		const foundations = introductory.length ? introductory : revisitFoundations(progress, attempted, performance);
@@ -465,9 +468,6 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 		return withFoundations([...reviews.slice(0, 3), ...next]);
 	}
 
-	const otherApplications = different.flatMap((skill) => choices(skill, 'application', progress).slice(0, 1));
-	const withForwardChoices = (priority: PracticeChoice[]) => withAlternativeChoices(priority, progress,
-		() => [...advancingChecks, ...interleaved, ...mixedReviews, ...otherApplications]);
 	if (current && prior) {
 		if (!prior.passed) {
 			return withForwardChoices([...(repair ? [repair] : []), ...interleaved, ...transfers]);
@@ -494,9 +494,10 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 		if (applications.length) return withForwardChoices([...applications.slice(0, 4), ...(comfortable ? advancingChecks : [])]);
 	}
 	// A review of the same skill may wait one more problem so the method is not telegraphed.
-	const onLevel = [...advancingChecks, ...otherApplications.filter(({ skillId }) => skillById(skillId)?.track === preferredTrack)];
+	const applications = otherApplications();
+	const onLevel = [...advancingChecks, ...applications.filter(({ skillId }) => skillById(skillId)?.track === preferredTrack)];
 	if (prior?.passed && onLevel.length) return withForwardChoices(onLevel);
-	const ordinary = distinct([...interleaved, ...transfers, ...otherApplications,
+	const ordinary = distinct([...interleaved, ...transfers, ...applications,
 		...(current ? choices(current, 'check', progress, prior?.questionId) : [])]);
 	if (ordinary.length) return ordinary;
 	const review = [...different, ...(current ? [current] : [])].flatMap((skill) =>

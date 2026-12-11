@@ -1,4 +1,27 @@
 export const trackThreeSteppingStones = {
+	'bank-neighbouring-shifts': [
+		['bank-wind-window', 'Compare totals in overlapping blocks of one fixed length.']
+	],
+	'bank-radio-window': [
+		['bank-wind-window', 'Track the total of a block as its start moves through the readings.']
+	],
+	'bank-covered-length': [
+		['bank-courtyard-bells', 'Handle events from different sources that occur at the same time.'],
+		['bank-prime-window-count', 'Count eligible integer positions including the endpoints.']
+	],
+	'bank-channel-calibration': [
+		['bank-reservoir-readings', 'Work out how the state changes between two timed events.']
+	],
+	'bank-signal-patterns': [
+		['three-blue-flags', 'Count rows when the two preceding positions constrain the next choice.']
+	],
+	'bank-orchard-layers': [
+		['next-room-layer', 'Keep the positions reached this round separate from the next round.']
+	],
+	'bank-divisible-builds': [
+		['separated-picks', 'Count selections of a fixed length when the chosen positions affect which choices are legal.']
+	],
+
 	// Search a supplied network before searching arrangements that generate their own moves.
 	'next-room-layer': [['open-neighbours', 'Identify which neighbouring positions one legal step can reach.']],
 	'lc-841-keys-and-rooms': [['next-room-layer', 'Follow links from the rooms reached in the previous round.']],

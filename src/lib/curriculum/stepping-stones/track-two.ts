@@ -6,6 +6,9 @@ export const trackTwoSteppingStones = {
 	'bank-museum-drawer': [
 		['counter-queue', 'Add and remove items in order, including a removal when there is nothing left.']
 	],
+	'bank-quiet-console': [
+		['bank-claim-log', 'Track a separate state for each parcel and handle an update to an existing entry.']
+	],
 	'deck-translator': [
 		['bank-rotated-serial', 'Rotate one row and check what wraps from the front to the back.']
 	],

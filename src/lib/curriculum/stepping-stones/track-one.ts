@@ -5,6 +5,10 @@ export const trackOneSteppingStones = {
 	'score-after-each-round': [
 		['bank-bookends', 'Read a whole row of space-separated data in order.']
 	],
+	'bank-shift-audit': [
+		['score-after-each-round', 'Track the balance after each signed change.'],
+		['bank-warmest-room', 'Use input order to settle a tie between equal values.']
+	],
 	'longest-run': [
 		['stone-removals', 'Recognise when two consecutive letters match.']
 	],

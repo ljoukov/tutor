@@ -20,10 +20,6 @@ const paperEvidence = [{
   year: 2025, endedAt: Date.parse(attempt.recordedAt), score: null, maximum: 100,
   questions: [{ number: 1, coding: { score: 0, maximum: 25 }, written: { score: null, maximum: 8 } }]
 }];
-const introduction = { topicId: 'shortest-routes', why: 'Add practice comparing several routes to a target.',
-  milestone: 'Explain the first repeat that can be ignored when tracking reachable states.' };
-const strategicCheckpoint = { action: 'Try a short no-help mixed set.',
-  standard: 'Write one trace and mark coding and written parts separately.' };
 const evidence = {
   attempt,
   recentAttempts: [attempt],
@@ -152,9 +148,9 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
         assert.ok(prompt);
         const { candidates, skills, paperEvidence: papers } = JSON.parse(prompt);
         assert.deepEqual(papers, paperEvidence);
-        assert.ok(skills.some(({ id, attempted }) => id === introduction.topicId && !attempted));
-        assert.ok(submit.parameters.properties.assessment.properties.plan, 'The provider tool must accept the strategic plan.');
-        assert.ok(submit.parameters.properties.assessment.properties.pattern, 'The provider tool must accept a grounded comparison.');
+        assert.ok(skills.some(({ id, attempted }) => id === 'shortest-routes' && !attempted));
+        assert.ok(submit.parameters.properties.assessment.properties.nextCheck);
+        assert.ok(submit.parameters.properties.assessment.properties.observation);
         recommendedId = candidates[0].id;
         return providerCalls(['call_list', 'list_session_files', { path: '/' }]);
       }
@@ -189,21 +185,13 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
         return providerCalls(['call_submit', 'submit_recommendation', {
           picks: [recommendedId], focus: 'Overlapping pairs', rationale: 'Trace consecutive pairs across one row.',
           assessment: {
-            summary: 'The student can form pairs but still needs to check how a middle item is reused.', coaching: 'trace',
-            strengths: [{ title: 'Comparing representations', observation: 'This claim lacks a saved record.', evidence: ['E9999'] }],
-            growthEdge: { title: 'Reusing the middle item', observation: 'Compare adjacent and disjoint pairs.',
-              evidence: [code.evidenceKey, chat.evidenceKey] },
-            outlook: null,
-            pattern: { comparison: 'within-problem', title: 'Overlap stays unresolved after a cue',
-              observation: 'The submitted code still used disjoint pairs after the prompt to trace neighbours.',
-              nextCheck: 'Ask for the pair list on three new items before the learner runs the code.',
-              evidence: [code.evidenceKey, chat.evidenceKey] },
-            plan: { extend: { topicId: 'grid-rules', why: 'Carry overlapping update reasoning from pairs to neighboring cells.',
-              milestone: 'Trace two updates with a shared cell before writing the program.', evidence: [code.evidenceKey] },
-              introduce: [introduction], checkpoint: strategicCheckpoint },
-            probe: { questionId: recommendedId, why: 'Check the reasoning on a fresh example.',
+            coaching: 'trace',
+            observation: { comparison: 'within-problem',
+              text: 'The submitted code still used disjoint pairs after the prompt to trace neighbours.',
+              evidence: [code.evidenceKey, chat.evidenceKey, 'E9999'] },
+            nextCheck: { questionId: recommendedId,
               successCheck: 'Predict which pairs share a middle item before running the code.',
-              ifReady: 'Try the same scan on a differently formatted input.', ifBlocked: 'Trace three items, then try another input.' }
+              ifBlocked: 'Trace three items, then try another input.' }
           }
         }]);
       }
@@ -218,19 +206,12 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
   assert.deepEqual(reads.map(({ path }) => path).sort(), [chatPath, codePath]);
   assert.equal(result.source, 'model');
   assert.deepEqual(result.picks, [recommendedId]);
-  assert.deepEqual(result.analysis.profile.growthEdge, {
-    title: 'Reusing the middle item', observation: 'Compare adjacent and disjoint pairs.', evidence: [codeSource, chatSource]
+  assert.deepEqual(result.analysis.observation, {
+    comparison: 'within-problem',
+    text: 'The submitted code still used disjoint pairs after the prompt to trace neighbours.',
+    evidence: [codeSource, chatSource]
   });
-  assert.deepEqual(result.analysis.profile.pattern, {
-    comparison: 'within-problem', title: 'Overlap stays unresolved after a cue',
-    observation: 'The submitted code still used disjoint pairs after the prompt to trace neighbours.',
-    nextCheck: 'Ask for the pair list on three new items before the learner runs the code.', evidence: [codeSource, chatSource]
-  });
-  assert.deepEqual(result.analysis.profile.strengths, []);
-  assert.deepEqual(result.analysis.profile.plan.extend.evidence, [codeSource]);
-  assert.deepEqual(result.analysis.profile.plan.introduce, [introduction]);
-  assert.deepEqual(result.analysis.profile.plan.checkpoint, strategicCheckpoint);
-  assert.equal(result.analysis.profile.probe.questionId, recommendedId);
+  assert.equal(result.analysis.nextCheck.questionId, recommendedId);
   assert.deepEqual(result.analysis.covered, { from: chatSource.at, to: codeSource.at, coding: 1, written: 0, ask: 1 });
 });
 
@@ -243,13 +224,10 @@ test('live recommendation agent explores a representative saved session', {
   assert.ok(reads.some(({ path }) => path === codePath || path === chatPath), 'The agent did not open the saved evidence.');
   assert.equal(result.source, 'model');
   assert.ok(result.picks.length > 0 && result.picks.every((id) => id !== questionId));
-  assert.ok(result.analysis?.profile, 'The agent did not return a grounded performance brief.');
-  const { strengths, growthEdge, outlook, probe, plan } = result.analysis.profile;
-  assert.ok([...strengths, growthEdge, outlook].some((claim) => claim?.evidence.some(({ event }) =>
-    event === chatSource.event || event === codeSource.event)), 'No claim cites a saved submission or Ask turn.');
-  assert.equal(probe?.questionId, result.picks[0], 'The proposed probe did not match the next exercise.');
-  assert.ok(plan?.introduce.length || plan?.checkpoint?.standard, 'The assessment did not describe progress beyond the next exercise.');
-  assert.ok(plan.introduce.every(({ why, milestone }) => why && milestone));
+  const { observation, nextCheck } = result.analysis ?? {};
+  assert.ok(observation?.evidence.some(({ event }) => event === chatSource.event || event === codeSource.event),
+    'The observation must cite a saved submission or Ask turn.');
+  assert.equal(nextCheck?.questionId, result.picks[0], 'The check must match the next exercise.');
 });
 
 function makeLongitudinalArchive() {
@@ -342,11 +320,9 @@ test('live review explains boundary handling and ranks useful next exercises', {
   const byId = new Map(choices.map(({ question: { id, title }, skillId, kind }) => [id, { id, title, skillId, kind }]));
   const result = await analyzePractice(evidence, undefined, archive);
   const picks = result.picks.map((id) => byId.get(id));
-  const { strengths, growthEdge, outlook, pattern } = result.analysis?.profile ?? {};
-  const findings = [...(strengths ?? []), growthEdge, outlook, pattern].filter(Boolean);
+  const { observation, nextCheck } = result.analysis ?? {};
   t.diagnostic(JSON.stringify({ picks, focus: result.focus, rationale: result.rationale,
-    reads: [...reads], pattern, findings: findings.map(({ title, evidence }) =>
-    ({ title, events: evidence.map(({ event }) => event) })) }));
+    reads: [...reads], observation, nextCheck }));
   assert.equal(result.source, 'model', 'The model must rank from the eligible pool to avoid the course fallback.');
   assert.equal(picks.length, fallbackRecommendation(evidence).picks.length, 'Fill the available recommendation slots.');
   assert.equal(new Set(result.picks).size, picks.length, 'List each next exercise once.');
@@ -355,16 +331,13 @@ test('live review explains boundary handling and ranks useful next exercises', {
     assert.ok(new Set(picks.map(({ skillId }) => skillId)).size > 1, 'Offer genuinely different practice when the pool supports it.');
   }
   assert.ok(result.rationale, 'Explain the first recommendation.');
-  assert.ok(pattern, 'The review did not investigate a performance pattern.');
-  assert.equal(pattern.comparison, 'across-problems');
-  const linkedWork = pattern.evidence.filter(({ event }) => event.startsWith('saved-'));
-  assert.ok(new Set(linkedWork.map(({ problemId }) => problemId)).size >= 2, 'Two different problems should support the inference.');
-  for (const { event } of linkedWork) assert.ok(reads.has(event), 'Check the saved work before drawing conclusions from it.');
-  assert.ok(linkedWork.some(({ problemId }) => problemId === 'bank-market-day'), 'Confront the recurrence on a differently formatted problem.');
+  assert.ok(observation, 'The review should contain a grounded observation.');
+  assert.equal(observation.comparison, 'across-problems');
+  const linkedWork = observation.evidence.filter(({ event }) => event.startsWith('saved-'));
+  assert.ok(new Set(linkedWork.map(({ problemId }) => problemId)).size >= 2, 'Two problems should support the comparison.');
+  for (const { event } of linkedWork) assert.ok(reads.has(event), 'Inspect the saved work before drawing conclusions from it.');
   assert.ok(reads.has('saved-later-run'), 'Check the later successful alternative before drawing a conclusion.');
-  assert.ok(findings.some(({ evidence }) => evidence.some(({ event }) => event === 'saved-later-run')),
-    'Account for the later successful alternative somewhere in the review.');
-  assert.match(pattern.title + ' ' + pattern.observation, /\b(?:last|final|end|EOF|trailing|closing|boundar\w*|terminat\w*)\b/i);
-  assert.match(pattern.nextCheck, /\b(?:trace|predict|write|create|design|construct|invent|case|explain)\b/i);
-  assert.doesNotMatch(pattern.observation, /\b(?:has mastered|always misses|never handles)\b/i);
+  assert.match(observation.text, /\b(?:last|final|end|EOF|trailing|closing|boundar\w*|terminat\w*)\b/i);
+  assert.match(nextCheck?.successCheck ?? '', /\b(?:trace|predict|write|create|design|construct|invent|case|explain)\b/i);
+  assert.doesNotMatch(observation.text, /\b(?:has mastered|always misses|never handles)\b/i);
 });

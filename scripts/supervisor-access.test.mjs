@@ -193,66 +193,29 @@ test('supervisor HTML and page data require the separate verified Google session
   const data = await get(url.replace('?', '/__data.json?'), cookie);
   assert.match(await data.text(), /print\(42\)/);
   const { recommendationDocument, recommendationJobKey } = await vite.ssrLoadModule('/src/lib/server/recommendation-store.ts');
-  const summary = 'Keep strengthening the move from tracing an update to choosing your own state representation.';
-  const strength = {
-    title: 'Maintains a running total',
-    observation: 'The accepted submission carries a total across multiple inputs.',
-    evidence: [{ problemId:'score-after-each-round', event:'saved-example', at:recordedAt, label:'Accepted submission' }]
+  const { sessionAnalysisVersion } = await vite.ssrLoadModule('/src/lib/progress/session-analysis.ts');
+  const observation = {
+    comparison: 'observation',
+    text: 'The accepted submission carries a total across multiple inputs.',
+    evidence: [
+      { problemId:'score-after-each-round', event:'saved-example', at:recordedAt, label:'Accepted submission' },
+      { problemId:'cut-and-deal', event:'run-without-ask', at:recordedAt, label:'Practice run' },
+      { problemId:'paper-2022-q1b', event:'written-example', at:recordedAt, label:'Written answer' }
+    ]
   };
-  const growthEdge = {
-    title: 'Test across a change of state',
-    observation: 'Identify which data should persist when the active object changes.',
-    evidence: [{ problemId:'score-after-each-round', event:'ask-example', at:recordedAt, label:'Ask conversation' }]
-  };
-  const outlook = {
-    title: 'More complex state updates',
-    observation: 'A clear trace on a fresh task would support moving to interacting state changes.',
-    evidence: strength.evidence
-  };
-  const pattern = {
-    comparison:'across-problems',
-    title:'State and output ordering',
-    observation:'A running value and an ordered sequence place different demands on what must survive one operation.',
-    nextCheck:'Have the student predict the next two outputs from a fresh sequence before writing code.',
-    evidence:[...strength.evidence, { problemId:'cut-and-deal', event:'run-without-ask', at:recordedAt, label:'Practice run' }]
-  };
-  const probe = {
+  const nextCheck = {
     questionId:'cut-and-deal',
-    why:'A new context tests the ability to track which state changes on each step.',
     successCheck:'Predict the order for two rounds, then check it against the program.',
-    ifReady:'Add a case where the input is shorter than the number of moves.',
     ifBlocked:'Write down the state before and after the first round.'
   };
-  const plan = {
-    extend:{
-      topicId:'grid-rules',
-      why:'Use the state updates from the card simulation to reason about positions on a grid.',
-      milestone:'Predict the next grid after two updates and verify it on a fresh example.',
-      evidence:[{ problemId:'cut-and-deal', event:'run-without-ask', at:recordedAt, label:'Practice run' }]
-    },
-    introduce:[
-      {
-        topicId:'scan-input',
-        why:'Start with a new way to read a mixed sequence of commands.',
-        milestone:'Write a short command reader from the statement alone.'
-      },
-      {
-        topicId:'shortest-routes',
-        why:'Introduce a search topic in Q3 while continuing Q2 practice.',
-        milestone:'Trace two routes and correctly explain what makes one shortest.'
-      }
-    ],
-    checkpoint:{
-      action:'Complete an unfamiliar programming part and written part under a time limit.',
-      standard:'Record the marks for each part and one decision about where to spend time.'
-    }
-  };
   const recommendation = {
-    questionId:probe.questionId, reason:'Select a fresh state-tracing exercise.', basedOnAttemptId:'example',
-    updatedAt:recordedAt, source:'model', picks:[probe.questionId], focus:'State updates', rationale:'Use another context.',
+    questionId:nextCheck.questionId, reason:'Select a fresh state-tracing exercise.', basedOnAttemptId:'example',
+    updatedAt:recordedAt, source:'model', picks:[nextCheck.questionId, 'counter-queue', 'safe-regions'],
+    focus:'State updates', rationale:'Use another context.',
     analysis:{
-      summary, coaching:'probe', covered:{ from:recordedAt, to:recordedAt, coding:1, written:0, ask:1 },
-      profile:{ pattern, strengths:[strength], growthEdge, outlook, probe, plan }
+      version:sessionAnalysisVersion, coaching:'probe',
+      covered:{ from:recordedAt, to:recordedAt, coding:1, written:1, ask:0 },
+      observation, nextCheck
     }
   };
   const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
@@ -391,9 +354,9 @@ test('supervisor HTML and page data require the separate verified Google session
       }
 
       const review = page.getByRole('region', { name:'Learning review' });
-      const judgment = review.getByText(summary, { exact:true });
-      const patternRegion = review.getByRole('region', { name:pattern.title, exact:true });
-      const roundOne = review.getByRole('region', { name:'Round One plan', exact:true });
+      const judgment = review.getByText(observation.text, { exact:true });
+      const nextProblems = review.getByRole('region', { name:'Next problems', exact:true });
+      const evidence = review.getByRole('region', { name:'What the work shows', exact:true });
       const coding = page.getByRole('region', { name:'Coding progress', exact:true });
       const topicCoverage = coding.locator('details');
       const questions = learner.collection('questions');
@@ -424,33 +387,25 @@ test('supervisor HTML and page data require the separate verified Google session
         progressGate.resolve();
         collection.get = readQuestions;
       }
-      for (const heading of ['Demonstrated strengths', 'Priority gap', 'Near-term trajectory', 'Next diagnostic']) {
-        assert.ok(await review.getByRole('heading', { name:heading, exact:true }).isVisible());
-      }
-      for (const passage of [strength.observation, growthEdge.observation, outlook.observation,
-        probe.why, probe.successCheck, probe.ifReady, probe.ifBlocked]) {
-        assert.ok(await review.getByText(passage, { exact:true }).isVisible());
-      }
-      assert.ok(await patternRegion.getByText(pattern.observation, { exact:true }).isVisible());
-      assert.ok(await patternRegion.getByText('What to check next ' + pattern.nextCheck, { exact:true }).isVisible());
-      assert.equal(await patternRegion.getByRole('link', { name:/Cut and deal.*Practice run/i }).getAttribute('href'),
+      assert.ok(await nextProblems.isVisible());
+      assert.equal(await nextProblems.getByRole('listitem').count(), 3);
+      assert.equal(await nextProblems.getByText(recommendation.rationale, { exact:true }).count(), 1);
+      assert.ok(await nextProblems.getByText(nextCheck.successCheck, { exact:true }).isVisible());
+      assert.ok(await nextProblems.getByText(nextCheck.ifBlocked, { exact:true }).isVisible());
+      assert.equal(await evidence.getByText(observation.text, { exact:true }).count(), 1);
+      assert.equal(await evidence.getByRole('link', { name:/Cut and deal.*Practice run/i }).getAttribute('href'),
         '/student/' + learnerId + '/problem/cut-and-deal?event=run-without-ask&date=2026-12-04');
-      const acceptance = review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first();
+      const acceptance = evidence.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i });
       assert.equal(await acceptance.getAttribute('href'), url + '&date=2026-12-04');
-      for (const heading of ['Build on current skills', 'Open new topics', 'Contest checkpoint']) {
-        assert.ok(await roundOne.getByRole('heading', { name:heading, exact:true }).isVisible());
+      assert.equal(await evidence.getByRole('link', { name:/Decrypt.*Written answer/i }).locator('[data-rating]').innerText(), '1100');
+      for (const region of [nextProblems, evidence]) {
+        for (const link of await region.getByRole('link').all()) {
+          const rating = link.locator('[data-rating]');
+          assert.ok(await rating.isVisible());
+          assert.match(await rating.innerText(), /^[0-9]+$/);
+          assert.match(await link.locator('[data-difficulty]').innerText(), /^[EMH]$/);
+        }
       }
-      const milestone = (step) => roundOne.getByText('Milestone ' + step.milestone, { exact:true });
-      const readyWhen = roundOne.getByText('Ready when ' + plan.checkpoint.standard, { exact:true });
-      for (const passage of [plan.extend.why, plan.checkpoint.action, ...plan.introduce.map(({ why }) => why)]) {
-        assert.ok(await roundOne.getByText(passage, { exact:true }).isVisible());
-      }
-      for (const step of [plan.extend, ...plan.introduce]) assert.ok(await milestone(step).isVisible());
-      assert.ok(await readyWhen.isVisible());
-      assert.match(await roundOne.innerText(), /Q2\s*Grid updates and regions/);
-      assert.match(await roundOne.innerText(), /Q3\s*Shortest paths/);
-      const planEvidence = roundOne.getByRole('link', { name:/Cut and deal.*Practice run/i });
-      assert.equal(await planEvidence.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?event=run-without-ask&date=2026-12-04');
       await coding.getByText('0 coding problems solved', { exact:true }).waitFor();
       assert.equal(await coding.getByRole('heading', { name:'Timed paper marks' }).count(), 0);
       const coverageToggle = topicCoverage.getByText('Topics still to cover', { exact:true });
@@ -462,7 +417,7 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.ok(await topicCoverage.getByRole('region', { name:track + ' remaining topics' })
           .getByText(topic, { exact:true }).isVisible());
       }
-      const nominatedProblem = review.getByRole('link', { name:'Cut and deal', exact:true });
+      const nominatedProblem = nextProblems.getByRole('link', { name:/^Cut and deal/ });
       assert.equal(await nominatedProblem.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?date=2026-12-04');
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
@@ -477,10 +432,9 @@ test('supervisor HTML and page data require the separate verified Google session
         });
         assert.deepEqual(typography.summary, typography.body, `summary uses body typography at ${width}px in ${colorScheme} mode`);
         assert.notEqual(typography.summary.fontFamily, typography.heading.fontFamily);
-        for (const locator of [judgment, acceptance, patternRegion.getByText(pattern.observation, { exact:true }),
-          review.getByText(probe.successCheck, { exact:true }),
-          roundOne.getByText(plan.extend.why, { exact:true }), readyWhen,
-          milestone(plan.introduce[1]), planEvidence, coverageToggle,
+        for (const locator of [judgment, acceptance, nominatedProblem,
+          ...await review.locator('[data-rating]').all(), ...await review.locator('[data-difficulty]').all(),
+          nextProblems.getByText(nextCheck.successCheck, { exact:true }), coverageToggle,
           topicCoverage.getByText('Shortest paths', { exact:true }), coding.getByText('0 coding problems solved', { exact:true }),
           coding.getByText('Q1', { exact:true }).first(), coding.getByText('0 / 4', { exact:true })]) {
           assert.ok(await textContrast(locator) >= 4.5, `review text contrast at ${width}px in ${colorScheme} mode`);
@@ -606,17 +560,12 @@ test('supervisor HTML and page data require the separate verified Google session
         await learner.collection('questions').doc(attempt.questionId).set(progress[attempt.questionId]);
         const { chooseNextExercise } = await vite.ssrLoadModule('/src/lib/curriculum/next-exercise.ts');
         const currentChoice = chooseNextExercise(progress, recommendation).question;
-        assert.notEqual(currentChoice.id, probe.questionId);
+        assert.notEqual(currentChoice.id, nextCheck.questionId);
         await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
-        await review.getByRole('link', { name:currentChoice.title, exact:true }).waitFor();
-        assert.equal(await review.getByText(probe.successCheck, { exact:true }).count(), 0);
-        assert.equal(await review.getByRole('link', { name:'Cut and deal', exact:true }).count(), 0);
-        assert.ok(await patternRegion.getByText(pattern.observation, { exact:true }).isVisible());
-        assert.equal(await review.getByText('Updated review pending', { exact:true }).isVisible(), true);
-        assert.ok(await milestone(plan.extend).isVisible());
-        assert.ok(await roundOne.getByText(plan.introduce[1].why, { exact:true }).isVisible());
-        assert.ok(await roundOne.getByText(plan.checkpoint.action, { exact:true }).isVisible());
-        assert.equal(await roundOne.getByText(plan.introduce[0].why, { exact:true }).count(), 0);
+        await nextProblems.getByRole('link').filter({ hasText:currentChoice.title }).waitFor();
+        assert.equal(await nextProblems.getByText(nextCheck.successCheck, { exact:true }).count(), 0);
+        assert.ok(await judgment.isVisible());
+        assert.ok(await review.getByText('Updated review pending', { exact:true }).isVisible());
         await coverageToggle.click();
         assert.equal(await topicCoverage.getByText('Read and scan input', { exact:true }).count(), 0);
         assert.ok(await coding.getByRole('list', { name:'Covered topics' }).getByText('Read and scan input', { exact:true }).isVisible());
@@ -677,23 +626,17 @@ test('supervisor HTML and page data require the separate verified Google session
           await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
           await coding.getByText('Coding progress is temporarily unavailable.', { exact:true }).waitFor();
           assert.equal(await coding.getByText(/coding problems solved/).count(), 0);
-          assert.equal(await roundOne.getByRole('heading', { name:'Open new topics', exact:true }).count(), 0);
-          assert.ok(await milestone(plan.extend).isVisible());
+          assert.ok(await judgment.isVisible());
         } finally {
           collection.get = readQuestions;
         }
 
-        const legacySummary = 'A previous review tied the student’s progress to a single accepted submission.';
-        await recommendationRef.set({ pending:true, recommendation:{ ...recommendation, analysis:{
-          summary:legacySummary, coaching:'trace', covered:recommendation.analysis.covered,
-          confidence:'low', findings:[{ kind:'strength', observation:strength.observation, evidence:strength.evidence }],
-          objective:'Check tracking in a fresh context.', successCheck:'Trace a second example.'
-        } } });
+        const legacySummary = 'A previous review tied progress to an accepted submission.';
+        await recommendationRef.set({ pending:true, recommendation:{ ...recommendation, analysis:{ summary:legacySummary } } });
         await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
-        await review.getByText(legacySummary, { exact:true }).waitFor();
-        await review.getByText('Notes from the previous review', { exact:true }).click();
-        assert.equal(await review.getByRole('link', { name:/Running Sum of 1d Array.*Accepted submission/i }).first()
-          .getAttribute('href'), url + '&date=2026-12-04');
+        await review.getByText('Updated review pending', { exact:true }).waitFor();
+        assert.equal(await review.getByText(legacySummary, { exact:true }).count(), 0);
+        assert.equal(await evidence.count(), 0);
       }
       await page.goto(origin + '/student/' + learnerId + '?date=2026-12-06');
       const gapTimeline = page.getByRole('region', { name:'Timeline', exact:true });
