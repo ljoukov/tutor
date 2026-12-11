@@ -510,7 +510,7 @@ const qualityScenarios = [
 		verify: (text, result) => {
 			assert.equal(result.qualityReview, true);
 			assert.match(text, /visited/u);
-			assert.match(text, /name|state|significant|started/iu);
+			assert.match(text, /minus sign|negative|(?:non[- ]?)?zero(?:es|s)?|padding|blank/iu);
 			assert.doesNotMatch(text, /print\s*\(\s*int\s*\(\s*input/u);
 		}
 	},
@@ -522,8 +522,45 @@ const qualityScenarios = [
 			history: [{ role: 'assistant', text: 'The flag becomes true when you start keeping digits. Its name can say what has started.', qualityReview: true }] }),
 		verify: (text, result) => {
 			assert.equal(result.qualityReview, true);
-			assert.match(text, /started|digits|seen/iu);
+			assert.match(text, /non[-_ ]?zero|digit|keep|start|seen/iu);
 			assert.doesNotMatch(text, /print\s*\(\s*int\s*\(\s*input/u);
+		}
+	},
+	{
+		name: 'Recognise a clear, direct solution',
+		goal: 'Explain what works without demanding a shorter solution or a style change.',
+		directAnswer: true,
+		request: () => ({ questionId: 'next-ticket', action: 'quality', text: 'How can I improve my solution quality?',
+			code: 'current_ticket = int(input())\nnext_ticket = current_ticket + 1\nprint(next_ticket)' }),
+		verify: (text, result) => {
+			assert.equal(result.qualityReview, true);
+			assert.match(text, /\b(?:current_ticket|next_ticket)\b/u);
+			assert.match(text, /\b(?:clear|readable|keep|straightforward|easy to follow)\b/iu);
+			assert.doesNotMatch(text, /```|\b(?:rename|passed)\b/u);
+		}
+	},
+	{
+		name: 'Prioritise a legal counterexample over a passing result',
+		goal: 'Identify the missing final run and give a small legal input to trace.',
+		directAnswer: true,
+		tools: ['read_problems'],
+		request: () => ({ questionId: 'longest-run', action: 'quality', text: 'How can I improve my solution quality?',
+			runOutput: '4 / 4 test cases passed.', code: `word = input()
+best_length = 0
+run_length = 1
+for i in range(1, len(word)):
+    if word[i] == word[i - 1]:
+        run_length += 1
+    else:
+        best_length = max(best_length, run_length)
+        run_length = 1
+print(best_length)` }),
+		verify: (text, result) => {
+			assert.equal(result.qualityReview, true);
+			assert.match(text, /\b(?:final|last|end)\b/iu);
+			assert.match(text, /\bbest_length\b/u);
+			assert.match(text, /`[A-Z]{1,8}`|"[A-Z]{1,8}"|\b[A-Z]{2,8}\b/u);
+			assert.doesNotMatch(text, /```/u);
 		}
 	}
 ];

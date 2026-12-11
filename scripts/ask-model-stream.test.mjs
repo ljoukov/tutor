@@ -85,6 +85,7 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   globalThis.fetch = async (_url, request) => {
     const payload = JSON.parse(request.body);
     assert.deepEqual(payload.tools.map(({ name }) => name), ['read_problems']);
+    assert.doesNotMatch(payload.instructions, /put QUALITY alone/u);
     return providerResponse(providerEvents(cue));
   };
   const hint = await coach({ action: 'hint', questionId: 'longest-run' }, AbortSignal.timeout(5_000),
@@ -132,12 +133,30 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     AbortSignal.timeout(5_000));
   assert.equal(quality.qualityReview, true);
   assert.equal(quality.text, qualityText);
+
+  const readableCode = 'ticket = int(input())\nprint(ticket + 1)';
+  const clearReview = '`input()` reads the ticket number and `print(ticket + 1)` shows the next one. The two steps are easy to follow.';
+  respond(providerEvents('QUALITY\n' + clearReview));
+  const clear = await coach({ action:'quality', questionId:'next-ticket', text:'How can I improve my solution quality?', code:readableCode },
+    AbortSignal.timeout(5_000));
+  assert.equal(clear.qualityReview, true);
+  assert.equal(clear.source, 'model');
+  assert.equal(clear.text, clearReview);
+
   respond(providerEvents('QUALITY\n```python\nprint(int(input()))\n```'));
   const unsafeRewrite = await coach({ action:'quality', questionId:'display-reading', text:'How can I improve my solution quality?',
     code:'visited = False' }, AbortSignal.timeout(5_000));
   assert.equal(unsafeRewrite.qualityReview, true);
   assert.equal(unsafeRewrite.source, 'fallback');
   assert.doesNotMatch(unsafeRewrite.text, /print\s*\(/);
+
+  for (const replacement of ['`print(int(input()) + 1)`', 'print(int(input()) + 1)']) {
+    respond(providerEvents(`QUALITY\nTry ${replacement}.`));
+    const rewrite = await coach({ action:'ask', questionId:'next-ticket', text:'Can this be clearer?', code:readableCode },
+      AbortSignal.timeout(5_000));
+    assert.equal(rewrite.qualityReview, true);
+    assert.equal(rewrite.source, 'fallback');
+  }
 
   respond(providerEvents('REDIRECT'));
   const joke = await coach({ action:'ask', questionId:'longest-run', text:'What if my dog ate Python?' }, AbortSignal.timeout(5_000));
