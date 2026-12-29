@@ -226,9 +226,9 @@
             <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
               {difficulty} {rating} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
             {#if source}
-              <a class="original" href={source.url} target="_blank" rel="noreferrer"
-                aria-label={'Source for ' + question.title + ' on ' + source.platform + ' (opens in a new tab)'}>
-                {source.platform} {source.id}<ArrowUpRight size={13} aria-hidden="true" />
+              <a class="original" href={source.url} target="_blank" rel="noreferrer" title={source.description}
+                aria-label={'Source for ' + question.title + ' · ' + source.label + ' (opens in a new tab)'}>
+                {source.label}<ArrowUpRight size={13} aria-hidden="true" />
               </a>
             {/if}
           </div>

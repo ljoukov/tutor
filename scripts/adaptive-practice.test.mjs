@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
 let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, codingDifficultyRating, skills;
-let progressOverview;
+let progressOverview, smallerExercise, repairLabel;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
 const secondDay = '2026-12-04T09:00:00.000Z';
@@ -12,7 +12,8 @@ before(async () => {
 	server = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	({ addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts'));
 	({ adaptiveExercise, exercisesForSkill, skillById, skills } = await server.ssrLoadModule('/src/lib/curriculum/skills.ts'));
-	({ chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
+	({ chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, smallerExercise, repairLabel } =
+		await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
 	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
 	({ progressOverview } = await server.ssrLoadModule('/src/lib/progress/overview.ts'));
 	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
@@ -88,6 +89,38 @@ test('a failed tree traversal offers a reconstruction-only prerequisite', () => 
 	assert.equal(options[0].kind, 'repair');
 	assert.equal(options[0].skillId, 'ordered-state');
 	assert.equal(options.filter(({ kind }) => kind === 'repair').length, 1);
+});
+
+test('the support link, topic choice and next exercise agree on an authored repair', () => {
+	for (const [questionId, expected] of [
+		['tray-slide-distance', 'tray-neighbours'], ['safe-regions', 'lc-733-flood-fill'],
+		['repayment-rounding', 'bank-service-charge'], ['prime-gap-pairs', 'bank-prime-window-count'],
+		['bank-hex-gate-latches', 'bank-shared-hex-edges']
+	]) {
+		const failed = attempt(questionId, { passed: false });
+		const progress = records(failed);
+		const skill = adaptiveExercise(expected).skillId;
+		assert.equal(smallerExercise(questionId, progress)?.id, expected);
+		assert.equal(chooseExerciseForSkill(skill, progress, now)?.question.id, expected);
+		const next = chooseNextExercise(progress, null, failed, now);
+		assert.equal(next.kind, 'repair');
+		assert.equal(next.question.id, expected);
+		assert.notEqual(smallerExercise(questionId, records(failed, attempt(expected)))?.id, expected);
+	}
+});
+
+test('a repair never raises the numeric rating or calls an equal rating smaller', () => {
+	for (const { id } of questions) {
+		const repair = smallerExercise(id, {});
+		if (!repair) continue;
+		const score = codingDifficultyRating(id).score;
+		const repairScore = codingDifficultyRating(repair.id).score;
+		assert.ok(repairScore <= score, id + ' -> ' + repair.id);
+		assert.equal(repairLabel(id, repair.id), repairScore < score ? 'Try a smaller problem' : 'Try a related problem');
+	}
+	assert.equal(smallerExercise('bank-rank-cupboard-position', {}), undefined);
+	const failed = attempt('bank-rank-cupboard-position', { mode: 'check', passed: false });
+	assert.equal(chooseExerciseForSkill('rank', records(failed), now).question.id, 'bank-rank-three-drawers');
 });
 
 test('successful attempts record confidence only after independent checks and a later transfer', () => {
@@ -350,6 +383,35 @@ test('a strong independent counting solve opens a harder check and varied choice
 
 	const assisted = { ...counting, assessment: { mode: 'transfer', assistance: 'used' } };
 	assert.ok(practiceOptions(records(assisted, later), later, now).every(({ introductory }) => introductory));
+});
+
+test('a replay after an assisted solve does not unlock a jump or an equivalent check', () => {
+	const assisted = attempt('roll-call-cards', { mode: 'check', assistance: 'used' });
+	const replay = attempt('roll-call-cards', { mode: 'check', recordedAt: secondDay });
+	assert.ok(practiceOptions(records(replay, assisted), replay, now).every(({ introductory }) => introductory));
+	const strong = attempt('separated-picks', { mode: 'transfer' });
+	const equivalents = new Set(['roll-call-cards', 'bank-signal-patterns']);
+	const checks = (progress) => practiceOptions(progress, undefined, now).filter(({ question }) => equivalents.has(question.id));
+	assert.equal(checks(records(strong)).length, 1);
+	assert.equal(checks(records(strong, replay)).length, 0);
+	assert.ok(practiceOptionsForText(records(strong, replay), ['bank-signal-patterns'], 'partial', now)
+		.every(({ question }) => !equivalents.has(question.id)));
+});
+
+test('rated mixed reviews consider later matching transfers and topics with no unused ordinary tasks', () => {
+	const ordered = attempt('bank-quiet-console', { mode: 'check' });
+	const later = attempt('display-bracelets', { mode: 'check', recordedAt: secondDay });
+	const due = practiceOptions(records(ordered, later), later, now).find(({ kind }) => kind === 'transfer');
+	assert.equal(due.question.id, 'bank-margin-editor');
+	assert.equal(due.targetRating, codingDifficultyRating(due.question.id).score);
+
+	const allOrdinary = exercisesForSkill('nested-input')
+		.filter(({ id }) => ['check', 'application'].includes(adaptiveExercise(id).role))
+		.map(({ id }) => attempt(id, id === 'repeated-sales' ? { mode: 'check' } : {}));
+	const last = attempt('longest-run', { recordedAt: secondDay });
+	const options = practiceOptions(records(...allOrdinary, last), last, now);
+	assert.ok(options.some(({ kind, skillId, targetRating }) =>
+		kind === 'transfer' && skillId === 'nested-input' && targetRating === 1500));
 });
 
 test('an earlier failed Easy solo check stays as an alternative after an unrelated pass', () => {

@@ -4,6 +4,7 @@ import { readPaperResults } from '#lib/server/paper-results.js';
 import { readProgress } from '#lib/server/progress-store.js';
 import { supervisorDate } from '#lib/server/supervisor-page.js';
 import { readStudentFeedback } from '#lib/server/supervisor-feedback.js';
+import { supervisorCodeQuality } from '#lib/server/supervisor-code-quality.js';
 import { supervisorAnalysis } from '#lib/server/supervisor-analysis.js';
 import { supervisorReport } from '#lib/server/supervisor-reports.js';
 import type { PageServerLoad } from './$types';
@@ -25,6 +26,7 @@ export const load: PageServerLoad = async ({ locals, url, params, depends }) => 
     paperMarks: readPaperResults(uid).then((papers) => papers?.filter(({ questions }) =>
       questions.some(({ coding, written }) => coding.score !== null || written.score !== null)) ?? []),
     feedback: readStudentFeedback(uid).catch(() => null),
+    quality: supervisorCodeQuality(uid, progress).catch(() => null),
     analysis: supervisorAnalysis(uid, progress).catch(() => null),
     report: detail.report.catch(() => null)
   };

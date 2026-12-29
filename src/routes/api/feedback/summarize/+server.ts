@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { start } from 'workflow/api';
-import { isFeedbackSupervisor } from '#lib/server/feedback-authorization.js';
+import { isSupervisorProject } from '#lib/server/supervisor-authorization.js';
 import { feedbackItems, feedbackSummaryStatus } from '#lib/server/feedback-store.js';
 import { getFirestore } from '#lib/server/firestore.js';
 import { runFeedbackSummary } from '../../../../workflows/feedback.js';
@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
 const headers = { 'cache-control': 'private, no-store' };
 export const POST: RequestHandler = async ({ request }) => {
 	const token = /^Bearer (\S+)$/u.exec(request.headers.get('authorization') ?? '')?.[1];
-	if (!await isFeedbackSupervisor(token)) return json({ error: 'forbidden' }, { status: 403, headers });
+	if (!await isSupervisorProject(token)) return json({ error: 'forbidden' }, { status: 403, headers });
 	try {
 		const db = getFirestore();
 		const [state, available] = await Promise.all([

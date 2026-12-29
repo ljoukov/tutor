@@ -291,6 +291,11 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
       await visit('/progress');
       await page.getByRole('link', { name: 'Exercise history', exact: true }).click();
       await page.getByRole('heading', { name: 'Exercise history', exact: true }).waitFor();
+      const reading = page.getByRole('link', { name: /Display reading.*Easy difficulty.*800/ });
+      assert.equal(await reading.getAttribute('href'), '/practice/display-reading');
+      assert.equal(await reading.locator('[data-difficulty]').innerText(), 'E');
+      assert.equal(await reading.locator('[data-rating]').innerText(), '800');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
       await visit('/progress');
       await page.evaluate(() => {

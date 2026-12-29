@@ -15,7 +15,8 @@
 {#if tier || rating}
   <span class="rated-label">
     {#if tier}
-      <span class="difficulty" class:compact data-difficulty={tier} aria-hidden={compact || undefined}>{compact ? tier[0] : tier}</span>
+      <span class="difficulty" class:compact data-difficulty={tier} aria-hidden={compact || undefined} title={compact ? tier : undefined}>{compact ? tier[0] : tier}</span>
+      {#if compact}<span class="sr-only">{tier} difficulty</span>{/if}
     {/if}
     {#if rating}
       <span class="rating" data-rating={rating.score} title={ratingTitles[rating.source]}>
@@ -26,7 +27,8 @@
 {/if}
 
 <style>
-  .rated-label { display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; }
+  .rated-label { position: relative; display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; }
+  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .difficulty { color: var(--difficulty-ink); font-size: .81rem; font-weight: 650; line-height: 1.35; white-space: nowrap; }
   .difficulty[data-difficulty='Easy'] { --difficulty-ink: var(--sage); --difficulty-background: var(--sage-soft); }
   .difficulty[data-difficulty='Medium'] { --difficulty-ink: var(--amber); --difficulty-background: var(--amber-soft); }

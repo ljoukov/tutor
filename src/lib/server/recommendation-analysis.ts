@@ -1,9 +1,10 @@
 import { generateJson } from '@ljoukov/llm';
 import { z } from 'zod';
+import { bankTopicId } from '#lib/curriculum/bank-topics.js';
 import { codingDifficulty, codingDifficultyRating } from '#lib/curriculum/difficulty.js';
 import { practiceOptions, practiceOptionsForText, rankPracticeAlternatives } from '#lib/curriculum/next-exercise.js';
 import { practiceSequence } from '#lib/curriculum/sequence.js';
-import { adaptiveExercise, skillById } from '#lib/curriculum/skills.js';
+import { skillById } from '#lib/curriculum/skills.js';
 import { courseStages } from '#lib/curriculum/topics.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
@@ -13,6 +14,7 @@ import { coachingApproaches, sessionAnalysisVersion, type AnalysisSource, type S
 import { summarizeSkills } from '#lib/progress/skill-progress.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 import { investigateSessions, type SessionArchive } from './recommendation-agent.js';
+import { reviewModel } from './review-model.js';
 
 const observationSchema = z.object({
   text: z.string(), comparison: z.enum(['observation', 'within-problem', 'across-problems']), evidence: z.array(z.string())
@@ -29,7 +31,7 @@ Rank rated candidates against their topic targetRating. Use the first candidate 
 
 For the supervisor, return one observation and one nextCheck. Each should add information the rationale does not already give.
 
-Observation is the most decision-relevant thing the work shows (one or two sentences, max 320 characters). Prefer a recurring or changing decision across episodes when you have inspected the work in both. Otherwise describe one supported result and its limits. Cite one to three exact evidence keys. Use across-problems only with inspected work from two problems. Use within-problem only with two distinct events from one problem and at least one inspected work artifact. Use observation for a single supported finding, or null when the evidence is too thin. An accepted verdict alone establishes the result, not the method. Distinguish relevant hints from syntax help and post-solve quality feedback. PriorAssessment is fallible context. Reopen the original evidence before making a stronger claim. Do not infer ability from counts, time, inactivity or untried topics.
+Observation describes the latest submission in current (one or two sentences, max 320 characters). Cite current.evidence and up to two other exact evidence keys. Explain what changed or persisted compared with earlier work when the evidence supports it. Prefer another recent problem from the same session if useful. Use across-problems only with inspected work from current and another problem. Use within-problem only with two distinct events from one problem and at least one inspected work artifact. If there is no useful comparison, use observation for a specific finding about current and its limits. An accepted verdict alone establishes the result, not the method. Distinguish relevant hints from syntax help and post-solve quality feedback. PriorAssessment is fallible background. Reopen the original evidence before making a stronger claim. Do not infer ability from counts, time, inactivity or untried topics.
 
 NextCheck applies to picks[0]. Give an observable successCheck (max 180 characters) and one concrete ifBlocked action (max 180 characters). Ask for an independent prediction, trace, boundary case or justified decision. If they stall, cue the first missing step without giving the answer. Use null when there is no suitable check. Set coaching to the Ask approach that fits the observed need.
 
@@ -56,7 +58,7 @@ function candidates(evidence: RecommendationEvidence) {
   const options = 'kind' in attempt
     ? practiceOptionsForText(evidence.progress, relatedExercises(attempt.questionId).map(({ id }) => id), attempt.grade?.verdict)
     : practiceOptions(evidence.progress, attempt);
-  const repairSkill = adaptiveExercise(attempt.questionId)?.skillId;
+  const repairSkill = bankTopicId(attempt.questionId);
   return options.filter(({ kind, skillId, earlierCheck }) => kind !== 'repair' || 'kind' in attempt ||
     skillId === repairSkill || hasRelevantDiscussion || earlierCheck).map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating }) => ({
     ...catalog.get(question.id),
@@ -155,9 +157,14 @@ function sourceLinks(keys: string[], sources: Map<string, AnalysisSource>) {
   return [...new Set(keys)].flatMap((key) => sources.get(key) ?? []).slice(0, 3);
 }
 
+function latestResult(attempt: RecommendationEvidence['attempt']) {
+  if (!('kind' in attempt)) return `The latest submission passed ${attempt.passedCases} of ${attempt.totalCases} test cases.`;
+  return attempt.grade ? `The latest written answer was marked ${attempt.grade.verdict}.` : 'The latest written answer has no recorded grade.';
+}
+
 function buildAssessment(
   value: unknown, sources: Map<string, AnalysisSource>, inspectedWork: ReadonlySet<string>,
-  recordedAt: string, nextId?: string
+  latest: { attempt: RecommendationEvidence['attempt']; key: string; hasWork: boolean }, nextId?: string
 ): SessionAnalysis | undefined {
   const result = analysisSchema.safeParse(value);
   if (!result.success) return;
@@ -169,11 +176,19 @@ function buildAssessment(
     const links = sourceLinks(evidence, sources);
     const inspectedEvents = new Set(evidence.filter((key) => inspectedWork.has(key)).map((key) => sources.get(key)?.event));
     const inspectedProblems = new Set(links.flatMap(({ problemId, event }) => problemId && inspectedEvents.has(event) ? [problemId] : []));
+    const current = sources.get(latest.key);
     const qualifies = comparison === 'observation' ||
       (comparison === 'across-problems' ? inspectedProblems.size >= 2 :
         new Set(links.map(({ event }) => event)).size >= 2 && inspectedProblems.size === 1 &&
         links.every(({ problemId }) => problemId && inspectedProblems.has(problemId)));
-    if (judgment && links.length && qualifies) observation = { text: judgment, comparison, evidence: links };
+    if (current && links.length && judgment && qualifies) {
+      // The inventory exposes the latest citation even before the agent opens the work.
+      // Never attach fresh citations to a historical or uninspected claim.
+      const needsInspection = latest.hasWork || comparison === 'across-problems';
+      observation = links.includes(current) && (!needsInspection || inspectedWork.has(latest.key))
+        ? { text: judgment, comparison, evidence: links }
+        : { text: latestResult(latest.attempt), comparison: 'observation', evidence: [current] };
+    }
   }
 
   let nextCheck: SessionAnalysis['nextCheck'] = null;
@@ -189,7 +204,7 @@ function buildAssessment(
   const dates = evidence.map(({ at }) => at).sort();
   return {
     version: sessionAnalysisVersion, coaching: data.coaching, observation, nextCheck,
-    covered: { from: dates[0] ?? recordedAt, to: dates.at(-1) ?? recordedAt,
+    covered: { from: dates[0] ?? latest.attempt.recordedAt, to: dates.at(-1) ?? latest.attempt.recordedAt,
       coding: evidence.filter(({ event }) => event.startsWith('saved-')).length,
       written: evidence.filter(({ event }) => event.startsWith('written-')).length,
       ask: evidence.filter(({ event }) => event.startsWith('ask-')).length }
@@ -277,8 +292,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   }
   const signal = AbortSignal.timeout(150_000);
   const { value, inspectedWork } = generate ? { ...(await generate({
-    provider: 'openai', access: 'subscription', model: 'gpt-6.2-sol', speed: 'standard',
-    thinkingLevel: 'xhigh', thinkingLevelPolicy: 'strict', telemetry: false, schema,
+    ...reviewModel, telemetry: false, schema,
     signal, openAiSchemaName: 'bio_practice_recommendation', instructions, input
   })), inspectedWork: workKeys } : await investigateSessions({
     schema, instructions, signal, archive, reference, workKeys,
@@ -305,7 +319,9 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   const { picks, focus, rationale } = value;
   const withAnalysis = (recommendation: PracticeRecommendation) => {
     const nextId = recommendation.source === 'model' ? recommendation.picks[0] : undefined;
-    const analysis = buildAssessment(value.assessment, sources, inspectedWork, evidence.attempt.recordedAt, nextId);
+    const key = payload.current.evidence;
+    const analysis = buildAssessment(value.assessment, sources, inspectedWork,
+      { attempt: evidence.attempt, key, hasWork: workKeys.has(key) }, nextId);
     return { ...recommendation, ...(analysis && { analysis }) };
   };
   if (!picks.length || picks.length > 3 || new Set(picks).size !== picks.length || !picks.every((id) => allowed.has(id)) ||

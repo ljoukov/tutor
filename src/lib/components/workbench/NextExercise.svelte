@@ -1,9 +1,9 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
-  import { codingDifficulty, codingDifficultyRating } from '#lib/curriculum/difficulty.js';
+  import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import type { PracticeAttempt } from '#lib/progress/model.ts';
-  import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
+  import { chooseNextExercise, repairLabel } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
   let { attempt }: { attempt: PracticeAttempt } = $props();
@@ -15,8 +15,8 @@
   <div class="next">
     <a class="next-exercise" href={next.href} aria-label={'Next problem · ' + next.question.title}>
       <span>
-        <small>Try a smaller problem</small>
-        <span class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel difficulty={codingDifficulty(next.question.id)} rating={codingDifficultyRating(next.question.id)} /></span>
+        <small>{repairLabel(attempt.questionId, next.question.id)}</small>
+        <span class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel rating={codingDifficultyRating(next.question.id)} /></span>
       </span>
       <ArrowRight size={17} aria-hidden="true" />
     </a>

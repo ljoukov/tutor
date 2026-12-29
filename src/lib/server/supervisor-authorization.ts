@@ -2,7 +2,8 @@ import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTVerifyGetKey } from '
 
 const keys = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
-export async function isFeedbackSupervisor(token: string | undefined, identity = process.env.FEEDBACK_SUPERVISOR_IDENTITY?.trim(), verificationKey?: JWTVerifyGetKey) {
+// Both worker endpoints trust the same deployed supervisor project.
+export async function isSupervisorProject(token: string | undefined, identity = process.env.FEEDBACK_SUPERVISOR_IDENTITY?.trim(), verificationKey?: JWTVerifyGetKey) {
 	if (!token || token.length > 8192 || !identity) return false;
 	const match = /^([\w-]+)\/([\w-]+)\/(prj_\w+)$/u.exec(identity);
 	if (!match) return false;

@@ -99,7 +99,10 @@ export const coreQuestions: PracticeQuestion[] = [
 			input: 'BDH', output: 'BCF',
 			explanation: '`B`, `C` and `F` have values 1, 2 and 5. Encoding them gives 1 + 0 = 1, 2 + 1 = 3 and 5 + 2 = 7, which are `B`, `D` and `H`.'
 		}, { input: 'BA', output: 'BZ' }],
-		tests: [{ input: 'A', output: 'A' }, { input: 'ZZZ', output: 'ZAZ' }, { input: 'BCFJ', output: 'BBEF' }, { input: 'QAAA', output: 'QKQK' }]
+		tests: [
+			{ input: 'A', output: 'A' }, { input: 'ZZZ', output: 'ZAZ' }, { input: 'BCFJ', output: 'BBEF' },
+			{ input: 'QAAA', output: 'QKQK' }, { input: 'BAZ', output: 'BZA' }
+		]
 	},
 	{
 		id: 'fibonacci-sum',

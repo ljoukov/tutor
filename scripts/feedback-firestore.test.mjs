@@ -4,10 +4,10 @@ import test from 'node:test';
 import { generateKeyPair, SignJWT } from 'jose';
 import { createServer } from 'vite';
 
-test('the summary worker accepts only the configured production supervisor identity', async (t) => {
+test('worker endpoints accept only the configured production supervisor identity', async (t) => {
 	const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	t.after(() => vite.close());
-	const { isFeedbackSupervisor } = await vite.ssrLoadModule('/src/lib/server/feedback-authorization.ts');
+	const { isSupervisorProject } = await vite.ssrLoadModule('/src/lib/server/supervisor-authorization.ts');
 	const { publicKey, privateKey } = await generateKeyPair('RS256');
 	const identity = 'acme/supervisor/prj_good';
 	async function token({ project = 'prj_good', sub = 'owner:acme:project:supervisor:environment:production', environment = 'production',
@@ -16,7 +16,7 @@ test('the summary worker accepts only the configured production supervisor ident
 			.setProtectedHeader({ alg: 'RS256' }).setIssuer(issuer).setAudience(audience)
 			.setSubject(sub).setIssuedAt().setExpirationTime(expiration).sign(privateKey);
 	}
-	const check = async (options) => isFeedbackSupervisor(await token(options), identity, () => publicKey);
+	const check = async (options) => isSupervisorProject(await token(options), identity, () => publicKey);
 	assert.equal(await check(), true);
 	assert.equal(await check({ issuer: 'https://oidc.vercel.com' }), true);
 	for (const options of [
@@ -24,7 +24,7 @@ test('the summary worker accepts only the configured production supervisor ident
 		{ environment: 'preview' }, { audience: 'https://vercel.com/other' },
 		{ issuer: 'https://oidc.vercel.com/malicious' }, { expiration: '-3s' }
 	]) assert.equal(await check(options), false);
-	assert.equal(await isFeedbackSupervisor('', identity, () => publicKey), false);
+	assert.equal(await isSupervisorProject('', identity, () => publicKey), false);
 });
 
 test('Ask feedback survives retries and themes count distinct students across batches', {

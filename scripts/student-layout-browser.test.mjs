@@ -61,6 +61,8 @@ test('student entry, practice navigation and text workspace across viewport size
           await page.getByRole('link',{name:'Problem bank',exact:true}).click();
           await page.getByRole('region',{name:'Problem bank'}).getByRole('searchbox').waitFor();
           await layout('bank');
+          const menu = page.getByLabel('BIO navigation', { exact:true });
+          if (await menu.isVisible()) await menu.click();
           await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Progress'}).click();
           await page.getByRole('region',{name:'By question'}).getByRole('link',{name:/Read and scan input/}).waitFor();
           await layout('progress');

@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 test('stepping stones cover the intermediate and advanced bank without cycles or dangling links', async (t) => {
 	const vite = await createServer({ mode: 'test', logLevel: 'silent', server: { middlewareMode: true, ws: false } });
 	t.after(() => vite.close());
-	const [{ questions, findQuestion }, { codingDifficulty, difficulties }, { steppingStoneLinks, steppingStonesForQuestion },
+	const [{ questions, findQuestion }, { codingDifficulty, codingDifficultyRating, difficulties }, { steppingStoneLinks, steppingStonesForQuestion },
 		{ trackOneSteppingStones }, { trackTwoSteppingStones }, { trackThreeSteppingStones }] = await Promise.all([
 		vite.ssrLoadModule('/src/lib/curriculum/index.ts'),
 		vite.ssrLoadModule('/src/lib/curriculum/difficulty.ts'),
@@ -32,6 +32,10 @@ test('stepping stones cover the intermediate and advanced bank without cycles or
 		assert.equal(new Set(links.map(([id]) => id)).size, links.length, `duplicate links for ${target}`);
 		const related = steppingStonesForQuestion(target);
 		assert.equal(related.length, links.length, `all links for ${target} should resolve`);
+		const targetScore = codingDifficultyRating(target).score;
+		if (codingDifficulty(target) !== 'Easy') {
+			assert.ok(related.some(({ id }) => codingDifficultyRating(id).score < targetScore), `${target} needs a lower-rated option`);
+		}
 		for (const { id, title, href, reason } of related) {
 			assert.notEqual(id, target, `self-link for ${target}`);
 			assert.ok(title && reason.trim(), `title and reason required for ${target} → ${id}`);
@@ -39,6 +43,7 @@ test('stepping stones cover the intermediate and advanced bank without cycles or
 			const sourceDifficulty = difficulties.indexOf(codingDifficulty(id));
 			assert.ok(sourceDifficulty >= 0, `unrated stepping stone ${id}`);
 			assert.ok(sourceDifficulty <= targetDifficulty, `stepping stone ${id} is harder than ${target}`);
+			assert.ok(codingDifficultyRating(id).score <= targetScore, `stepping stone ${id} is rated above ${target}`);
 		}
 	}
 

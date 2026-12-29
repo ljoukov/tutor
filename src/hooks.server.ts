@@ -28,7 +28,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const supervisorSignIn = route === supervisorSignInPath;
 	const supervisorRoute = supervisorSignIn || route.startsWith('/student/') || route === '/feedback';
 	const authRoute = ['/auth/start', '/auth/continue', '/auth/logout'].includes(route);
-	if (!supervisorMode && route === '/api/feedback/summarize') return resolve(event);
+	// These learner-site workers verify the supervisor project's OIDC token themselves.
+	if (!supervisorMode && (route === '/api/feedback/summarize' || route === '/api/recommendations/refresh')) {
+		return resolve(event);
+	}
 	if (!supervisorMode && supervisorRoute) return authError('Page not found.', 404);
 	if (supervisorMode) {
 		if (route !== '/' && !authRoute && !supervisorRoute) return authError('Page not found.', 404);

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { duration, type ExerciseActivity } from '#lib/supervisor/report.js';
-	import { count, problemUrl } from './format.js';
+	import { count } from './format.js';
+	import ProblemLink from './ProblemLink.svelte';
 
 	let { exercises, tracked, uid, date }: { exercises: ExerciseActivity[]; tracked: boolean; uid: string; date: string } = $props();
 	let expanded = $state(false);
@@ -13,7 +14,7 @@
 <section aria-labelledby="exercise-activity-title">
 	<h2 id="exercise-activity-title">By exercise</h2>
 	{#if tracked && mostFailures}
-		<p>{count(mostFailures.failedCases)} of {count(mostFailures.cases)} test {mostFailures.cases === 1 ? 'case' : 'cases'} failed on <strong>{mostFailures.title}</strong>.</p>
+		<p>{count(mostFailures.failedCases)} of {count(mostFailures.cases)} test {mostFailures.cases === 1 ? 'case' : 'cases'} failed on <strong><ProblemLink {uid} {date} problem={mostFailures} /></strong></p>
 	{/if}
 	<table aria-label="Activity by exercise">
 		<thead><tr>
@@ -23,7 +24,7 @@
 		<tbody>
 			{#each visible as row (row.id)}
 				<tr>
-					<th scope="row"><a href={problemUrl(uid, row.id, undefined, date)}>{row.title}</a></th>
+					<th scope="row"><ProblemLink {uid} {date} problem={row} /></th>
 					<td><span aria-hidden="true">Active time</span>{tracked ? duration(row.seconds) : '—'}</td>
 					<td><span aria-hidden="true">Runs</span>{tracked ? count(row.runs) : '—'}</td>
 					<td><span aria-hidden="true">Tests failed / run</span>{tracked ? count(row.failedCases) + ' / ' + count(row.cases) : '—'}</td>
@@ -51,8 +52,6 @@
 	tbody th { width:38%; font-weight:600; overflow-wrap:anywhere; }
 	td { font-size:.92rem; font-variant-numeric:tabular-nums; }
 	td span { display:none; }
-	a { color:var(--ink); text-underline-offset:.2em; text-decoration:none; }
-	a:hover, a:focus-visible { text-decoration:underline; color:var(--link); }
 	button { margin-top:.4rem; border:0; padding:.55rem 0; background:transparent; color:var(--link); font-weight:600; }
 	@media(max-width:620px) {
 		thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }

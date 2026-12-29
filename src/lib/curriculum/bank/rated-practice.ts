@@ -3,10 +3,11 @@ import type { AdaptiveExercise, PracticeQuestion } from '../types';
 function problem(
 	skillId: string,
 	entry: Omit<PracticeQuestion, 'adaptive' | 'difficulty' | 'marks' | 'tests'>,
-	tests: [input: string, output: string][]
+	tests: [input: string, output: string][],
+	context = entry.id
 ): PracticeQuestion {
 	return { ...entry, difficulty: 'Stretch', marks: 6, tests: tests.map(([input, output]) => ({ input, output })),
-		adaptive: { skillId, role: 'check', context: entry.id } satisfies AdaptiveExercise };
+		adaptive: { skillId, role: 'check', context } satisfies AdaptiveExercise };
 }
 
 export const ratedPractice: PracticeQuestion[] = [
@@ -132,7 +133,7 @@ export const ratedPractice: PracticeQuestion[] = [
 		['1 0\n?', '1'], ['1 0\n1', '0'], ['5 3\n111??', '0'],
 		['3 2\n???', '3'], ['4 3\n????', '2'], ['6 3\n1??0?1', '3'],
 		['300 200\n' + '?'.repeat(300), '5151']
-	]),
+	], 'attendance-records'), // Roll-call cards with A = 1, P = 0 and the complementary quota.
 	problem('shortest-routes', {
 		id: 'bank-orchard-layers', unitId: 'grid-graphs', title: 'Orchard layers',
 		skill: 'Answer queries about rounds of simultaneous tree pruning',

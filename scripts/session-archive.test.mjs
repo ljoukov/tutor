@@ -90,7 +90,17 @@ test('the session archive pages through exact, account-scoped evidence and ident
       text += read.text;
       offset = read.nextOffset;
     } while (offset !== null);
-    return { body: JSON.parse(text), evidence: read.evidence, chunks };
+    return { path, text, body: JSON.parse(text), evidence: read.evidence, chunks };
+  };
+  const checkWorkPages = async (file, value) => {
+    const encoded = JSON.stringify(value);
+    const end = file.text.indexOf(encoded) + encoded.length - 1;
+    assert.ok(end >= encoded.length);
+    const content = await archive.read({ path: file.path, offset: end - 1 });
+    const metadata = await archive.read({ path: file.path, offset: end });
+    assert.equal(content.work, true, 'the last character of the saved work is visible');
+    assert.equal(metadata.work, false, 'the closing quote and metadata are not student work');
+    assert.equal(metadata.evidence.event, file.evidence.event);
   };
 
   await find('/');
@@ -109,6 +119,7 @@ test('the session archive pages through exact, account-scoped evidence and ident
   assert.equal(lastEvent.body.snapshot.text, '# editor snapshot 20');
   assert.equal(lastEvent.body.runOutput, 'SyntaxError: expected a colon');
   assert.equal(lastEvent.evidence.event, eventIDs.at(-1));
+  await checkWorkPages(lastEvent, lastEvent.body.snapshot.text);
   const session = await read(await find(await find('/sessions')));
   assert.deepEqual(session.body.engaged, [[epochDay * 86_400, epochDay * 86_400 + 2]]);
   assert.equal((await read(session.body.formulations[0].problem)).body.provenance, 'recorded');
@@ -123,6 +134,7 @@ test('the session archive pages through exact, account-scoped evidence and ident
   assert.equal(saved.body.submissionCode.truncated, true);
   assert.ok(saved.chunks > 1);
   assert.equal(saved.evidence.event, 'saved-' + attemptId);
+  await checkWorkPages(saved, code);
   const recordedProblem = await read(saved.body.problem);
   assert.equal(recordedProblem.body.provenance, 'recorded');
   assert.equal(recordedProblem.body.problem.prompt, 'Older wording of the public task.');
@@ -134,6 +146,7 @@ test('the session archive pages through exact, account-scoped evidence and ident
   assert.equal(written.evidence.event, 'written-' + writtenId);
   assert.equal(written.body.answer, 'My exact written answer.');
   assert.equal(written.body.grade.feedback, 'Explain the invariant.');
+  await checkWorkPages(written, written.body.answer);
   const current = await read(written.body.problem);
   assert.equal(current.body.provenance, 'current-only');
   assert.equal(Object.hasOwn(current.body.problem, 'answer'), false);

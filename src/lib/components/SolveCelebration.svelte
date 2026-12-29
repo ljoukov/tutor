@@ -47,7 +47,7 @@
   const title = $derived(screen === 'next' ? 'Up next' : reward?.milestone === 'bonus' ? 'Daily bonus earned'
     : reward?.milestone === 'streak' ? `${reward.dailyStreak}-day streak!`
     : reward ? 'Problem solved!' : 'Submission accepted');
-  const labels = { repair: 'Try a smaller problem', transfer: 'Start mixed check', check: 'Start quick check', application: 'Open problem' };
+  const labels = { repair: 'Revisit an earlier topic', transfer: 'Start mixed check', check: 'Start quick check', application: 'Open problem' };
 
   const confetti = Array.from({ length: 66 }, (_, index) => {
     const side = index % 2 ? -1 : 1;

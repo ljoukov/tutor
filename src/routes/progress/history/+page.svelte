@@ -2,7 +2,9 @@
 	import { resolve } from '$app/paths';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+	import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
 	import { findQuestion } from '#lib/curriculum/index.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
 	import type { PracticeAttempt } from '#lib/progress/model.js';
@@ -64,10 +66,15 @@
 								<div class="exercise">
 									<time datetime={attempt.recordedAt}>{formatDate(attempt)}</time>
 									{#if attempt.kind === 'text'}
-										{#if attempt.available}<a href={resolve('/text/[id]', { id: attempt.questionId })}>{attempt.title}</a>
+										{#if attempt.available}
+											<a href={resolve('/text/[id]', { id: attempt.questionId })}>
+												<span>{attempt.title}</span>&nbsp;<DifficultyLabel rating={writtenDifficultyRating(attempt.questionId)} compact />
+											</a>
 										{:else}<span>{attempt.title}</span>{/if}
 									{:else if question}
-										<a href={resolve('/practice/[id]', { id: question.id })}>{question.title}</a>
+										<a href={resolve('/practice/[id]', { id: question.id })}>
+											<span>{question.title}</span>&nbsp;<DifficultyLabel rating={codingDifficultyRating(question.id)} compact />
+										</a>
 									{:else}
 										<span>Past exercise</span>
 									{/if}
@@ -112,7 +119,7 @@
 		text-decoration: none;
 		font-weight: 600;
 	}
-	.back:hover, nav a:hover, .exercise a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+	.back:hover, nav a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 	.note { color: var(--muted); margin: .2rem 0 .75rem; }
 	.journal-body { min-block-size: calc(3 * var(--history-row) + 1px); }
 	.journal-pending { position: relative; }
@@ -133,6 +140,8 @@
 	.exercise { display: grid; gap: 0.22rem; min-width: 0; }
 	.exercise a, .exercise span { font-weight: 650; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 	.exercise a { width: fit-content; }
+	.exercise a span { text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+	.exercise a:hover span { color: var(--link); }
 	time, .result { font-size: 0.87rem; color: var(--muted); }
 	.accepted { color: var(--sage); font-weight: 650; }
 	nav { display: flex; justify-content: end; margin-top: 1rem; }

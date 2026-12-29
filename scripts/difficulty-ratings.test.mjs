@@ -69,11 +69,19 @@ test('difficulty ratings and explanations cover every listed problem exactly onc
 	assert.equal(writtenDifficultyRating('2019-q3d')?.score, 900);
 	assert.equal(writtenDifficultyRating('paper-2019-q3d')?.score, 1500);
 
-	for (const [id, score] of [['vote-cards', 800], ['square-flooring', 1000], ['cf-520b-two-buttons', 1400]]) {
-		assert.equal(codingDifficultyRating(id)?.score, score);
-		assert.equal(codingDifficultyRating(id)?.source, 'codeforces');
-	}
+	// Published scores apply only to equivalent tasks with comparable limits.
+	const published = { '231A': 800, '4A': 800, '1A': 1000, '71A': 800, '266A': 800, '266B': 800,
+		'144A': 800, '633A': 1100, '520B': 1400 };
+	assert.deepEqual(Object.fromEntries(codingLibrary.filter(({ rating }) => rating.source === 'codeforces')
+		.map(({ source, rating }) => [source.id, rating.score])), published);
 	assert.equal(codingDifficultyRating('bank-radio-window')?.source, 'bio');
+	// Both schedules in Depot openings repeat within 50 × 50 minutes of arrival.
+	// Two departures also has offsets, longer periods and a deadline.
+	assert.ok(codingDifficultyRating('bank-depot-openings').score <= codingDifficultyRating('bank-two-departures').score);
+	const { adaptiveExercise } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts');
+	assert.equal(adaptiveExercise('bank-signal-patterns').context, adaptiveExercise('roll-call-cards').context);
+	assert.equal(codingDifficulty('bank-signal-patterns'), codingDifficulty('roll-call-cards'));
+	assert.equal(codingDifficultyRating('bank-signal-patterns').score, codingDifficultyRating('roll-call-cards').score);
 	assert.equal(codingDifficulty('next-ticket'), 'Easy');
 	assert.equal(codingDifficulty('cf-520b-two-buttons'), 'Medium');
 	assert.equal(codingDifficulty('word-rank'), 'Hard');

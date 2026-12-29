@@ -2,6 +2,7 @@ import { runToolLoop, tool } from '@ljoukov/llm';
 import { z } from 'zod';
 import type { AnalysisSource } from '#lib/progress/session-analysis.js';
 import type { createSessionArchive } from './session-archive.js';
+import { reviewModel } from './review-model.js';
 
 export type SessionArchive = ReturnType<typeof createSessionArchive>;
 type AnalysisAgentRequest<Schema extends z.ZodType> = {
@@ -18,12 +19,33 @@ type AnalysisAgentRequest<Schema extends z.ZodType> = {
 const pathSchema = z.string().startsWith('/').max(400);
 const chunkSize = 7000;
 
+function reviewFile(value: unknown, workKeys: ReadonlySet<string>) {
+	const text = JSON.stringify(value, null, 2) ?? 'null';
+	// A page can end after a citation but before the code, or start after a long written answer.
+	// Track the work itself so reading a key alone never counts as inspecting that record.
+	const spans: { key: string; start: number; end: number }[] = [];
+	let cursor = 0;
+	for (const row of Array.isArray(value) ? value : [value]) {
+		if (!row || !workKeys.has(row.evidence)) continue;
+		const field = row.submittedCodeExcerpt ? 'submittedCodeExcerpt' : 'writtenAnswer';
+		const content = JSON.stringify(row[field]);
+		if (!content) continue;
+		const prefix = '"' + field + '": ';
+		const position = text.indexOf(prefix + content, cursor);
+		if (position < 0) continue;
+		const start = position + prefix.length + 1;
+		cursor = start + content.length - 2;
+		spans.push({ key: row.evidence, start, end: cursor });
+	}
+	return { text, spans };
+}
+
 export async function investigateSessions<Schema extends z.ZodType>(request: AnalysisAgentRequest<Schema>) {
 	let remainingCalls = 28;
 	let remainingBytes = 148_000;
 	const inspectedWork = new Set<string>();
 	const virtualFiles = new Map(Object.entries(request.files).map(([name, value]) =>
-		['/review/' + name + '.json', JSON.stringify(value, null, 2) ?? 'null']));
+		['/review/' + name + '.json', reviewFile(value, request.workKeys)]));
 
 	async function explore<T extends object>(operation: () => T | Promise<T>) {
 		request.signal.throwIfAborted();
@@ -37,11 +59,10 @@ export async function investigateSessions<Schema extends z.ZodType>(request: Ana
 	}
 
 	const result = await runToolLoop({
-		provider: 'openai', access: 'subscription', model: 'gpt-6.2-sol', speed: 'standard',
-		thinkingLevel: 'xhigh', thinkingLevelPolicy: 'strict', signal: request.signal, maxSteps: 10,
+		...reviewModel, signal: request.signal, maxSteps: 10,
 		instructions: request.instructions + `
 
-The attached virtual filesystem contains saved evidence for this learner. Start with /review and use list_session_files to explore. Compare two useful episodes before spending the budget on more recent verdicts. Find a before-or-after change on one problem and inspect work involving the same decision in a different setting, or find a contrast between what the learner did and the help supplied. Open the actual drafts, submissions or written answers and exact Ask replies with read_session_file. An across-problems pattern needs evidence from a work record you opened in each setting. Use the saved problem formulation when available. A current formulation for an older record is historical context only. Read independent files in parallel and follow nextCursor or nextOffset for more. Cite the supplied evidenceKey for each new finding. When ready, call submit_recommendation once. Do not put personal identifiers or raw code or dialogue into the assessment.`,
+The attached virtual filesystem contains saved evidence for this learner. Start by reading /review/current.json and the related recent submissions or written answers in /review. If the latest work is missing or truncated, look for the complete saved attempt in /submissions or /written. Use list_session_files to explore. Compare the latest work with an earlier attempt, a related decision on another problem or an exact Ask reply. Open the actual drafts, submissions or written answers and exact Ask replies with read_session_file. Use the saved problem formulation when available. A current formulation for an older record is historical context only. Read independent files in parallel and follow nextCursor or nextOffset for more. Cite current.evidence for the latest work and the supplied evidenceKey for each supporting record. When ready, call submit_recommendation once. Do not put personal identifiers or raw code or dialogue into the assessment.`,
 		input: JSON.stringify(request.inventory),
 		tools: {
 			list_session_files: tool({
@@ -70,16 +91,16 @@ The attached virtual filesystem contains saved evidence for this learner. Start 
 						const file = virtualFiles.get(path);
 						if (file !== undefined) {
 							const end = from + chunkSize;
-							const text = file.slice(from, end);
-							openedWork = [...text.matchAll(/"evidence": "(E\d+)"/gu)].map(([, key]) => key).filter((key) => request.workKeys.has(key));
-							return { status: 'ok', path, text, nextOffset: end < file.length ? end : null };
+							const text = file.text.slice(from, end);
+							openedWork = file.spans.filter((span) => span.start < end && span.end > from).map(({ key }) => key);
+							return { status: 'ok', path, text, nextOffset: end < file.text.length ? end : null };
 						}
 						const read = await request.archive?.read({ path, offset: from });
 						if (!read) return { status: 'not-found', path };
 						if ('evidence' in read && read.evidence) {
 							const { evidence, work, ...page } = read;
 							const evidenceKey = request.reference(evidence);
-							if (work) openedWork = [evidenceKey];
+							if (work && page.text.trim()) openedWork = [evidenceKey];
 							return { ...page, evidenceKey };
 						}
 						return read;

@@ -115,10 +115,15 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(onPageSeconds(result.day),210);
   assert.equal(result.day.edits,21);
   assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',180,2]]);
+  assert.deepEqual(result.exercises[0].rating, { score:900, source:'bio', difficulty:'Easy' });
   const { render } = await server.ssrLoadModule('svelte/server');
   const { default: ExerciseActivity } = await server.ssrLoadModule('/src/lib/supervisor/report/ExerciseActivity.svelte');
-  assert.match(render(ExerciseActivity, { props: { exercises: result.exercises, tracked: true, uid: student.uid, date } }).body,
-    /href="\/student\/[^/]+\/problem\/longest-run\?date=/);
+  const exercise = render(ExerciseActivity, { props: { exercises: result.exercises, tracked: true, uid: student.uid, date } }).body;
+  for (const section of [exercise.split('<table')[0], exercise.split('<tbody')[1]]) {
+    assert.match(section, /href="\/student\/[^/]+\/problem\/longest-run\?date=2026-05-05"/);
+    assert.match(section, /data-difficulty="Easy"/);
+    assert.match(section, /data-rating="900"/);
+  }
   assert.equal(result.timeline.find((e) => e.id==='reason').detail,'Checked a reference');
   const answer = result.timeline.find((e) => e.id==='response');
   assert.equal(answer.label,'Edited an answer');
@@ -129,6 +134,13 @@ test('supervisor reports join device-local days and prior attempts without expos
   const gap = await (await supervisorReport(student.uid,'2026-05-06',7,now)).report;
   assert.equal(gap.day.trackedDays,0);
   assert.equal(gap.day.counts.run,0);
+  assert.deepEqual(gap.trend.flatMap(day => day.firstSolves.map(problem => [day.date, problem.id, problem.event, problem.rating.score])),
+    [['2026-05-05', 'longest-run', 'saved-first', 900]], 'link only the first acceptance on the student’s local day');
+  const { default: ActivityTrend } = await server.ssrLoadModule('/src/lib/supervisor/report/ActivityTrend.svelte');
+  const trend = render(ActivityTrend, { props: { report:gap } }).body;
+  assert.match(trend, /Highest first-solve rating/);
+  assert.match(trend, /\/problem\/longest-run\?event=saved-first&amp;date=2026-05-05/);
+  assert.match(trend, /data-rating="900"/);
   assert.deepEqual(gap.timeline.map(({ id, problemId, offset }) => [id, problemId, offset]), [
     ['saved-repeat', 'longest-run', 120], ['ask-after-midnight-local', 'longest-run', 120], ['ask-old-turn-without-offset', 'general-ask', 120]
   ]);
@@ -172,5 +184,6 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(old.day.solved,0);
   assert.equal(old.points,row.points);
   assert.equal(old.trend.length,28);
+  assert.deepEqual(old.trend.flatMap(day => day.firstSolves), []);
   assert.equal(await supervisorReport('unknown-'+randomUUID(),date,7,now),null);
 });

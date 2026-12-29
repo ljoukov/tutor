@@ -47,6 +47,17 @@ async function contrast(control) {
   });
 }
 
+async function checkBadge(link, difficulty, score) {
+  const tier = link.locator('[data-difficulty]');
+  const rating = link.locator('[data-rating]');
+  assert.equal(await tier.getAttribute('data-difficulty'), difficulty);
+  assert.equal(await tier.textContent(), difficulty[0]);
+  assert.equal(await rating.innerText(), String(score));
+  assert.ok(await contrast(tier) >= 4.5);
+  assert.ok(await contrast(rating) >= 4.5);
+  assert.ok(await link.evaluate((node) => node.scrollWidth <= node.clientWidth));
+}
+
 test('practice descriptions expose optional stepping stones without cueing checks', { timeout: 120_000 }, async (t) => {
   const app = await startAskFixture(t);
   for (const [width, colorScheme] of [[390, 'dark'], [1400, 'light']]) {
@@ -68,6 +79,7 @@ test('practice descriptions expose optional stepping stones without cueing check
         }
         await link.waitFor();
         assert.equal(await link.getAttribute('href'), '/practice/bank-hex-gate-latches');
+        await checkBadge(link, 'Easy', 1000);
         const reason = link.locator('..').locator('p');
         assert.match(await reason.innerText(), /edge/u);
         assert.ok(await contrast(link) >= 4.5);
@@ -81,6 +93,11 @@ test('practice descriptions expose optional stepping stones without cueing check
         await visit('/practice/hex-edge-rounds?mode=transfer');
         await page.getByText('Mixed check', { exact: true }).waitFor();
         assert.equal(await summary.count(), 0, 'an independent check omits prerequisite cues');
+        await visit('/practice/longest-run');
+        const followUp = page.getByRole('region', { name: 'Related text problems' })
+          .locator('a[href^="/text/foundation-run-trace"]');
+        await checkBadge(followUp, 'Easy', 800);
+        await fixedViewport(page, 'rated follow-up');
       } finally {
         await context.close();
       }
@@ -324,6 +341,8 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       const cursor = page.locator('.cm-cursor-primary');
       const bracket = page.locator('.cm-matchingBracket').last();
       await bracket.waitFor();
+      // CodeMirror paints its selection layer after measuring the newly decorated line.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
         assert.ok(await contrast(cursor) >= 4.5, colorScheme);

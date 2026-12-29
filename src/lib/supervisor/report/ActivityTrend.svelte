@@ -1,23 +1,40 @@
 <script lang="ts">
+	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
 	import { duration, type StudentReport, type TrendDay } from '#lib/supervisor/report.js';
 	import { formatDay, reportUrl } from './format.js';
+	import ProblemLink from './ProblemLink.svelte';
 
 	let { report }: { report: StudentReport } = $props();
-	type Metric = 'activeSeconds' | 'submissions' | 'solved';
+	type Metric = 'activeSeconds' | 'submissions' | 'solved' | 'rating';
 	const metrics: { key: Metric; label: string }[] = [
 		{ key: 'activeSeconds', label: 'Active time' },
 		{ key: 'submissions', label: 'Submissions' },
-		{ key: 'solved', label: 'First solves' }
+		{ key: 'solved', label: 'First solves' },
+		{ key: 'rating', label: 'Highest first-solve rating' }
 	];
 	let metric = $state<Metric>('activeSeconds');
-	const highest = $derived(Math.max(0, ...report.trend.map((day) => day[metric])));
-	const maximum = $derived(metric === 'activeSeconds'
-		? Math.max(300, Math.ceil(highest / 300) * 300)
-		: Math.max(2, 2 * Math.ceil(highest / 2)));
+	const firstSolves = $derived(report.trend.flatMap(day => day.firstSolves));
+	const tiers = ['Easy', 'Medium', 'Hard'] as const;
+	const counts = $derived(tiers.map(difficulty => ({
+		difficulty, count: firstSolves.filter(problem => problem.rating?.difficulty === difficulty).length
+	})));
+	const unrated = $derived(report.period.solved - counts.reduce((sum, tier) => sum + tier.count, 0));
+	const highest = $derived(Math.max(0, ...report.trend.map(amount)));
+	const step = $derived(metric === 'activeSeconds' ? 300 : metric === 'rating' ? 200 : 2);
+	const maximum = $derived(Math.max(step, Math.ceil(highest / step) * step));
 	const mid = $derived(Math.floor((report.trend.length - 1) / 2));
 	const label = $derived(metrics.find((entry) => entry.key === metric)!.label);
-	function value(day: TrendDay) {
-		return metric === 'activeSeconds' ? day.recorded ? duration(day.activeSeconds) : 'No time recorded' : String(day[metric]);
+
+	function amount(day: TrendDay) {
+		if (metric === 'rating') return Math.max(0, ...day.firstSolves.map(problem => problem.rating?.score ?? 0));
+		return day[metric];
+	}
+
+	function dayTitle(day: TrendDay) {
+		const value = metric === 'activeSeconds' ? day.recorded ? duration(day.activeSeconds) : 'No time recorded'
+			: metric === 'rating' && !amount(day) ? 'No rated first solve' : String(amount(day));
+		const solves = day.firstSolves.map(({title, rating}) => rating ? title + ' · ' + rating.difficulty + ' ' + rating.score : title);
+		return [formatDay(day.date) + ' · ' + value, ...solves].join('\n');
 	}
 </script>
 
@@ -44,9 +61,10 @@
 		</div>
 		<div class="bars" aria-hidden="true" style:grid-template-columns={`repeat(${report.days}, minmax(0,1fr))`}>
 			{#each report.trend as day (day.date)}
-				<div class="slot" title={`${formatDay(day.date)} · ${value(day)}`}>
+				<div class="slot" title={dayTitle(day)}>
 					<span class:unrecorded={metric === 'activeSeconds' && !day.recorded} class:selected={day.date === report.date}
-						style:height={(metric === 'activeSeconds' && !day.recorded ? 0 : 100 * day[metric] / maximum) + '%'}></span>
+						class:missing={metric === 'rating' && !amount(day)}
+						style:height={(metric === 'activeSeconds' && !day.recorded ? 0 : 100 * amount(day) / maximum) + '%'}></span>
 				</div>
 			{/each}
 		</div>
@@ -54,19 +72,39 @@
 			<small>{formatDay(report.trend[0].date,true)}</small><small>{formatDay(report.trend[mid].date,true)}</small><small>{formatDay(report.date,true)}</small>
 		</div>
 	</div>
+	{#if report.period.solved}
+		<p class="mix">
+			First solves
+			{#each counts as tier (tier.difficulty)}
+				<span><b>{tier.count}</b> <DifficultyLabel difficulty={tier.difficulty}/></span>
+			{/each}
+			{#if unrated}<span>{unrated} unrated</span>{/if}
+		</p>
+	{:else if metric === 'rating'}
+		<p class="mix">No first solves in this period.</p>
+	{/if}
 	<details class="values">
-		<summary>Daily values</summary>
+		<summary>{firstSolves.length ? 'Daily values and first solves' : 'Daily values'}</summary>
 		<table>
 			<thead><tr><th scope="col">Date</th><th scope="col">Active time</th><th scope="col">Submissions</th><th scope="col">First solves</th></tr></thead>
-			<tbody>
-				{#each report.trend as day (day.date)}
+			{#each report.trend.toReversed() as day (day.date)}
+				<tbody>
 					<tr>
-						<th scope="row"><a href={reportUrl(report.student.uid, day.date, report.days)}>{formatDay(day.date,true)}</a></th>
+						<th scope="rowgroup"><a href={reportUrl(report.student.uid, day.date, report.days)}>{formatDay(day.date,true)}</a></th>
 						<td>{#if day.recorded}{duration(day.activeSeconds)}{:else}<span aria-label="No time recorded">—</span>{/if}</td>
 						<td>{day.submissions}</td><td>{day.solved}</td>
 					</tr>
-				{/each}
-			</tbody>
+					{#if day.firstSolves.length}
+						<tr><td class="solves" colspan="4">
+							<ul aria-label={'First solves on ' + formatDay(day.date)}>
+								{#each day.firstSolves as problem (problem.id)}
+									<li><ProblemLink uid={report.student.uid} {problem} event={problem.event} date={day.date}/></li>
+								{/each}
+							</ul>
+						</td></tr>
+					{/if}
+				</tbody>
+			{/each}
 		</table>
 	</details>
 </section>
@@ -88,14 +126,21 @@
 	.slot span { display:block; width:68%; max-width:2.15rem; min-height:2px; border-radius:.23rem .23rem 0 0; background:var(--sage); }
 	.slot .selected { background:var(--link); }
 	.slot .unrecorded { background:repeating-linear-gradient(to right,var(--muted) 0 2px, transparent 2px 4px); }
+	.slot .missing { min-height:0; }
 	.dates { grid-column:2; display:flex; justify-content:space-between; padding-top:.38rem; color:var(--muted); }
 	.dates small { font:400 .69rem var(--mono); }
+	.mix { display:flex; flex-wrap:wrap; align-items:baseline; gap:.1rem .65rem; margin-top:.55rem; font-size:.82rem; color:var(--muted); }
+	.mix b { color:var(--ink); font-variant-numeric:tabular-nums; }
 	summary { cursor:pointer; color:var(--link); font-size:.88rem; font-weight:600; width:fit-content; min-height:40px; align-content:center; }
 	table { border-collapse:collapse; width:100%; }
-	th, td { font-size:.85rem; font-variant-numeric:tabular-nums; text-align:right; padding:.35rem .15rem; border-bottom:1px solid var(--line); }
-	th { font-weight:600; }
+	thead, tbody { border-bottom:1px solid var(--line); }
+	th, td { font-size:.85rem; font-variant-numeric:tabular-nums; text-align:right; padding:.35rem .15rem; }
+	th { font-weight:600; overflow-wrap:normal; }
 	th:first-child { text-align:left; }
+	.solves { text-align:left; padding-top:0; }
+	ul { display:flex; flex-wrap:wrap; gap:.18rem .85rem; list-style:none; padding:0; margin:0; }
+	li { min-width:0; }
 	td span { color:var(--muted); }
-	th a { color:var(--link); text-underline-offset:.18em; }
+	th a { white-space:nowrap; color:var(--link); text-underline-offset:.18em; }
 	@media(any-pointer:coarse) { nav a, select, summary { min-height:44px; } th a { display:inline-flex; align-items:center; min-height:44px; } }
 </style>

@@ -43,7 +43,11 @@ const stepsByTopic: Record<string, Step[]> = {
 			output: "Print the names of everyone served, in order, separated by spaces on one line. Print `NONE` if nobody was served.",
 			constraints: "`1 ≤ n ≤ 100`",
 			example: ['6\nADD MIA\nADD RAVI\nCALL\nADD BO\nCALL\nCALL', 'MIA RAVI BO', 'The first call serves MIA. BO joins behind RAVI, so the last two calls serve RAVI and then BO.'],
-			tests: [['1\nCALL', 'NONE'], ['2\nADD AL\nADD JO', 'NONE'], ['3\nCALL\nADD BEA\nCALL', 'BEA'], ['4\nADD JO\nADD JO\nCALL\nCALL', 'JO JO'], ['5\nADD Z\nCALL\nCALL\nADD A\nCALL', 'Z A'], ['4\nADD Z\nADD A\nADD H\nCALL', 'Z']],
+			tests: [
+				['1\nCALL', 'NONE'], ['2\nADD AL\nADD JO', 'NONE'], ['3\nCALL\nADD BEA\nCALL', 'BEA'],
+				['4\nADD JO\nADD JO\nCALL\nCALL', 'JO JO'], ['5\nADD Z\nCALL\nCALL\nADD A\nCALL', 'Z A'],
+				['4\nADD Z\nADD A\nADD H\nCALL', 'Z'], ['4\nADD CALL\nADD ADD\nCALL\nCALL', 'CALL ADD']
+			],
 			hints: ['When a new name arrives, which end of the queue changes?', 'Can a CALL when nobody is waiting affect a later arrival?'],
 			rubric: ['Serves from the front and adds to the back', 'Preserves repeated names and ignores empty calls'], relatedYear: 2016
 		},

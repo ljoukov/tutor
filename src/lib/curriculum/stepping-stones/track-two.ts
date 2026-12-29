@@ -171,6 +171,7 @@ export const trackTwoSteppingStones = {
 		['gallery-labels', 'Keep a separate running total for each currently open group.']
 	],
 	'bank-lazy-flat-blocks': [
+		['bank-rank-label-rolls', 'Find a position inside a sequence of blocks, some of which can be empty.'],
 		['sequence-digit', 'Find a position in a long message by accounting for the blocks that precede it.']
 	],
 	'gallery-labels': [

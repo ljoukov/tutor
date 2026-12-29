@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { qualityMilestones } from '../src/lib/progress/quality.ts';
 import { appendReasoning } from '../src/lib/tutor/reasoning.ts';
 import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
 
@@ -125,7 +126,8 @@ test('saved Ask conversations', async (t) => {
       await page.emulateMedia({ colorScheme: 'light' });
       await reload();
       await gems.getByText(/2 from 1 solution/).waitFor();
-      assert.equal(await gems.locator('img').count(), 3);
+      assert.equal(await gems.locator('img').count(), qualityMilestones.length);
+      assert.equal(await gems.getByText('Earned', { exact: true }).count(), 1);
     } finally { await context.close(); }
   });
 

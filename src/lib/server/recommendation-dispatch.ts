@@ -9,12 +9,12 @@ export async function dispatchRecommendation(key: string, revision: string) {
 		if (await hasDurableAdmission(key, revision)) return;
 		throw new Error('Recommendation admission pending.');
 	}
-	const { lease } = claim;
+	const { lease, dispatchId } = claim;
 	let accepted = false;
 	try {
 		// This hook is acquired atomically on admission, including ambiguous network retries.
 		await start(runPracticeRecommendation, [key, revision], {
-			experimental_hook: { token: 'bio-analysis-' + key + '-' + revision }
+			experimental_hook: { token: 'bio-analysis-' + key + '-' + dispatchId }
 		});
 		accepted = true;
 	} catch (error) {

@@ -11,6 +11,7 @@
 	import CodingProgress from './CodingProgress.svelte';
 	import type { ProgressOverview } from '#lib/progress/overview.js';
 	import type { RoundOnePaperEvidence } from '#lib/progress/recommendation.js';
+	import type { QualityEntry } from '#lib/supervisor/code-quality.js';
 	import type { SupervisorAnalysis } from '#lib/server/supervisor-analysis.js';
 	import DayActivity from './DayActivity.svelte';
 	import ActivityTrend from './ActivityTrend.svelte';
@@ -21,13 +22,14 @@
 	import StudentStreaks from './StudentStreaks.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
-	let { student, date, today, days, report, analysis, feedback, progress, paperMarks }: {
+	let { student, date, today, days, report, analysis, quality, feedback, progress, paperMarks }: {
 		student: StudentIdentity;
 		date: string | null;
 		today: string | null;
 		days: 7 | 28;
 		report: Promise<StudentReport | null>;
-		analysis?: Promise<SupervisorAnalysis | null>;
+		analysis: Promise<SupervisorAnalysis | null>;
+		quality: Promise<QualityEntry[] | null>;
 		feedback?: Promise<StudentFeedback[] | null>;
 		progress: Promise<ProgressOverview | null>;
 		paperMarks: Promise<RoundOnePaperEvidence[]>;
@@ -119,7 +121,8 @@
 		</div>
 		<div class="review-links">
 			<a class="review-link" href="#coding-progress">Coding progress</a>
-			{#if analysis}<a class="review-link" href="#learning-review">Learning review</a>{/if}
+			<a class="review-link" href="#code-quality">Code quality</a>
+			<a class="review-link" href="#learning-review">Learning review</a>
 			{#if feedback}<a class="review-link" href="#student-feedback">Feedback</a>{/if}
 			<a class="review-link" href={problemUrl(student.uid, 'general-ask', undefined, date)}>General Ask</a>
 		</div>
@@ -159,7 +162,9 @@
 	<div class="block">
 		{#key student.uid}<CodingProgress {progress} {paperMarks} />{/key}
 	</div>
-	{#if analysis}<div class="block"><LearningReview {analysis} uid={student.uid} {date} /></div>{/if}
+	<div class="block">
+		{#key student.uid}<LearningReview {analysis} {quality} uid={student.uid} {date} />{/key}
+	</div>
 	{#if feedback}<div class="block"><StudentFeedbackPanel {feedback} /></div>{/if}
 </div>
 

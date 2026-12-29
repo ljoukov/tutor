@@ -35,10 +35,10 @@ test('selects only available exercises and sends bounded evidence without accoun
       scope: 'general', turns: Array.from({length: 8}, () => ({question:'q'.repeat(20000), reply:'a'.repeat(20000)}))
     }))] };
   const recommend = await analyzePractice(testEvidence, async (request) => {
-    assert.equal(request.model, 'gpt-6.2-sol');
+    assert.equal(request.model, 'experimental-chatgpt-gpt-6.3-astra');
     assert.equal(request.access, 'subscription');
     assert.equal(request.speed, 'standard');
-    assert.equal(request.thinkingLevel, 'xhigh');
+    assert.equal(request.thinkingLevel, 'medium');
     assert.equal(request.thinkingLevelPolicy, 'strict');
     assert.doesNotMatch(request.input, /private-event-id|private-account|private@example/);
     const input = JSON.parse(request.input);
@@ -57,13 +57,13 @@ test('selects only available exercises and sends bounded evidence without accoun
 test('stores a concise observation, valid citations and a check for the first recommendation', async () => {
   const result = await analyzePractice(evidence, async ({ input }) => {
     const payload = JSON.parse(input);
-    const saved = payload.recentSubmissions[0].evidence;
+    const saved = payload.current.evidence;
     const questionId = payload.candidates[0].id;
     return { value: {
       picks: [questionId], focus: 'Pair boundaries', rationale: 'Trace overlapping pairs.',
       assessment: {
         coaching: 'trace',
-        observation: { comparison: 'observation', text: 'One submission passes all cases.',
+        observation: { comparison: 'observation', text: 'Two cases pass.',
           evidence: ['invented', saved, saved] },
         nextCheck: { questionId, successCheck: 'Predict the adjacent pairs before running the code.',
           ifBlocked: 'Give one cue about the middle element, then switch to a fresh row.' }
@@ -71,13 +71,13 @@ test('stores a concise observation, valid citations and a check for the first re
     } };
   });
   assert.deepEqual(result.analysis.observation, {
-    text: 'One submission passes all cases.', comparison: 'observation',
-    evidence: [{ event: 'saved-' + completed.attemptId, problemId: completed.questionId,
-      at: completed.recordedAt, label: 'Accepted submission' }]
+    text: 'Two cases pass.', comparison: 'observation',
+    evidence: [{ event: 'saved-' + current.attemptId, problemId: current.questionId,
+      at: current.recordedAt, label: 'Code submission' }]
   });
   assert.equal(result.analysis.nextCheck.questionId, result.picks[0]);
   assert.match(result.analysis.nextCheck.ifBlocked, /one cue/);
-  assert.deepEqual(result.analysis.covered, { from: completed.recordedAt, to: completed.recordedAt, coding: 1, written: 0, ask: 0 });
+  assert.deepEqual(result.analysis.covered, { from: current.recordedAt, to: current.recordedAt, coding: 1, written: 0, ask: 0 });
 });
 
 test('a comparison needs distinct work from the episodes it describes', async () => {
@@ -106,7 +106,7 @@ test('a comparison needs distinct work from the episodes it describes', async ()
   assert.equal((await assess(submittedCode, 'within-problem')).analysis, undefined, 'within-problem means one problem');
 });
 
-test('reuses anonymized evidence from the current review format without carrying its check forward', async () => {
+test('prior evidence is anonymized context and cannot replace the current observation or check', async () => {
   const priorSource = { problemId: 'longest-run', event: 'saved-private-historical-receipt',
     at: '2026-10-03T10:00:00.000Z', label: 'Accepted submission' };
   const observation = { text: 'Preserved the best length across runs.', comparison: 'observation', evidence: [priorSource] };
@@ -130,8 +130,31 @@ test('reuses anonymized evidence from the current review format without carrying
       assessment: { coaching: 'trace', nextCheck: null,
         observation: { text: observation.text, comparison: 'observation', evidence: [citation] } } } };
   });
-  assert.deepEqual(result.analysis.observation, observation);
+  assert.equal(result.analysis.observation.text, 'The latest submission passed 2 of 5 test cases.');
+  assert.deepEqual(result.analysis.observation.evidence.map(({ event }) => event), ['saved-' + current.attemptId]);
+  assert.equal(result.analysis.covered.to, current.recordedAt);
   assert.equal(result.analysis.nextCheck, null);
+});
+
+test('an older observation alone falls back to the latest written grade and retains the valid next check', async () => {
+  const latest = { kind: 'text', questionId: 'foundation-run-trace', attemptId: 'current-text',
+    answer: 'Only the new group matters.', grade: { verdict: 'partial', feedback: 'Trace the last group.' },
+    recordedAt: '2026-12-29T12:00:00.000Z' };
+  const result = await analyzePractice({ ...evidence, attempt: latest }, async ({ input, instructions }) => {
+    assert.match(instructions, /Cite current\.evidence/);
+    const payload = JSON.parse(input);
+    const questionId = payload.candidates[0].id;
+    return { value: { picks: [questionId], focus: 'Pair boundaries', rationale: 'Trace neighbouring pairs.',
+      assessment: { coaching: 'trace',
+        nextCheck: { questionId, successCheck: 'Predict every pair.', ifBlocked: 'Circle the shared letter.' },
+        observation: { comparison: 'observation', text: 'An older scan passes.',
+          evidence: [payload.recentSubmissions[0].evidence] } } } };
+  });
+  assert.equal(result.analysis.observation.text, 'The latest written answer was marked partial.');
+  assert.equal(result.analysis.observation.evidence[0].event, 'written-current-text');
+  assert.equal(result.analysis.covered.written, 1);
+  assert.equal(result.analysis.covered.to, latest.recordedAt);
+  assert.equal(result.analysis.nextCheck.questionId, result.picks[0]);
 });
 
 test('uses timed paper marks as context without treating them as coding outcomes', async () => {
@@ -287,8 +310,9 @@ test('live subscription recommends a scoped repair when the discussion confirms 
     choices = JSON.parse(request.input).candidates;
     const generated = await generateJson(request);
     const serving = generated.result;
+    assert.match(serving.modelVersion, /^gpt-6\.3-astra(?:-|$)/);
     assert.equal(serving.requestedSpeed, 'standard');
-    assert.equal(serving.thinking.effectiveLevel, 'xhigh');
+    assert.equal(serving.thinking.effectiveLevel, 'medium');
     console.log(JSON.stringify({model:serving.modelVersion, requestedSpeed:serving.requestedSpeed,
       effectiveSpeed:serving.effectiveSpeed, reasoning:serving.thinking.effectiveLevel}));
     return generated;

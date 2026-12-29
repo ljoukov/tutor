@@ -40,17 +40,10 @@
   }
 </script>
 
-{#snippet difficultyBadge(rating: ProblemRating)}
-    <span class="difficulty-badge">
-      <DifficultyLabel difficulty={rating.difficulty} {rating} compact />
-      <span class="sr-only">{rating.difficulty} difficulty</span>
-    </span>
-{/snippet}
-
 {#snippet choiceDetails(heading: string, context?: string, rating?: ProblemRating, id?: string)}
   <div class="choice-details">
     {#if context}
-      <p class="choice-topic"><span>{context}</span>{#if rating}&nbsp;{@render difficultyBadge(rating)}{/if}</p>
+      <p class="choice-topic"><span>{context}</span>{#if rating}&nbsp;<DifficultyLabel {rating} compact />{/if}</p>
     {/if}
     <h2 class="choice-title" {id}>{heading}</h2>
   </div>
@@ -133,8 +126,6 @@
   .continue .choice-title { font-size: var(--section-title); }
   .choice-action { justify-self: start; white-space: nowrap; }
   .choice :global(.choice-arrow) { color: var(--muted); }
-  .difficulty-badge { white-space: nowrap; }
-  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .placeholder-topic, .placeholder-title, .placeholder-action { display: block; border-radius: .25rem; background: var(--line); }
   .placeholder-topic { inline-size: min(60%, 9rem); block-size: .5rem; margin-block: .35rem .6rem; }
   .placeholder-title { inline-size: min(80%, 13rem); block-size: .75rem; margin-block: .35rem; }

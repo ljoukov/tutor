@@ -2,6 +2,41 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 
+test('grading covers carry after wraparound and people named after queue commands', async (t) => {
+  const vite = await createServer({ mode: 'test', logLevel: 'silent', server: { middlewareMode: true, ws: false } });
+  t.after(() => vite.close());
+  const { findQuestion } = await vite.ssrLoadModule('/src/lib/curriculum/index.ts');
+
+  // Check by encoding the expected original, independently of how a learner decodes it.
+  const letters = findQuestion('letter-recurrence');
+  assert.ok(letters.tests.some(({ input }) => input === 'BAZ'));
+  for (const { input, output } of [...letters.examples, ...letters.tests]) {
+    const values = [...output].map((letter) => letter.charCodeAt(0) - 65);
+    const encoded = values.map((value, i) => String.fromCharCode(65 + (value + (values[i - 1] ?? 0)) % 26));
+    assert.equal(encoded.join(''), input);
+  }
+
+  const queue = findQuestion('counter-queue');
+  assert.ok(queue.tests.some(({ output }) => output === 'CALL ADD'));
+  for (const { input, output } of [...queue.examples, ...queue.tests]) {
+    const [n, ...events] = input.split('\n');
+    assert.equal(events.length, Number(n));
+    const waiting = [], served = [];
+    for (const event of events) {
+      assert.match(event, /^(CALL|ADD [A-Z]+)$/);
+      if (event.startsWith('ADD ')) waiting.push(event.slice(4));
+      else if (waiting.length) served.push(waiting.shift());
+    }
+    assert.equal(served.join(' ') || 'NONE', output);
+  }
+
+  const readings = findQuestion('display-reading');
+  for (const { input, output } of [...readings.examples, ...readings.tests]) {
+    assert.equal(input.startsWith('-'), Number(input) < 0);
+    assert.equal(String(Number(input)), output);
+  }
+});
+
 test('the optional bank extends every skill while the guided path stays small', async (t) => {
   const vite = await createServer({ mode: 'test', logLevel: 'silent', server: { middlewareMode: true, ws: false } });
   t.after(() => vite.close());

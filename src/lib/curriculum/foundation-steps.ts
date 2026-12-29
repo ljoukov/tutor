@@ -23,7 +23,7 @@ const stepsByTopic: Record<string, FoundationStep[]> = {
 		{
 			id: 'display-reading', title: 'Display reading', skill: 'Read and print a single integer',
 			prompt: 'A meter sometimes pads its readings with zeroes. Rewrite the reading as an ordinary decimal integer.',
-			input: 'One line containing the integer `n` in decimal. The digits may begin with zeroes. A negative reading has a minus sign before the digits.',
+			input: 'One line containing the integer `n` in decimal. The digits may begin with zeroes. Negative readings begin with a minus sign. Zero and positive readings have no sign.',
 			output: 'Print `n` in decimal without padding. Print zero as `0`.',
 			constraints: '`−999 ≤ n ≤ 999`.',
 			example: ['007', '7', 'The two zeroes only pad the reading.'],

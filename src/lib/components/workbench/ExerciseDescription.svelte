@@ -10,7 +10,8 @@
   import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import { adaptiveExercise, exercisesForSkill } from '#lib/curriculum/skills.js';
+  import { repairLabel, smallerExercise } from '#lib/curriculum/next-exercise.js';
+  import { adaptiveExercise } from '#lib/curriculum/skills.js';
   import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
   import type { AssessmentMode } from '#lib/progress/model.ts';
@@ -29,12 +30,8 @@
   const rating = $derived(codingDifficultyRating(question.id));
   const placement = $derived(adaptiveExercise(question.id));
   const needsSupport = $derived(paper.allowsAssistance && assessment && assisted && !practice.progress[question.id]?.solved);
-  const smaller = $derived.by(() => {
-    if (!needsSupport || !placement) return;
-    const options = exercisesForSkill(placement.skillId, 'prerequisite')
-      .filter(({ id }) => id !== question.id && !practice.progress[id]?.solved);
-    return options.find(({ adaptive }) => adaptive?.repairFor?.includes(question.id)) ?? options[0];
-  });
+  const smaller = $derived(needsSupport && practice.activityStatus === 'ready'
+    ? smallerExercise(question.id, practice.progress) : undefined);
 </script>
 
 {#snippet contract(title: string, text: string)}
@@ -65,7 +62,10 @@
         <ul>
           {#each steppingStones as stone (stone.id)}
             <li>
-              <a href={stone.href}>{stone.title}</a>
+              <a href={stone.href} aria-label={stone.title} aria-describedby={titleId + '-' + stone.id}>
+                <span>{stone.title}</span>
+                <span id={titleId + '-' + stone.id}><DifficultyLabel rating={codingDifficultyRating(stone.id)} compact /></span>
+              </a>
               <p>{stone.reason}</p>
             </li>
           {/each}
@@ -119,7 +119,13 @@
   {#if needsSupport && placement}
     <div class="support">
       {#if smaller}
-        <a class="smaller" href={`/practice/${smaller.id}`}><CornerUpLeft size={15} aria-hidden="true" /><span>Try a smaller problem <strong>{smaller.title}</strong></span></a>
+        <a class="smaller" href={`/practice/${smaller.id}`}>
+          <CornerUpLeft size={15} aria-hidden="true" />
+          <span>
+            {repairLabel(question.id, smaller.id)}
+            <span class="support-title"><strong>{smaller.title}</strong> <DifficultyLabel rating={codingDifficultyRating(smaller.id)} compact /></span>
+          </span>
+        </a>
       {/if}
       <a class="smaller" href={curriculumTopicHref(placement.skillId) + '#worked-example'}>Read the topic guide</a>
     </div>
@@ -159,7 +165,8 @@
   .stepping-stones summary:hover { text-decoration: underline; text-underline-offset: .18em; }
   .stepping-stones ul { list-style: none; padding: .2rem 0 .25rem .75rem; margin: 0; border-inline-start: 2px solid var(--editor-line); }
   .stepping-stones li + li { margin-block-start: .6rem; }
-  .stepping-stones a { display: inline-block; font-weight: 600; overflow-wrap: anywhere; }
+  .stepping-stones a { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .4rem; font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+  .stepping-stones a > span:first-child { text-decoration: underline; text-underline-offset: .18em; }
   .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
   @media (any-pointer: coarse) {
     .stepping-stones summary, .stepping-stones a, .topic-links a { align-content: center; min-height: 44px; }
@@ -168,7 +175,8 @@
   .contract-section { margin-block-start: 1rem; }
   .support { display: flex; flex-wrap: wrap; column-gap: 1rem; margin-block-start: .6rem; }
   .smaller { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; text-decoration: none; color: var(--editor-muted); }
-  .smaller strong { margin-inline-start: .3rem; color: var(--editor-function); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+  .support-title { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .12rem .4rem; }
+  .smaller strong { color: var(--editor-function); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
   .table-scroll { overflow: auto; margin-block-start: 1.1rem; }
   table { border-collapse: collapse; font-size: .88rem; }
   caption { text-align: start; margin-block-end: .45rem; color: var(--editor-muted); }

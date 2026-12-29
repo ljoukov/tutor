@@ -38,7 +38,7 @@ function providerCalls(...calls) {
   }));
   const events = [
     ...output.map((item, index) => ({ type: 'response.output_item.done', output_index: index, item })),
-    { type: 'response.completed', response: { status: 'completed', model: 'gpt-6.2-sol', output: [] } }
+    { type: 'response.completed', response: { status: 'completed', model: 'gpt-6.3-astra', output: [] } }
   ];
   return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
     headers: { 'content-type': 'text/event-stream' }
@@ -134,6 +134,8 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
   globalThis.fetch = async (url, init) => {
     assert.equal(url, proxy);
     const request = JSON.parse(init.body);
+    assert.equal(request.model, 'gpt-6.3-astra');
+    assert.equal(request.reasoning.effort, 'medium');
     assert.equal(request.parallel_tool_calls, true);
     assert.deepEqual(request.tools.map(({ name }) => name).sort(),
       ['list_session_files', 'read_session_file', 'submit_recommendation']);
@@ -213,6 +215,45 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
   });
   assert.equal(result.analysis.nextCheck.questionId, recommendedId);
   assert.deepEqual(result.analysis.covered, { from: chatSource.at, to: codeSource.at, coding: 1, written: 0, ask: 1 });
+});
+
+test('citing the latest inventory key without opening the supplied work supports only the recorded result', async (t) => {
+  const { analyzePractice } = await loadAnalysis(t, { url: proxy, apiKey: 'test-recommendation-key' });
+  let offset, citationOffset;
+  const finding = 'The answer compares the current run with the longest so far.';
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    const learner = request.input.find(({ role }) => role === 'user');
+    const { candidates, current } = JSON.parse(typeof learner.content === 'string' ? learner.content : learner.content[0].text);
+    if (offset !== undefined) {
+      if (!request.input.some(({ call_id }) => call_id === 'call_read')) {
+        return providerCalls(['call_read', 'read_session_file', { path: current.details, offset }]);
+      }
+      const { text } = toolResult(request, 'call_read');
+      if (!offset) citationOffset = text.indexOf('"evidence":');
+      assert.ok(text.includes(current.evidence));
+      assert.equal(text.includes('writtenAnswer'), offset === 0);
+    }
+    return providerCalls(['call_submit', 'submit_recommendation', {
+      picks: [candidates[0].id], focus: 'Overlapping pairs', rationale: 'Trace consecutive pairs.',
+      assessment: {
+        coaching: 'trace', nextCheck: null,
+        observation: { text: finding, comparison: 'observation', evidence: [current.evidence] }
+      }
+    }]);
+  };
+  const result = await analyzePractice(evidence);
+  assert.deepEqual(result.analysis.observation, {
+    comparison: 'observation', text: 'The latest submission passed 2 of 5 test cases.', evidence: [codeSource]
+  });
+  const written = { ...evidence, attempt: { questionId: 'foundation-run-trace', kind: 'text',
+    attemptId: 'saved-answer', recordedAt: attempt.recordedAt, answer: 'Compare each run to the best so far.',
+    grade: { verdict: 'partial', feedback: 'Trace one input.' } } };
+  offset = 0;
+  assert.equal((await analyzePractice(written)).analysis.observation.text, finding);
+  assert.ok(citationOffset > 0);
+  offset = citationOffset;
+  assert.equal((await analyzePractice(written)).analysis.observation.text, 'The latest written answer was marked partial.');
 });
 
 test('live recommendation agent explores a representative saved session', {

@@ -31,7 +31,20 @@ export interface Totals {
   trackedDays: number;
 }
 
-export interface TrendDay { date: string; activeSeconds: number; submissions: number; solved: number; recorded: boolean }
+export interface ReportProblem {
+  id: string;
+  title: string;
+  rating?: ProblemRatingLabel;
+  topic?: string;
+}
+export interface TrendDay {
+  date: string;
+  activeSeconds: number;
+  submissions: number;
+  solved: number;
+  recorded: boolean;
+  firstSolves: (ReportProblem & { event: string })[];
+}
 export interface TimelineEvent {
   id: string;
   at: number;
@@ -46,9 +59,7 @@ export interface TimelineEvent {
   kind?: ActivityKind;
   outcome?: string;
 }
-export interface ExerciseActivity {
-  id: string;
-  title: string;
+export interface ExerciseActivity extends ReportProblem {
   seconds: number;
   runs: number;
   cases: number;

@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentReference } from '@google-cloud/firestore';
 import { adaptiveExercise } from '#lib/curriculum/skills.js';
-import type { PracticeAttempt } from '#lib/progress/model.js';
 import type { RecommendationAttempt, TextGrade } from '#lib/progress/text-completion.js';
-import { sessionAnalysisVersion } from '#lib/progress/session-analysis.js';
+import { sessionAnalysisVersion, type SessionAnalysis } from '#lib/progress/session-analysis.js';
 import type { PracticeRecommendation } from '#lib/progress/recommendation.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
@@ -24,6 +23,7 @@ export interface RecommendationState {
 	latest: RecommendationAttempt;
 	pending: boolean;
 	recommendation?: SavedRecommendation;
+	previousAssessment?: { analysis: SessionAnalysis; updatedAt: string };
 }
 
 interface AnalysisJob {
@@ -32,6 +32,12 @@ interface AnalysisJob {
 	revision: string;
 	attempt: RecommendationAttempt;
 	pending: boolean;
+	queuedAt?: number;
+	admitted?: boolean;
+	dispatchId?: string;
+	qualityPending?: boolean;
+	qualityIncomplete?: boolean;
+	qualityUntil?: number;
 	recoverAfter?: number;
 	workLease?: string | null;
 	workUntil?: number;
@@ -40,6 +46,7 @@ interface AnalysisJob {
 }
 
 export const recommendationJobKey = (account: string) => createHash('sha256').update(account).digest('hex');
+const qualityWindow = 6 * 60_000;
 
 export function recommendationDocument(db: Firestore, key: string) {
 	return db.collection('tutorPracticeRecommendations').doc(key);
@@ -47,6 +54,16 @@ export function recommendationDocument(db: Firestore, key: string) {
 
 export function analysisJobDocument(db: Firestore, key: string, revision: string) {
 	return recommendationDocument(db, key).collection('jobs').doc(revision);
+}
+
+/** Older accounts may not have a recommendation header or a written attempt history. */
+async function latestSubmission(learner: DocumentReference, tx?: Transaction) {
+	const rows = await Promise.all(['attempts', 'textAttempts', 'textCompletions'].map((name) => {
+		const query = learner.collection(name).orderBy('recordedAt', 'desc').limit(1);
+		return tx ? tx.get(query) : query.get();
+	}));
+	return rows.flatMap(({ docs }) => docs.map((doc) => doc.data() as RecommendationAttempt))
+		.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt) || b.attemptId.localeCompare(a.attemptId))[0];
 }
 
 /** Atomically add the submission's outbox item alongside its progress receipt. */
@@ -57,8 +74,10 @@ export async function enqueuePracticeAnalysis(
 	const key = recommendationJobKey(account);
 	const current = recommendationDocument(db, key);
 	const header = (await tx.get(current)).data() as RecommendationState | undefined;
-	const latest = header?.latest ?? (await tx.get(learner.collection('attempts')
-		.orderBy('recordedAt', 'desc').limit(1))).docs[0]?.data() as PracticeAttempt | undefined;
+	// Every new submission establishes or updates this header atomically. Once its absence
+	// is guarded by tx.get, read old records without locking the ranges being inserted into
+	// by concurrent first submissions. A concurrent header creation retries this transaction.
+	const latest = header?.latest ?? await latestSubmission(learner);
 	const newer = !latest || submitted.recordedAt > latest.recordedAt ||
 		(submitted.recordedAt === latest.recordedAt && submitted.attemptId >= latest.attemptId);
 	const createJob = (item: RecommendationAttempt) => createAnalysisJob(tx, db, key, account, item.attemptId, item);
@@ -66,39 +85,99 @@ export async function enqueuePracticeAnalysis(
 	if (newer || !header) {
 		const anchor = newer ? submitted : latest!;
 		tx.set(current, { revision: anchor.attemptId, latest: anchor, pending: true, analysisVersion: sessionAnalysisVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion'] });
-		// Upgrade old coding accounts when the first newly received item is older offline work.
+		// Keep the newer legacy work when the first receipt is an older offline submission.
 		if (!newer) createJob(anchor);
 	}
 }
 
 function createAnalysisJob(tx: Transaction, db: Firestore, key: string, account: string, revision: string, attempt: RecommendationAttempt) {
+	const queuedAt = Date.now();
+	const checkCode = revision !== attempt.attemptId || ('passed' in attempt && attempt.passed);
 	tx.create(analysisJobDocument(db, key, revision), {
-		account, key, revision, attempt, pending: true,
+		account, key, revision, attempt, pending: true, queuedAt,
+		...(checkCode && { qualityPending: true, qualityUntil: queuedAt + qualityWindow }),
+		...(revision !== attempt.attemptId && { refreshHistory: true }),
 		recoverAfter: 0, workLease: null, workUntil: 0, dispatchLease: null, failures: 0
 	});
 }
 
-/** Seed one analysis with the current prompt for accounts that already have saved work. */
-export async function refreshSessionAnalysis(account: string) {
+function qualityActive(job: AnalysisJob | undefined) {
+	return job?.qualityPending === true && (job.qualityUntil ?? 0) > Date.now();
+}
+
+function jobStatus(job: AnalysisJob | undefined, now: number): 'queued' | 'running' | 'retrying' | 'stalled' {
+	if (!job?.pending) return 'stalled';
+	if ((job.workUntil ?? 0) > now) return 'running';
+	// A new receipt can be observed between the progress transaction and dispatch.
+	if (job.recoverAfter === 0 && (job.queuedAt ?? 0) > now - 30_000) return 'queued';
+	if ((job.recoverAfter ?? 0) <= now) return 'stalled';
+	return job.failures || job.workLease ? 'retrying' : 'queued';
+}
+
+/** Seed a changed prompt automatically, or refresh the latest submission on supervisor request. */
+export async function refreshSessionAnalysis(account: string, manual = false) {
 	const db = getFirestore();
 	const key = recommendationJobKey(account);
 	const ref = recommendationDocument(db, key);
-	const existing = (await ref.get()).data() as RecommendationState | undefined;
-	if (existing?.analysisVersion === sessionAnalysisVersion) return null;
+	if (!manual && (await ref.get()).get('analysisVersion') === sessionAnalysisVersion) return null;
 	const learner = learnerDocument(db, account);
 	return db.runTransaction(async (tx) => {
 		const state = (await tx.get(ref)).data() as RecommendationState | undefined;
-		if (state?.analysisVersion === sessionAnalysisVersion) return null;
-		const candidates = state?.latest ? [state.latest] : (await Promise.all(['attempts', 'textCompletions'].map((name) =>
-			tx.get(learner.collection(name).orderBy('recordedAt', 'desc').limit(1))))).flatMap(({ docs }) =>
-				docs.map((doc) => doc.data() as RecommendationAttempt));
-		const latest = candidates.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt) || b.attemptId.localeCompare(a.attemptId))[0];
+		if (!manual && state?.analysisVersion === sessionAnalysisVersion) return null;
+		const latest = await latestSubmission(learner, tx);
 		if (!latest) return null;
-		const revision = 'analysis-' + sessionAnalysisVersion + '-' + latest.attemptId;
+		if (state?.revision && state.analysisVersion === sessionAnalysisVersion &&
+			state.latest?.attemptId === latest.attemptId) {
+			const jobRef = analysisJobDocument(db, key, state.revision);
+			const job = (await tx.get(jobRef)).data() as AnalysisJob | undefined;
+			if (job?.pending) {
+				if (jobStatus(job, Date.now()) !== 'stalled') return null;
+				// Reuse the receipt but request a new run even if an earlier hook still exists.
+				tx.update(jobRef, { queuedAt: Date.now(), recoverAfter: 0, dispatchId: randomUUID(), admitted: false, dispatchLease: null,
+					refreshHistory: true, qualityPending: true, qualityUntil: Date.now() + qualityWindow });
+				return state.revision;
+			}
+			if (qualityActive(job)) return null;
+		}
+		// A distinct revision fences late results and skips the original submission's quality award.
+		const revision = 'analysis-' + sessionAnalysisVersion + '-' + randomUUID();
 		createAnalysisJob(tx, db, key, account, revision, latest);
 		tx.set(ref, { revision, latest, pending: true, analysisVersion: sessionAnalysisVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion'] });
 		return revision;
 	});
+}
+
+export type ReviewStatus = 'empty' | 'outdated' | 'fallback' | 'ready' | ReturnType<typeof jobStatus>;
+
+/** Read the current job and header together so completion cannot look like a stalled job. */
+export async function readSupervisorReview(account: string) {
+	const db = getFirestore();
+	const key = recommendationJobKey(account);
+	return db.runTransaction(async (tx) => {
+		const state = (await tx.get(recommendationDocument(db, key))).data() as RecommendationState | undefined;
+		const latest = await latestSubmission(learnerDocument(db, account), tx);
+		const recommendation = state?.recommendation;
+		const version: number | undefined = recommendation?.analysis?.version;
+		// The recommendation can finish before the parallel quality step.
+		const job = state?.revision
+			? (await tx.get(analysisJobDocument(db, key, state.revision))).data() as AnalysisJob | undefined : undefined;
+		let status: ReviewStatus;
+		if (!latest) status = 'empty';
+		else if (state?.analysisVersion !== sessionAnalysisVersion || state.latest?.attemptId !== latest.attemptId) status = 'outdated';
+		else if (state.pending) status = jobStatus(job, Date.now());
+		else if (recommendation?.basedOnAttemptId !== latest.attemptId || (version && version !== sessionAnalysisVersion)) {
+			status = 'outdated';
+		} else status = recommendation.analysis ? 'ready' : 'fallback';
+		// Version 9 already used the current linked evidence format. Keep it visible during refresh.
+		const saved = recommendation?.analysis ? recommendation : state?.previousAssessment;
+		const savedVersion: number | undefined = saved?.analysis?.version;
+		const assessment = savedVersion === sessionAnalysisVersion || savedVersion === 9 ? saved?.analysis : undefined;
+		const assessmentAt = assessment && saved ? saved.updatedAt : null;
+		const current = status !== 'stalled' && status !== 'outdated' && status !== 'empty';
+		const qualityPending = current && qualityActive(job);
+		const qualityIncomplete = current && !qualityPending && Boolean(job?.qualityIncomplete || job?.qualityPending);
+		return { status, latestAt: latest?.recordedAt ?? null, recommendation, assessment, assessmentAt, qualityPending, qualityIncomplete };
+	}, { readOnly: true });
 }
 
 export async function readSessionAnalysis(account: string) {
@@ -107,8 +186,7 @@ export async function readSessionAnalysis(account: string) {
 	const recommendation = saved ? {
 		...saved, analysis: saved.analysis?.version === sessionAnalysisVersion ? saved.analysis : undefined
 	} : null;
-	return { recommendation, pending: state?.pending ?? false,
-		needsRefresh: Boolean(state?.latest && state.analysisVersion !== sessionAnalysisVersion) };
+	return { recommendation, pending: state?.pending ?? false };
 }
 
 export async function readRecommendationState(account: string) {
@@ -137,8 +215,12 @@ export async function claimDispatch(key: string, revision: string) {
 		const now = Date.now();
 		if (!state?.pending || (state.recoverAfter ?? 0) > now || (state.workUntil ?? 0) > now) return null;
 		const lease = randomUUID();
-		tx.update(ref, { dispatchLease: lease, recoverAfter: now + 30_000 });
-		return { revision: state.revision, lease };
+		// Retain the same hook for ambiguous retries. An admitted run that exceeded
+		// its recovery deadline needs a new hook, still guarded by the job's work lease.
+		const dispatchId = state.admitted ? randomUUID() : state.dispatchId ?? revision;
+		tx.update(ref, { dispatchLease: lease, dispatchId, admitted: false, recoverAfter: now + 30_000,
+			...(state.qualityPending && { qualityUntil: now + qualityWindow }) });
+		return { dispatchId, lease };
 	});
 }
 
@@ -175,7 +257,7 @@ export async function claimRecommendationWork(key: string, revision: string): Pr
 		if ((state.workUntil ?? 0) > Date.now()) return 'busy';
 		const lease = randomUUID();
 		const until = Date.now() + 270_000;
-		tx.update(ref, { admitted: true, workLease: lease, workUntil: until, recoverAfter: until + 60_000 });
+		tx.update(ref, { admitted: true, dispatchLease: null, workLease: lease, workUntil: until, recoverAfter: until + 60_000 });
 		return { lease, state };
 	});
 }
@@ -188,7 +270,15 @@ export async function saveRecommendationResult(key: string, revision: string, le
 		const [state, header] = await tx.getAll(ref, current);
 		if (state.get('revision') !== revision || state.get('workLease') !== lease || !state.get('pending')) return false;
 		if (result) {
-			if (header.get('revision') === revision) tx.update(current, { recommendation: result, pending: false });
+			if (header.get('revision') === revision) {
+				const previous = header.get('recommendation') as SavedRecommendation | undefined;
+				// Keep the last observation if ranking fell back. Never carry a stale check or
+				// use this historical assessment for the learner's current Ask coaching.
+				const previousAssessment = result.analysis ? FieldValue.delete() : previous?.analysis && previous.updatedAt ? {
+					analysis: { ...previous.analysis, nextCheck: null }, updatedAt: previous.updatedAt
+				} : undefined;
+				tx.update(current, { recommendation: result, pending: false, ...(previousAssessment && { previousAssessment }) });
+			}
 			tx.update(ref, {
 				pending: false, recommendation: result, workLease: null, workUntil: 0, dispatchLease: null,
 				recoverAfter: FieldValue.delete()

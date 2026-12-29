@@ -3,14 +3,12 @@ import { getFirestore, learnerDocument } from './firestore.js';
 import { readAskTimelineDay } from './ask-evidence.js';
 import type { ActivityDay, ActivityIdentity } from './activity-store.js';
 import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, type ActivityOutcome } from '#lib/activity/types.js';
-import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
-import { findQuestion } from '#lib/curriculum/index.js';
-import { findWrittenSubject } from '#lib/curriculum/written.js';
+import { reportProblem } from './report-problem.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { addAttempt, earliestSolve, type PracticeAttempt } from '#lib/progress/model.js';
 import { calculateStreaks, calculateXp, streakCreditDates } from '#lib/progress/activity.js';
 import { progressOverview } from '#lib/progress/overview.js';
-import { activeSeconds, dayAt, moveDay, type ExerciseActivity, type RosterStudent, type StudentIdentity, type StudentReport, type TimelineEvent, type Totals } from '#lib/supervisor/report.js';
+import { activeSeconds, dayAt, moveDay, type ExerciseActivity, type RosterStudent, type StudentIdentity, type StudentReport, type TimelineEvent, type Totals, type TrendDay } from '#lib/supervisor/report.js';
 
 const blank = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
 const testCounts = ['runCases', 'failedRunCases', 'submitCases', 'failedSubmitCases'] as const;
@@ -54,12 +52,10 @@ function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'pr
   if (/^paper-\d{4}$/.test(resource)) return { subject: `${resource.slice(6)} paper` };
   const key = id ?? prefix;
   const linked = resource === key || resource === `practice:${key}` || resource === `written:${key}`;
-  const problem = findQuestion(key) ?? findWrittenSubject(key);
+  const problem = reportProblem(key);
   if (problem) {
     if (!linked) return { subject: problem.title };
-    const rating = codingDifficultyRating(key) ?? writtenDifficultyRating(key);
-    return { subject: problem.title, problemId: key, topic: problem.skill,
-      rating: rating && { score: rating.score, source: rating.source, difficulty: rating.difficulty } };
+    return { subject: problem.title, problemId: key, topic: problem.topic, rating: problem.rating };
   }
   return { subject: courseLessons.find((lesson) => lesson.id === key)?.title ?? pageNames[key] ?? null };
 }
@@ -161,11 +157,11 @@ async function buildReport(
   const byExercise = new Map<string, ExerciseActivity>();
   function forExercise(resource: string) {
     const id = resource.startsWith('practice:') ? resource.slice(9) : resource;
-    const question = findQuestion(id);
-    if (!question) return null;
     let row = byExercise.get(id);
     if (!row) {
-      row = { id, title:question.title, seconds:0, runs:0, cases:0, failedCases:0, submissions:0, accepted:0 };
+      const problem = reportProblem(id);
+      if (!problem) return null;
+      row = { ...problem, seconds:0, runs:0, cases:0, failedCases:0, submissions:0, accepted:0 };
       byExercise.set(id,row);
     }
     return row;
@@ -186,8 +182,20 @@ async function buildReport(
     }
     if (!firstRecordedDate || day.date < firstRecordedDate) firstRecordedDate = day.date;
   }
-  const dates = solvesByDate(firstSolves(attempts).values());
+  const first = firstSolves(attempts);
+  const dates = solvesByDate(first.values());
   for (const [day, count] of dates) on(day).solved = count;
+  const periodStart = moveDay(date, 1 - days);
+  const solvedByDay = new Map<string, TrendDay['firstSolves']>();
+  for (const [id, attempt] of first) {
+    const day = localDate(attempt);
+    if (day < periodStart || day > date) continue;
+    const problem = reportProblem(id);
+    if (!problem) continue;
+    const solved = solvedByDay.get(day) ?? [];
+    solved.push({ ...problem, event: 'saved-' + attempt.attemptId });
+    solvedByDay.set(day, solved);
+  }
   // Saved turns supply stable replay links even when browser events arrive later.
   // Browser question rows remain available when there are no saved turns to show.
   const timeline = events.docs.map((entry) => timelineEvent(entry.data() as ActivityEvent))
@@ -226,7 +234,8 @@ async function buildReport(
   const lifetime=empty(), period=empty(); for (const row of byDate.values()) sumInto(lifetime,row);
   const trend=Array.from({length:days},(_,i) => {
     const key=moveDay(date,i-days+1); const row=byDate.get(key) ?? empty(); sumInto(period,row);
-    return {date:key, activeSeconds:activeSeconds(row), submissions:row.submissions, solved:row.solved, recorded:row.trackedDays>0};
+    return {date:key, activeSeconds:activeSeconds(row), submissions:row.submissions, solved:row.solved, recorded:row.trackedDays>0,
+      firstSolves: solvedByDay.get(key) ?? []};
   });
   return {student,points:calculateXp(dates).points,date,today,offset:selectedOffset,day:byDate.get(date) ?? empty(),lifetime,period,days,trend,
     streaks:calculateStreaks(dates, date, credits),

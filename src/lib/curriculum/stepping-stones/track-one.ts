@@ -16,7 +16,7 @@ export const trackOneSteppingStones = {
 		['longest-run', 'Track equal-letter runs and handle the last run.']
 	],
 	'stream-fragment': [
-		['sequence-digit', 'Find one-based positions in a stream formed by joining consecutive integers.'],
+		['read-the-label', 'Identify one-based positions in a string of digits, including any zeros.'],
 		['gaps-between-readings', 'Check overlapping groups so an item can belong to more than one match.']
 	],
 	'bank-visitor-badges': [
@@ -75,7 +75,7 @@ export const trackOneSteppingStones = {
 		['bank-exchange-vouchers', 'Carry the exact result of each transaction into the next one.']
 	],
 	'fibonacci-sum': [
-		['repeating-pairs', 'Generate each term from the preceding two terms.']
+		['lc-70-climbing-stairs', 'Build a sequence where each new count is the sum of the previous two.']
 	],
 	'fraction-walk': [
 		['rail-switch-log', 'Keep two or more independent values and update only the one named by each instruction.']
@@ -99,8 +99,7 @@ export const trackOneSteppingStones = {
 		['bank-warmest-room', 'Use input order to settle a tie between equal values.']
 	],
 	'bank-two-departures': [
-		['bank-courtyard-bells', 'Compare two periodic schedules and recognise a shared event.'],
-		['dial-reunion', 'Find the next meeting of two recurring positions.']
+		['bank-courtyard-bells', 'Compare two periodic schedules and recognise a shared event.']
 	],
 	'repeating-pairs': [
 		['two-step-dial', 'Look for a repeated state that includes both values affecting the next step.'],

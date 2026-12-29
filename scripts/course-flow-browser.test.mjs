@@ -50,7 +50,11 @@ async function startPaper(page, year) {
   await page.getByRole('navigation', { name: 'Practice destinations' }).getByRole('link', { name: /^Paper practice/ }).click();
   await page.getByRole('heading', { name:'Paper practice', exact:true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/curriculum/papers');
+  const menu = page.getByLabel('BIO navigation');
+  const collapsed = await menu.isVisible();
+  if (collapsed) await menu.click();
   assert.equal(await navigation.getByRole('link', { name:'Practice' }).getAttribute('aria-current'), 'page');
+  if (collapsed) await menu.click();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('link', { name: 'Start ' + year + ' timed paper' }).click();
   await page.getByRole('button', { name: 'Start paper' }).click();

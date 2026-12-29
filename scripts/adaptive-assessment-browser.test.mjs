@@ -27,7 +27,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     await page.getByText('Quick check', { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
     assert.equal(await page.getByText('Read one integer and print one integer', { exact: true }).count(), 0);
-    assert.equal(await page.getByRole('link', { name: /Try a smaller problem/ }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: /Try a (smaller|related) problem/ }).count(), 0);
     await submit('check', 'none', 'print(int(input()) + 1)');
     await visit('/progress');
     await page.getByRole('heading', { name: 'Progress', exact: true }).waitFor();
@@ -46,6 +46,8 @@ test('an unassisted blank-editor check and a check with help record different ev
     await page.getByText('Practice attempt', { exact: true }).waitFor();
     await reload();
     await page.getByText('Practice attempt', { exact: true }).waitFor();
+    const related = page.getByRole('link', { name: /Try a related problem.*Display reading/i });
+    assert.equal(await related.locator('[data-rating]').innerText(), '800');
     assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
     await submit('check', 'used', 'print(sum(sum(map(int, input().split())) >= 2 for _ in range(int(input()))))');
     const award = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Continue', exact: true }) });
@@ -61,6 +63,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     const suggestion = page.getByRole('link', { name: 'Next problem · Display reading', exact: true });
     await suggestion.waitFor();
     assert.equal(await suggestion.count(), 1);
+    assert.match(await suggestion.innerText(), /Try a related problem/);
     assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
 
     await visit('/practice/bank-first-breach');
@@ -74,7 +77,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     await visit('/practice/bag-of-letters-route?mode=transfer');
     await page.getByText('Mixed check', { exact: true }).waitFor();
     const description = page.getByRole('article');
-    assert.doesNotMatch(await description.innerText(), /breadth.first search|look at a smaller|try a smaller problem/i);
+    assert.doesNotMatch(await description.innerText(), /breadth.first search|look at a smaller|try a (smaller|related) problem/i);
     assert.equal(await page.getByRole('link', { name: 'Next problem', exact: true }).count(), 0);
   } finally {
     await context.close();

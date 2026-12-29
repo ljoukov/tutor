@@ -18,6 +18,9 @@ test('all bank rows have a question type and topic, and coding results have runn
 	const { codingLibrary, searchLibrary } = await vite.ssrLoadModule('/src/lib/curriculum/exercise-library.ts');
 	const { skills } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts');
 	const { curriculumText } = await vite.ssrLoadModule('/src/lib/curriculum/text-index.ts');
+	const { paperCoverage } = await vite.ssrLoadModule('/src/lib/curriculum/coverage/index.ts');
+	const paperParts = new Set(paperCoverage.flatMap(({ year, track, parts }) =>
+		parts.map(({ part }) => `${year} Q${track}(${part})`)));
 	const { practiceSequence } = await vite.ssrLoadModule('/src/lib/curriculum/sequence.ts');
 	const playable = new Set(practiceSequence.map(({ question }) => question.id));
 	const topics = new Set(skills.map(({ id }) => id));
@@ -27,6 +30,9 @@ test('all bank rows have a question type and topic, and coding results have runn
 		assert.ok(question.tests.some((item) => !question.examples.some((example) => item.input === example.input)), question.title);
 		assert.ok([1, 2, 3].includes(track), question.title);
 		assert.ok(topics.has(skillId), question.title);
+		for (const ref of question.sourceRefs.filter(({ year }) => year)) {
+			assert.ok(paperParts.has(`${ref.year} ${ref.question}`), `Unknown paper reference for ${question.id}`);
+		}
 	}
 	const { textRows } = curriculumText(null, { activePaper: null, paperStatusUnavailable: false });
 	for (const { id, track, skillIds } of textRows) {
@@ -40,6 +46,22 @@ test('all bank rows have a question type and topic, and coding results have runn
 		for (const text of [row.question.title, row.source.platform + ' ' + row.source.id]) {
 			assert.ok(searchLibrary(codingLibrary, text).includes(row), text);
 		}
+	}
+	for (const [term, id, label] of [
+		['CSES1069', 'longest-run', 'CSES 1069'],
+		['IPSC 2009 A', 'ipsc-left-to-right-calculator', 'Adapted from IPSC 2009 A'],
+		['CF 279B Books', 'bank-radio-window', 'Related problem · Codeforces 279B'],
+		['CF1000C', 'bank-covered-length', 'Inspired by Codeforces 1000C'],
+		['CF1061C', 'bank-divisible-builds', 'Adapted from Codeforces 1061C']
+	]) {
+		const row = searchLibrary(codingLibrary, term).find(({ question }) => question.id === id);
+		assert.equal(row?.source?.label, label, term);
+		assert.ok(row.question.sourceRefs.some((ref) => ref.url === row.source.url && ref.label === row.source.description));
+		assert.equal(row.rating.source, 'bio');
+	}
+	assert.ok(searchLibrary(codingLibrary, 'BIO 2016 Q2(a) Migration').some(({ question }) => question.id === 'relief-cascade'));
+	for (const term of ['BIO 2023 Q2(d)', 'BIO 2023 Q2d']) {
+		assert.deepEqual(searchLibrary(codingLibrary, term).map(({ question }) => question.id), ['shape-cavities']);
 	}
 });
 
@@ -94,6 +116,12 @@ test('coding problems are searchable by platform and keep their source links', a
 		await local.getByText('Two Buttons', { exact: true }).waitFor();
 		assert.equal(await local.locator('[data-rating]').innerText(), '1400');
 		assert.equal(await library.getByRole('link', { name: /Source for Two Buttons/ }).getAttribute('href'), 'https://codeforces.com/problemset/problem/520/B');
+		await search.fill('CF279B');
+		const related = library.getByRole('link', { name: /Radio window · Related problem · Codeforces 279B/ });
+		assert.equal(await related.innerText(), 'Related problem · Codeforces 279B');
+		assert.equal(await related.getAttribute('href'), 'https://codeforces.com/problemset/problem/279/B');
+		assert.equal(await codingLink(library, 'bank-radio-window').locator('[data-rating]').getAttribute('title'),
+			'Estimated Codeforces-scale coding difficulty');
 
 		for (const [searchTerm, title, slug, source] of [
 			['LC733', 'Flood Fill', 'lc-733-flood-fill', 'https://leetcode.com/problems/flood-fill/'],

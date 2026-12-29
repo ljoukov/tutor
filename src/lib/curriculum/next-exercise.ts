@@ -1,11 +1,12 @@
 import { eligibleTransfer, skillEvidence } from '#lib/progress/skill-progress.js';
-import { addAttempt, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.ts';
+import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.ts';
 import type { NextProblemRecommendation } from '#lib/progress/recommendations.svelte.ts';
 import type { TextGrade } from '#lib/progress/text-completion.ts';
 import { bankTopicId } from './bank-topics';
 import { codingDifficulty, codingDifficultyRating } from './difficulty';
 import { adaptiveExercise, exercisesForSkill, skillById, skills, type Skill } from './skills';
 import { findQuestion, questionTrack } from './index';
+import { steppingStoneLinks } from './stepping-stones';
 import { courseLessons } from './topics';
 import type { PracticeQuestion } from './types';
 import { walkthroughs } from './walkthroughs';
@@ -35,7 +36,7 @@ const introductoryPrerequisites: Readonly<Record<string, readonly string[]>> = {
 };
 const reasons: Record<PracticeChoiceKind, string> = {
 	check: 'Try a short problem from a blank editor.',
-	repair: 'Try a smaller problem first.',
+	repair: 'Try a related problem first.',
 	application: 'Try a new application.',
 	transfer: 'Try a fresh problem and choose your own approach.'
 };
@@ -53,8 +54,28 @@ function choices(skill: Skill, kind: PracticeChoiceKind, progress: ProgressMap, 
 	const role = kind === 'repair' ? 'prerequisite' : kind;
 	return exercisesForSkill(skill.id, role)
 		.filter(({ id }) => id !== exclude && suitableDifficulty(id, skill.id, progress) &&
-			(kind === 'check' || kind === 'transfer' ? !progress[id] : !progress[id]?.solved))
+			(kind === 'check' || kind === 'transfer' ? !progress[id] : !progress[id]?.solved) &&
+			(kind !== 'check' || !solvedEquivalentCheck(id, progress)))
 		.map((question) => choice(question, skill, kind));
+}
+
+function checkContext(id: string) {
+	const placement = adaptiveExercise(id);
+	return placement?.role === 'check' ? placement.skillId + '/' + placement.context : undefined;
+}
+
+// Several checks only change the names and input encoding of the same task.
+const checksByContext = new Map<string, string[]>();
+for (const skill of skills) {
+	for (const { id } of exercisesForSkill(skill.id, 'check')) {
+		const context = checkContext(id);
+		if (context) checksByContext.set(context, [...(checksByContext.get(context) ?? []), id]);
+	}
+}
+
+function solvedEquivalentCheck(id: string, progress: ProgressMap) {
+	const context = checkContext(id);
+	return context && checksByContext.get(context)?.some((other) => other !== id && progress[other]?.solved);
 }
 
 export function latestCodingAttempt(progress: ProgressMap) {
@@ -62,23 +83,54 @@ export function latestCodingAttempt(progress: ProgressMap) {
 		.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt) || b.attemptId.localeCompare(a.attemptId))[0];
 }
 
+export function repairLabel(currentId: string, candidateId: string) {
+	const current = codingDifficultyRating(currentId);
+	const candidate = codingDifficultyRating(candidateId);
+	return current && candidate && candidate.score < current.score ? 'Try a smaller problem' : 'Try a related problem';
+}
+
 function repairChoice(skill: Skill, progress: ProgressMap, current: string) {
-	if (adaptiveExercise(current)?.role === 'prerequisite') return undefined;
-	const smaller = choices(skill, 'repair', progress, current);
-	const related = smaller.filter(({ question }) => question.adaptive?.repairFor?.includes(current));
-	const options = related.length ? related : smaller;
-	const easy = options.filter(isEasy);
-	const available = easy.length ? easy : options;
+	const score = codingDifficultyRating(current)?.score;
+	if (!score) return;
+	const smaller = choices(skill, 'repair', progress, current).flatMap((candidate) => {
+		const rating = codingDifficultyRating(candidate.question.id);
+		if (!rating || rating.score > score) return [];
+		return [{ ...candidate, reason: repairLabel(current, candidate.question.id) + ' first.' }];
+	});
+	const specific = smaller.find(({ question }) => question.adaptive?.repairFor?.includes(current));
+	if (specific) return specific;
+	const placement = adaptiveExercise(current);
+	if (!placement || placement.role === 'prerequisite') return;
+	// Keep independent checks and transfers in reserve. An authored prerequisite
+	// for this particular task is more useful than the first exercise in the topic.
+	for (const [id] of steppingStoneLinks.get(current) ?? []) {
+		const linked = smaller.find(({ question }) => question.id === id);
+		if (linked) return linked;
+	}
+	const easy = smaller.filter(isEasy);
+	const available = easy.length ? easy : smaller;
 	return available.find(({ question }) => !progress[question.id]) ?? available[0];
 }
 
+export function smallerExercise(id: string, progress: ProgressMap) {
+	const topic = bankTopicId(id);
+	const skill = topic && skillById(topic);
+	return skill ? repairChoice(skill, progress, id)?.question : undefined;
+}
+
 function firstOption(skill: Skill, progress: ProgressMap, exclude?: string) {
-	return choices(skill, 'check', progress, exclude)[0] ?? choices(skill, 'application', progress, exclude)[0];
+	const checks = choices(skill, 'check', progress, exclude);
+	if (exclude) checks.sort(byRating);
+	return checks[0] ?? choices(skill, 'application', progress, exclude)[0];
+}
+
+function byRating(a: PracticeChoice, b: PracticeChoice) {
+	return (codingDifficultyRating(a.question.id)?.score ?? Infinity) - (codingDifficultyRating(b.question.id)?.score ?? Infinity);
 }
 
 function focusedCheckAfterRepair(skill: Skill, progress: ProgressMap, current: string) {
 	const fresh = choices(skill, 'check', progress, current);
-	if (fresh.length) return fresh;
+	if (fresh.length) return fresh.sort(byRating);
 	return exercisesForSkill(skill.id, 'check').filter(({ id }) => {
 		const record = progress[id];
 		return id !== current && suitableDifficulty(id, skill.id, progress) && record && !record.solved && record.latest.assessment?.mode === 'check' &&
@@ -94,17 +146,22 @@ function unresolvedDifficulty(skillId: string, progress: ProgressMap) {
 	return latestCodingAttempt(challenges)?.passed === false;
 }
 
+function firstPass(record: QuestionProgress) {
+	if (!record.solved) return;
+	// Replaying a previously solved task cannot turn an assisted solve into a fresh independent pass.
+	return record.firstSolved ?? earliestSolve(record.best, record.latest, record.firstIndependent, record.lastIndependent);
+}
+
 function acceptedWithoutRecordedHelp(record: QuestionProgress) {
-	return record.solved && [record.firstSolved, record.lastIndependent, record.latest, record.best]
-		.some((attempt) => attempt?.passed && attempt.assessment?.assistance !== 'used');
+	const first = firstPass(record);
+	return first && first.assessment?.assistance !== 'used';
 }
 
 function suitableDifficulty(id: string, skillId: string, progress: ProgressMap) {
 	if (codingDifficulty(id) !== 'Hard') return true;
 	const medium = Object.entries(progress).filter(([id, record]) => bankTopicId(id) === skillId &&
 		codingDifficulty(id) === 'Medium' && acceptedWithoutRecordedHelp(record)).map(([, record]) => record);
-	return medium.length >= 2 || medium.some(({ firstIndependent, lastIndependent, latest, best }) =>
-		[firstIndependent, lastIndependent, latest, best].some((attempt) => attempt?.passed && attempt.assessment?.assistance === 'none'));
+	return medium.length >= 2 || medium.some(hasIndependentPass);
 }
 
 function stageEvidence(progress: ProgressMap) {
@@ -134,11 +191,12 @@ function advancedApplications(skill: Skill, progress: ProgressMap) {
 export function chooseExerciseForSkill(skillId: string, progress: ProgressMap, now = new Date()) {
 	const skill = skillById(skillId);
 	if (!skill) return undefined;
-	const records = Object.fromEntries(Object.entries(progress).filter(([id]) => adaptiveExercise(id)?.skillId === skillId));
+	const records = Object.fromEntries(Object.entries(progress).filter(([id]) => bankTopicId(id) === skillId));
 	const previous = latestCodingAttempt(records);
 	const role = previous && adaptiveExercise(previous.questionId)?.role;
-	if (previous && !previous.passed && role !== 'prerequisite') {
-		return repairChoice(skill, progress, previous.questionId) ?? firstOption(skill, progress, previous.questionId);
+	if (previous && !previous.passed) {
+		const repair = repairChoice(skill, progress, previous.questionId);
+		if (repair || role !== 'prerequisite') return repair ?? firstOption(skill, progress, previous.questionId);
 	}
 	if (!(role === 'prerequisite' && unresolvedDifficulty(skill.id, progress))) {
 		const next = ratedOptions(progress, topicAttempts(progress), latestCodingAttempt(progress))
@@ -163,9 +221,15 @@ export function chooseExerciseForSkill(skillId: string, progress: ProgressMap, n
 
 function distinct(options: PracticeChoice[]) {
 	const seen = new Set<string>();
+	const checks = new Set<string>();
 	const shortlist: PracticeChoice[] = [];
 	for (const option of options) {
 		if (seen.has(option.question.id)) continue;
+		const key = checkContext(option.question.id);
+		if (key) {
+			if (checks.has(key)) continue;
+			checks.add(key);
+		}
 		seen.add(option.question.id);
 		shortlist.push(option);
 		if (shortlist.length === choiceLimit) break;
@@ -213,23 +277,22 @@ function outstandingCheck(records: QuestionProgress[]) {
 }
 
 function hasIndependentPass(record: QuestionProgress) {
-	return record.solved && [record.firstIndependent, record.lastIndependent, record.firstSolved, record.best, record.latest]
-		.some((attempt) => attempt?.passed && attempt.assessment?.assistance === 'none');
+	return firstPass(record)?.assessment?.assistance === 'none';
 }
 
-function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicAttempts>, prior?: PracticeAttempt) {
+function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicAttempts>, prior?: PracticeAttempt, reviews: PracticeChoice[] = []) {
 	const levels = new Map<string, number>();
-	let independentProblems = 0;
+	const independentProblems = new Set<string>();
 	for (const [id, record] of Object.entries(progress)) {
 		if (adaptiveExercise(id)?.role === 'prerequisite' || !hasIndependentPass(record)) continue;
 		const topic = bankTopicId(id);
 		const score = codingDifficultyRating(id)?.score;
 		if (!topic || score === undefined) continue;
-		independentProblems++;
+		independentProblems.add(checkContext(id) ?? id);
 		levels.set(topic, Math.max(levels.get(topic) ?? 0, score));
 	}
 	const [strongest] = [...levels].sort((a, b) => b[1] - a[1]);
-	const broadEvidence = levels.size >= 2 && independentProblems >= 3;
+	const broadEvidence = levels.size >= 2 && independentProblems.size >= 3;
 	if (!strongest || (strongest[1] < 1300 && (!broadEvidence || strongest[1] < 900))) return [];
 
 	// A strong solution can raise the starting point elsewhere. Larger jumps
@@ -240,17 +303,19 @@ function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicA
 	const focus = prior?.passed && currentScore && currentScore >= baseline - 100 &&
 		prior.assessment?.assistance === 'none' ? current : strongest[0];
 
+	const targets = new Map<string, number>();
 	const perTopic = skills.flatMap((skill) => {
 		if ((!prior?.passed && current === skill.id) || !canIntroduce(skill.id, attempted) ||
 			outstandingCheck(attempted.get(skill.id) ?? [])) return [];
 		const level = levels.get(skill.id);
 		const target = Math.min(2000, Math.max(baseline, (level ?? 0) + 100));
+		targets.set(skill.id, target);
 		const ceiling = Math.min(2000, Math.max(baseline, (level ?? 0) + 200));
 		const options = exercisesForSkill(skill.id).flatMap((question) => {
 			const role = adaptiveExercise(question.id)?.role;
 			const score = codingDifficultyRating(question.id)?.score;
 			if (progress[question.id] || !score || score > ceiling || score < target - 200 ||
-				(role !== 'check' && role !== 'application')) return [];
+				(role !== 'check' && role !== 'application') || solvedEquivalentCheck(question.id, progress)) return [];
 			if (score < baseline - 100 || (score >= 1500 && (level ?? 0) < score - 200)) return [];
 			return [{ ...choice(question, skill, role), targetRating: target, score,
 				reason: level && score > level ? 'Try a step up in this topic.' : 'Try a problem near your current practice level.' }];
@@ -264,7 +329,16 @@ function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicA
 		Number(attempted.has(a.skillId)) - Number(attempted.has(b.skillId)));
 	// Cover useful alternatives before filling the shortlist with another
 	// problem on the same topic.
-	return [...perTopic.map(([first]) => first), ...perTopic.flatMap((options) => options.slice(1, 2))];
+	const ranked: PracticeChoice[] = [...perTopic.map(([first]) => first), ...perTopic.flatMap((options) => options.slice(1, 2))];
+	// A delayed transfer is still due after the learner exhausts ordinary tasks in that topic.
+	const review = reviews.flatMap((option) => {
+		const targetRating = targets.get(option.skillId);
+		const score = codingDifficultyRating(option.question.id)?.score;
+		if (!targetRating || !score || score > targetRating || score < targetRating - 200) return [];
+		return [{ ...option, targetRating, distance: targetRating - score }];
+	}).sort((a, b) => a.distance - b.distance)[0];
+	if (review) ranked.splice(1, 0, review);
+	return ranked;
 }
 
 function canIntroduce(skillId: string, attempted: ReturnType<typeof topicAttempts>) {
@@ -353,7 +427,7 @@ function relatedPracticeOptions(progress: ProgressMap, questionIds: readonly str
 	for (const id of questionIds) {
 		if (progress[id]?.solved) continue;
 		const placement = adaptiveExercise(id);
-		if (!placement) continue;
+		if (!placement || solvedEquivalentCheck(id, progress)) continue;
 		const skill = skillById(placement.skillId);
 		const question = skill && findQuestion(id);
 		if (!question || !skill || !suitableDifficulty(id, skill.id, progress)) continue;
@@ -370,7 +444,8 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	}
 	const prior = submitted ?? latestCodingAttempt(progress);
 	const currentExercise = prior && adaptiveExercise(prior.questionId);
-	const current = currentExercise && skillById(currentExercise.skillId);
+	const currentTopic = prior && bankTopicId(prior.questionId);
+	const current = currentTopic ? skillById(currentTopic) : undefined;
 	const currentQuestion = prior && findQuestion(prior.questionId);
 	const attempted = topicAttempts(progress);
 	const evidence = skillEvidence(progress, now);
@@ -391,8 +466,8 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	const nextTrack = track < 3 && (comfortable || passedHard) ? track + 1 : track;
 	const preferredTrack = Math.max(nextTrack, performance.highest);
 	const advancingChecks = interleaved.filter(({ skillId }) => skillById(skillId)?.track === preferredTrack);
-	const transfers = [...different, ...(current ? [current] : [])]
-		.flatMap((skill) => {
+	const transferGroups = [...different, ...(current ? [current] : [])]
+		.map((skill) => {
 			const state = evidence.get(skill.id);
 			const dueAt = state?.dueAt;
 			if (dueAt === undefined || dueAt > now.getTime()) return [];
@@ -400,8 +475,9 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 				.filter(({ question }) => {
 					const technique = adaptiveExercise(question.id);
 					return technique && eligibleTransfer(state, technique.context, now.getTime());
-				}).slice(0, 3);
+				});
 		});
+	const transfers = transferGroups.flatMap((group) => group.slice(0, 3));
 	const transferSkills = new Set(transfers.map(({ skillId }) => skillId));
 	const reviewApplications = different.flatMap((skill) => {
 		const dueAt = evidence.get(skill.id)?.dueAt;
@@ -423,19 +499,15 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	const otherApplications = () => different.flatMap((skill) => choices(skill, 'application', progress).slice(0, 1));
 	const withForwardChoices = (priority: PracticeChoice[]) => withAlternativeChoices(priority, progress,
 		() => [...advancingChecks, ...interleaved, ...mixedReviews, ...otherApplications()]);
-	const rated = ratedOptions(progress, attempted, prior);
+	const rated = ratedOptions(progress, attempted, prior,
+		transferGroups.flat().filter(({ skillId }) => skillId !== current?.id));
 	if (rated.length) {
 		if (current && prior && currentExercise?.role === 'prerequisite' && unresolvedDifficulty(current.id, progress)) {
 			const check = focusedCheckAfterRepair(current, progress, prior.questionId)[0];
 			if (check) return withForwardChoices([check, ...rated]);
 		}
 		const earlier = prior?.passed ? earlierFoundation(progress, attempted, prior.questionId, now) : undefined;
-		const review = mixedReviews.find((option) => {
-			const target = rated.find(({ skillId }) => skillId === option.skillId)?.targetRating;
-			const score = codingDifficultyRating(option.question.id)?.score;
-			return target !== undefined && score !== undefined && Math.abs(score - target) <= 200 && score <= target;
-		});
-		return withForwardChoices([...(repair ? [repair] : []), rated[0], ...(earlier ? [earlier] : []), ...(review ? [review] : []), ...rated.slice(1)]);
+		return withForwardChoices([...(repair ? [repair] : []), rated[0], ...(earlier ? [earlier] : []), ...rated.slice(1)]);
 	}
 	if (introductory.length || performance.accepted.size < 3) {
 		const foundations = introductory.length ? introductory : revisitFoundations(progress, attempted, performance);

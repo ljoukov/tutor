@@ -10,12 +10,15 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import PencilLine from '@lucide/svelte/icons/pencil-line';
+  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
+  import { writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
   let { items, afterSolve = false }: { items: TextProblemLink[]; afterSolve?: boolean } = $props();
 </script>
 
 {#snippet link(item: TextProblemLink)}
   <a href={item.href}>
     <span>{#if item.id.startsWith('paper-')}{item.skill}<small>{item.title}</small>{:else}{item.title}{/if}</span>
+    <DifficultyLabel rating={writtenDifficultyRating(item.id)} compact />
     <ChevronRight size={15} aria-hidden="true" />
   </a>
 {/snippet}

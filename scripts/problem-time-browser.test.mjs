@@ -188,6 +188,9 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       finishEvaluation();
       const acceptedAt = Date.parse((await acceptedRequest).request().postDataJSON().recordedAt);
       await page.getByRole('button', { name: 'Dismiss award' }).press('Enter');
+      // The dialog's asynchronous close handler restores focus. Wait for that before
+      // sending Enter to the timer, or the keystroke can reopen the receipt.
+      await page.getByRole('button', { name: 'Submission details' }).and(page.locator(':focus')).waitFor();
       closeTo(await seconds(page), beforeAccepted, 0);
       assert.equal(await timer(page).getAttribute('title'), 'Final time on this problem');
       await openDetails(page);
@@ -203,9 +206,11 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
         await stayed;
         await step(page, 11);
         await foreground(true);
-        await page.clock.runFor(22_000);
+        // Let the return upload complete before advancing past its 15s abort timeout.
+        await page.clock.runFor(2_000);
         await page.evaluate(() => window.dispatchEvent(new Event('online')));
       })()]);
+      await page.clock.runFor(20_000);
       closeTo(await seconds(page), beforeAccepted, 0);
       assert.equal(await row(page, 'Interruptions').innerText(), interruptions);
       assert.equal(await row(page, 'Sessions').count(), 0);

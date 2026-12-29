@@ -36,8 +36,24 @@ interface Page {
 type ArchiveList = { status: 'ok'; path: string; entries: SessionArchiveEntry[]; nextCursor: string | null }
   | { status: 'not-found' | 'invalid-cursor' | 'unavailable' };
 type Continuation = () => Promise<Page>;
-type ReadResult = { content: unknown; evidence?: AnalysisSource; work?: boolean };
+type ReadResult = { content: unknown; evidence?: AnalysisSource; work?: { field: 'text' | 'answer'; value?: string } };
 type ArchiveNode = { list: Continuation } | { read: () => Promise<ReadResult | undefined> };
+
+function serializeRecord({ content, evidence, work }: ReadResult) {
+  const text = JSON.stringify(content, null, 2);
+  // Offsets are in the formatted JSON, where quotes and line breaks have been escaped.
+  let span: { start: number; end: number } | undefined;
+  if (work?.value?.trim()) {
+    const prefix = '"' + work.field + '": ';
+    const encoded = JSON.stringify(work.value);
+    const position = text.indexOf(prefix + encoded);
+    if (position >= 0) {
+      const start = position + prefix.length + 1;
+      span = { start, end: start + encoded.length - 2 };
+    }
+  }
+  return { text, evidence, span };
+}
 
 function date(value: unknown) {
   if (typeof value !== 'number' && typeof value !== 'string') return undefined;
@@ -61,7 +77,7 @@ const opaque = (id: string) => createHash('sha256').update(id).digest('hex').sli
 export function createSessionArchive(learner: DocumentReference) {
   const nodes = new Map<string, ArchiveNode>();
   const cursors = new Map<string, { path: string; fetch: Continuation }>();
-  const reads = new Map<string, Promise<{ text: string; evidence?: AnalysisSource; work?: boolean } | undefined>>();
+  const reads = new Map<string, Promise<ReturnType<typeof serializeRecord> | undefined>>();
 
   function directory(path: string, label: string, list: Continuation, details: Pick<SessionArchiveEntry, 'problemId' | 'at'> = {}): SessionArchiveEntry {
     nodes.set(path, { list });
@@ -144,7 +160,7 @@ export function createSessionArchive(learner: DocumentReference) {
         : undefined;
       return { content: { at: date(at), localDate, offsetMinutes, resource, kind, outcome, operations,
         inserted, deleted, cases, failedCases, snapshot, runOutput, receipt, problem: formulation(path, id, problemSnapshot) },
-        evidence: source(id, entry.id || doc.id, date(at), label), work: Boolean(snapshot?.text?.trim()) };
+        evidence: source(id, entry.id || doc.id, date(at), label), work: { field: 'text', value: snapshot?.text } };
     }, { at, problemId: id });
   }
 
@@ -158,7 +174,7 @@ export function createSessionArchive(learner: DocumentReference) {
       return { content: { questionId, recordedAt, utcOffsetMinutes, passed, passedCases, totalCases, assessment,
         submissionCode: submissionCode ?? null, problem: formulation(path, questionId, problemSnapshot) },
         evidence: source(questionId, 'saved-' + ref.id, date(recordedAt), passed ? 'Accepted submission' : 'Code submission'),
-        work: Boolean(submissionCode?.text?.trim()) };
+        work: { field: 'text', value: submissionCode?.text } };
     }, { at, problemId: id });
   }
 
@@ -173,7 +189,7 @@ export function createSessionArchive(learner: DocumentReference) {
       const { questionId, recordedAt, utcOffsetMinutes, grade, answer, assessment, problemSnapshot } = entry;
       return { content: { questionId, recordedAt, utcOffsetMinutes, grade, answer, selfAssessment: assessment,
         problem: formulation(path, questionId, problemSnapshot) },
-        evidence: source(questionId, 'written-' + entry.attemptId, date(recordedAt), 'Written answer'), work: Boolean(answer?.trim()) };
+        evidence: source(questionId, 'written-' + entry.attemptId, date(recordedAt), 'Written answer'), work: { field: 'answer', value: answer } };
     }, { at, problemId: id });
   }
 
@@ -309,9 +325,7 @@ export function createSessionArchive(learner: DocumentReference) {
       }
       if (!node || !('read' in node)) return { status: 'not-found' as const };
       if (!Number.isSafeInteger(offset) || offset < 0) return { status: 'invalid-offset' as const };
-      if (!reads.has(path)) reads.set(path, node.read().then((result) => result && {
-        text: JSON.stringify(result.content, null, 2), evidence: result.evidence, work: result.work
-      }));
+      if (!reads.has(path)) reads.set(path, node.read().then((result) => result && serializeRecord(result)));
       const reading = reads.get(path)!;
       const result = await reading.catch(() => null);
       if (result === null) {
@@ -322,7 +336,8 @@ export function createSessionArchive(learner: DocumentReference) {
       if (offset > result.text.length) return { status: 'invalid-offset' as const };
       const text = result.text.slice(offset, offset + chunkSize);
       const nextOffset = offset + text.length < result.text.length ? offset + text.length : null;
-      return { status: 'ok' as const, path, text, nextOffset, evidence: result.evidence, work: result.work };
+      const work = !!result.span && offset < result.span.end && offset + text.length > result.span.start;
+      return { status: 'ok' as const, path, text, nextOffset, evidence: result.evidence, work };
     }
   };
 }

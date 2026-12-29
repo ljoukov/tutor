@@ -91,10 +91,21 @@ test('supervisor HTML and page data require the separate verified Google session
   process.env.VERCEL_OIDC_TOKEN = workerToken;
   t.after(() => { if (oldToken === undefined) delete process.env.VERCEL_OIDC_TOKEN; else process.env.VERCEL_OIDC_TOKEN = oldToken; });
   const themeId = randomUUID();
-  let starts = 0;
+  let starts = 0, reviewRequests = 0;
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     const target = String(input?.url ?? input);
     if (target === googleKeys) return Response.json({keys:[key]});
+    if (target === 'https://bio.eviworld.com/api/recommendations/refresh') {
+      assert.equal(init.method, 'POST');
+      assert.equal(init.headers.authorization, 'Bearer ' + workerToken);
+      assert.deepEqual(JSON.parse(init.body), { uid: learnerId });
+      if (++reviewRequests === 1) return new Response(null, { status: 503 });
+      await recommendationRef.collection('jobs').doc('refresh').set({
+        pending:true, qualityPending:true, qualityUntil:Date.now() + 60_000, workUntil:Date.now() + 60_000
+      });
+      await recommendationRef.update({ revision: 'refresh', pending:true });
+      return new Response(null, { status:202 });
+    }
     if (target !== 'https://bio.eviworld.com/api/feedback/summarize') return send(input, init);
     assert.equal(init.method, 'POST');
     assert.equal(init.headers.authorization, 'Bearer ' + workerToken);
@@ -219,7 +230,9 @@ test('supervisor HTML and page data require the separate verified Google session
     }
   };
   const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
-  await recommendationRef.set({ recommendation, pending:false });
+  const currentHeader = { recommendation, pending:false, revision:'example', analysisVersion:sessionAnalysisVersion,
+    latest:(await learner.collection('attempts').doc('example').get()).data() };
+  await recommendationRef.set(currentHeader);
   const gapAt = Date.parse('2026-12-06T15:00:00Z');
   const gapThread = learner.collection('askScopes').doc(Buffer.from('exercise/display-reading').toString('base64url'))
     .collection('threads').doc('saved-conversation');
@@ -447,8 +460,8 @@ test('supervisor HTML and page data require the separate verified Google session
       const submission = timeline.getByRole('listitem').filter({ hasText:'Accepted submission' });
       const problemLink = submission.getByRole('link', { name:'Running Sum of 1d Array' });
       await problemLink.waitFor();
-      const easyBadge = submission.locator('a + .badge [data-difficulty="Easy"]');
-      const compactRating = submission.locator('a + .badge [data-rating="800"]');
+      const easyBadge = problemLink.locator('[data-difficulty="Easy"]');
+      const compactRating = problemLink.locator('[data-rating="800"]');
       assert.equal(await easyBadge.textContent(), 'E');
       assert.equal(await compactRating.innerText(), '800');
       assert.ok(await easyBadge.isVisible() && await compactRating.isVisible());
@@ -565,19 +578,15 @@ test('supervisor HTML and page data require the separate verified Google session
         await nextProblems.getByRole('link').filter({ hasText:currentChoice.title }).waitFor();
         assert.equal(await nextProblems.getByText(nextCheck.successCheck, { exact:true }).count(), 0);
         assert.ok(await judgment.isVisible());
-        assert.ok(await review.getByText('Updated review pending', { exact:true }).isVisible());
+        assert.ok(await review.getByText('Suggestions have been adjusted for current progress.', { exact:true }).isVisible());
+        assert.ok(await review.getByText('Review complete', { exact:true }).isVisible());
         await coverageToggle.click();
         assert.equal(await topicCoverage.getByText('Read and scan input', { exact:true }).count(), 0);
         assert.ok(await coding.getByRole('list', { name:'Covered topics' }).getByText('Read and scan input', { exact:true }).isVisible());
-        const quality = coding.getByRole('region', { name: 'Quality Gems' });
-        await quality.getByText('2 from 1 rated problem', { exact: true }).waitFor();
-        await quality.getByText('Best score by problem', { exact: true }).click();
-        await quality.getByText('Running Sum of 1d Array', { exact: true }).waitFor();
-        assert.match(await quality.getByRole('listitem').innerText(), /2 \/ 3/);
-        for (const colorScheme of ['light', 'dark']) {
-          await page.emulateMedia({ colorScheme });
-          assert.ok(await textContrast(quality.getByText('2 / 3', { exact: true })) >= 4.5);
-        }
+        const quality = page.getByRole('region', { name: 'Code quality' });
+        await quality.getByText('First solutions reviewed · 0 of 1', { exact:true }).waitFor();
+        assert.match(await quality.getByRole('listitem').innerText(), /Original score 2 \/ 3/);
+        assert.equal(await quality.getByRole('link', { name:'Running Sum of 1d Array' }).getAttribute('href'), url + '&date=2026-12-04');
 
         const { addAttempt } = await vite.ssrLoadModule('/src/lib/progress/model.ts');
         const { progressOverview } = await vite.ssrLoadModule('/src/lib/progress/overview.ts');
@@ -632,11 +641,71 @@ test('supervisor HTML and page data require the separate verified Google session
         }
 
         const legacySummary = 'A previous review tied progress to an accepted submission.';
-        await recommendationRef.set({ pending:true, recommendation:{ ...recommendation, analysis:{ summary:legacySummary } } });
+        await recommendationRef.set({ ...currentHeader, pending:true, recommendation:{ ...recommendation, analysis:{ summary:legacySummary } } });
         await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
-        await review.getByText('Updated review pending', { exact:true }).waitFor();
+        await review.getByText('Review stalled', { exact:true }).waitFor();
         assert.equal(await review.getByText(legacySummary, { exact:true }).count(), 0);
         assert.equal(await evidence.count(), 0);
+      }
+      // Use real supervisor routes against the emulator, replacing only the remote workflow.
+      await recommendationRef.set(currentHeader);
+      const quality = page.getByRole('region', { name:'Code quality' });
+      const problemIds = ['next-ticket', 'counter-queue', 'packing-trays', 'letter-recurrence', 'lc-394-decode-string', 'relief-cascade'];
+      const reports = learner.collection('codeQuality');
+      const note = 'Name the pending actions by their role in the next round.';
+      for (const [index, id] of problemIds.entries()) {
+        const first = { ...currentHeader.latest, attemptId:'quality-' + id, questionId:id,
+          recordedAt:new Date(Date.parse(recordedAt) + (index + 1) * 86400000).toISOString() };
+        await questions.doc(id).set({ firstSolved:first, best:first, latest:first, solved:true, attempts:1 });
+        if (index === 5) continue;
+        await reports.doc(first.attemptId).set({ review:{
+          naming:index < 2 ? 'refine' : 'clear', readability:'clear', efficiency:'clear',
+          logic:index === 3 ? 'concern' : 'clear', note:'Each event has its own update.'
+        } });
+      }
+      await page.goto(origin + '/student/' + learnerId);
+      await quality.getByText('Naming', { exact:true }).waitFor();
+      const runReview = review.getByRole('button', {name:'Run review'});
+      await runReview.click();
+      if (width === 390) {
+        await review.getByText(/Could not confirm/).waitFor();
+        assert.ok(await judgment.isVisible());
+        await review.getByRole('button', { name:'Check status' }).click();
+        await runReview.click();
+      }
+      await review.getByText('Review running', { exact:true }).waitFor();
+      assert.ok(await review.getByRole('button', {name:'Review in progress'}).isDisabled());
+      assert.ok(await judgment.isVisible());
+      await reports.doc('quality-relief-cascade').set({review:{
+        naming:'refine', readability:'clear', logic:'clear', efficiency:'clear', note
+      }});
+      await recommendationRef.collection('jobs').doc('refresh').update({pending:false, qualityPending:false});
+      await recommendationRef.update({pending:false});
+      await review.getByText('Review complete', { exact:true }).waitFor({timeout:12_000});
+      await quality.getByText(note).waitFor();
+      assert.ok(await runReview.isEnabled());
+      assert.equal(await quality.getByRole('listitem').count(), 5);
+      const firstLink = quality.getByRole('link', {name:'Relief cascade', exact:true});
+      assert.equal(await firstLink.getAttribute('href'), '/student/' + learnerId + '/problem/relief-cascade?event=saved-quality-relief-cascade&date=2026-12-10');
+      for (const colorScheme of ['light','dark']) {
+        await page.emulateMedia({colorScheme});
+        assert.ok(await quality.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        for (const text of [runReview, firstLink, quality.getByText(note), quality.locator('.change').first(),
+          quality.locator('.findings .serious').first(), quality.locator('[data-rating]').first(), quality.locator('small').first()]) {
+          assert.ok(await textContrast(text) >= 4.5, 'Quality and review text contrast');
+        }
+      }
+      await quality.getByRole('button', {name:/Show all/}).click();
+      assert.ok(await quality.getByRole('listitem').count() >= 6);
+      await quality.getByRole('combobox').selectOption('Medium');
+      assert.equal(await quality.getByText(/A comparison needs four/).count(), 1);
+      assert.equal(await quality.locator('[data-difficulty="Easy"]').count(), 0);
+      if (width === 390) {
+        for (const id of problemIds) {
+          await questions.doc(id).delete();
+          await reports.doc('quality-' + id).delete();
+        }
+        await recommendationRef.set(currentHeader);
       }
       await page.goto(origin + '/student/' + learnerId + '?date=2026-12-06');
       const gapTimeline = page.getByRole('region', { name:'Timeline', exact:true });
