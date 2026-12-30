@@ -14,6 +14,7 @@
   import type { Track } from '#lib/curriculum/types.js';
   import { bioTracks } from '#lib/curriculum/units.js';
   import { getProgress } from '#lib/progress/context.svelte.js';
+  import { paperSourceLinks } from '#lib/papers/navigation.js';
 
   interface TextRow {
     id: string;
@@ -222,14 +223,22 @@
     {:else}
       <div class="problem-list">
         {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, rating, track } (question.id)}
+          {@const references = question.sourceRefs.flatMap(paperSourceLinks)}
           <div class="library-result">
             <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
               {difficulty} {rating} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
-            {#if source}
-              <a class="original" href={source.url} target="_blank" rel="noreferrer" title={source.description}
-                aria-label={'Source for ' + question.title + ' · ' + source.label + ' (opens in a new tab)'}>
-                {source.label}<ArrowUpRight size={13} aria-hidden="true" />
-              </a>
+            {#if source || references.length}
+              <div class="sources">
+                {#if source}
+                  <a class="original" href={source.url} target="_blank" rel="noreferrer" title={source.description}
+                    aria-label={'Source for ' + question.title + ' · ' + source.label + ' (opens in a new tab)'}>
+                    {source.label}<ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                {/if}
+                {#each references as ref (ref.href)}
+                  <a class="original" href={ref.href} title={ref.title}>BIO {ref.label}</a>
+                {/each}
+              </div>
             {/if}
           </div>
         {/each}
@@ -267,6 +276,7 @@
   .placeholder-row span { width: min(44%, 20rem); height: .65rem; border-radius: 4px; background: var(--hover); }
   .library-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); align-items: center; }
   .library-result :global(.problem) { border: 0; }
+  .sources { display: flex; flex-wrap: wrap; max-inline-size: 18rem; justify-content: end; }
   .original { display: inline-flex; align-items: center; gap: .2rem; min-height: 44px; padding-inline: .65rem; color: var(--muted); font-size: .79rem; white-space: nowrap; text-decoration: none; }
   .original:hover { color: var(--link); text-decoration: underline; }
   .more { margin-top: .8rem; min-height: 44px; }
@@ -275,6 +285,7 @@
     .bank-tools { align-items: stretch; flex-direction: column; }
     .search { width: 100%; }
     .library-result { grid-template-columns: minmax(0, 1fr); }
+    .sources { justify-content: start; max-inline-size: none; }
     .original { justify-self: start; margin-inline-start: .3rem; }
     .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .filters .question-filter, .filters .skill-filter { grid-column: 1 / -1; }

@@ -28,7 +28,16 @@ test('activity input accepts known metrics and rejects text, invalid timestamps,
   assert.deepEqual(parseActivityBatch(valid, now), valid);
   const waiting = { slices:[{...slice('editing'),evaluating:true}], events:[] };
   assert.deepEqual(parseActivityBatch(waiting, now),waiting);
+  for (const resource of ['longest-run','written:foundation-run-trace','paper-2023']) {
+    const events = ['exit','split','hidden','blur'].map(outcome => event('interruption',{outcome,resource}));
+    events.push(event('returnReason',{outcome:'paper',resource}),event('return',{resource}));
+    assert.deepEqual(parseActivityBatch({slices:[],events}, now),{slices:[],events});
+  }
   for (const invalid of [
+    { slices:[], events:[event('interruption',{resource:'progress',outcome:'exit'})] },
+    { slices:[], events:[event('interruption',{resource:'longest-run',outcome:'paper'})] },
+    { slices:[], events:[event('returnReason',{resource:'longest-run',outcome:'split'})] },
+    { slices:[], events:[event('run',{resource:'longest-run',outcome:'blur'})] },
     { ...valid, text:'code sample' }, { slices:[], events:[{ ...event('edit'), text:'key' }] },
     { slices:[{ ...slice('reading'), resource:'https://private.example/' }], events:[] },
     { slices:[{ ...slice('reading'), resource:'never-a-real-question' }], events:[] },
@@ -140,13 +149,14 @@ test('Firestore serialises overlapping tabs, accounts, midnight and offline repl
     assert.equal(totals.resources['look-and-say'].submitCases,5); assert.equal(totals.resources['look-and-say'].failedSubmitCases,0);
     assert.equal(totals.seconds.editing,5); assert.equal(totals.seconds.thinking,3);
   }
-  const post = (signed, body, origin='https://bio.test', account=signed?.id) => api.POST({
-    request: new Request('https://bio.test/api/activity',{ method:'POST', headers:{'content-type':'application/json',origin,'x-bio-progress-account':account??''},body:JSON.stringify(body)}),
+  const post = (signed, body, origin='https://bio.test', account=signed?.id, signal) => api.POST({
+    request: new Request('https://bio.test/api/activity',{ method:'POST', signal, headers:{'content-type':'application/json',origin,'x-bio-progress-account':account??''},body:JSON.stringify(body)}),
     locals:{user:signed},url:new URL('https://bio.test/api/activity') });
   assert.equal((await post(null,base)).status,401);
   assert.equal((await post(user,base,'https://unrelated.example')).status,403);
   assert.equal((await post(user,base,'https://bio.test',other.id)).status,409);
   assert.equal((await post(user,{slices:[],events:[{...event('run'),rawText:'private'}]})).status,400);
+  assert.equal((await post(user,undefined,undefined,undefined,AbortSignal.abort())).status,408);
   assert.equal((await post(user,base)).status,200);
   const getSummary = (signed, account=signed?.id) => summary.GET({
     request: new Request('https://bio.test/api/activity/summary',{ headers:{'x-bio-progress-account':account??''} }),

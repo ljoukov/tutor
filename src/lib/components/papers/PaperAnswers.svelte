@@ -2,13 +2,13 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { SvelteMap } from 'svelte/reactivity';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import PaperReader from '#lib/components/sections/PaperReader.svelte';
   import { paperOwner, type PaperQuestion } from '#lib/papers/sitting.js';
   import PaperCode from './PaperCode.svelte';
   import PaperWritten from './PaperWritten.svelte';
 
-  let { sittingId, questions, answers, onchange, readonly }: {
-    sittingId: string; questions: PaperQuestion[]; answers: Record<string, string>;
+  let { year, sittingId, questions, answers, onchange, readonly }: {
+    year: number; sittingId: string; questions: PaperQuestion[]; answers: Record<string, string>;
     onchange: (key: string, value: string) => void; readonly: boolean;
   } = $props();
   const uid = $props.id();
@@ -43,29 +43,22 @@
 
 {#if selected}
   <section class="paper-answers" aria-label="Paper answers">
-    <div class="navigation">
-      <nav aria-label="Paper questions">
-        {#each questions as q (q.number)}
-          <button type="button" aria-current={selected.number === q.number ? 'true' : undefined}
-            onclick={() => select(q.number)}>Q{q.number}</button>
-        {/each}
-      </nav>
-      <nav class="parts" aria-label={'Parts of question ' + selected.number}>
-        <button type="button" aria-label={'Q' + selected.number + '(a)'} aria-current={!written ? 'true' : undefined}
-          onclick={() => select(selected.number)}>Program (a)</button>
-        {#each selected.parts as p (p.id)}
-          <button type="button" aria-label={'Q' + selected.number + '(' + p.part + ')'} aria-current={written?.id === p.id ? 'true' : undefined}
-            onclick={() => select(selected.number,p.part)}>({p.part})</button>
-        {/each}
-      </nav>
-    </div>
+    <nav aria-label={year + ' paper questions'}>
+      {#each questions as q (q.number)}
+        <div class="parts" role="group" aria-label={'Question ' + q.number}>
+          <strong>Q{q.number}</strong>
+          {#each [{ part: 'a', marks: q.codeMarks }, ...q.parts] as p (p.part)}
+            {@const label = 'Q' + q.number + '(' + p.part + ')'}
+            <button type="button" aria-label={label}
+              title={label + ' · ' + q.title + ' · ' + (p.part === 'a' ? 'Code' : 'Written') + ' · ' + p.marks + (p.marks === 1 ? ' mark' : ' marks')}
+              aria-current={selected.number === q.number && (written?.part ?? 'a') === p.part ? 'step' : undefined}
+              onclick={() => select(q.number, p.part)}>({p.part})</button>
+          {/each}
+        </div>
+      {/each}
+    </nav>
     <article aria-labelledby={uid + '-question'}>
-      <header>
-        <h2 id={uid + '-question'}>{selected.title}</h2>
-        <a href={selected.url} target="_blank" rel="noopener noreferrer" aria-label={'Open question ' + selected.number + ' in the official paper (PDF, opens in a new tab)'}>
-          Question paper <ArrowUpRight size={15} aria-hidden="true" />
-        </a>
-      </header>
+      <h2 id={uid + '-question'}>{selected.title}</h2>
       {#if written}
         {#key owner + '/' + sittingId + '/' + written.id}
           <PaperWritten part={written} questionNumber={selected.number} rules={selected.rules} diagram={selected.diagram}
@@ -75,10 +68,13 @@
         {/key}
       {:else}
         {#key sampleKey}
-          <section aria-labelledby={uid + '-program'}>
-            <div class="part-heading"><h3 id={uid + '-program'}>Program</h3><span>{selected.codeMarks} marks</span></div>
-            <PaperCode input={samples.get(sampleKey) ?? ''} oninput={setInput} code={answers['q' + selected.number] ?? ''} onchange={(code) => onchange('q' + selected.number, code)} {readonly} questionNumber={selected.number} />
-          </section>
+          <div class="program">
+            <PaperReader {year} question={selected.number} />
+            <section aria-labelledby={uid + '-program'}>
+              <div class="part-heading"><h3 id={uid + '-program'}>Q{selected.number}(a) · Program</h3><span>{selected.codeMarks} marks</span></div>
+              <PaperCode input={samples.get(sampleKey) ?? ''} oninput={setInput} code={answers['q' + selected.number] ?? ''} onchange={(code) => onchange('q' + selected.number, code)} {readonly} questionNumber={selected.number} />
+            </section>
+          </div>
         {/key}
       {/if}
     </article>
@@ -86,24 +82,19 @@
 {/if}
 
 <style>
-  .paper-answers{min-width:0;margin-top:.65rem;}
-  .navigation,nav{display:flex;align-items:center;gap:.2rem;}
-  .navigation{gap:.85rem;flex-wrap:wrap;border-bottom:1px solid var(--line);}
-  nav button {min-height:40px;padding:.45rem .8rem;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--muted);font-weight:650;}
-  nav button:hover{color:var(--ink);background:var(--hover);}
-  nav button[aria-current=true]{color:var(--ink);border-bottom-color:var(--accent);}
-  .parts{padding-left:.7rem;border-left:1px solid var(--line);}
-  .parts button {font-size:.88rem;min-width:2.2rem;padding-inline:.5rem;}
-  article > header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.25rem 1rem;padding:.5rem 0;}
-  h2{font:530 var(--section-title)/1.12 var(--display);margin:0;min-width:0;overflow-wrap:break-word;}
-  header a {display:inline-flex;align-items:center;gap:.25rem;min-height:40px;color:var(--link);font-weight:600;font-size:.9rem;text-decoration:none;}
-  header a:hover{text-decoration:underline;}
-  .part-heading {display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem;}
-  h3{font-size:.95rem;margin:0;} .part-heading span{color:var(--muted);font-size:.8rem;}
-  @media(max-width:660px) {
-    .navigation{gap:.15rem .35rem;}
-    nav button{min-height:44px;padding-inline:.5rem;}
-    .parts{padding-left:.2rem;gap:0;flex-wrap:wrap;}
-    .parts button{min-width:2rem;padding-inline:.32rem;}
-  }
+  .paper-answers { min-width: 0; }
+  nav, .parts { display: flex; align-items: center; font-size: .9rem; }
+  nav { gap: .2rem 1.3rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-block: .45rem; }
+  strong { margin-inline-end: .32rem; }
+  nav button { min-height: 34px; min-width: 34px; padding: .25rem; background: transparent; border: 0; border-radius: .32rem; color: var(--link); font-weight: 620; text-underline-offset: .2em; }
+  nav button:hover { background: var(--hover); text-decoration: underline; }
+  nav button[aria-current] { color: var(--on-accent); background: var(--accent); font-weight: 750; text-decoration: underline 2px; }
+  h2 { font: 530 var(--section-title)/1.12 var(--display); margin: .85rem 0 .65rem; overflow-wrap: anywhere; }
+  .program { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .75rem; align-items: start; }
+  .program section { min-width: 0; }
+  .part-heading { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
+  h3 { font-size: .95rem; margin: 0; }
+  .part-heading span { color: var(--muted); font-size: .85rem; }
+  @media (max-width: 840px) { .program { grid-template-columns: minmax(0,1fr); } }
+  @media (any-pointer: coarse) { nav button { min-width: 44px; min-height: 44px; } }
 </style>

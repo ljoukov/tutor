@@ -64,6 +64,23 @@ test('problem time stays exact after late cross-day updates, retries, legacy all
   assert.equal(output.status,200); assert.match(output.headers.get('cache-control'),/no-store/);
   assert.equal((await output.json()).days[0].engagedSeconds,4);
 
+  await t.test('screen breaks survive out-of-order uploads, retries, first index reads, and UTC midnight', async () => {
+    const learner = {...user, id:randomUUID()};
+    const at = (base+12)*1000;
+    const interruption = { id:randomUUID(),resource:written,kind:'interruption',outcome:'split',at,
+      localDate:new Date(at).toISOString().slice(0,10),offsetMinutes:0 };
+    const send = (slices=[],events=[]) => store.writeActivity(learner,{slices,events});
+    await send([],[interruption]);
+    await send([slice(0,12,'thinking',written),slice(15,20,'reading',written)]);
+    await send([],[interruption]);
+    const result = await timer.readProblemTime(learner.id,written,days);
+    assert.deepEqual(result.detail[0].breaks,[base+12]);
+    assert.deepEqual(sumProblemDays(result.days),{engagedSeconds:17,sessions:2,interruptions:1,interruptionSeconds:3});
+    await send([],[{...interruption,id:randomUUID(),outcome:'exit',at:at+5000}]);
+    const refreshed = await timer.readProblemTime(learner.id,written,[]);
+    assert.deepEqual(sumProblemDays(refreshed.days),{engagedSeconds:17,sessions:3,interruptions:1,interruptionSeconds:3});
+  });
+
   await t.test('an accepted coding attempt clips the snapshot, including a boundary day the client did not request', async () => {
     const learner = learnerDocument(getFirestore(), user.id);
     const question = learner.collection('questions').doc(problem);

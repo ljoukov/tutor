@@ -8,15 +8,16 @@ export interface ProblemTotals {
 	interruptions: number;
 	interruptionSeconds: number;
 }
-export interface ProblemDaySummary extends ProblemTotals { day: number; first: number; last: number }
-export interface ProblemSpanDay { day: number; present: SecondRange[]; engaged: SecondRange[] }
+export interface ProblemDaySummary extends ProblemTotals { day: number; first: number; last: number; endedByBreak?: boolean }
+export interface ProblemSpanDay { day: number; present: SecondRange[]; engaged: SecondRange[]; breaks?: number[] }
 export interface ProblemTimeResponse { days: ProblemDaySummary[]; detail: ProblemSpanDay[]; finishedAt?: number }
 /** Retain samples whose midpoints precede the first accepted submission. */
 export function clipProblemDay(day: ProblemSpanDay, finishedAt: number): ProblemSpanDay {
 	const until = Math.ceil((finishedAt - 500) / 1000);
 	const before = (ranges: SecondRange[]) => ranges.filter(([start]) => start < until)
 		.map(([start, end]): SecondRange => [start, Math.min(end, until)]);
-	return { day:day.day, present:before(day.present), engaged:before(day.engaged) };
+	const breaks = day.breaks?.filter(at => at < until);
+	return { day:day.day, present:before(day.present), engaged:before(day.engaged), ...(breaks?.length && {breaks}) };
 }
 export const blankTotals = (): ProblemTotals => ({ engagedSeconds: 0, sessions: 0, interruptions: 0, interruptionSeconds: 0 });
 export function unite(ranges: readonly SecondRange[]): SecondRange[] {
@@ -30,16 +31,26 @@ export function unite(ranges: readonly SecondRange[]): SecondRange[] {
 	return merged;
 }
 
-function addGap(totals: ProblemTotals, gap: number) {
-	if (gap >= problemSessionGapSeconds) totals.sessions++;
-	else if (gap > 0) { totals.interruptions++; totals.interruptionSeconds += gap; }
+function addGap(totals: ProblemTotals, gap: number, interrupted = false) {
+	if (interrupted || gap >= problemSessionGapSeconds) totals.sessions++;
+	if (gap > 0 && gap < problemSessionGapSeconds) { totals.interruptions++; totals.interruptionSeconds += gap; }
 }
 
-export function summariseProblemDay({day,present,engaged}: ProblemSpanDay): ProblemDaySummary | null {
+export function summariseProblemDay({day,present,engaged,breaks=[]}: ProblemSpanDay): ProblemDaySummary | null {
 	const spans = unite(present);
 	if (!spans.length) return null;
 	const summary: ProblemDaySummary = { ...blankTotals(), day, first: spans[0][0], last: spans.at(-1)![1], sessions: 1 };
-	for (let i=1; i<spans.length; i++) addGap(summary, spans[i][0]-spans[i-1][1]);
+	// An explicit screen interruption ends the sitting even if the student returns
+	// within one sample. Count the new sitting only once we see more work.
+	const boundaries = [...new Set(breaks)].sort((a,b) => a-b);
+	let index = 0;
+	for (const [i,[from,to]] of spans.entries()) {
+		const before = index;
+		while (boundaries[index] <= from) index++;
+		if (i) addGap(summary, from-spans[i-1][1], index > before);
+		while (boundaries[index] < to) { summary.sessions++; index++; }
+	}
+	if (index < boundaries.length) summary.endedByBreak = true;
 	for (const [from,to] of unite(engaged)) summary.engagedSeconds += to-from;
 	return summary;
 }
@@ -54,11 +65,18 @@ export function sumProblemDays(days: readonly ProblemDaySummary[]): ProblemTotal
 		totals.interruptionSeconds += day.interruptionSeconds;
 		if (previous) {
 			totals.sessions--;
-			addGap(totals,day.first-previous.last);
+			addGap(totals,day.first-previous.last,previous.endedByBreak);
 		}
 		previous = day;
 	}
 	return totals;
+}
+
+export function screenBreak(at: number) {
+	// Attach the boundary to the day of the last eligible midpoint, including
+	// when an interruption begins exactly at midnight.
+	const end = Math.ceil((at-500)/1000);
+	return { day: Math.floor((end-1)/86_400), end };
 }
 
 export function appendSpan(days: Map<number,ProblemSpanDay>, from: number, to: number, engaged: boolean) {

@@ -81,7 +81,7 @@ test('Explore returns before the timed-paper check and filters protected text wh
 		url: new URL('https://bio.invalid/curriculum/papers'),
 		parent: () => assert.fail('The archive shell does not depend on parent status')
 	});
-	assert.ok(archive.writtenParts['2024-1'].length);
+	assert.ok(archive.paperNavigation[2024][0].parts.some(({ part }) => part === 'b'));
 
 	resolve({ activePaper: { id: 'sitting', year: 2024, deadline: Date.now() + 600_000 }, paperStatusUnavailable: false });
 	const rows = (await initial.written).textRows;

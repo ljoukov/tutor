@@ -1,3 +1,4 @@
+import { paperActive as hasActivePaper } from '#lib/papers/sitting.js';
 import { json } from '@sveltejs/kit';
 import { getRun } from 'workflow/api';
 import { z } from 'zod';
@@ -71,7 +72,7 @@ function observeReply(account: string, query: StreamQuery, runId: string, signal
 			signal.addEventListener('abort', abort, { once: true });
 			// One initial read, then changes only. No reply data leaves before the first snapshot.
 			unsubscribe = active.onSnapshot((snapshot) => {
-				if ((snapshot.get('deadline') as number | undefined ?? 0) > Date.now()) {
+				if (hasActivePaper(snapshot.data())) {
 					finish({ type: 'failed', message: paperActive });
 				} else {
 					checked.resolve();

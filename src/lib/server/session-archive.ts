@@ -18,7 +18,7 @@ const idPattern = /^[a-z0-9-]{1,180}$/u;
 const activityLabel: Record<ActivityEvent['kind'], string> = {
   edit: 'Code edit', answerEdit: 'Answer edit', run: 'Code run', submit: 'Submission event',
   askOpen: 'Ask opened', askTurn: 'Ask message', interruption: 'Interruption', return: 'Return',
-  breakStart: 'Break started', breakEnd: 'Break ended', returnReason: 'Recorded reason for return'
+  breakStart: 'Break started', breakEnd: 'Break ended', returnReason: 'Reason given on return'
 };
 
 export interface SessionArchiveEntry {
@@ -245,7 +245,7 @@ export function createSessionArchive(learner: DocumentReference) {
           });
           return { content: { problemId: id, dateUTC: at?.slice(0, 10), sessionGapSeconds: problemSessionGapSeconds,
             timeUnit: 'UTC epoch seconds, start inclusive and end exclusive',
-            ...recordedProblemSpan(day, saved.get('present'), saved.get('engaged')),
+            ...recordedProblemSpan(day, saved.get('present'), saved.get('engaged'), saved.get('breaks')),
             sessionCount: saved.get('sessions'), engagedSeconds: saved.get('engagedSeconds'),
             interruptions: saved.get('interruptions'), interruptionSeconds: saved.get('interruptionSeconds'),
             formulations: formulations.length ? formulations : undefined,

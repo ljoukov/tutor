@@ -29,6 +29,9 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 	const maxBytes = 50 * 1024;
 	if (Number(request.headers.get('content-length')) > maxBytes) return rejected('body_too_large', 413);
 	const batch = parseActivityBatch(await readJson(request, maxBytes));
+	// Navigation can interrupt an in-flight upload. The outbox retries it on
+	// the next page, so do not classify a partial request as invalid telemetry.
+	if (!batch && request.signal.aborted) return failure('upload_interrupted', 408);
 	if (!batch) return rejected('invalid_activity', 400);
 	try {
 		await writeActivity(locals.user, batch);

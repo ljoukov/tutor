@@ -1,6 +1,6 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import PaperNavigation from '#lib/components/sections/PaperNavigation.svelte';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import DifficultyNote from '#lib/components/DifficultyNote.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
@@ -14,15 +14,22 @@
   const rating = $derived(writtenDifficultyRating(question.id));
   const context = $derived(data.textContext);
   const official = $derived(question.kind === 'paper');
-  const paperUrl = $derived(question.source && /^https?:\/\//.test(question.source) ? question.source : null);
-  const codingUrl = $derived(context?.coding ? '/practice/' + context.coding.id : question.source?.startsWith('/practice/') ? question.source : null);
+  const coding = $derived(context?.coding);
+  const codingUrl = $derived(coding ? '/practice/' + coding.id : question.source?.startsWith('/practice/') ? question.source : null);
 </script>
 
 <article data-protected-statement {@attach protectStatementClipboard}>
   <header>
-    {#if official}<p class="meta">{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} marks` : ''}</p>{/if}
-    <DifficultyLabel {rating} />
+    <div class="meta">
+      {#if official}
+        <span>{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} ${question.marks === 1 ? 'mark' : 'marks'}` : ''}</span>
+      {:else if data.paperLinks && data.relatedHref}
+        <span>Practice variant of <a href={data.relatedHref}>{data.paperLinks.year} Q{data.paperLinks.question}({data.paperLinks.part})</a></span>
+      {/if}
+      <DifficultyLabel {rating} />
+    </div>
     <h1>{official && context?.title ? context.title : question.title}</h1>
+    {#if official && data.paperLinks}<PaperNavigation {...data.paperLinks} workspace />{/if}
     <DifficultyNote reason={rating?.reason} />
   </header>
   {#if context && (context.rules || context.example || context.diagram)}
@@ -32,10 +39,9 @@
   <div class="prompt"><ProblemProse text={question.prompt} id="text-prompt" /></div>
   <button type="button" class="to-answer" onclick={onAnswer}>Write an answer <ArrowRight size={15} aria-hidden="true" /></button>
   <footer>
-    {#if paperUrl}<a href={paperUrl} target="_blank" rel="noreferrer">{official ? 'Question paper' : 'Related paper'} <ArrowUpRight size={14} aria-hidden="true" /></a>{/if}
-    {#if data.relatedHref}<a href={data.relatedHref}>{question.relatedLabel} <ArrowRight size={14} aria-hidden="true" /></a>{/if}
+    {#if data.relatedHref && official}<a href={data.relatedHref}>Practice variant <ArrowRight size={14} aria-hidden="true" /></a>{/if}
     {#if codingUrl && data.textBack.href.split('?')[0] !== codingUrl}
-      <a href={codingUrl}>{context?.coding?.title ?? 'Coding problem'} <ArrowRight size={14} aria-hidden="true" /></a>
+      <a href={codingUrl}>Coding practice{coding ? ' · ' + coding.title : ''} <ArrowRight size={14} aria-hidden="true" /></a>
     {/if}
   </footer>
 </article>
@@ -43,7 +49,7 @@
 <style>
   article { padding: clamp(1rem, 2.5vw, 2.2rem); max-width: 80ch; }
   header { margin-bottom: 1.1rem; --difficulty-note-ink: var(--editor-muted); }
-  .meta { color:var(--editor-muted); font-size:.82rem; font-weight:600; }
+  .meta { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .75rem; color:var(--editor-muted); font-size:.82rem; font-weight:600; }
   h1 { font-size:clamp(1.375rem,calc(1.2rem + .5vw),1.75rem); font-weight:550; line-height:1.2; letter-spacing:-.025em; margin-top:.36rem; text-wrap:balance; }
   .prompt { margin-block-start: 1rem; --problem-prose-size: 1.0625rem; }
   a, .to-answer { display:inline-flex; align-items:center; gap:.28rem; font-size:.86rem; font-weight:620; min-height:38px; color:var(--editor-function); }

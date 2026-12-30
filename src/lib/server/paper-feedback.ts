@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { PaperSitting } from '#lib/papers/sitting.js';
+import { paperActive, type PaperSitting } from '#lib/papers/sitting.js';
 import type { TextGrade } from '#lib/progress/text-completion.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { getFirestore, learnerDocument } from './firestore.js';
@@ -21,7 +21,7 @@ export async function paperFeedback(
 		const saved = sitting.data() as PaperSitting | undefined;
 		const now = Date.now();
 		if (!saved) throw new PaperStoreError(404, 'Paper sitting not found.');
-		if (lock.get('deadline') > now || (!saved.finishedAt && saved.deadline > now)) {
+		if (paperActive(lock.data(), now) || (!saved.finishedAt && paperActive(saved, now))) {
 			throw new PaperStoreError(423, 'Answer checks open after hand-in.');
 		}
 		const subject = findWrittenSubject(`paper-${saved.year}-${part}`);
@@ -45,7 +45,7 @@ export async function paperFeedback(
 			const [record, lock] = await tx.getAll(feedback, active);
 			if (record.get('lease') !== lease) throw new PaperStoreError(409, 'Another check has started. Try again.');
 			tx.set(feedback, { grade: result });
-			return lock.get('deadline') > Date.now();
+			return paperActive(lock.data());
 		});
 		if (blocked) throw new PaperStoreError(423, 'Answer checks open after hand-in.');
 		return result;

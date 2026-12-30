@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { maxAnswerLength } from '#lib/papers/sitting.js';
 import { paperQuestions } from '#lib/server/paper-questions.js';
 import { activePaperSitting, PaperStoreError, readPaperSitting, startPaperSitting, updatePaperSitting } from '#lib/server/paper-sittings.js';
 import { readJson } from '#lib/server/json-body.js';
@@ -21,14 +22,17 @@ export const GET: RequestHandler = async ({ locals, url, request }) => {
 	const sittingId = url.searchParams.get('id') ?? undefined;
 	if ((sittingId && !z.uuid().safeParse(sittingId).success) || (year && !paperQuestions(year).length)) return error('Unknown paper.');
 	try {
-		if (!year) return json({ active: await activePaperSitting(id), now: Date.now() }, { headers });
-		return json({ sitting: await readPaperSitting(id, year, sittingId), now: Date.now() }, { headers });
+		const active = await activePaperSitting(id);
+		if (!year) return json({ active, now: Date.now() }, { headers });
+		if (active && (year !== active.year || (sittingId && sittingId !== active.id))) return error(`Finish the ${active.year} paper first.`, 423);
+		return json({ sitting: await readPaperSitting(id, year, active?.id ?? sittingId), now: Date.now() }, { headers });
 	} catch (e) { return failed(e); }
 };
 
 const input = z.object({
-	action: z.enum(['start', 'save', 'finish', 'mark']), id: z.uuid(), year: z.number().int(),
-	answers: z.record(z.string(), z.string().max(32000)).optional(),
+	action: z.enum(['start', 'save', 'finish', 'mark', 'pause', 'resume']), id: z.uuid(), year: z.number().int(),
+	clockVersion: z.number().int().nonnegative().optional(),
+	answers: z.record(z.string(), z.string().max(maxAnswerLength)).optional(),
 	marks: z.record(z.string(), z.number().int().min(0).nullable()).optional()
 });
 
@@ -51,7 +55,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	}
 	try {
 		const sitting = action === 'start' ? await startPaperSitting(account, year, id)
-			: await updatePaperSitting(account, year, id, action, answers, marks);
+			: await updatePaperSitting(account, year, id, action, answers, marks, body.data.clockVersion);
 		return json({ sitting, now: Date.now() }, { headers });
 	} catch (e) { return failed(e); }
 };

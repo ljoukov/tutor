@@ -1,6 +1,6 @@
 {
   "name": "bio-tutor",
-  "version": "3.2.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -54,6 +54,7 @@
     "jose": "6.2.19",
     "katex": "^0.19.1",
     "marked": "^18.4.0",
+    "pdfjs-dist": "^6.5.438",
     "pyodide": "^314.0.8",
     "web-push": "4.0.0",
     "workflow": "^5.8.2",

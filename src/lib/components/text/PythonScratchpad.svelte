@@ -11,6 +11,7 @@
   import type { PythonRunTiming } from '#lib/components/workbench/python/run-timing.js';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from '#lib/components/workbench/python/runner.js';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
 
   let { code, onchange, readonly = false, captureWork = false, label = 'Python scratchpad', title = 'Python 3', input, oninput, onask }: {
     code: string; onchange: (value: string) => void; readonly?: boolean; label?: string; title?: string;
@@ -19,6 +20,7 @@
   } = $props();
   const uid = $props.id();
   const runner = new PythonRunner(getPythonSettings());
+  const studyScreen = getStudyScreen();
   let phase = $state<PythonProgress['phase'] | null>(null);
   let result = $state<PythonCaseResult | null>(null);
   let timing = $state<PythonRunTiming>();
@@ -42,7 +44,7 @@
   });
 
   async function run() {
-    if (phase || !code.trim()) return;
+    if (!studyScreen.allowed || phase || !code.trim()) return;
     const current = ++version;
     const program = code;
     result = null;

@@ -42,21 +42,23 @@ function associate(questionId: string, subjectId: string) {
 }
 for (const [questionId, subjectId] of foundationPairs) associate(questionId,subjectId);
 for (const { id, questionIds } of originalFollowups) for (const questionId of questionIds) associate(questionId,id);
-for (const { year, track, parts } of paperCoverage) {
-	const code = parts.find((p) => p.kind === 'code');
-	for (const part of parts.filter((p) => p.kind === 'written')) {
-		const id = year + '-q' + track + part.part;
-		for (const questionId of part.practiceIds) associate(questionId,id);
-		for (const questionId of code?.practiceIds ?? []) associate(questionId,'paper-' + id);
-	}
-}
-
-// A runnable extension can target a particular written follow-up. Keep the
-// original coding context above and offer the exact part alongside the extension.
+// A runnable extension for this specific written part takes precedence over
+// exercises that practise the original programming question.
 for (const { id, sourceRefs } of questions) {
 	for (const source of sourceRefs) {
 		const match = /^Q([123])\(([b-f])\)$/.exec(source.question ?? '');
 		if (source.year && match) associate(id, 'paper-' + source.year + '-q' + match[1] + match[2]);
+	}
+}
+for (const { year, track, parts } of paperCoverage) {
+	const code = parts.find((p) => p.kind === 'code');
+	const related = code?.practiceIds ?? [];
+	const direct = related.filter((id) => findQuestion(id)?.sourceRefs.some((ref) =>
+		ref.year === year && ref.question === `Q${track}(a)`));
+	for (const part of parts.filter((p) => p.kind === 'written')) {
+		const id = year + '-q' + track + part.part;
+		for (const questionId of part.practiceIds) associate(questionId,id);
+		for (const questionId of new Set([...direct, ...related])) associate(questionId,'paper-' + id);
 	}
 }
 

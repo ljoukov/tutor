@@ -1,6 +1,7 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import ChartNoAxesColumnIncreasing from '@lucide/svelte/icons/chart-no-axes-column-increasing';
@@ -23,9 +24,10 @@
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import type { Learner } from '#lib/auth/types.ts';
 
-  let { user, fullscreenAvailable, fullscreenActive, toggleFullscreen }: {
-    user: Learner; fullscreenAvailable: boolean; fullscreenActive: boolean; toggleFullscreen: () => void;
-  } = $props();
+  let { user, onBreak }: { user: Learner; onBreak: boolean } = $props();
+  const screen = getStudyScreen();
+  const fullscreenActive = $derived(screen.mode.fullscreen);
+  const fullscreenAvailable = $derived(fullscreenActive || (screen.mode.available && !screen.mode.standalone));
   const fullscreenLabel = $derived(fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen');
   const ask = getAsk();
   const practice = getProgress();
@@ -84,11 +86,11 @@
             <a href={page.data.bankReturn}><List size={16} aria-hidden="true" />Problem bank</a>
           {/if}
         </nav>
-        {#if workspace && paperLock.allowsAssistance}<div class="practice-actions"><FocusMenu /></div>{/if}
+        {#if workspace && paperLock.allowsAssistance && screen.allowed}<div class="practice-actions"><FocusMenu /></div>{/if}
       </div>
     </details>
     {#if workspace}
-      {#if practiceId}<div class="header-tools"><PracticeToolbar questionId={practiceId} /></div>
+      {#if practiceId && screen.allowed && !onBreak}<div class="header-tools"><PracticeToolbar questionId={practiceId} /></div>
       {:else if textBack}<a class="text-back" href={textBack.href} title={'Back to ' + textBack.label}><ArrowLeft size={16} aria-hidden="true" /><span>{textBack.label}</span></a>{/if}
     {:else}
       <a class="wordmark" href="/" aria-label="BIO home">
@@ -104,11 +106,11 @@
     {/if}
     <div class="controls">
       {#if practiceId}
-        <ProblemTime account={user.id} resource={practiceId} {evaluating} {finishedAt} />
+        <ProblemTime account={user.id} resource={practiceId} paused={!screen.allowed || onBreak} {evaluating} {finishedAt} />
       {/if}
       <HeaderProgress />
       <button class="fullscreen" type="button" disabled={!fullscreenAvailable}
-        aria-label={fullscreenLabel} title={fullscreenAvailable ? fullscreenLabel : 'Fullscreen is unavailable'} onclick={toggleFullscreen}>
+        aria-label={fullscreenLabel} title={fullscreenAvailable ? fullscreenLabel : 'Fullscreen is unavailable'} onclick={screen.toggle}>
         {#if fullscreenActive}<Minimize size={17} aria-hidden="true" />{:else}<Maximize size={17} aria-hidden="true" />{/if}
       </button>
       <div class="assistance-slot">
@@ -116,7 +118,7 @@
           {#if page.url.pathname !== `/curriculum/papers/sit/${paperLock.active.year}`}
             <a class="ask" aria-label="Resume paper" href={`/curriculum/papers/sit/${paperLock.active.year}`}><BookOpen size={16} aria-hidden="true" /><span>Resume</span></a>
           {/if}
-        {:else}
+        {:else if screen.allowed && !onBreak}
           {@const waiting = paperLock.status === 'loading'}
           <button type="button" class="ask" disabled={!paperLock.allowsAssistance} aria-busy={waiting}
             aria-label={paperLock.allowsAssistance ? 'Ask' : waiting ? 'Checking paper status' : 'Paper status unavailable'}
@@ -132,11 +134,11 @@
           </button>
         {/if}
       </div>
-      <AccountMenu {user} learnerSettings>
+      {#key screen.allowed}<AccountMenu {user} learnerSettings>
         {#snippet children()}
-          {#if !workspace && paperLock.allowsAssistance}<FocusMenu />{/if}
+          {#if !workspace && paperLock.allowsAssistance && screen.allowed}<FocusMenu />{/if}
         {/snippet}
-      </AccountMenu>
+      </AccountMenu>{/key}
     </div>
   </div>
 </header>

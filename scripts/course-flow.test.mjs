@@ -91,10 +91,11 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   assert.match(drones.description, /Hex edge rounds.*On the paper.*f = 0/u);
   const { load: loadArchive } = await vite.ssrLoadModule('/src/routes/curriculum/papers/+page.server.ts');
   const archive = await loadArchive({ url: new URL('http://localhost/curriculum/papers') });
-  assert.equal(archive.related['2013-3'].id, 'tri-state-panel');
-  assert.equal(archive.related['2022-2'].id, 'hex-edge-rounds');
-  assert.equal(archive.related['2024-2'].id, 'bank-list-expression');
-  assert.equal(archive.related['2025-3'].id, 'duet-scheduler');
+  const firstPractice = (year, track) => archive.paperNavigation[year][track - 1].practice[0].id;
+  assert.equal(firstPractice(2013, 3), 'tri-state-panel');
+  assert.equal(firstPractice(2022, 2), 'hex-edge-rounds');
+  assert.equal(firstPractice(2024, 2), 'bank-list-expression');
+  assert.equal(firstPractice(2025, 3), 'duet-scheduler');
   const { textProblemsForQuestion, textProblemContext } = await load('curriculum/text-problems');
   const { load: textPage } = await vite.ssrLoadModule('/src/routes/text/[id]/+page.server.ts');
   const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
@@ -142,7 +143,8 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
     assert.deepEqual(exam.map((q) => q.number), [1,2,3], String(year));
     let total = 0;
     for (const q of exam) {
-      assert.ok(q.codeMarks > 0 && q.parts.length && q.title && q.url.startsWith('https://'), String(year));
+      assert.ok(q.codeMarks > 0 && q.parts.length && q.title, String(year));
+      assert.ok(!Object.hasOwn(q, 'url'), 'the timed view embeds the paper without external links');
       total += q.codeMarks;
       for (const p of q.parts) {
         const subject = findWrittenSubject('paper-' + year + '-' + p.id);

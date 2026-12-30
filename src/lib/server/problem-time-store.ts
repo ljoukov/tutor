@@ -2,7 +2,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { DocumentReference, Transaction } from '@google-cloud/firestore';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
-import { clipProblemDay, summariseProblemDay, type ProblemDaySummary, type ProblemSpanDay, type ProblemTimeResponse, type SecondRange } from '#lib/activity/problem-time.js';
+import { clipProblemDay, screenBreak, summariseProblemDay, type ProblemDaySummary, type ProblemSpanDay, type ProblemTimeResponse, type SecondRange } from '#lib/activity/problem-time.js';
 import { earliestSolve, type PracticeAttempt, type QuestionProgress } from '#lib/progress/model.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
@@ -12,7 +12,7 @@ const daySeconds = 86_400;
 const maskSize = daySeconds / 8;
 const engagedRank = 4; // reading, thinking, Ask, editing in the canonical activity bucket
 const idleRank = 2;
-const summaryFields = ['day', 'first', 'last', 'engagedSeconds', 'sessions', 'interruptions', 'interruptionSeconds'];
+const summaryFields = ['day', 'first', 'last', 'engagedSeconds', 'sessions', 'interruptions', 'interruptionSeconds', 'endedByBreak'];
 
 export function problemTimeResource(resource?: string | null): string | undefined {
 	if (!resource || resource.length > 100) return;
@@ -24,6 +24,7 @@ interface DayChange {
 	resource: string;
 	day: number;
 	seconds: Map<number, number>; // 0 absent, 1 present only, 2 engaged
+	breaks?: Set<number>;
 	formulations?: Map<string, FormulationObservation>;
 }
 interface FormulationObservation {
@@ -47,6 +48,13 @@ export function changeProblemSecond(changes: ProblemTimeChanges, at: number, pre
 	const set = (resource: string, state: number) => dayChange(changes, resource, day).seconds.set(at % daySeconds, state);
 	if (previous && previous !== next) set(previous, 0);
 	if (next) set(next, isEngaged ? 2 : 1);
+}
+
+export function interruptProblem(changes: ProblemTimeChanges, resource: string, at: number) {
+	const {day,end} = screenBreak(at);
+	const update = dayChange(changes,resource,day);
+	update.breaks ??= new Set();
+	update.breaks.add(end);
 }
 
 function addFormulation(versions: Map<string, FormulationObservation>, { pointer, first, last }: FormulationObservation) {
@@ -91,16 +99,19 @@ function spans(day: number, mask: Buffer): SecondRange[] {
 	return ranges;
 }
 
-export function recordedProblemSpan(day: number, present?: Uint8Array, engaged?: Uint8Array): ProblemSpanDay {
-	return { day, present: spans(day, bitmap(present)), engaged: spans(day, bitmap(engaged)) };
+export function recordedProblemSpan(day: number, present?: Uint8Array, engaged?: Uint8Array, breaks?: number[]): ProblemSpanDay {
+	return { day, present: spans(day, bitmap(present)), engaged: spans(day, bitmap(engaged)), ...(breaks?.length && {breaks}) };
 }
 
 function dayDoc(learner: DocumentReference, resource: string, day: number) {
 	return learner.collection('problemTimes').doc(resource).collection('days').doc(String(day));
 }
-function dayData(day: number, present: Buffer, engaged: Buffer) {
-	const summary = summariseProblemDay({ day, present: spans(day, present), engaged: spans(day, engaged) });
-	return summary ? { ...summary, present: deflateRawSync(present), engaged: deflateRawSync(engaged) } : null;
+function dayData(day: number, present: Buffer, engaged: Buffer, breaks: number[] = []) {
+	const summary = summariseProblemDay({ day, present: spans(day, present), engaged: spans(day, engaged), breaks });
+	// A queued break can arrive before its corresponding seconds. Preserve the
+	// marker without manufacturing a visit or charging time for the blocked page.
+	if (!summary) return breaks.length ? {day,breaks} : null;
+	return { ...summary, present: deflateRawSync(present), engaged: deflateRawSync(engaged), ...(breaks.length && {breaks}) };
 }
 
 // Read alongside the source bucket transaction, then issue writes after all its reads.
@@ -115,7 +126,8 @@ export async function prepareProblemTimeWrites(tx: Transaction, learner: Documen
 				setBit(present, position, state !== 0);
 				setBit(engaged, position, state === 2);
 			}
-			const data = dayData(update.day, present, engaged);
+			const breaks = [...new Set<number>([...(doc.get('breaks') ?? []),...(update.breaks ?? [])])].sort((a,b) => a-b);
+			const data = dayData(update.day, present, engaged, breaks);
 			if (data) {
 				const old = (doc.get('formulations') ?? []) as FormulationObservation[];
 				const versions = new Map(old.map((record) => [record.pointer, record]));
@@ -156,9 +168,10 @@ async function ensureTimeIndex(learner: DocumentReference, resource: string) {
 					if (rank >= engagedRank && !(value & evaluationExcludedFlag)) setBit(engaged, offset + i, true);
 				}
 			}
-			const data = dayData(day, present, engaged);
 			const ref = dayDoc(learner, resource, day);
-			if (data) tx.set(ref, data, { merge: true }); else tx.delete(ref);
+			const previous = await tx.get(ref);
+			const data = dayData(day, present, engaged, previous.get('breaks'));
+			if (data) tx.set(ref, { ...data, ...(previous.get('formulations') && {formulations:previous.get('formulations')}) }); else tx.delete(ref);
 		});
 	}
 	await marker.set({indexVersion: 1}, {merge: true});
@@ -194,11 +207,12 @@ export async function readProblemTime(uid: string, resource: string, detailDays:
 		const clipped = new Map<number, ProblemSpanDay>();
 		for (const doc of docs) {
 			const day = Number(doc.id);
-			const exact = recordedProblemSpan(day, doc.get('present'), doc.get('engaged'));
+			const exact = recordedProblemSpan(day, doc.get('present'), doc.get('engaged'), doc.get('breaks'));
 			clipped.set(day, day === boundary && completion ? clipProblemDay(exact, completion.at) : exact);
 		}
 		const days = summaries.docs.flatMap(doc => {
 			const summary = doc.data() as ProblemDaySummary;
+			if (summary.first === undefined) return [];
 			if (summary.day !== boundary) return [summary];
 			const last = summariseProblemDay(clipped.get(boundary)!);
 			return last ? [last] : [];

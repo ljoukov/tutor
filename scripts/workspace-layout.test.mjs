@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
+import { assumeFullscreen, clickClientLink, resumeStudy, startAskFixture } from './ask-browser-fixture.mjs';
 
 async function fixedViewport(page, state) {
   const layout = await page.evaluate(() => {
@@ -106,7 +106,7 @@ test('practice descriptions expose optional stepping stones without cueing check
 });
 
 test('the coding workspace keeps the document fixed and supports browser fullscreen', { timeout: 120_000 }, async (t) => {
-  const app = await startAskFixture(t);
+  const app = await startAskFixture(t, { realFullscreen: true });
   for (const [device, viewport] of [['desktop', { width: 1400, height: 570 }], ['phone', { width: 390, height: 520 }]]) {
     await t.test(`${device} keeps scrolling inside the workspace panes`, async () => {
       const { context, page, visit, reload } = await app.session(`workspace-layout-${device}`, viewport, 'Andrew');
@@ -124,6 +124,9 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
             .map((entry) => entry.startTime))).observe({ type: 'layout-shift', buffered: true });
         });
         await visit('/practice/longest-run');
+        const open = page.getByRole('button', { name: 'Enter full screen', exact: true });
+        await open.click();
+        await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
         await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
         assert.equal(await page.getByRole('navigation', { name: 'Practice problems', includeHidden: true }).count(), 0);
         assert.equal(await page.locator('.app > header').getByRole('link', {
@@ -148,12 +151,17 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
           .getByRole('button', { name: 'Take a break', exact: true }).click();
         const checkin = page.getByRole('complementary', { name: 'Practice check-in' });
         await checkin.getByText('On a break', { exact: true }).waitFor();
-        await fixedViewport(page, 'welcome and break strips');
+        const statement = page.locator('article[data-protected-statement]');
+        assert.equal(await statement.isVisible(), false);
+        assert.equal(await run.isVisible(), false);
+        assert.equal(await ask.isVisible(), false);
+        await fixedViewport(page, 'manual break');
         await checkin.getByRole('button', { name: 'Resume practice', exact: true }).click();
         await checkin.waitFor({ state: 'hidden' });
+        await run.waitFor();
+        await ask.waitFor();
         await fixedViewport(page, 'after dismissing the break');
 
-        const statement = page.locator('article[data-protected-statement]');
         await scrollPane(statement);
         await fixedViewport(page, 'scrolled statement');
         if (device === 'phone') {
@@ -179,15 +187,18 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         await panel.getByRole('button', { name: 'Close Ask', exact: true }).click();
         await panel.waitFor({ state: 'hidden' });
         await reload();
+        await open.waitFor();
+        await fixedViewport(page, 'reloaded workspace gate');
+        await open.click();
+        await run.waitFor();
         await fixedViewport(page, 'reloaded workspace');
 
         if (device === 'phone') {
           const enter = page.getByRole('button', { name: 'Enter fullscreen', exact: true });
-          assert.ok(await contrast(enter) >= 3, 'the dark toolbar fullscreen icon has readable contrast');
-          await enter.click();
           await page.waitForFunction(() => Boolean(document.fullscreenElement));
           await fixedViewport(page, 'narrow fullscreen');
           await page.evaluate(() => document.exitFullscreen());
+          assert.ok(await contrast(enter) >= 3, 'the dark toolbar fullscreen icon has readable contrast');
           await clickClientLink(page, '/progress');
           await page.waitForURL('**/progress');
           await enter.click();
@@ -213,6 +224,9 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       const enter = page.getByRole('button', { name: 'Enter fullscreen', exact: true });
       const exit = page.getByRole('button', { name: 'Exit fullscreen', exact: true });
       const fullscreen = () => page.evaluate(() => document.fullscreenElement === document.documentElement);
+      const run = page.getByRole('button', { name: 'Run', exact: true });
+      await page.getByRole('heading', { name: 'Full screen required' }).waitFor();
+      assert.equal(await run.isVisible(), false);
 
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
@@ -222,16 +236,17 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       await exit.waitFor();
       assert.ok(await fullscreen());
       assert.ok(await page.evaluate(() => document.fullscreenElement?.contains(document.querySelector('main'))));
-      assert.ok(await page.getByRole('button', { name: 'Run', exact: true }).isVisible());
+      await run.waitFor();
       assert.ok(await page.getByRole('button', { name: 'Ask', exact: true }).isVisible());
       await fixedViewport(page, 'fullscreen');
 
       await page.evaluate(() => document.exitFullscreen());
       await enter.waitFor();
       assert.equal(await fullscreen(), false, 'external browser fullscreen changes update the control');
-
-      await enter.click();
+      await run.waitFor({ state: 'hidden' });
+      await resumeStudy(page, { fullscreen: false });
       await exit.waitFor();
+      await run.waitFor();
       await clickClientLink(page, '/practice/look-and-say');
       await page.waitForURL('**/practice/look-and-say');
       assert.ok(await fullscreen(), 'practice navigation retains fullscreen');
@@ -239,7 +254,7 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       await exit.click();
       await enter.waitFor();
       assert.equal(await fullscreen(), false);
-      await enter.click();
+      await resumeStudy(page, { fullscreen: false });
       await exit.waitFor();
       await page.getByLabel('BIO navigation', { exact: true }).click();
       await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Explore', exact: true }).click();
@@ -271,6 +286,7 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
       const { page, visit, context } = await app.session('shared-bar-' + width, { width, height: 780 });
       let gate;
       try {
+        await assumeFullscreen(context);
         await page.emulateMedia({ colorScheme: width < 600 ? 'dark' : 'light', reducedMotion: 'reduce' });
         await page.addInitScript(() => {
           window.barShifts = [];
@@ -284,7 +300,7 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         });
         const bar = page.locator('.app > header');
         const progress = bar.getByRole('link', { name: /View progress/ });
-        const fullscreen = bar.getByRole('button', { name: 'Enter fullscreen' });
+        const fullscreen = bar.getByRole('button', { name: /^(Enter|Exit) fullscreen$/ });
         const ask = bar.locator('.ask');
         const profile = bar.getByLabel(`Account for shared-bar-${width}`);
         const timer = bar.getByLabel('Time on this problem');
@@ -333,6 +349,7 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
   await t.test('the focused caret stays distinct beside matched brackets in both themes', async () => {
     const { context, page, visit } = await app.session('caret-contrast');
     try {
+      await assumeFullscreen(context);
       await visit('/practice/two-baskets');
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const editor = page.getByRole('textbox', { name: 'Python editor' });

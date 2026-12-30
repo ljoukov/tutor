@@ -1,8 +1,9 @@
+import { paperActive } from '#lib/papers/sitting.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Transaction } from '@google-cloud/firestore';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
-import { writtenPaperYear } from '#lib/tutor/written-location.js';
+import { writtenLockedByPaper, writtenPaperYear } from '#lib/tutor/written-location.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { prepareProblemSnapshots } from './problem-snapshots.js';
 import { enqueuePracticeAnalysis } from './recommendation-store.js';
@@ -19,7 +20,9 @@ export async function readTextCompletion(account: string, questionId: string): P
 	const year = writtenPaperYear(questionId);
 	if (!year) return (await latest.get()).data() as TextCompletion ?? null;
 	const [record, lock] = await db.getAll(latest, learner.collection('paperStatus').doc('active'));
-	if (lock.get('year') === year && lock.get('deadline') > Date.now()) throw new TextCompletionError(423, 'paper_active');
+	if (paperActive(lock.data()) && writtenLockedByPaper(questionId, lock.get('year'))) {
+		throw new TextCompletionError(423, 'paper_active');
+	}
 	return record.data() as TextCompletion ?? null;
 }
 
@@ -65,7 +68,7 @@ export async function saveTextCompletion(account: string, input: Submission, gra
 	const reserve = (): Promise<Claim> => db.runTransaction(async tx => {
 		const [memo, requested, original, lock] = await tx.getAll(reservation, request, attempts.doc(input.attemptId), paper);
 		const now = Date.now();
-		if (lock.get('deadline') > now) throw new TextCompletionError(423, 'paper_active');
+		if (paperActive(lock.data(), now)) throw new TextCompletionError(423, 'paper_active');
 		if ((requested.exists && requested.get('digest') !== digest) || (original.exists &&
 			(original.get('questionId') !== input.questionId || original.get('answer').trim() !== answer))) {
 			throw new TextCompletionError(409, 'receipt_changed');
@@ -115,7 +118,7 @@ export async function saveTextCompletion(account: string, input: Submission, gra
 			...(input.utcOffsetMinutes !== undefined && { utcOffsetMinutes:input.utcOffsetMinutes }) };
 		return await db.runTransaction(async tx => {
 			const [memo, record, lock] = await tx.getAll(reservation, latest, paper);
-			if (lock.get('deadline') > Date.now()) throw new TextCompletionError(423, 'paper_active');
+			if (paperActive(lock.data())) throw new TextCompletionError(423, 'paper_active');
 			if (memo.get('lease') !== claim.lease) throw new TextCompletionError(409, 'grading_pending', 3);
 			const recorded = await recordGrade(tx, completion, record.data() as TextCompletion | undefined);
 			tx.set(reservation, { complete:true, attemptId:claim.attemptId });

@@ -1,5 +1,5 @@
-import { appendSpan, unite, type ProblemSpanDay } from './problem-time';
-import type { ActivityMode, ActivitySlice } from './types';
+import { appendSpan, screenBreak, unite, type ProblemSpanDay } from './problem-time';
+import type { ActivityBatch, ActivityMode } from './types';
 
 export const clockSignal = 'bio:problem-clock';
 export const queueSignal = 'bio:problem-queue';
@@ -13,15 +13,23 @@ export const queuePrefix = (account: string) => 'bio:activity:v1:' + encodeURICo
 
 export function mergeDay(to: Map<number,ProblemSpanDay>, day: ProblemSpanDay) {
 	const old = to.get(day.day);
-	to.set(day.day, {day:day.day, present:unite([...(old?.present ?? []),...day.present]), engaged:unite([...(old?.engaged ?? []),...day.engaged])});
+	const breaks = [...new Set([...(old?.breaks ?? []),...(day.breaks ?? [])])];
+	to.set(day.day, {day:day.day, present:unite([...(old?.present ?? []),...day.present]), engaged:unite([...(old?.engaged ?? []),...day.engaged]),
+		...(breaks.length && {breaks})});
+}
+
+function addBreak(days: Map<number,ProblemSpanDay>, at: number) {
+	const {day,end} = screenBreak(at);
+	mergeDay(days,{day,present:[],engaged:[],breaks:[end]});
 }
 
 function addTime(days: Map<number,ProblemSpanDay>, from: number, to: number, mode: ActivityMode) {
 	if (countsPresence(mode)) appendSpan(days,Math.ceil((from-500)/1000),Math.ceil((to-500)/1000),engagedModes.has(mode));
 }
 
-export function addSlices(days: Map<number,ProblemSpanDay>, id: string, slices: ActivitySlice[]) {
+export function addBatch(days: Map<number,ProblemSpanDay>, id: string, {slices, events=[]}: ActivityBatch) {
 	for (const s of slices) if (s.resource === id) addTime(days,s.from,s.to,s.evaluating ? 'idle' : s.mode);
+	for (const e of events) if (e.resource === id && e.kind === 'interruption' && e.outcome) addBreak(days,e.at);
 }
 
 const live = new Map<string, Map<number,ProblemSpanDay>>();
@@ -36,12 +44,22 @@ export function createProblemJournal(account:string|null) {
 	} catch {}
 	const changes = new Map<string,Map<number,ProblemSpanDay>>();
 
-	function record(id:string, from:number, to:number, mode:ActivityMode) {
-		if (!isProblemResource(id) || !countsPresence(mode) || Math.ceil((from-500)/1000) >= Math.ceil((to-500)/1000)) return;
+	function pendingDays(id: string) {
 		const key = localProblemPrefix(account,id);
 		let pending = changes.get(key);
 		if (!pending) { pending=new Map(); changes.set(key,pending); live.set(key,pending); }
-		addTime(pending,from,to,mode);
+		return pending;
+	}
+
+	function record(id:string, from:number, to:number, mode:ActivityMode) {
+		if (!isProblemResource(id) || !countsPresence(mode) || Math.ceil((from-500)/1000) >= Math.ceil((to-500)/1000)) return;
+		addTime(pendingDays(id),from,to,mode);
+		window.dispatchEvent(new CustomEvent(clockSignal,{detail:id}));
+	}
+
+	function interrupt(id: string, at: number) {
+		if (!isProblemResource(id)) return;
+		addBreak(pendingDays(id),at);
 		window.dispatchEvent(new CustomEvent(clockSignal,{detail:id}));
 	}
 
@@ -62,7 +80,7 @@ export function createProblemJournal(account:string|null) {
 		}
 		window.dispatchEvent(new Event(queueSignal));
 	}
-	return { record, flush, namespace };
+	return { record, interrupt, flush, namespace };
 }
 
 export function storedDays(account:string|null, id:string) {

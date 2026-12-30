@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import type { DocumentReference } from '@google-cloud/firestore';
 import type { Learner } from '#lib/auth/types.js';
-import { activityKinds, activityModes, activityOutcomes, type ActivityBatch, type ActivityEvent, type ActivityMode } from '#lib/activity/types.js';
+import { activityKinds, activityModes, activityOutcomes, screenInterruptions, type ActivityBatch, type ActivityEvent, type ActivityMode } from '#lib/activity/types.js';
 import { editSnapshotLimit } from '#lib/activity/work-snapshot.js';
 import { findQuestion, papers } from '#lib/curriculum/index.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { getFirestore, isFirestoreConfigured, learnerDocument } from './firestore.js';
-import { activityBucketSeconds, changeProblemSecond, evaluationExcludedFlag, observeProblemFormulation, prepareProblemTimeWrites, problemTimeResource, type ProblemTimeChanges } from './problem-time-store.js';
+import { activityBucketSeconds, changeProblemSecond, evaluationExcludedFlag, interruptProblem, observeProblemFormulation, prepareProblemTimeWrites, problemTimeResource, type ProblemTimeChanges } from './problem-time-store.js';
 import { prepareProblemSnapshots, problemSnapshotPattern } from './problem-snapshots.js';
 
 const second = 1000;
@@ -45,6 +45,7 @@ const eventSchema = z.strictObject({ ...common, at: timestamp, kind: z.enum(acti
 const batchSchema = z.strictObject({ slices: z.array(sliceSchema).max(maxBatch), events: z.array(eventSchema).max(maxBatch) });
 const runOutcomes = new Set(['passed', 'wrong-answer', 'syntax-error', 'runtime-error', 'timeout', 'stopped', 'runner-error']);
 const reasonOutcomes = new Set(['thinking', 'reference', 'break', 'other', 'distracted', 'paper']);
+const screenOutcomes = new Set<string>(screenInterruptions);
 
 function dayAt(at: number, offset: number) {
 	return new Date(at + offset * 60_000).toISOString().slice(0, 10);
@@ -78,6 +79,8 @@ export function parseActivityBatch(body: unknown, now = Date.now()): ActivityBat
 		}
 		if (event.outcome !== undefined) {
 			const valid = event.kind === 'returnReason' ? reasonOutcomes.has(event.outcome) :
+				event.kind === 'interruption' ? screenOutcomes.has(event.outcome) &&
+					(problemTimeResource(event.resource) || /^paper-\d{4}$/.test(event.resource ?? '')) :
 				(event.kind === 'run' || event.kind === 'submit') && runOutcomes.has(event.outcome);
 			if (!valid) return null;
 		}
@@ -326,7 +329,13 @@ export async function writeActivity(user: Learner, batch: ActivityBatch) {
 				dirty.add(key);
 			}
 		}
-		for (const event of events) addEvent(change(event.localDate), event);
+		for (const event of events) {
+			addEvent(change(event.localDate), event);
+			if (event.kind === 'interruption' && event.outcome) {
+				const problem = problemTimeResource(event.resource);
+				if (problem) interruptProblem(problemChanges,problem,event.at);
+			}
+		}
 		const days = changes.size ? await tx.getAll(...Array.from(changes.keys(), dayRef)) : [];
 		const writeProblemDays = await prepareProblemTimeWrites(tx, learner, problemChanges);
 		const identity = identityFor(user, learnerDoc.get('identity'), now);

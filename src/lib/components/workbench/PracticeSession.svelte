@@ -24,7 +24,8 @@
   import PythonEditor from './PythonEditor.svelte';
   import type { TextProblemLink } from './RelatedText.svelte';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
-  import { writtenPaperYear } from '#lib/tutor/written-location.js';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
+  import { writtenLockedByPaper, writtenPaperYear } from '#lib/tutor/written-location.js';
   import RunResults from './RunResults.svelte';
   import TestCases from './TestCases.svelte';
   import PaneDivider from './PaneDivider.svelte';
@@ -52,10 +53,10 @@
   const ask = getAsk();
   const practice = getProgress();
   const paperLock = getPaperLock();
-  const availableText = $derived(relatedText.filter(({ id }) => {
-    const year = writtenPaperYear(id);
-    return year === undefined || (paperLock.status === 'ready' && year !== paperLock.active?.year);
-  }));
+  const studyScreen = getStudyScreen();
+  const availableText = $derived(relatedText.filter(({ id }) => paperLock.status === 'ready'
+    ? !writtenLockedByPaper(id, paperLock.active?.year)
+    : writtenPaperYear(id) === undefined));
   const commands = getWorkspaceCommands();
   const runner = new PythonRunner(getPythonSettings());
 
@@ -146,7 +147,7 @@
     const questionId = question?.id;
     if (!questionId) return;
     return commands.attach(() => {
-      if (question?.id !== questionId) return;
+      if (!studyScreen.allowed || question?.id !== questionId) return;
       return {
         questionId, busy: !!progress, canRun, canSubmit,
         run: () => progress ? stop() : void run('run'), submit: () => void run('submit')
@@ -157,7 +158,7 @@
     const questionId = question?.id;
     if (!questionId) return;
     return ask.attachExercise(() => {
-      if (question?.id !== questionId) return;
+      if (!studyScreen.allowed || question?.id !== questionId) return;
       const result = stale ? undefined : submittedAttempt?.passed ? 'accepted'
         : (error && !stopped) || results.some((entry) => entry.status !== 'passed') ? 'failed'
         : results.length ? 'passed' : undefined;
@@ -237,7 +238,7 @@
     error = 'Run stopped.';
   }
   async function run(next: Action) {
-    if (next === 'submit' ? !canSubmit : !canRun) return;
+    if (!studyScreen.allowed || (next === 'submit' ? !canSubmit : !canRun)) return;
     const version = ++runVersion;
     const submittedCode = editorCode;
     const submittedAssistance = assisted ? 'used' as const : 'none' as const;

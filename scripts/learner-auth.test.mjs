@@ -129,7 +129,7 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
       await visit('/practice/next-ticket');
       const account = page.getByLabel('Account for phone-account-menu', { exact: true });
       const controls = [page.getByLabel('BIO navigation'), page.getByLabel('Time on this problem', { exact: true }),
-        page.getByRole('link', { name: /View progress/ }), page.getByRole('button', { name: 'Enter fullscreen', exact: true }),
+        page.getByRole('link', { name: /View progress/ }), page.getByRole('button', { name: 'Exit fullscreen', exact: true }),
         page.getByRole('button', { name: 'Ask', exact: true }), account];
       let end = 0;
       for (const control of controls) {

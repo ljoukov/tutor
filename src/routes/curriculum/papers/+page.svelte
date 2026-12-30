@@ -14,11 +14,12 @@
 	const lock = getPaperLock();
 	const newestFirst = [...papers].sort((a, b) => b.year - a.year);
 	let search = $state('');
-	const words = $derived(search.toLowerCase().trim().split(/\s+/).filter(Boolean));
+	const words = $derived(search.toLowerCase().replace(/q([1-3])\(([a-f])\)/g, 'q$1$2').trim().split(/\s+/).filter(Boolean));
 	const visible = $derived(newestFirst.map((paper) => ({
 		...paper,
 		questions: paper.questions.filter(({ title, skill, number, showTitle }) => {
-			const text = [paper.year, `Q${number}`, showTitle === false ? '' : title, skill].join(' ').toLowerCase();
+			const parts = data.paperNavigation[paper.year][number - 1].parts;
+			const text = [paper.year, ...parts.map(({ part }) => `Q${number}${part}`), showTitle === false ? '' : title, skill].join(' ').toLowerCase();
 			return words.every((word) => text.includes(word));
 		})
 	})).filter((paper) => paper.questions.length));
@@ -60,7 +61,7 @@
 		<div class="tools">
 			<label>
 				<Search size={16} aria-hidden="true" />
-				<input type="search" aria-label="Find a paper" placeholder="Year, question or technique" bind:value={search} />
+				<input type="search" aria-label="Find a paper" placeholder="Find a paper" bind:value={search} />
 			</label>
 			<select aria-label="Jump to year" onchange={(e) => jump(e.currentTarget)}>
 				<option value="">Jump to year</option>
@@ -71,7 +72,7 @@
 	{#if visible.length}
 		<div class="papers">
 			{#each visible as paper (paper.year)}
-				<PapersEntry {paper} related={data.related} writtenParts={data.writtenParts} />
+				<PapersEntry {paper} questions={data.paperNavigation[paper.year]} />
 			{/each}
 		</div>
 	{:else}

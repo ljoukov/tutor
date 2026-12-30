@@ -166,7 +166,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
     } finally { await guest.close(); }
   });
 
-  await t.test('a timed paper locks its own written part and disables Ask in other years', {skip:!localFirestore}, async () => {
+  await t.test('a timed paper keeps official questions in the sitting and disables Ask', {skip:!localFirestore}, async () => {
     const account = 'text-exam-' + randomUUID();
     const {page, visit, context} = await app.session(account);
     try {
@@ -175,7 +175,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
       await page.getByRole('timer').waitFor();
       const elsewhere = await context.newPage();
       await elsewhere.goto('/text/paper-2023-q1b?panel=ask');
-      await answer(elsewhere).waitFor();
+      await follow(elsewhere,'/curriculum/papers/sit/2022');
       assert.equal(await askButton(elsewhere).count(), 0);
       assert.equal(await askPanel(elsewhere).count(), 0);
       const headers = {'x-ask-account':account};

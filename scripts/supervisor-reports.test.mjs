@@ -35,13 +35,17 @@ test('supervisor reports join device-local days and prior attempts without expos
   batch.set(ref.collection('activityDays').doc(date),{
     date, seconds:{editing:120,thinking:60,evaluating:12,idle:18,away:40}, counts:{run:3,askTurn:1,interruption:1}, operations:21,
     runCases:5, failedRunCases:2, inserted:32, deleted:7, lastOffsetMinutes:120,
-    resources:{'practice:longest-run':{engagedSeconds:180,counts:{run:3},cases:5,failedCases:2}}
+    resources:{'practice:longest-run':{engagedSeconds:120,counts:{run:3},cases:5,failedCases:2},
+      'written:foundation-run-trace':{engagedSeconds:60,counts:{interruption:1}}}
   });
   batch.set(ref.collection('activityDays').doc('2026-05-04'),{
     date:'2026-05-04',seconds:{reading:50,idle:10},counts:{},resources:{}
   });
   batch.set(ref.collection('activityEvents').doc('reason'),{
     kind:'returnReason',id:'reason',at:now,localDate:date,offsetMinutes:120,outcome:'reference',resource:'practice:longest-run'
+  });
+  batch.set(ref.collection('activityEvents').doc('pause'),{
+    kind:'interruption',id:'pause',at:now-2000,localDate:date,offsetMinutes:120,outcome:'split',resource:'written:foundation-run-trace'
   });
   batch.set(ref.collection('activityEvents').doc('response'),{
     kind:'answerEdit',id:'response',at:now,localDate:date,offsetMinutes:120,operations:2,resource:'paper-2024'
@@ -114,7 +118,7 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(activeSeconds(result.day),180);
   assert.equal(onPageSeconds(result.day),210);
   assert.equal(result.day.edits,21);
-  assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',180,2]]);
+  assert.deepEqual(result.exercises.map((q) => [q.id,q.seconds,q.failedCases]),[['longest-run',120,2],['foundation-run-trace',60,0]]);
   assert.deepEqual(result.exercises[0].rating, { score:900, source:'bio', difficulty:'Easy' });
   const { render } = await server.ssrLoadModule('svelte/server');
   const { default: ExerciseActivity } = await server.ssrLoadModule('/src/lib/supervisor/report/ExerciseActivity.svelte');
@@ -125,6 +129,11 @@ test('supervisor reports join device-local days and prior attempts without expos
     assert.match(section, /data-rating="900"/);
   }
   assert.equal(result.timeline.find((e) => e.id==='reason').detail,'Checked a reference');
+  const pause = result.timeline.find((e) => e.id==='pause');
+  assert.equal(pause.label,'Session paused');
+  assert.equal(pause.detail,'Window smaller than screen');
+  assert.equal(pause.problemId,'foundation-run-trace');
+  assert.equal(pause.kind,'interruption');
   const answer = result.timeline.find((e) => e.id==='response');
   assert.equal(answer.label,'Edited an answer');
   assert.equal(answer.subject,'2024 paper');

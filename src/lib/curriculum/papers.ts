@@ -150,11 +150,15 @@ export const papers: OfficialPaper[] = topics.map(([year, items]) => {
 	};
 });
 
+export function questionPage(year: number, number: Track) {
+	return questionPages[year]?.[number - 1];
+}
+
 export function paperReference(year: number, question?: string): PaperReference {
 	const paper = papers.find((entry) => entry.year === year);
 	if (!paper) throw new Error(`Missing Round One paper for ${year}`);
 	const track = Number(question?.match(/Q([123])/)?.[1]) as Track;
-	const page = questionPages[year]?.[track - 1];
+	const page = questionPage(year, track);
 	const entry = paper.questions[track - 1];
 	const title = entry?.showTitle === false ? undefined : entry?.title;
 	return {

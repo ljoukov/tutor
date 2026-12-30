@@ -10,6 +10,7 @@
   import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
   import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import { paperSourceLinks } from '#lib/papers/navigation.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { repairLabel, smallerExercise } from '#lib/curriculum/next-exercise.js';
   import { adaptiveExercise } from '#lib/curriculum/skills.js';
@@ -29,6 +30,8 @@
   const practice = getProgress();
   const paper = getPaperLock();
   const rating = $derived(codingDifficultyRating(question.id));
+  const paperLinks = $derived(question.sourceRefs.flatMap(paperSourceLinks));
+  const externalSources = $derived(question.sourceRefs.filter((source) => !source.year));
   const placement = $derived(adaptiveExercise(question.id));
   const record = $derived(practice.progress[question.id]);
   const reviewAttempt = $derived.by(() => {
@@ -58,6 +61,14 @@
       {/if}
     </div>
     <h1 id={titleId}>{question.title}</h1>
+    {#if paperLinks.length}
+      <nav class="paper-links" aria-label="Original paper questions">
+        <span>Practice for</span>
+        {#each paperLinks as link (link.href)}
+          <a href={link.href} title={link.title}>{link.label}</a>
+        {/each}
+      </nav>
+    {/if}
     <DifficultyNote reason={rating?.reason} />
     {#if topics.length && !paper.active && (paper.allowsAssistance || paper.status === 'loading')}
       <nav class="topic-links" class:loading={paper.status === 'loading'} inert={!paper.allowsAssistance} aria-label="Problem topics">
@@ -143,11 +154,11 @@
 
   <RelatedText items={relatedText} />
 
-  {#if question.sourceRefs.length}
+  {#if externalSources.length}
     <footer>
       <h2>Sources</h2>
       <ul>
-        {#each question.sourceRefs as source, index (index)}
+        {#each externalSources as source, index (index)}
           <li>
             <a href={source.url} target="_blank" rel="noreferrer">
               {source.label}
@@ -166,6 +177,8 @@
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
   .metadata.ordinary { --review-link: var(--editor-function); flex-wrap: nowrap; justify-content: space-between; min-height: 2rem; }
   .topic-links { display: flex; flex-wrap: wrap; gap: 0 .75rem; min-inline-size: 0; margin-block-start: .45rem; }
+  .paper-links { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .55rem; font-size:.85rem; color:var(--editor-muted); margin-block-start:.35rem; }
+  .paper-links a { font-size:inherit; font-weight:610; }
   .topic-links.loading { visibility: hidden; }
   .topic-links a { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; }
   .topic-links a :global(svg) { flex: none; }
@@ -181,6 +194,7 @@
   .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
   @media (any-pointer: coarse) {
     .metadata.ordinary { min-height: 44px; }
+    .paper-links a { display: inline-flex; align-items: center; min-height: 44px; }
     .stepping-stones summary, .stepping-stones a, .topic-links a { align-content: center; min-height: 44px; }
   }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }

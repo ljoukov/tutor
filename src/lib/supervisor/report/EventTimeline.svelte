@@ -4,10 +4,10 @@
 	import { zoneLabel, type TimelineEvent } from '#lib/supervisor/report.js';
 
 	let { events, uid, date, tracked }: { events: TimelineEvent[]; uid: string; date: string; tracked: boolean } = $props();
-	const focusEvents = new Set(['Left BIO','Returned to BIO','Started a break','Ended a break','Reason for leaving']);
+	const focusEvents = new Set(['interruption','return','breakStart','breakEnd','returnReason']);
 	let filter = $state('all');
 	let limit = $state(12);
-	const visible = $derived(filter === 'all' ? events : events.filter((event) => focusEvents.has(event.label)));
+	const visible = $derived(filter === 'all' ? events : events.filter((event) => event.kind && focusEvents.has(event.kind)));
 </script>
 
 <section aria-labelledby="session-timeline-title">

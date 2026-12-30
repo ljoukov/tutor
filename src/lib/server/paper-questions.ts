@@ -1,5 +1,5 @@
 import { getPaperCoverage } from '#lib/curriculum/coverage/index.js';
-import { papers, paperReference } from '#lib/curriculum/papers.js';
+import { papers } from '#lib/curriculum/papers.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { textProblemContext } from '#lib/curriculum/text-problems.js';
 import type { PaperQuestion } from '#lib/papers/sitting.js';
@@ -16,7 +16,7 @@ export function paperQuestions(year: number): PaperQuestion[] {
 		});
 		const setup = written[0]?.context;
 		return {
-			number, title: showTitle === false ? `Question ${number}` : title, url: paperReference(year, 'Q' + number).url,
+			number, title: showTitle === false ? `Question ${number}` : title,
 			rules:setup?.rules, diagram:setup?.diagram,
 			codeMarks: parts.filter((p) => p.kind === 'code').reduce((sum, p) => sum + p.marks, 0),
 			parts: written.map(({ p, subject, context }) => ({

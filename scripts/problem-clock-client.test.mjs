@@ -22,7 +22,7 @@ async function fixture(t) {
     navigator: {onLine:true}, localStorage: {
       get length() { return state.size; },
       getItem: (key) => state.get(key) ?? null, setItem: (key, value) => state.set(key, value),
-      key: (i) => Array.from(state.keys())[i] ?? null
+      key: (i) => Array.from(state.keys())[i] ?? null, removeItem: key => state.delete(key)
     }
   };
   for (const [name,value] of Object.entries(globals)) {
@@ -39,10 +39,94 @@ async function fixture(t) {
     t.after(clock.watch(owner, problem, finishedAt));
     return clock;
   };
-  return { state, cacheKey, journalKey, queueKey, createProblemTime, createClock, snapshot, span, day, owner, problem, start, slice, createProblemJournal, periodic };
+  return { vite, state, cacheKey, journalKey, queueKey, createProblemTime, createClock, snapshot, span, day, owner, problem, start, slice, createProblemJournal, periodic };
 }
 
 const settled = () => new Promise(done => setImmediate(done));
+
+test('a return queued while its interruption is uploading follows immediately', async (t) => {
+  const {vite,owner} = await fixture(t);
+  const {createActivityOutbox} = await vite.ssrLoadModule('/src/lib/activity/outbox.ts');
+  const outbox = createActivityOutbox(owner);
+  const response = Promise.withResolvers();
+  const calls = [];
+  t.mock.method(globalThis,'fetch', (_,init) => {
+    calls.push(JSON.parse(init.body).events.map(event => event.kind));
+    return calls.length === 1 ? response.promise : Promise.resolve(Response.json({ok:true}));
+  });
+  outbox.save({slices:[],events:[{kind:'interruption'}]});
+  const first = outbox.drain();
+  outbox.save({slices:[],events:[{kind:'returnReason'},{kind:'return'}]});
+  await outbox.drain();
+  assert.equal(calls.length,1);
+  response.resolve(Response.json({ok:true}));
+  await first;
+  await settled();
+  assert.deepEqual(calls,[['interruption'],['returnReason','return']]);
+  assert.equal(localStorage.length,0);
+  outbox.stop();
+});
+
+test('the entry screen contributes no time and a covered workspace records only one interruption until resumed', async (t) => {
+  let activity;
+  t.after(() => activity?.stop());
+  const {vite,state,owner,problem,start,periodic} = await fixture(t);
+  const {startActivity} = await vite.ssrLoadModule('/src/lib/activity/tracker.ts');
+  const {noteStudyEvent} = await vite.ssrLoadModule('/src/lib/activity/events.ts');
+  const {queuePrefix,storedDays} = await vite.ssrLoadModule('/src/lib/activity/problem-local.ts');
+  const {summariseProblemDay} = await vite.ssrLoadModule('/src/lib/activity/problem-time.ts');
+  let now = start * 1000;
+  t.mock.method(Date,'now',() => now);
+  navigator.onLine = false;
+  document.hasFocus = () => document.visibilityState === 'visible';
+  globalThis.Element = class {};
+  t.after(() => { delete globalThis.Element; });
+  let resource = problem;
+  const screen = {required:true,allowed:false,interrupted:false,reason:'exit'};
+  activity = startActivity(owner, () => resource, () => undefined, screen);
+  const tick = (seconds) => { now += seconds * 1000; periodic[0](); };
+  const batches = () => [...state].filter(([key]) => key.startsWith(queuePrefix(owner))).map(([,payload]) => JSON.parse(payload));
+  for (const [id,reason] of [[problem,'exit'],['written:foundation-run-trace','split'],['paper-2023','hidden']]) {
+    resource = id;
+    Object.assign(screen,{allowed:false,interrupted:false,reason:'exit'});
+    activity.navigate();
+    tick(22);
+    assert.ok(!batches().some(batch => [...batch.events,...batch.slices].some(record => record.resource === id)));
+    Object.assign(screen,{allowed:true,reason:null});
+    activity.navigate();
+    tick(6);
+    Object.assign(screen,{allowed:false,interrupted:true,reason});
+    activity.navigate();
+    document.visibilityState = 'hidden';
+    window.dispatchEvent(new Event('blur'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    tick(15);
+    document.visibilityState = 'visible';
+    window.dispatchEvent(new Event('focus'));
+    tick(2);
+    noteStudyEvent('returnReason',{outcome:'paper'});
+    Object.assign(screen,{allowed:true,interrupted:false,reason:null});
+    activity.navigate();
+    tick(4);
+    resource = 'progress';
+    screen.required = false;
+    activity.navigate();
+    const events = batches().flatMap(batch => batch.events).filter(event => event.resource === id);
+    assert.deepEqual(events.map(event => [event.kind,event.outcome]),[['interruption',reason],['returnReason','paper'],['return',undefined]]);
+    const slices = batches().flatMap(batch => batch.slices).filter(slice => slice.resource === id);
+    const duration = mode => slices.filter(slice => slice.mode === mode).reduce((total,slice) => total+(slice.to-slice.from),0);
+    assert.equal(duration('reading'),10_000);
+    assert.equal(duration('away'),17_000);
+    const days = storedDays(owner,id);
+    if (id.startsWith('paper-')) assert.equal(days.size,0);
+    else {
+      const result = summariseProblemDay([...days.values()][0]);
+      assert.equal(result.sessions,2);
+      assert.equal(result.engagedSeconds,10);
+    }
+    screen.required = true;
+  }
+});
 
 test('returning to a problem immediately restores recently acknowledged time before a fresh read', async (t) => {
   const {state,cacheKey,journalKey,snapshot,span,createClock} = await fixture(t);

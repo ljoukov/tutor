@@ -12,6 +12,7 @@
 	import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
 	import { writtenLocation } from '#lib/tutor/written-location.js';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
+	import { paperPartHref } from '#lib/papers/navigation.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
 	import DifficultyLabel from '../DifficultyLabel.svelte';
 	import LoadingStatus from '../LoadingStatus.svelte';
@@ -136,12 +137,14 @@
 							{/each}
 							<h4>Past papers and written practice</h4>
 							{#each item.papers as [y, parts]}
-								{@const source = paperReference(y, 'Q' + item.track)}
-								<div><a href={source.url} target="_blank" rel="noreferrer">{source.label} ({parts.split('').join(', ')}) <ArrowUpRight size={13} /></a></div>
+								{@const source = paperReference(y, `Q${item.track}(${parts[0]})`)}
+								{#if parts.includes('a')}
+									<div><a href={paperPartHref(y, item.track)}>{source.label}</a></div>
+								{/if}
 								{#each [...parts].filter(p => p !== 'a') as part}
 									{@const id = y + '-q' + item.track + part}
 									<div class="written">
-										<span><a href={writtenLocation(url, 'paper-' + id)}>{y} Q{item.track}({part})</a>
+										<span><a href={writtenLocation(url, 'paper-' + id)}>{part === parts[0] ? source.label : `${y} Q${item.track}(${part})`}</a>
 											<DifficultyLabel rating={writtenDifficultyRating('paper-' + id)} compact /></span>
 										<span><a href={writtenLocation(url, id)} aria-label={'Practice variant of ' + y + ' Q' + item.track + '(' + part + ')'}>Practice variant</a>
 											<DifficultyLabel rating={writtenDifficultyRating(id)} compact /></span>

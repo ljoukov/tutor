@@ -1,3 +1,4 @@
+import { paperActive as hasActivePaper } from '#lib/papers/sitting.js';
 import { startChatGptDictation } from '@ljoukov/llm';
 import { dictationFrameBytes, dictationMaxBytes, dictationMaxText, type DictationUpdate } from '#lib/tutor/dictation.js';
 import { getFirestore, learnerDocument } from './firestore.js';
@@ -20,7 +21,7 @@ export async function reserveDictation(account: string) {
   await db.runTransaction(async (tx) => {
     const [usage, lock] = await tx.getAll(reservation, paper);
     const now = Date.now();
-    if (lock.get('deadline') > now) throw new AskDictationError(423, paperActive);
+    if (hasActivePaper(lock.data(), now)) throw new AskDictationError(423, paperActive);
     const attempts: number[] = usage.get('attempts') ?? [];
     const recent = attempts.filter(time => time > now - rateWindowMs);
     if (recent.length >= sessionsPerMinute) throw new AskDictationError(429, 'Wait a minute before dictating again.');

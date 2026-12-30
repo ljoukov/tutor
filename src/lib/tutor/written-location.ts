@@ -9,6 +9,11 @@ export function writtenPaperYear(id: string | null) {
 	return year ? Number(year[1]) : undefined;
 }
 
+export function writtenLockedByPaper(id: string | null, activeYear?: number) {
+	const year = writtenPaperYear(id);
+	return activeYear !== undefined && year !== undefined && (year === activeYear || id?.startsWith('paper-') === true);
+}
+
 export function writtenLocation(current: Pick<URL, 'href'>, id: string, openAsk = false) {
 	const url = new URL(current.href);
 	const papers = url.pathname === '/curriculum/papers';

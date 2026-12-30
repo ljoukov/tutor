@@ -7,6 +7,7 @@
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import { progressAccountHeader } from '#lib/progress/model.js';
   import type { TextCompletion } from '#lib/progress/text-completion.js';
 
@@ -19,6 +20,7 @@
   type Submission = Pick<TextCompletion, 'questionId' | 'answer' | 'attemptId' | 'utcOffsetMinutes' | 'problemSnapshot'> & { recordedAt?: string };
   const verdictLabels = { correct: 'Correct', partial: 'Partly correct', incorrect: 'Try again' } as const;
   const practice = getProgress();
+  const studyScreen = getStudyScreen();
   const controller = new AbortController();
   let completion = $state.raw<TextCompletion | null>(null);
   let pending = $state.raw<Submission | null>(null);
@@ -74,7 +76,7 @@
 
   function check() {
     const text = answer.trim();
-    if (!text || loading || checking || wait || (isCurrent && grade)) return;
+    if (!studyScreen.allowed || !text || loading || checking || wait || (isCurrent && grade)) return;
     const request = pending?.answer === text ? pending : {
       questionId, answer: text, attemptId: crypto.randomUUID(), recordedAt: new Date().toISOString(),
       utcOffsetMinutes: -new Date().getTimezoneOffset(), ...(problemSnapshot && { problemSnapshot })

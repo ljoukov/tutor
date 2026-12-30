@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { untrack } from 'svelte';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import { startActivity } from './tracker';
 
   let { account }: { account: string | null } = $props();
@@ -18,12 +19,13 @@
     }
   });
   const problemSnapshot = $derived((page.data as { problemSnapshot?: string }).problemSnapshot);
+  const screen = getStudyScreen();
   let tracker = $state.raw<ReturnType<typeof startActivity>>();
   $effect(() => {
     const owner = account;
-    const current = untrack(() => startActivity(owner, () => resource, () => problemSnapshot));
+    const current = untrack(() => startActivity(owner, () => resource, () => problemSnapshot, screen));
     tracker = current;
     return () => {current.stop(); tracker = undefined;};
   });
-  $effect(() => { void resource; void problemSnapshot; tracker?.navigate(); });
+  $effect(() => { tracker?.navigate(); });
 </script>

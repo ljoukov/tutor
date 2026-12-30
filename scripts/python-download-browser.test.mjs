@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { assumeFullscreen } from './ask-browser-fixture.mjs';
 
 async function startFixture(t, { flaky = true, initialRuntime = 'daytona' } = {}) {
   const account = 'python-download-test';
@@ -106,6 +107,7 @@ async function startFixture(t, { flaky = true, initialRuntime = 'daytona' } = {}
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   const context = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await assumeFullscreen(context);
   // Intercepting requests with Playwright disables Chromium's HTTP cache. Serve
   // fixture responses on loopback instead so the worker's cache reuse is real.
   let cookie;

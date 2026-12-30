@@ -10,8 +10,6 @@ export class PracticeAbsence {
   private visibleSince: number;
   private hiddenAt: number | null = null;
   private ready = false;
-  private recentSwitches: number[] = [];
-  private lastPrompt = -Infinity;
 
   constructor(start: number) { this.visibleSince = start; }
 
@@ -29,26 +27,10 @@ export class PracticeAbsence {
     return this.hiddenAt !== null && now - this.hiddenAt >= reminderDelay && now - this.hiddenAt < practiceSessionGapMs;
   }
 
-  returnToPractice(now: number): 'return' | 'resume' | null {
-    const left = this.hiddenAt;
+  returnToPractice(now: number) {
+    if (this.hiddenAt !== null && now - this.hiddenAt >= practiceSessionGapMs) this.ready = false;
     this.hiddenAt = null;
     this.visibleSince = now;
-    if (left === null) return null;
-    const away = now - left;
-    if (away >= practiceSessionGapMs) {
-      this.recentSwitches = [];
-      this.lastPrompt = now;
-      this.ready = false;
-      return 'resume';
-    }
-    if (away < 15_000) return null;
-    this.recentSwitches = [...this.recentSwitches.filter((at) => now - at <= 10 * minute), now];
-    if ((away >= 90_000 || this.recentSwitches.length >= 3) && now - this.lastPrompt >= 20 * minute) {
-      this.recentSwitches = [];
-      this.lastPrompt = now;
-      return 'return';
-    }
-    return null;
   }
 }
 

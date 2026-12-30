@@ -1,18 +1,15 @@
 import { createContext } from 'svelte';
 import { localDay } from '#lib/progress/activity.js';
-import { noteStudyEvent, setPracticeBreak } from '#lib/activity/events.js';
+import { setPracticeBreak } from '#lib/activity/events.js';
 import { sessionGapMs as manualBreakMaxMs } from '#lib/activity/attention.ts';
 import { PracticeAbsence, practiceSessionGapMs, readPreference, reminderDelay, reminderCooldown, writePreference } from './absence';
 import { closeReminder, connectReminders, disconnectReminders, prepareReminders, rememberDeparture, reminderRequest, reminderPermission, reminderSupport, requestReminders, showReminder } from './notifications';
 
-export type ReturnReason = 'reference' | 'thinking' | 'break' | 'other';
 
 class Focus {
   settings = $state(false);
   active = $state(false);
   paused = $state(false);
-  prompt = $state<'return' | 'resume' | null>(null);
-  reasons = $state(false);
   enabled = $state(false);
   support = $state<ReturnType<typeof reminderSupport>>('unavailable');
   permission = $state<NotificationPermission>('default');
@@ -29,7 +26,6 @@ class Focus {
   private expectedUntil = 0;
   private alarm?: number;
   private expiry?: number;
-  private returnFocus?: HTMLElement;
 
   private key(part: string) { return this.owner + ':' + part; }
 
@@ -101,7 +97,6 @@ class Focus {
     this.paused = paused;
     writePreference(this.key('break'), paused ? String(Date.now()) : null);
     setPracticeBreak(paused);
-    this.dismiss();
     if (paused && this.enabled) {
       rememberDeparture(null);
       if (!this.awayId && this.account && this.pushReady) void reminderRequest(this.account, 'return');
@@ -109,17 +104,6 @@ class Focus {
     this.cancelAlarm();
     if (this.enabled) void closeReminder().catch(() => {});
     this.session = new PracticeAbsence(Date.now());
-  }
-
-  dismiss(reason?: ReturnReason) {
-    if (reason) noteStudyEvent('returnReason', { outcome: reason });
-    const previous = this.returnFocus;
-    this.returnFocus = undefined;
-    if (previous?.isConnected && document.activeElement?.closest('[aria-label="Practice check-in"]')) {
-      requestAnimationFrame(() => { if (previous.isConnected) previous.focus({preventScroll:true}); });
-    }
-    this.prompt = null;
-    this.reasons = false;
   }
 
   private async connect() {
@@ -192,16 +176,7 @@ class Focus {
       this.cancelAlarm();
       if (this.enabled) void closeReminder().catch(() => {});
       refreshPrefs();
-      if (this.active && !this.paused) {
-        const next = this.session.returnToPractice(Date.now());
-        const lastPrompt = Number(readPreference(this.key('check-in')));
-        if (next && (next === 'resume' || !lastPrompt || Date.now() - lastPrompt >= 20 * 60_000)) {
-          writePreference(this.key('check-in'), String(Date.now()));
-          const current = document.activeElement;
-          this.returnFocus = current instanceof HTMLElement && current !== document.body ? current : undefined;
-          this.prompt = next; this.reasons = false;
-        }
-      }
+      if (this.active && !this.paused) this.session.returnToPractice(Date.now());
     };
     const visibility = () => { if (document.hidden) leave(); else back(); };
     const resource = (event: MouseEvent) => {
@@ -248,7 +223,6 @@ class Focus {
     this.cancelAlarm();
     this.expectedUntil = 0;
     this.session = new PracticeAbsence(Date.now());
-    this.dismiss();
     if (!active) this.settings = false;
   }
 

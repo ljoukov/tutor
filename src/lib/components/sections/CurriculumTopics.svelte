@@ -4,6 +4,7 @@
   import { syllabusTactics } from '#lib/curriculum/skill-evidence.js';
   import { courseLessons, type Lesson } from '#lib/curriculum/topics.js';
   import { bioTracks } from '#lib/curriculum/units.js';
+  import { paperSourceLinks } from '#lib/papers/navigation.js';
 
   const tracks = bioTracks.map((track) => ({
     ...track, topics: courseLessons.filter(({ id }) => skillById(id)?.track === track.number)
@@ -50,8 +51,8 @@
         <h3>{tactic.title}</h3>
         <p>{tactic.practiceFocus}</p>
         <ul>
-          {#each tactic.sourceRefs as reference (reference.label)}
-            <li><a href={reference.url} target="_blank" rel="noreferrer">{reference.year} {reference.question}</a></li>
+          {#each tactic.sourceRefs.flatMap(paperSourceLinks) as reference (reference.href)}
+            <li><a href={reference.href} title={reference.title}>{reference.label}</a></li>
           {/each}
         </ul>
       </div>

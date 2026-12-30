@@ -42,8 +42,9 @@ function sumInto(into: Totals, from: Totals) {
   for (const key of ['edits','inserted','deleted','submissions','accepted','solved','trackedDays', ...testCounts] as const) into[key] += from[key];
 }
 
-export const eventLabels: Record<ActivityKind, string> = { edit:'Edited code', answerEdit:'Edited an answer', run:'Ran code', submit:'Submitted', askOpen:'Opened Ask', askTurn:'Asked a question', interruption:'Left BIO', return:'Returned to BIO', breakStart:'Started a break', breakEnd:'Ended a break', returnReason:'Reason for leaving' };
-export const outcomeLabels: Record<ActivityOutcome, string> = { passed:'Passed', 'wrong-answer':'Wrong answer', 'syntax-error':'Syntax error', 'runtime-error':'Runtime error', timeout:'Timed out', stopped:'Stopped', 'runner-error':'Runner error', reference:'Checked a reference', paper:'Worked on paper', thinking:'Thinking', distracted:'Distracted', other:'Other', break:'Took a break' };
+export const eventLabels: Record<ActivityKind, string> = { edit:'Edited code', answerEdit:'Edited an answer', run:'Ran code', submit:'Submitted', askOpen:'Opened Ask', askTurn:'Asked a question', interruption:'Left BIO', return:'Returned to BIO', breakStart:'Started a break', breakEnd:'Ended a break', returnReason:'Student’s reason' };
+export const outcomeLabels: Record<ActivityOutcome, string> = { passed:'Passed', 'wrong-answer':'Wrong answer', 'syntax-error':'Syntax error', 'runtime-error':'Runtime error', timeout:'Timed out', stopped:'Stopped', 'runner-error':'Runner error', reference:'Checked a reference', paper:'Worked on paper', thinking:'Thinking', distracted:'Distracted', other:'Other', break:'Took a break',
+  exit:'Exited full screen', split:'Window smaller than screen', hidden:'Page hidden', blur:'Window lost focus' };
 const pageNames: Record<string, string> = { home:'Practice',practice:'Practice',progress:'Progress',papers:'Paper practice',curriculum:'Explore' };
 function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'problemId' | 'rating' | 'topic'> {
   if (!resource) return { subject: null };
@@ -61,7 +62,8 @@ function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'pr
 }
 
 function timelineEvent(event: ActivityEvent): TimelineEvent {
-  return { id:event.id, at:event.at, offset:event.offsetMinutes, label:eventLabels[event.kind], ...timelineSubject(event.resource), kind:event.kind,
+  const label = event.kind === 'interruption' && event.outcome ? 'Session paused' : eventLabels[event.kind];
+  return { id:event.id, at:event.at, offset:event.offsetMinutes, label, ...timelineSubject(event.resource), kind:event.kind,
     attemptId:event.attemptId, outcome:event.outcome,
     detail:event.outcome ? outcomeLabels[event.outcome] : (event.kind === 'edit' || event.kind === 'answerEdit') && event.operations ? `${event.operations} edit${event.operations === 1 ? '' : 's'}` : null };
 }
@@ -156,7 +158,7 @@ async function buildReport(
   const byDate = new Map<string, Totals>();
   const byExercise = new Map<string, ExerciseActivity>();
   function forExercise(resource: string) {
-    const id = resource.startsWith('practice:') ? resource.slice(9) : resource;
+    const id = resource.replace(/^(?:practice|written):/, '');
     let row = byExercise.get(id);
     if (!row) {
       const problem = reportProblem(id);

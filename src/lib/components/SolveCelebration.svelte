@@ -4,7 +4,8 @@
   import X from '@lucide/svelte/icons/x';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
@@ -29,6 +30,7 @@
     onImprove: () => void;
   } = $props();
   const practice = getProgress();
+  const studyScreen = getStudyScreen();
   const titleId = $props.id();
   let dialog: HTMLDialogElement;
   let titleElement: HTMLHeadingElement;
@@ -38,7 +40,8 @@
   let lastGemAward: string | undefined;
   let screen = $state<'receipt' | 'next'>('receipt');
   let nextStep = $state.raw<PracticeChoice>();
-  let visible = $state(false);
+  let requested = $state(false);
+  const visibleScreen = $derived(requested && attempt?.passed && studyScreen.allowed ? screen : null);
   let receipt = $state.raw<{ key: string; result: QualityStatus }>();
   let gemBurst = $state<{ x: number; y: number; gems: 1 | 2 | 3 }>();
   const account = $derived(page.data.user?.id);
@@ -62,22 +65,37 @@
     nextStep = chooseNextExercise(practice.progress, practice.recommendation, submitted, practice.now);
   }
 
-  async function show(submitted: PracticeAttempt, view: typeof screen) {
+  function show(submitted: PracticeAttempt, view: typeof screen) {
     screen = view;
     if (view === 'next') selectNextStep(submitted);
-    await tick();
-    if (!dialog.isConnected || attempt?.attemptId !== submitted.attemptId) return;
-    if (!dialog.open) dialog.showModal();
-    visible = true;
-    titleElement.focus({ preventScroll: true });
+    requested = true;
   }
 
   export function showReceipt() {
-    if (attempt?.passed) void show(attempt, 'receipt');
+    if (attempt?.passed) show(attempt, 'receipt');
+  }
+
+  // A native modal escapes its inert ancestor. Keep the current receipt or next
+  // step requested during an interruption, including a submit that just finished.
+  $effect(() => {
+    if (!visibleScreen) {
+      if (dialog.open) dialog.close();
+      gemBurst = undefined;
+      return;
+    }
+    if (!dialog.open) dialog.showModal();
+    titleElement.focus({ preventScroll: true });
+  });
+
+  function closed() {
+    // A close event can arrive after the dialog has already reopened.
+    if (!visibleScreen || dialog.open) return;
+    requested = false;
+    onClose();
   }
 
   $effect(() => {
-    if (!visible || !account || !attempt || !receiptKey || untrack(() => quality.status === 'rated')) return;
+    if (!requested || !account || !attempt || !receiptKey || untrack(() => quality.status === 'rated')) return;
     const key = receiptKey;
     const controller = new AbortController();
     const endpoint = resolve('/api/quality') + '?' + new URLSearchParams({ attempt: attempt.attemptId });
@@ -113,13 +131,13 @@
   });
 
   $effect(() => {
-    if (!visible || !reward || lastXpAward === reward.id) return;
+    if (!visibleScreen || !reward || lastXpAward === reward.id) return;
     lastXpAward = reward.id;
     playAwardSound('xp');
   });
 
   $effect(() => {
-    if (!visible || screen !== 'receipt' || !receiptKey || quality.status !== 'rated' || !quality.earned
+    if (visibleScreen !== 'receipt' || !receiptKey || quality.status !== 'rated' || !quality.earned
       || lastGemAward === receiptKey || !qualitySlot) return;
     lastGemAward = receiptKey;
     const slot = qualitySlot.getBoundingClientRect();
@@ -129,17 +147,17 @@
 
   $effect(() => {
     if (!attempt?.passed) {
-      if (dialog.open) dialog.close();
+      requested = false;
       return;
     }
     const submitted = attempt;
     if (lastOpened === submitted.attemptId) return;
     lastOpened = submitted.attemptId;
-    untrack(() => { if (autoOpen) void show(submitted, 'receipt'); });
+    untrack(() => { if (autoOpen) show(submitted, 'receipt'); });
   });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={titleId} data-milestone={reward?.milestone} onclose={() => { visible = false; gemBurst = undefined; onClose(); }}>
+<dialog bind:this={dialog} aria-labelledby={titleId} data-milestone={reward?.milestone} onclose={closed}>
   {#if reward && reward.milestone !== 'solve'}
     <div class="confetti" aria-hidden="true">
       {#each confetti as style, index (index)}<i {style}></i>{/each}
@@ -191,7 +209,7 @@
       <LearnerReviewLink questionId={attempt.questionId} attemptId={attempt.attemptId} />
     {/if}
     {#if screen === 'receipt'}
-      <button type="button" class="button primary continue" onclick={() => { if (attempt) void show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
+      <button type="button" class="button primary continue" onclick={() => { if (attempt) show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
     {:else}
       {#if nextStep}
         <div class="recommendation">

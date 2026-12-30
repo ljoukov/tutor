@@ -5,10 +5,12 @@
   import X from '@lucide/svelte/icons/x';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import { getFocus, type ReturnReason } from '#lib/focus/context.svelte.ts';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
+  import { getFocus } from '#lib/focus/context.svelte.ts';
   import DailyWelcome from './DailyWelcome.svelte';
   let { height = $bindable(0) }: { height?: number } = $props();
   const focus = getFocus();
+  const screen = getStudyScreen();
   const paper = getPaperLock();
   const practice = getProgress();
   const account = $derived(page.data.user?.id ?? null);
@@ -27,8 +29,6 @@
     return '';
   });
   let settings = $state<HTMLDialogElement>();
-  const reasons: [ReturnReason, string][] = [['reference','Paper or docs'], ['thinking','Thinking on paper'], ['break','A break'], ['other','Something else']];
-
   $effect(() => {
     const owner = account;
     return untrack(() => focus.bind(owner));
@@ -40,41 +40,21 @@
   });
   $effect(() => {
     if (!settings) return;
-    if (!paper.allowsAssistance && focus.settings) focus.settings = false;
+    if ((!paper.allowsAssistance || !screen.allowed) && focus.settings) focus.settings = false;
     if (focus.settings && !settings.open) settings.showModal();
     if (!focus.settings && settings.open) settings.close();
   });
 </script>
 
 <div class="strip" class:explore={page.url.pathname === '/curriculum' || page.url.pathname === '/progress'} bind:clientHeight={height}>
-  <span class="sr-only" role="status" aria-live="polite">
-    {#if canCheckIn && focus.active && focus.prompt === 'return'}An optional practice check-in is available.
-    {:else if canCheckIn && focus.active && focus.prompt === 'resume'}Welcome back. You can resume practice.{/if}
-  </span>
   <span class="sr-only" role="status">{focus.settingFeedback}</span>
-  {#if canCheckIn && focus.active && (focus.paused || focus.prompt)}
+  {#if screen.allowed && subject && focus.paused}
     <aside class="return" aria-label="Practice check-in">
-      {#if focus.paused}
-        <Coffee size={16} aria-hidden="true" /><strong>On a break</strong>
-        <button type="button" onclick={() => focus.takeBreak(false)}>Resume practice</button>
-      {:else if focus.reasons || focus.prompt === 'return'}
-        <strong>What took you away?</strong>
-        <div class="reasons">
-          {#each reasons as [value,label]}<button type="button" onclick={() => focus.dismiss(value)}>{label}</button>{/each}
-        </div>
-        <select aria-label="Reason for time away" onchange={(e) => { const selected = e.currentTarget.value; const choice = reasons.find(([value]) => value === selected); if (choice) focus.dismiss(choice[0]); }}>
-          <option value="">Choose (optional)</option>
-          {#each reasons as [value,label]}<option value={value}>{label}</option>{/each}
-        </select>
-        <button type="button" class="quiet" onclick={() => focus.dismiss()}>Skip</button>
-      {:else if focus.prompt}
-        <strong>Ready to pick this up again?</strong>
-        <button type="button" onclick={() => focus.dismiss()}>Resume practice</button>
-        <button type="button" class="quiet" onclick={() => focus.reasons = true}>Optional note</button>
-      {/if}
+      <Coffee size={16} aria-hidden="true" /><strong>On a break</strong>
+      <button type="button" onclick={() => focus.takeBreak(false)}>Resume practice</button>
     </aside>
   {/if}
-  {#if page.url.pathname !== '/' && !page.url.pathname.startsWith('/curriculum/papers/sit/')}
+  {#if screen.allowed && !focus.paused && page.url.pathname !== '/' && !page.url.pathname.startsWith('/curriculum/papers')}
     <div class="greeting">{#key account + page.url.pathname}<DailyWelcome {goal}/>{/key}</div>
   {/if}
 </div>
@@ -107,10 +87,7 @@
   .sr-only { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .return,.greeting:not(:empty) { display:flex; gap:.7rem; align-items:center; flex-wrap:wrap; padding:.3rem clamp(.65rem,3vw,2.2rem); border-bottom:1px solid var(--line); line-height:1.4; font-size:.85rem; }
   .return { background:var(--sage-soft); }
-  .reasons { display:flex; gap:.4rem; }
-  .return select { display:none; }
-  .return button,.return select { min-height:34px; border:1px solid var(--line); border-radius:.36rem; color:var(--ink); background:var(--panel); padding:.3rem .6rem; font:inherit; }
-  .return .quiet { border-color:transparent; background:transparent; color:var(--muted); text-decoration:underline; }
+  .return button { min-height:34px; border:1px solid var(--line); border-radius:.36rem; color:var(--ink); background:var(--panel); padding:.3rem .6rem; font:inherit; }
   .greeting:empty { display:none; }
   .greeting:not(:empty) { color:var(--muted); }
   .greeting :global(span) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
@@ -124,6 +101,5 @@
   .hint { color:var(--muted); }
   .choice,.secondary { color:var(--ink); border:1px solid var(--line); border-radius:.4rem; padding:.45rem .75rem; min-height:42px; background:var(--sage-soft); margin:.35rem .3rem 0 0; }
   .secondary { background:transparent; }
-  @media (max-width:760px) { .reasons { display:none; } .return select { display:block; max-width:47vw; } }
-  @media (any-pointer:coarse) { .return button,.return select,.icon,.choice,.secondary { min-height:44px; min-width:44px; } }
+  @media (any-pointer:coarse) { .return button,.icon,.choice,.secondary { min-height:44px; min-width:44px; } }
 </style>

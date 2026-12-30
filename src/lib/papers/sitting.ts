@@ -1,20 +1,17 @@
 export const paperDuration = 3 * 60 * 60 * 1000;
+export const maxAnswerLength = 32000;
 
 export interface PaperQuestion {
 	number: 1 | 2 | 3;
 	title: string;
-	url: string;
 	codeMarks: number;
 	rules?: string;
 	diagram?: string;
 	parts: { id: string; part: string; marks: number; prompt: string; setup?: string }[];
 }
 
-export interface PaperSitting {
-	id: string;
-	year: number;
+export interface PaperSitting extends ActivePaper {
 	startedAt: number;
-	deadline: number;
 	finishedAt: number | null;
 	answers: Record<string, string>;
 	marks: Record<string, number>;
@@ -24,6 +21,23 @@ export interface ActivePaper {
 	id: string;
 	year: number;
 	deadline: number;
+	// A paused sitting holds the paper lock even after its original deadline.
+	pausedAt?: number | null;
+	clockVersion?: number;
+}
+
+export function paperActive(clock: { deadline?: number; pausedAt?: number | null } | null | undefined, now = Date.now()) {
+	return clock?.pausedAt != null || (clock?.deadline ?? 0) > now;
+}
+
+export function paperLock({ id, year, deadline, pausedAt = null, clockVersion = 0 }: ActivePaper): ActivePaper {
+	return { id, year, deadline, pausedAt, clockVersion };
+}
+
+export function changePaperClock(saved: PaperSitting, action: 'pause' | 'resume', now: number): PaperSitting {
+	if (saved.finishedAt || !paperActive(saved, now) || (action === 'pause') === (saved.pausedAt != null)) return saved;
+	const deadline = saved.deadline + Math.max(0, now - (saved.pausedAt ?? now));
+	return { ...saved, deadline, pausedAt: action === 'pause' ? now : null, clockVersion: (saved.clockVersion ?? 0) + 1 };
 }
 
 export interface PaperStatus {

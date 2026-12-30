@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { assumeFullscreen } from './ask-browser-fixture.mjs';
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const askButton = (page) => page.getByRole('button', { name: 'Ask', exact: true });
@@ -64,6 +65,7 @@ async function startPaper(page, year) {
   await askButton(page).waitFor({ state: 'hidden' });
   assert.equal(await page.getByRole('navigation', { name: 'Problem topics' }).count(), 0);
   assert.equal(await page.getByRole('link', { name: /mark scheme/i }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: /question paper|official paper/i }).count(), 0);
   return new URL(page.url()).searchParams.get('attempt');
 }
 
@@ -75,6 +77,7 @@ async function handIn(page) {
   await page.getByRole('button', { name: 'Confirm hand-in' }).click();
   await page.getByRole('heading', { name: 'Mark your paper' }).waitFor();
   assert.equal(await page.getByRole('timer').count(), 0);
+  await page.getByRole('link', { name: 'Question paper', exact: true }).waitFor();
   await page.getByRole('link', { name: 'Official mark scheme' }).waitFor();
 }
 
@@ -98,7 +101,8 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
 
-  function addAccount(context, id) {
+  async function addAccount(context, id) {
+    await assumeFullscreen(context);
     let cookie;
     setLearner({ set: (name, value) => { cookie = { name, value, url: origin }; } },
       new URL(origin), secret, { id, name: 'BIO test', email: id + '@example.test' });
@@ -323,7 +327,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       assert.ok(id);
       await home.getByRole('link', { name: 'Resume paper', exact: true }).waitFor();
       for (let q = 1; q <= 3; q++) {
-        await page.getByRole('button', { name: 'Q' + q, exact: true }).click();
+        await pickPart(page, q, 'a');
         await page.getByRole('region', { name: 'Question ' + q + ' Python program' }).waitFor();
         const program = editor(page);
         await program.waitFor();
@@ -349,7 +353,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await pickPart(page, 3, 'a');
       assert.equal(await page.getByLabel('Standard input').inputValue(), '7');
       for (let q = 1; q <= 3; q++) {
-        await page.getByRole('button', { name: 'Q' + q, exact: true }).click();
+        await pickPart(page, q, 'a');
         await page.getByRole('region', { name: 'Question ' + q + ' Python program' }).waitFor();
         await editor(page).waitFor();
         assert.equal(await editor(page).innerText(), 'print(' + q + ' * int(input()))');
@@ -566,7 +570,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       const title = page.getByRole('heading', { name: year + ' paper', exact: true });
       const pendingTitle = await title.boundingBox();
       assert.ok(pendingTitle);
-      await page.getByRole('link', { name: 'Question paper', exact: true }).waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Question paper', exact: true }).count(), 0);
       assert.equal(await page.getByRole('timer').count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Start paper', exact: true }).count(), 0);
       assert.equal(await editor(page).count(), 0);

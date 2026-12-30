@@ -2,13 +2,14 @@ import { error } from '@sveltejs/kit';
 import { bankTopicId } from '#lib/curriculum/bank-topics.js';
 import { courseLessons, writtenForLesson } from '#lib/curriculum/course.server.js';
 import { findQuestion } from '#lib/curriculum/index.js';
-import { paperCoverage } from '#lib/curriculum/coverage/index.js';
+import { paperNavigation } from '#lib/server/paper-navigation.js';
+import { paperPartHref } from '#lib/papers/navigation.js';
 import { safeCurriculumBankReturn } from '#lib/curriculum/navigation.js';
 import { skillById } from '#lib/curriculum/skills.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import { selectedWritten, studentTextProblem } from '#lib/server/selected-written.js';
 import { captureProblemScreen } from '#lib/server/problem-snapshots.js';
-import { writtenPaperYear } from '#lib/tutor/written-location.js';
+import { writtenLockedByPaper, writtenPaperYear } from '#lib/tutor/written-location.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
@@ -36,21 +37,29 @@ export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
     : { href: curriculum, label: topic ? skillById(topic.id)?.title ?? topic.title : 'Explore' };
 
   const lesson = topic ?? courseLessons.find((item) => writtenForLesson(item).some((exercise) => exercise.id === subject.id));
-  const part = paper && paperCoverage.find((item) => item.year === Number(paper[1]) && item.track === Number(paper[2]));
-  const candidates = coding ? followups : subject.kind === 'paper' && part
-    ? part.parts.filter((item) => item.kind === 'written').map((item) => ({ id: `paper-${part.year}-q${part.track}${item.part}`, title: `Q${part.track}(${item.part})` }))
+  const year = Number(paper?.[1]);
+  const questions = paper && paperNavigation[year];
+  const question = questions?.find((item) => item.number === Number(paper?.[2]));
+  const paperLinks = paper && questions && question
+    ? { year, questions, question: question.number, part: paper[3] } : null;
+  const candidates = coding ? followups : subject.kind === 'paper' && questions
+    ? questions.flatMap(({ number, parts }) => parts.map(({ part }) => ({
+      id: `paper-${year}-q${number}${part}`, title: `Q${number}(${part})`,
+      href: part === 'a' ? paperPartHref(year, number) : undefined
+    })))
     : !bankReturn && lesson ? writtenForLesson(lesson).map((item) => ({ id: item.id, title: item.skill })) : [];
   const query = new URLSearchParams();
   query.set('from', coding ? 'practice' : fromPapers ? 'papers' : 'curriculum');
   if (coding) query.set('exercise', coding.id);
   if (topic) query.set('topic', topic.id);
   if (bankReturn) query.set('fromBank', bankReturn);
-  const link = (item: { id: string; title: string } | undefined) => item
-    ? { href: '/text/' + encodeURIComponent(item.id) + '?' + query, label: item.title } : null;
+  const link = (item: { id: string; title: string; href?: string } | undefined) => item
+    ? { href: item.href ?? '/text/' + encodeURIComponent(item.id) + '?' + query, label: item.title } : null;
   const nearby = (paperStatus: typeof status) => {
     const siblings = candidates.filter(({ id }) => {
       const year = writtenPaperYear(id);
-      return !year || (paperStatus && !paperStatus.paperStatusUnavailable && paperStatus.activePaper?.year !== year);
+      return !year || (paperStatus && !paperStatus.paperStatusUnavailable &&
+        !writtenLockedByPaper(id, paperStatus.activePaper?.year));
     });
     const index = siblings.findIndex((item) => item.id === subject.id);
     return {
@@ -62,7 +71,7 @@ export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
     candidates.some(({ id }) => writtenPaperYear(id) !== undefined);
   const paperStatus = status ?? (hasGuardedNeighbors ? (await parent()).paperStatus : undefined);
   const textNavigation = paperStatus instanceof Promise ? paperStatus.then(nearby) : nearby(paperStatus);
-  return { writtenSubject: studentTextProblem(subject), textContext, textBack,
+  return { writtenSubject: studentTextProblem(subject), textContext, textBack, paperLinks,
     problemSnapshot: locals.user ? captureProblemScreen({ id: subject.id }) : undefined,
     textNavigation,
     relatedHref: subject.relatedId ? '/text/' + encodeURIComponent(subject.relatedId) + '?' + query : null };

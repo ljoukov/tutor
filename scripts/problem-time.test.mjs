@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendSpan, summariseProblemDay, sumProblemDays } from '../src/lib/activity/problem-time.ts';
+import { appendSpan, clipProblemDay, screenBreak, summariseProblemDay, sumProblemDays } from '../src/lib/activity/problem-time.ts';
+
+test('leaving full screen ends the sitting even if the break is shorter than a timer sample', () => {
+  const spans = new Map();
+  appendSpan(spans,86390,86400,true);
+  const first = spans.get(0);
+  const end = screenBreak(86400000);
+  assert.deepEqual(end,{day:0,end:86400});
+  first.breaks = [86390,86395,86395,end.end];
+  const total = () => sumProblemDays([...spans.values()].map(summariseProblemDay));
+  assert.deepEqual(total(),{engagedSeconds:10,sessions:2,interruptions:0,interruptionSeconds:0});
+  appendSpan(spans,86403,86410,true);
+  assert.deepEqual(total(),{engagedSeconds:17,sessions:3,interruptions:1,interruptionSeconds:3});
+  const second = spans.get(1);
+  second.breaks = [86410,86411,86415,86420];
+  appendSpan(spans,86415,86421,true);
+  assert.deepEqual(total(),{engagedSeconds:23,sessions:5,interruptions:2,interruptionSeconds:8});
+  assert.equal(summariseProblemDay(clipProblemDay(second,86419000)).sessions,2);
+  appendSpan(spans,87021,87025,true);
+  second.breaks.push(86421);
+  assert.equal(total().sessions,6); // One new sitting even after the normal ten-minute timeout.
+});
 
 test('problem sessions and short interruptions follow unioned foreground presence across UTC days', () => {
   function measure(spans) {

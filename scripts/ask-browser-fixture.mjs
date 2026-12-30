@@ -17,8 +17,26 @@ export async function clickClientLink(page, href) {
   }, href);
 }
 
-// Real sessions and rendered pages on loopback. Only the model and database transports are fixtures.
-export async function startAskFixture(t, { localFirestore = false, liveGrading = false, daytonaConfigured = false } = {}) {
+// Start unrelated journeys in full screen, including after a reload. Leave visibility and focus
+// events intact so attention tests still exercise the real pause and return flow.
+export async function assumeFullscreen(context) {
+  await context.addInitScript(() => {
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
+  });
+}
+
+export async function resumeStudy(page, { fullscreen = true, reason = 'thinking' } = {}) {
+  const prompt = page.getByRole('combobox', { name: 'What interrupted you?', exact: true });
+  const resume = page.getByRole('button', { name: fullscreen ? 'Resume' : 'Resume in full screen', exact: true });
+  await prompt.waitFor();
+  assert.ok(await resume.isDisabled(), 'resuming requires an explanation');
+  await prompt.selectOption(reason);
+  await resume.click();
+  await prompt.waitFor({ state: 'hidden' });
+}
+
+// Real sessions and rendered pages on loopback. Screen tests opt into Chrome's native API.
+export async function startAskFixture(t, { localFirestore = false, liveGrading = false, daytonaConfigured = false, realFullscreen = false } = {}) {
   const secret = randomUUID();
   if (localFirestore) {
     assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? '', /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/);
@@ -113,6 +131,7 @@ export async function startAskFixture(t, { localFirestore = false, liveGrading =
   async function session(account, viewport = { width: 1400, height: 850 }, displayName = account) {
     const phone = viewport.width < 600;
     const context = await browser.newContext({ baseURL: origin, viewport, isMobile: phone, hasTouch: phone, serviceWorkers: 'block' });
+    if (!realFullscreen) await assumeFullscreen(context);
     let currentAccount;
     async function switchAccount(id, name = id) {
       currentAccount = id;

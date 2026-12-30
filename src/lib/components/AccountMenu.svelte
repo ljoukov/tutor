@@ -106,8 +106,8 @@
     </div>
   </div>
 </details>
-{#if learnerSettings}{#key user.id}<PythonSettingsDialog bind:this={settingsDialog} onclose={() => trigger.focus()} />{/key}{/if}
-<dialog bind:this={confirmation} aria-labelledby={titleId} onclose={() => trigger.focus()}>
+{#if learnerSettings}{#key user.id}<PythonSettingsDialog bind:this={settingsDialog} onclose={() => trigger?.focus()} />{/key}{/if}
+<dialog bind:this={confirmation} aria-labelledby={titleId} onclose={() => trigger?.focus()}>
   <h2 id={titleId}>Log out?</h2>
   <p>{user.email}</p>
   <form method="POST" action="/auth/logout" data-sveltekit-reload>

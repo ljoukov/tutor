@@ -24,6 +24,7 @@ export function createActivityOutbox(account: string) {
 	const prefix = 'bio:activity:v1:' + encodeURIComponent(account) + ':';
 	const memory = new Map<string, string>();
 	let sending = false;
+	let rescan = false;
 	let stopped = false;
 	let nextTry = 0;
 
@@ -75,7 +76,10 @@ export function createActivityOutbox(account: string) {
 	}
 
 	async function drain(leaving = false) {
-		if (sending || stopped || Date.now() < nextTry || !navigator.onLine) return;
+		if (stopped || Date.now() < nextTry || !navigator.onLine) return;
+		// A screen transition can close another batch before this request has
+		// finished. Re-read the queue instead of waiting for the next heartbeat.
+		if (sending) { rescan = true; return; }
 		sending = true;
 		try {
 			const keys = new Set(memory.keys());
@@ -96,7 +100,13 @@ export function createActivityOutbox(account: string) {
 				for (const batch of accepted) window.dispatchEvent(new CustomEvent('bio:activity-ack', { detail: { account, batch } }));
 			}
 		} catch { nextTry = Date.now() + retryMs; }
-		finally { sending = false; }
+		finally {
+			sending = false;
+			if (rescan) {
+				rescan = false;
+				void drain(document.visibilityState === 'hidden');
+			}
+		}
 	}
 	return {save, drain, stop: () => { stopped = true; }};
 }

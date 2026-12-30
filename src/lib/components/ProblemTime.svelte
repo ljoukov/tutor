@@ -5,17 +5,18 @@
   import { untrack } from 'svelte';
   import { createProblemTime } from '#lib/activity/problem-clock.svelte.js';
 
-  let { account, resource, evaluating = false, finishedAt }: {
+  let { account, resource, evaluating = false, paused = false, finishedAt }: {
     account: string | null;
     resource: string;
     evaluating?: boolean;
+    paused?: boolean;
     finishedAt?: number;
   } = $props();
   const descriptionId = $props.id();
   const clock = createProblemTime();
   let disclosure = $state<HTMLDetailsElement>();
   const finished = $derived(finishedAt !== undefined || clock.finishedAt !== undefined);
-  const label = $derived(finished ? 'Final time on this problem' : evaluating ? 'Timer paused during evaluation' : 'Time on this problem');
+  const label = $derived(finished ? 'Final time on this problem' : paused ? 'Timer paused' : evaluating ? 'Timer paused during evaluation' : 'Time on this problem');
 
   $effect(() => {
     void account;
@@ -53,7 +54,7 @@
 <details class="problem-time" bind:this={disclosure}>
   <summary aria-label="Time on this problem" aria-describedby={descriptionId} title={label}>
     {#if finished}<Check size={16} aria-hidden="true" />
-    {:else if evaluating}<Pause size={16} aria-hidden="true" />
+    {:else if evaluating || paused}<Pause size={16} aria-hidden="true" />
     {:else}<Timer size={16} aria-hidden="true" />{/if}
     <span>{clock.ready ? duration(clock.summary.engagedSeconds, true) : '–:––'}</span>
   </summary>

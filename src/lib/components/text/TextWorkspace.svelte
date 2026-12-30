@@ -8,6 +8,7 @@
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import { noteAnswerEdit } from '#lib/activity/events.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import ProblemTime from '#lib/components/ProblemTime.svelte';
   import type { PageData } from '../../../routes/text/[id]/$types';
@@ -18,6 +19,7 @@
   let { data, storageKey }: { data: PageData; storageKey: string } = $props();
   const ask = getAsk();
   const lock = getPaperLock();
+  const studyScreen = getStudyScreen();
   const tabs = [
     { id:'question', label:'Question', Icon:BookOpen },
     { id:'answer', label:'Answer', Icon:PenLine },
@@ -56,7 +58,7 @@
     return () => window.removeEventListener('storage', sync);
   });
   $effect(() => {
-    if (lock.allowsAssistance) return ask.attachWritten(() => ({ writtenId:subject.id, answer:values.answer }));
+    if (studyScreen.allowed && lock.allowsAssistance) return ask.attachWritten(() => ({ writtenId:subject.id, answer:values.answer }));
   });
 
   function update(field: Field, value: string) {

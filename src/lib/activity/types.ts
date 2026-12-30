@@ -2,7 +2,9 @@ import type { WorkSnapshot } from './work-snapshot.js';
 
 export const activityModes = ['editing', 'thinking', 'ask', 'reading', 'away', 'idle', 'break'] as const;
 export const activityKinds = ['edit', 'answerEdit', 'run', 'submit', 'askOpen', 'askTurn', 'interruption', 'return', 'breakStart', 'breakEnd', 'returnReason'] as const;
-export const activityOutcomes = ['passed', 'wrong-answer', 'syntax-error', 'runtime-error', 'timeout', 'stopped', 'runner-error', 'reference', 'paper', 'thinking', 'distracted', 'other', 'break'] as const;
+export const screenInterruptions = ['exit', 'split', 'hidden', 'blur'] as const;
+export type ScreenInterruption = typeof screenInterruptions[number];
+export const activityOutcomes = ['passed', 'wrong-answer', 'syntax-error', 'runtime-error', 'timeout', 'stopped', 'runner-error', 'reference', 'paper', 'thinking', 'distracted', 'other', 'break', ...screenInterruptions] as const;
 
 export type ActivityMode = typeof activityModes[number];
 export type ActivityKind = typeof activityKinds[number];

@@ -1,6 +1,6 @@
 import { resolve } from '$app/paths';
 import { progressAccountHeader } from '#lib/progress/model.js';
-import { addSlices, clockSignal, liveProblem, localProblemPrefix, mergeDay, queuePrefix, queueSignal, storedDays } from './problem-local';
+import { addBatch, clockSignal, liveProblem, localProblemPrefix, mergeDay, queuePrefix, queueSignal, storedDays } from './problem-local';
 import { blankTotals, clipProblemDay, sumProblemDays, summariseProblemDay, type ProblemSpanDay, type ProblemTimeResponse } from './problem-time';
 import type { ActivityBatch } from './types';
 
@@ -66,7 +66,7 @@ export function createProblemTime() {
 					const k = localStorage.key(i);
 					if (k?.startsWith(prefix)) {
 						const batch = JSON.parse(localStorage.getItem(k) ?? 'null') as ActivityBatch | null;
-						if (batch) addSlices(queued,id,batch.slices);
+						if (batch) addBatch(queued,id,batch);
 					}
 				}
 			} catch {}
@@ -146,11 +146,11 @@ export function createProblemTime() {
 		}
 		function receive(batch: ActivityBatch) {
 			const changes = new Map<number,ProblemSpanDay>();
-			addSlices(changes,id,batch.slices);
+			addBatch(changes,id,batch);
 			let relevant = false;
 			for (const day of changes.values()) {
 				const counted = cutoff === undefined ? day : clipProblemDay(day, cutoff);
-				if (counted.present.length) { mergeDay(receipts,counted); relevant = true; }
+				if (counted.present.length || counted.breaks?.length) { mergeDay(receipts,counted); relevant = true; }
 			}
 			readQueue(); update();
 			if (relevant || cutoff === undefined) schedule();

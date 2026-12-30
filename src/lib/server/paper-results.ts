@@ -1,4 +1,4 @@
-import type { PaperSitting } from '#lib/papers/sitting.js';
+import { paperActive, type PaperSitting } from '#lib/papers/sitting.js';
 import type { RoundOnePaperEvidence } from '#lib/progress/recommendation.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { paperQuestions } from './paper-questions.js';
@@ -23,11 +23,11 @@ function sectionScore(parts: { id: string; maximum: number }[], marks: PaperSitt
 export async function readPaperResults(learnerId: string): Promise<PaperResult[] | null> {
 	try {
 		const sittings = await learnerDocument(getFirestore(), learnerId).collection('paperSittings')
-			.orderBy('startedAt', 'desc').limit(4).select('year', 'deadline', 'finishedAt', 'marks').get();
+			.orderBy('startedAt', 'desc').limit(4).select('year', 'deadline', 'pausedAt', 'finishedAt', 'marks').get();
 		const now = Date.now();
 		return sittings.docs.flatMap((doc) => {
-			const { year, marks, finishedAt, deadline } = doc.data() as Pick<PaperSitting, 'year' | 'marks' | 'finishedAt' | 'deadline'>;
-			const endedAt = finishedAt ?? (deadline <= now ? deadline : null);
+			const { year, marks, finishedAt, ...clock } = doc.data() as Pick<PaperSitting, 'year' | 'marks' | 'finishedAt' | 'deadline' | 'pausedAt'>;
+			const endedAt = finishedAt ?? (paperActive(clock, now) ? null : clock.deadline);
 			if (!endedAt) return [];
 			const questions = paperQuestions(year).map(({ number, codeMarks, parts }) => ({
 				number,

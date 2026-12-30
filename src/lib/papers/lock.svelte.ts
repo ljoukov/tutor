@@ -1,12 +1,12 @@
 import { createContext } from 'svelte';
 import { resolve } from '$app/paths';
 import { invalidate } from '$app/navigation';
-import { activePaperKey, parseLocal, writeLocal, type ActivePaper, type PaperStatus } from './sitting.js';
+import { activePaperKey, paperActive, parseLocal, writeLocal, type ActivePaper, type PaperStatus } from './sitting.js';
 
 type IncomingStatus = PaperStatus | Promise<PaperStatus>;
 
 function currentPaper(saved: ActivePaper | null) {
-	return saved && saved.deadline > Date.now() ? saved : null;
+	return saved && paperActive(saved) ? saved : null;
 }
 
 class PaperLock {
@@ -44,7 +44,8 @@ class PaperLock {
 		const localChange = (e: Event) => {
 			if (e instanceof StorageEvent && e.key !== key && e.key !== null) return;
 			const active = currentPaper(parseLocal<ActivePaper>(key));
-			if (active?.id === this.active?.id && active?.deadline === this.active?.deadline) return;
+			if (active?.id === this.active?.id && active?.deadline === this.active?.deadline &&
+				active?.clockVersion === this.active?.clockVersion) return;
 			version++;
 			this.active = active;
 			if (e instanceof StorageEvent) void invalidate('bio:paper-status');
@@ -89,7 +90,10 @@ class PaperLock {
 		window.addEventListener('focus', checkServer);
 		document.addEventListener('visibilitychange', checkServer);
 		const tick = window.setInterval(() => {
-			if (this.active && Date.now() >= this.active.deadline) this.active = null;
+			if (this.active && !paperActive(this.active)) {
+				if (account) void checkServer();
+				else this.active = null;
+			}
 		}, 1000);
 		return () => {
 			disposed = true;
@@ -109,10 +113,6 @@ export const providePaperLock = (initial: IncomingStatus) => setLock(new PaperLo
 export function updatePaperLock(account: string | null, active: ActivePaper | null) {
 	const previous = parseLocal<ActivePaper>(activePaperKey(account));
 	writeLocal(activePaperKey(account), active);
-	if (!account) {
-		const maxAge = active ? Math.max(0, Math.ceil((active.deadline - Date.now()) / 1000)) : 0;
-		document.cookie = `bio_guest_paper=${active ? encodeURIComponent(JSON.stringify(active)) : ''}; Path=/; Max-Age=${maxAge}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
-	}
 	window.dispatchEvent(new Event('bio-paper-change'));
 	if (previous?.id !== active?.id) void invalidate('bio:paper-status');
 }

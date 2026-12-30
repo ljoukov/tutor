@@ -3,7 +3,7 @@ import { interruptionMs, localStamp, segments, sessionGapMs, type Attention, typ
 import { createActivityOutbox } from './outbox';
 import { countsPresence, createProblemJournal, isProblemResource } from './problem-local';
 import { problemSessionGapSeconds } from './session-gap';
-import { activityKinds, type ActivityBatch, type ActivityEvent, type ActivityKind } from './types';
+import { activityKinds, type ActivityBatch, type ActivityEvent, type ActivityKind, type ScreenInterruption } from './types';
 
 function surfaceFor(target: EventTarget | null): Surface {
 	if (!(target instanceof Element)) return 'reading';
@@ -12,7 +12,14 @@ function surfaceFor(target: EventTarget | null): Surface {
 	return 'reading';
 }
 
-export function startActivity(account: string | null, getResource: () => string, getProblemSnapshot: () => string | undefined) {
+interface StudyScreen {
+	readonly required: boolean;
+	readonly allowed: boolean;
+	readonly interrupted: boolean;
+	readonly reason: ScreenInterruption | null;
+}
+
+export function startActivity(account: string | null, getResource: () => string, getProblemSnapshot: () => string | undefined, screen: StudyScreen) {
 	const id = crypto.randomUUID();
 	const leaderKey = 'bio:activity:foreground:' + encodeURIComponent(account ?? 'guest');
 	const breakKey = 'bio:activity:break:' + encodeURIComponent(account ?? 'guest');
@@ -27,7 +34,11 @@ export function startActivity(account: string | null, getResource: () => string,
 	const state: Attention = { focused:focused(), leader:false, paused:now-pauseTime < sessionGapMs, lastAction:now, lastEdit:0, surface:surfaceFor(document.activeElement) };
 	let resource = getResource();
 	let problemSnapshot = getProblemSnapshot();
+	let required = screen.required;
+	let blocked = required && !screen.allowed;
+	let interrupted = blocked && screen.interrupted;
 	let evaluating = false;
+	let unloading = false;
 	let last = now, lastSave = now;
 	let pending: ActivityBatch = {slices:[], events:[]};
 	let edit: ActivityEvent | undefined;
@@ -45,7 +56,11 @@ export function startActivity(account: string | null, getResource: () => string,
 	}
 
 	function measure(at: number) {
-		for (const span of segments(last,at,state,isProblemResource(resource) && focused())) {
+		// The entry prompt is not a visit. Once work has started a covered page
+		// contributes away time only, including when the window remains focused.
+		if (blocked && !interrupted) { last = at; return; }
+		const attention = blocked ? {...state,focused:false} : state;
+		for (const span of segments(last,at,attention,!blocked && isProblemResource(resource) && focused())) {
 			const waiting = evaluating && countsPresence(span.mode);
 			journal.record(resource,span.from,span.to,waiting ? 'idle' : span.mode);
 			if (!outbox) continue;
@@ -105,7 +120,9 @@ export function startActivity(account: string | null, getResource: () => string,
 			state.lastAction = at;
 			state.surface = surfaceFor(document.activeElement);
 		} else {
-			leftAt = state.leader && !state.paused && at < state.lastAction + sessionGapMs ? at : 0;
+			// The study screen records its own interruption immediately. A later
+			// visibilitychange or blur for the same departure must not log it twice.
+			leftAt = !required && state.leader && !state.paused && at < state.lastAction + sessionGapMs ? at : 0;
 		}
 		seal(at);
 		void outbox?.drain(document.visibilityState === 'hidden');
@@ -152,6 +169,8 @@ export function startActivity(account: string | null, getResource: () => string,
 		} else {
 			if (edit) { pending.events.push(edit); edit = undefined; }
 			add(kind, at, { outcome, cases, failedCases, attemptId, snapshot, runOutput });
+			// The gate dispatches the reason just before it allows work again.
+			// Send it alongside the matching return in navigate().
 			if (kind === 'run' || kind === 'submit') { seal(at); void outbox?.drain(); }
 			if (kind === 'askOpen' || kind === 'askTurn') {
 				state.surface = 'ask';
@@ -190,22 +209,23 @@ export function startActivity(account: string | null, getResource: () => string,
 		evaluating = event.detail.evaluating;
 		if (!evaluating && state.focused && state.leader && !state.paused) state.lastAction = at;
 	},settings);
-	window.addEventListener('pagehide', () => {
+	window.addEventListener('pagehide', (event) => {
+		unloading = !event.persisted;
 		const at = Date.now();
 		// A hard refresh briefly replaces the document. Carry presence only if this same
 		// tab actually reloads the same problem while foreground; never add engaged time.
-		if (isProblemResource(resource) && state.leader && !state.paused &&
+		if (!blocked && isProblemResource(resource) && state.leader && !state.paused &&
 				(state.focused || (leftAt > 0 && at-leftAt < 1500))) {
 			try { sessionStorage.setItem(journal.namespace + ':reload',JSON.stringify({resource,at:leftAt || at})); } catch {}
 		}
 		finishPage(true);
-	}, settings);
+	}, {...settings,capture:true});
 	window.addEventListener('online', () => { checkpoint(); void outbox?.drain(); },settings);
 	const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
 	try {
 		const restore = JSON.parse(sessionStorage.getItem(journal.namespace + ':reload') ?? 'null') as {resource:string; at:number} | null;
 		sessionStorage.removeItem(journal.namespace + ':reload');
-		if (navigation?.type === 'reload' && state.focused && !state.paused && restore?.resource === resource &&
+		if (!blocked && navigation?.type === 'reload' && state.focused && !state.paused && restore?.resource === resource &&
 			restore.at < now && now-restore.at < problemSessionGapSeconds*1000) {
 			journal.record(resource,restore.at,now,'idle');
 			if (outbox) for (let from=restore.at;from<now;from+=30_000) pending.slices.push({
@@ -217,14 +237,30 @@ export function startActivity(account: string | null, getResource: () => string,
 	void outbox?.drain();
 	return {
 		navigate() {
+			if (unloading) return;
 			const next = getResource();
 			const nextSnapshot = getProblemSnapshot();
-			if (resource === next && problemSnapshot === nextSnapshot) return;
+			const nextRequired = screen.required;
+			const nextBlocked = nextRequired && !screen.allowed;
+			const nextInterrupted = nextBlocked && screen.interrupted;
+			const moved = resource !== next || problemSnapshot !== nextSnapshot || required !== nextRequired;
+			if (!moved && blocked === nextBlocked && interrupted === nextInterrupted) return;
 			const at = Date.now();
-			measure(at); seal(at); void outbox?.drain();
+			measure(at);
+			if (moved) evaluating = false;
+			else if (!blocked && nextInterrupted && screen.reason) {
+				add('interruption', at, {outcome:screen.reason});
+				journal.interrupt(resource,at);
+			} else if (interrupted && !nextBlocked) {
+				add('return',at);
+			}
+			seal(at); void outbox?.drain(document.visibilityState === 'hidden');
+			loseLeadership();
 			resource = next;
 			problemSnapshot = nextSnapshot;
-			evaluating = false;
+			blocked = nextBlocked;
+			interrupted = nextInterrupted;
+			required = nextRequired;
 			state.surface = 'reading';
 			if (focused()) state.lastAction = at;
 		},

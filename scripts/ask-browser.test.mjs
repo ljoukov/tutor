@@ -725,7 +725,6 @@ test('saved Ask conversations', async (t) => {
     const chat = ask(page);
     await visit('/curriculum/papers#paper-2022');
     const question = page.locator('#paper-2022 li').filter({has:page.getByRole('link',{name:/^Q1 /})}).first();
-    await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(b)',includeHidden:true})}).locator('summary').click();
     await question.getByRole('link', {name:'Open 2022 Q1(b)'}).click();
     await page.waitForURL('**/text/paper-2022-q1b?**');
     const written = 'I think the first case has the same result.';
@@ -769,9 +768,6 @@ test('saved Ask conversations', async (t) => {
     await chat.close();
     const partC = question.getByRole('link', {name:'Open 2022 Q1(c)'});
     await visit('/curriculum/papers#paper-2022');
-    if (!(await partC.isVisible())) {
-      await question.locator('details').filter({has:page.getByRole('link', {name:'Open 2022 Q1(c)',includeHidden:true})}).locator('summary').click();
-    }
     await partC.click();
     await page.waitForURL((url) => url.pathname === '/text/paper-2022-q1c');
     const partCThread = page.waitForResponse((response) => {

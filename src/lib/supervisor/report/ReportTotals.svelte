@@ -21,7 +21,7 @@
 			{label: 'Characters removed', value: t => t.deleted},
 			{label: 'Ask opened', value: t => t.counts.askOpen},
 			{label: 'Questions sent to Ask', value: t => t.counts.askTurn},
-			{label: 'Switched away from BIO', value: t => t.counts.interruption},
+			{label: 'Interruptions', value: t => t.counts.interruption},
 			{label: 'Returns', value: t => t.counts.return},
 			{label: 'Reasons given on return', value: t => t.counts.returnReason},
 			{label: 'Breaks started', value: t => t.counts.breakStart},

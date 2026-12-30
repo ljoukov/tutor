@@ -47,7 +47,8 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
     return unflatten(JSON.parse(first).nodes.at(-1).data);
   }
   for (const path of ['/', '/curriculum?topic=nested-input', '/curriculum/papers', '/progress', '/practice/longest-run',
-    '/text/paper-2024-q1b', '/curriculum/papers/sit/2024', '/curriculum/papers/sit/2024/scheme', '/text/paper-2024-q1b/__data.json',
+    '/text/paper-2024-q1b', '/curriculum/papers/2024/q1', '/curriculum/papers/2024/q1/__data.json',
+    '/curriculum/papers/sit/2024', '/curriculum/papers/sit/2024/scheme', '/text/paper-2024-q1b/__data.json',
     '/curriculum/papers/sit/2024/__data.json', '/progress/__data.json']) await redirects(path, '/welcome');
   for (const path of ['/api/activity/problem', '/api/ask/threads?scope=general', '/api/progress',
     '/api/tutor', '/api/papers/sitting?year=2024', '/api/recommendations']) {
@@ -67,7 +68,8 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
   assert.equal(foreign.sitting,null);
   const official = 'paper-2024-q1b';
   const text = '/text/' + official;
-  for (const link of [text,text+'/__data.json', '/curriculum?written='+official,
+  for (const link of [text,text+'/__data.json', '/curriculum?written='+official, '/text/paper-2025-q1b',
+    '/curriculum/papers/2024/q1', '/curriculum/papers/2025/q3', '/curriculum/papers/2025/q3/__data.json',
     '/curriculum/papers?written='+official, '/curriculum/papers/sit/2024/scheme']) await redirects(link,'/curriculum/papers/sit/2024',a);
   const page = await readPage(await call('/curriculum/papers/sit/2024/__data.json',a));
   assert.equal(page.year,year);
