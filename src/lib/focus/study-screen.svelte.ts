@@ -7,7 +7,8 @@ export type ReturnReason = 'reference' | 'paper' | 'thinking' | 'break' | 'distr
 export const sittingRoute = '/curriculum/papers/sit/[year]';
 export const readerRoute = '/curriculum/papers/[year]/[question]';
 export function requiresFullScreen(route: string | null) {
-	return route === '/practice/[id]' || route === '/text/[id]' || route === sittingRoute || route === readerRoute;
+	// iPadOS can leave document fullscreen when an editor opens the keyboard.
+	return route === sittingRoute;
 }
 
 function savedBreak(key: string) {
