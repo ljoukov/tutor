@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
   const source = url.searchParams.get('from');
   const fromExercise = source === 'practice' ? findQuestion(url.searchParams.get('exercise') ?? '') : undefined;
   const followups = fromExercise ? textProblemsForQuestion(fromExercise.id) : [];
-  const coding = followups.some((item) => item.id === subject.id) ? fromExercise : undefined;
+  const coding = followups.some(item => item.id === subject.id || item.id === subject.relatedId) ? fromExercise : undefined;
   const paper = /^(?:paper-)?(\d{4})-q([123])([b-z])$/.exec(subject.id);
   const fromPapers = source === 'papers' || (!source && subject.kind === 'paper');
   const bankReturn = !fromPapers && (source === 'curriculum' || coding)
@@ -39,7 +39,9 @@ export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
     : { href: curriculum, label: topic?.title ?? 'Explore' };
 
   const year = Number(paper?.[1]);
-  const questions = paper && paperNavigation[year];
+  // A written exercise opened from a topic or a coding problem stays in practice.
+  // Whole-paper navigation belongs to the archive reader.
+  const questions = fromPapers && paper ? paperNavigation[year] : undefined;
   const question = questions?.find((item) => item.number === Number(paper?.[2]));
   const paperLinks = paper && questions && question
     ? { year, questions, question: question.number, part: paper[3] } : null;
@@ -84,6 +86,7 @@ export const load: PageServerLoad = async ({ params, url, parent, locals }) => {
         .then(snapshot => snapshot.docs.map(doc => doc.id), () => null)]).then(([state, ids]) => nearby(state, ids))
     : paperStatus instanceof Promise ? paperStatus.then(nearby) : nearby(paperStatus);
   return { writtenSubject: studentTextProblem(subject), textContext, textBack, paperLinks,
+    paperLabel: paper ? `${year} Q${paper[2]}(${paper[3]})` : null,
     problemSnapshot: locals.user ? captureProblemScreen({ id: subject.id }) : undefined,
     textNavigation,
     relatedHref: subject.relatedId ? '/text/' + encodeURIComponent(subject.relatedId) + '?' + query : null };

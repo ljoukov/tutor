@@ -3,24 +3,27 @@
   import { resolve } from '$app/paths';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import { getProgress } from '#lib/progress/context.svelte.ts';
 
   let { questionId, attemptId }: { questionId: string; attemptId: string | undefined } = $props();
   const paper = getPaperLock();
+  const progress = getProgress();
+  const unlocked = $derived(progress.syncStatus !== 'locked' && paper.allowsAssistance);
   const href = $derived(attemptId && resolve('/practice/[id]/review', { id: encodeURIComponent(questionId) })
     + '?attempt=' + encodeURIComponent(attemptId));
 
   function open(event: MouseEvent) {
-    if (!href || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!href || !unlocked || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     // Only an explicit visit can request a new review of this submission.
     void goto(href, { state: { requestCodeReview: href } });
   }
 </script>
 
-{#if href && paper.allowsAssistance}
+{#if href && unlocked}
   <a {href} onclick={open}>View code review <ArrowRight size={14} aria-hidden="true" /></a>
 {:else}
-  <span class="placeholder" class:loading={!paper.active && paper.status !== 'unavailable'} aria-hidden="true"></span>
+  <span class="placeholder" class:loading={progress.syncStatus !== 'locked' && !paper.active && paper.status !== 'unavailable'} aria-hidden="true"></span>
 {/if}
 
 <style>

@@ -1,4 +1,6 @@
-import type { Handle } from '@sveltejs/kit/hooks';
+import { isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { logRequestFailure } from '#lib/server/failure-log.js';
 import { authSettings, getLearner } from '#lib/server/auth/session.js';
 import { authError, authRedirect, learnerReturnTo, welcomePath } from '#lib/server/auth/response.js';
 import { isSupervisor, supervisorMode } from '#lib/server/supervisor-access.js';
@@ -6,7 +8,39 @@ import { getSupervisor, supervisorAuthSettings, supervisorSignInFor, supervisorS
 import { pythonServerTimingMetric } from '#lib/components/workbench/python/run-timing.js';
 import { developmentAuthProject } from '#lib/server/auth/development.js';
 
-export const handle: Handle = async ({ event, resolve }) => {
+const starts = new WeakMap<RequestEvent, number>();
+
+function report(event: RequestEvent, status: number) {
+	const start = starts.get(event);
+	logRequestFailure(event, status, start === undefined ? undefined : performance.now() - start);
+}
+
+// A thrown page error may be part of a streamed response whose HTTP status is already 200.
+// Keep SvelteKit’s safe client error and never print its raw exception or request URL.
+export const handleError: HandleServerError = (caught) => {
+	report(caught.event, caught.kind === 'unknown' ? 500 : caught.error.status);
+};
+
+export const handle: Handle = async (input) => {
+	const { event } = input;
+	starts.set(event, performance.now());
+	try {
+		const response = await resolveSite(input);
+		if (response.status >= 400) report(event, response.status);
+		return response;
+	} catch (error) {
+		if (!isRedirect(error)) report(event, isHttpError(error) ? error.status : 500);
+		throw error;
+	}
+};
+
+function signedOut() {
+	return Response.json({ error: 'signed_out', access: 'sign-in-required', message: 'Your session has ended.' }, {
+		status: 401, headers: { 'cache-control': 'private, no-store' }
+	});
+}
+
+const resolveSite: Handle = async ({ event, resolve }) => {
 	if (developmentAuthProject && event.url.hostname !== 'localhost') {
 		if (event.url.hostname !== '127.0.0.1' || !['GET', 'HEAD'].includes(event.request.method)) {
 			return authError('The BIO development server is available on localhost.', 403);
@@ -36,16 +70,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Both sites use the same cookie-free, CSP-restricted Python worker to test proposed edits.
 	if (route === '/runtime/python-worker/[version]/[asset]') return resolve(event);
 	if (supervisorMode) {
+		if (route === '/api/diagnostics' && event.request.method === 'POST') {
+			return isSupervisor(event.locals.user) ? resolve(event) : signedOut();
+		}
 		if (route !== '/' && !authRoute && !supervisorRoute) return authError('Page not found.', 404);
 		if (!authRoute && !supervisorSignIn && !isSupervisor(event.locals.user)) {
 			return authRedirect(supervisorSignInFor(event.url));
 		}
 	} else if (!event.locals.user && !authRoute && route !== '/welcome' && route !== '/signed-out') {
-		if (route === '/api' || route.startsWith('/api/')) {
-			return Response.json({ error: 'signed_out', access: 'sign-in-required', message: 'Your session has ended.' }, {
-				status: 401, headers: { 'cache-control': 'private, no-store' }
-			});
-		}
+		if (route === '/api' || route.startsWith('/api/')) return signedOut();
 		// The Python worker runs without cookies. Workflow routes authenticate their own callers.
 		const publicResource = route === '/bio-reminder-worker.js'
 			|| route.startsWith('/.well-known/workflow/v1/');

@@ -3,7 +3,9 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
-	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+	import ReviewProgress from './ReviewProgress.svelte';
+	import { reportFailure } from '#lib/diagnostics.js';
+	import { readReview, retryRevisionHeader, reviewStages, reviewStreamType, type ReviewStage } from '#lib/supervisor/review-stream.js';
 	import QualityGem from '#lib/components/QualityGem.svelte';
 	import { aspects } from '#lib/supervisor/code-quality.js';
 	import { qualityScore } from '#lib/supervisor/quality-score.js';
@@ -12,7 +14,7 @@
 	import { getAsk } from '#lib/tutor/context.svelte.js';
 	import { progressAccountHeader } from '#lib/progress/model.js';
 	import { findQuestion } from '#lib/curriculum/index.js';
-	import { PythonRunner } from '#lib/components/workbench/python/runner.js';
+	import { PythonRunner, type PythonProgress } from '#lib/components/workbench/python/runner.js';
 	import { submissionCases } from '#lib/python/submission-cases.js';
 	import { reviewContext } from './review-context.js';
 	import ReviewCode from './ReviewCode.svelte';
@@ -23,7 +25,8 @@
 	const ask = untrack(() => learner ? getAsk() : undefined);
 	const question = $derived(findQuestion(problemId));
 	let selected = $state<number>();
-	let checking = $state<{ done: number; total: number }>();
+	let checking = $state<PythonProgress>();
+	let stage = $state<ReviewStage>('loading');
 	let verified = $state<{ code: string; count: number }>();
 	let validation = $state<'failed' | 'unavailable'>();
 	const runner = new PythonRunner();
@@ -32,7 +35,10 @@
 	let result = $state.raw<QualityDetailState>();
 	let failed = $state(false);
 	let busy = $state(false);
+	let reading = $state(false);
 	const review = $derived(result?.review);
+	const progressLabel = $derived(!result ? 'Loading review' : result.status === 'pending'
+		? 'Waiting for the initial assessment' : result.status === 'generating' ? 'Preparing code examples' : reviewStages[stage]);
 	const detail = $derived(result?.detail && (!result.detail.changes.some(change => change.after !== null) || verified)
 		? result.detail : undefined);
 	const revised = $derived(verified?.code);
@@ -61,16 +67,23 @@
 	async function checkRevision() {
 		if (!result?.detail || !snapshot || !question) return;
 		validation = undefined;
+		verified = undefined;
+		const started = Date.now();
 		try {
 			const code = revisedSolution(snapshot.text, result.detail.changes);
 			const cases = submissionCases(question);
 			if (!cases.length) throw new Error('No grading cases');
-			const results = await runner.run(code, cases, ({ done, total }) => { checking = { done, total }; });
+			const results = await runner.run(code, cases, progress => { checking = progress; });
 			if (results.length === cases.length && results.every(item => item.status === 'passed')) {
 				verified = { code, count: cases.length };
-			} else validation = 'failed';
+			} else {
+				validation = 'failed';
+				reportFailure('quality.revision', { elapsedMs: Date.now() - started });
+			}
 		} catch {
+			if (controller.signal.aborted) return;
 			validation = 'unavailable';
+			reportFailure('quality.runtime', { elapsedMs: Date.now() - started });
 		} finally {
 			checking = undefined;
 		}
@@ -79,35 +92,56 @@
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout>;
 
-	async function load(generate: boolean, started = Date.now(), attempts = 0) {
+	async function load(generate: boolean, started = Date.now(), attempts = 0, retry = false) {
+		if (controller.signal.aborted) return;
+		if (!busy) {
+			stage = 'loading';
+			validation = undefined;
+			verified = undefined;
+		}
 		busy = true;
 		failed = false;
 		const path = learner
 			? '/api/quality/review?' + new URLSearchParams({ problem: problemId, attempt: attemptId })
 			: problemUrl(uid, problemId) + '/quality?' + new URLSearchParams({ attempt: attemptId });
 		async function request(method: 'GET' | 'POST') {
-			const response = await fetch(path, { method, headers: learner ? { [progressAccountHeader]: uid } : undefined, signal: controller.signal, cache: 'no-store', redirect: 'error' });
-			if (!response.ok) throw new Error('Review unavailable');
-			return await response.json() as QualityDetailState;
+			const headers = new Headers(learner ? { [progressAccountHeader]: uid } : undefined);
+			if (method === 'POST') {
+				headers.set('accept', reviewStreamType);
+				if (retry) headers.set(retryRevisionHeader, '1');
+			}
+			const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(method === 'POST' ? 115_000 : 25_000)]);
+			const response = await fetch(path, { method, headers, signal, cache: 'no-store', redirect: 'error' });
+			if (!response.ok) {
+				reportFailure('quality.network', { status: response.status, elapsedMs: Date.now() - started });
+				throw new Error('Review unavailable');
+			}
+			return readReview(response, next => { stage = next; });
 		}
 		try {
-			result = await request('GET');
-			if (result.status === 'available' && generate && attempts < 2) {
+			if (!retry) result = await request('GET');
+			if (retry || (result?.status === 'available' && generate && attempts < 2)) {
 				result = await request('POST');
 				if (result.status !== 'pending') attempts++;
 			}
+			if (!result) throw new Error('Missing result');
 			if (result.status === 'ready' && result.detail?.changes.some(change => change.after !== null)) {
 				if (!controller.signal.aborted) await checkRevision();
 			}
 			if (result.status === 'pending' || result.status === 'generating' ||
 				(result.status === 'available' && generate && attempts < 2)) {
-				if (Date.now() - started > 120_000) failed = true;
-				else {
-					timer = setTimeout(() => load(generate, started, attempts), 2500);
+				if (Date.now() - started > 120_000) {
+					reportFailure('quality.timeout', { elapsedMs: Date.now() - started });
+					failed = true;
+				} else {
+					timer = setTimeout(() => load(generate, started, attempts), 2000);
 					return;
 				}
 			}
-		} catch {
+		} catch (error) {
+			if (controller.signal.aborted) return;
+			const timeout = error instanceof Error && error.name === 'TimeoutError';
+			reportFailure(timeout ? 'quality.timeout' : 'quality.stream', { elapsedMs: Date.now() - started });
 			failed = true;
 		}
 		busy = false;
@@ -160,25 +194,30 @@
 				<button type="button" class="button" onclick={() => load(true)}>Try again</button></div>
 		{:else if result?.status === 'unavailable'}
 			<p role="status">A full copy of this submission wasn’t saved. Detailed feedback is unavailable.</p>
-		{:else if checking}
-			<LoadingStatus label={'Testing the suggested revision · ' + checking.done + ' / ' + checking.total} compact />
+		{:else if checking || busy || !result}
+			<ReviewProgress label={progressLabel} {checking} />
 		{:else if validation === 'failed'}
-			<p role="status">The proposed revision didn’t pass every test, so its changes are hidden. Your saved solution is unchanged.</p>
+			<div class="action">
+				<p role="status">The proposed revision didn’t pass every test. Your saved solution is unchanged.</p>
+				{#if !result.regenerated}
+					<button class="button" type="button" onclick={() => load(true, Date.now(), 0, true)}>Try another revision</button>
+				{/if}
+			</div>
 		{:else if validation === 'unavailable'}
 			<div class="action"><p role="alert">Couldn’t check the proposed revision. Its changes are hidden.</p>
 				<button type="button" class="button" onclick={checkRevision}>Retry tests</button></div>
-		{:else if busy || !result}
-			<LoadingStatus label={!result ? 'Loading review' : result.status === 'pending' ? 'Waiting for the initial assessment' : 'Preparing code examples'} compact />
 		{:else if result.status === 'available'}
 			<button type="button" class="button" onclick={() => load(true)}>Generate details</button>
 		{/if}
 	</div>
 
-	{#if result && busy && snapshot?.text}
-		<details><summary>Read the submitted solution</summary><ReviewCode label="Submitted solution" code={snapshot.text} /></details>
+	{#if result && (busy || reading) && snapshot?.text}
+		<details bind:open={reading}><summary>Read the submitted solution</summary><ReviewCode label="Submitted solution" code={snapshot.text} /></details>
+	{/if}
+	{#if result?.detail && (checking || detail)}
+		<aside><h3>What works</h3><p>{result.detail.strength}</p></aside>
 	{/if}
 	{#if detail && snapshot}
-		<aside><h3>What works</h3><p>{detail.strength}</p></aside>
 		{#each detail.changes as change (change.from)}
 			<article>
 				<h3>{aspects.find(({ key }) => key === change.aspect)?.label} <span>· {change.from === change.to ? 'Line ' + change.from : 'Lines ' + change.from + '–' + change.to}</span>

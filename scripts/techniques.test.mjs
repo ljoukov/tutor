@@ -126,8 +126,12 @@ test('Explore connects methods, examples, ratings and written practice at both w
 			await link.waitFor();
 			assert.equal(await method.locator('a[href*="mode=check"]').count(), 0, 'a technique guide is cued practice');
 			assert.ok(await method.locator('[data-rating]').count() >= 2);
-			assert.ok(await method.locator('a[href^="/text/2023-q3c"]').isVisible());
-			assert.ok(await method.locator('a[href^="/text/paper-2023-q3c"]').isVisible());
+			const written = method.getByRole('link', { name: 'Written practice for 2023 Q3(c)' });
+			await written.waitFor();
+			assert.equal(await written.getAttribute('href'), '/text/2023-q3c?from=curriculum&topic=3.03');
+			assert.ok(await method.getByText('2023 Q3(c)', { exact: true }).isVisible());
+			assert.equal(await page.locator('main a[href^="/curriculum/papers"], main a[href^="/text/paper-"]').count(), 0,
+				'guide references are citations, not routes to a paper');
 			const gate = Promise.withResolvers();
 			await page.route('**/api/progress', async route => {
 				await gate.promise;
@@ -148,6 +152,14 @@ test('Explore connects methods, examples, ratings and written practice at both w
 				assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 				assert.ok(await link.isVisible());
 			}
+			await written.click();
+			await page.getByText('Practice variant of 2023 Q3(c)', { exact:true }).waitFor();
+			await page.getByRole('link', { name:'Original written question' }).click();
+			await page.waitForURL('**/text/paper-2023-q3c?**');
+			await page.getByRole('link', { name:'Practice variant' }).waitFor();
+			assert.equal(await page.locator('main a[href^="/curriculum/papers"]').count(), 0);
+			assert.equal(await page.getByRole('navigation', { name:'2023 paper questions' }).count(), 0);
+			await page.locator('a[href="/curriculum?topic=3.03"]').first().click();
 			await find.click();
 			await search.getByRole('searchbox').fill('1177B');
 			await search.getByText('1 technique', {exact:true}).waitFor();

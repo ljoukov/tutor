@@ -47,7 +47,7 @@ test('learner review reads only the accepted submission in this account', {
 
 	const call = (method, { account = uid, header = account, site = origin, id = attempt, question = problem, extra = '', body } = {}) => {
 		const url = new URL('/api/quality/review?' + new URLSearchParams({ problem: question, attempt: id }) + extra, origin);
-		const request = new Request(url, { method, body, headers: { origin: site, [progressAccountHeader]: header } });
+		const request = new Request(url, { method, body, duplex: 'half', headers: { origin: site, [progressAccountHeader]: header } });
 		return endpoint[method]({ request, url, locals: { user: account ? { id: account } : null } });
 	};
 	const read = async ({ account = uid, id = attempt, question = problem, activePaper = null, paperStatusUnavailable = false } = {}) => {
@@ -84,6 +84,25 @@ test('learner review reads only the accepted submission in this account', {
 		assert.equal((await call('POST', { body: JSON.stringify({ uid: other, code: text }) })).status, 400);
 		assert.deepEqual(await (await call('GET')).json(), { status: 'available', review });
 		assert.equal((await learner.collection('qualityDetails').get()).size, 0);
+	});
+
+	await t.test('empty POST streams work across adapters and payloads are rejected without draining them', async () => {
+		const emptyStream = new ReadableStream({ start(controller) { controller.close(); } });
+		for (const body of ['', new Uint8Array(), emptyStream]) {
+			const response = await call('POST', { body, id: 'partial' });
+			assert.equal(response.status, 200);
+			assert.deepEqual(await response.json(), { status: 'unavailable' });
+		}
+		let pulls = 0, cancelled = false;
+		const upload = new ReadableStream({
+			pull(controller) { controller.enqueue(++pulls === 1 ? new Uint8Array() : Uint8Array.of(1)); },
+			cancel() { cancelled = true; }
+		}, { highWaterMark: 0 });
+		assert.equal((await call('POST', { body: upload, id: 'partial' })).status, 400);
+		assert.equal(pulls, 2);
+		assert.ok(cancelled);
+		const broken = new ReadableStream({ start(controller) { controller.error(new Error('Upload interrupted')); } });
+		assert.equal((await call('POST', { body: broken, id: 'partial' })).status, 400);
 	});
 
 	await t.test('a live or unconfirmed paper status cannot disclose the submission or review', async (t) => {

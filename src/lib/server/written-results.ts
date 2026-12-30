@@ -1,3 +1,4 @@
+import { logFailure } from './failure-log.js';
 import { reasoningIds } from '#lib/curriculum/round-one/reasoning.js';
 import written from '#lib/curriculum/round-one/written.json';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
@@ -40,7 +41,8 @@ export async function readWrittenResults(uid: string): Promise<WrittenResult[] |
 			}
 		}
 		return results.sort((a, b) => b.at.localeCompare(a.at));
-	} catch {
+	} catch (error) {
+		logFailure('progress.written', error);
 		return null;
 	}
 }

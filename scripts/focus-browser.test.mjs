@@ -96,6 +96,8 @@ test('practice welcome, reminders, return, break and resumed session', async (t)
       await editor.fill('print(int(input()) + 1)');
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
       const receipt = page.getByRole('dialog').filter({ has: page.getByText('+1 XP', { exact: true }) });
+      await receipt.getByRole('link', { name: 'First fix' }).waitFor({ timeout: 45_000 });
+      if (screenshots) await receipt.locator('.card').screenshot({path:join(screenshots, 'badge-' + device + '.png')});
       await receipt.getByRole('button', { name: 'Dismiss award' }).click({ timeout: 45_000 });
       await returnAfterSubmission();
       await context.close();

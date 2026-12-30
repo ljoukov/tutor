@@ -21,6 +21,7 @@ export interface QualityDetailState {
 	review?: QualityReview;
 	gems?: 1 | 2 | 3;
 	detail?: QualityDetail;
+	regenerated?: true;
 }
 
 export const sourceLines = (code: string) => code.replace(/\r\n?/g, '\n').split('\n');

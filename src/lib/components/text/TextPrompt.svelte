@@ -30,8 +30,8 @@
     <div class="meta">
       {#if official}
         <span>{question.title.split(' · ')[0]}{question.marks ? ` · ${question.marks} ${question.marks === 1 ? 'mark' : 'marks'}` : ''}</span>
-      {:else if data.paperLinks && data.relatedHref}
-        <span>Practice variant of <a href={data.relatedHref}>{data.paperLinks.year} Q{data.paperLinks.question}({data.paperLinks.part})</a></span>
+      {:else if data.paperLabel}
+        <span>Practice variant of {data.paperLabel}</span>
       {/if}
       <DifficultyLabel {rating} />
     </div>
@@ -46,7 +46,9 @@
   <div class="prompt"><ProblemProse text={question.prompt} id="text-prompt" /></div>
   <button type="button" class="to-answer" onclick={onAnswer}>Write an answer <ArrowRight size={15} aria-hidden="true" /></button>
   <footer>
-    {#if data.relatedHref && official}<a href={data.relatedHref}>Practice variant <ArrowRight size={14} aria-hidden="true" /></a>{/if}
+    {#if data.relatedHref}
+      <a href={data.relatedHref}>{official ? 'Practice variant' : 'Original written question'} <ArrowRight size={14} aria-hidden="true" /></a>
+    {/if}
     {#if codingUrl && data.textBack.href.split('?')[0] !== codingUrl}
       <a href={codingUrl}>Coding practice{coding ? ' · ' + coding.title : ''} <ArrowRight size={14} aria-hidden="true" /></a>
     {/if}

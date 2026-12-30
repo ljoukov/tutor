@@ -7,6 +7,7 @@ import type { QualityStatus, SolutionQuality } from '#lib/progress/quality.js';
 import { levels, type QualityReview } from '#lib/supervisor/code-quality.js';
 import { qualityScore } from '#lib/supervisor/quality-score.js';
 import { publicProblem } from './ask-catalog.js';
+import { logFailure } from './failure-log.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { readProblemSnapshot } from './problem-snapshots.js';
 import { reviewModel } from './review-model.js';
@@ -33,6 +34,7 @@ ${qualityRubric}`;
 
 type Review = {
 	gems?: SolutionQuality['gems']; review?: QualityReview; lease?: string; until?: number; unavailable?: true;
+	recoveryAttempted?: true;
 	award?: { attemptId: string; earned: number };
 };
 
@@ -80,10 +82,11 @@ export async function readSolutionQuality(account: string, attemptId: string): P
 	if (review?.gems) {
 		return { status: 'rated', gems: review.gems, ...(review.award?.attemptId === attemptId && { earned: review.award.earned }) };
 	}
-	return { status: review?.unavailable ? 'unavailable' : 'pending' };
+	const expired = review?.recoveryAttempted && (review.until ?? 0) <= Date.now();
+	return { status: review?.unavailable || expired ? 'unavailable' : 'pending' };
 }
 
-export async function rateSolution(account: string, attemptId: string, finalAttempt: boolean, generate = generateJson) {
+export async function rateSolution(account: string, attemptId: string, finalAttempt: boolean | 'recovery', generate = generateJson) {
 	const work = await submittedWork(account, attemptId);
 	if (!work || 'pending' in work) return;
 	const { attempt, code, db, review, question } = work;
@@ -92,14 +95,19 @@ export async function rateSolution(account: string, attemptId: string, finalAtte
 	const claim = await db.runTransaction(async (tx) => {
 		const [cached, history] = await tx.getAll(review, entry);
 		const prior = cached.data() as Review | undefined;
-		if (prior?.gems || prior?.unavailable) {
+		if (prior?.gems) {
 			if (prior.review && (await tx.get(question)).get('firstSolved.attemptId') === attemptId) {
 				tx.set(entry, { review: prior.review });
 			}
-			return prior.unavailable ? 'unavailable' : 'done';
+			return 'done';
 		}
 		if ((prior?.until ?? 0) > Date.now()) return 'busy';
-		tx.set(review, { lease, until: Date.now() + 90_000 });
+		// Across duplicate submissions and workflow redeliveries only one worker
+		// may retry a failed grade. A completed award is always authoritative.
+		const recovery = finalAttempt === 'recovery';
+		if (prior?.recoveryAttempted) return 'unavailable';
+		if (prior?.unavailable && !recovery) return 'retry-later';
+		tx.set(review, { lease, until: Date.now() + 90_000, ...(recovery && { recoveryAttempted: true }) });
 		// A supervisor refresh may already have reviewed this exact first submission.
 		return { existing: history.get('review') as QualityReview | undefined };
 	});
@@ -109,17 +117,21 @@ export async function rateSolution(account: string, attemptId: string, finalAtte
 	try {
 		if (claim.existing) assessment = checkedReview(reviewSchema.parse(claim.existing));
 		else {
-			const problem = await readProblemSnapshot(db, attempt.problemSnapshot).catch(() => undefined) ?? publicProblem(attempt.questionId);
+			const problem = await readProblemSnapshot(db, attempt.problemSnapshot).catch(error => {
+				logFailure('quality.snapshot', error);
+				return undefined;
+			}) ?? publicProblem(attempt.questionId);
 			assessment = await assessSolution({ problem, code }, generate);
 		}
 	} catch (error) {
+		logFailure(finalAttempt === 'recovery' ? 'quality.recovery' : 'quality.grade', error);
 		await db.runTransaction(async (tx) => {
 			if ((await tx.get(review)).get('lease') !== lease) return;
-			if (finalAttempt) tx.set(review, { unavailable: true });
+			if (finalAttempt) tx.set(review, { unavailable: true, ...(finalAttempt === 'recovery' && { recoveryAttempted: true }) });
 			else tx.delete(review);
 		});
 		if (!finalAttempt) throw error;
-		return 'unavailable';
+		return finalAttempt === 'recovery' ? 'unavailable' : 'retry-later';
 	}
 
 	await db.runTransaction(async (tx) => {
@@ -216,5 +228,9 @@ export async function fillCodeQuality(account: string, generate = generateJson) 
 			}
 		});
 	}));
-	if (results.some(({ status }) => status === 'rejected')) throw new Error('Some code reviews were unavailable.');
+	const failure = results.find(result => result.status === 'rejected');
+	if (failure) {
+		logFailure('quality.history', failure.reason);
+		throw new Error('Some code reviews were unavailable.');
+	}
 }

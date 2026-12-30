@@ -17,6 +17,8 @@
   import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.ts';
   import type { QualityStatus } from '#lib/progress/quality.ts';
   import AwardMedal from '#lib/components/AwardMedal.svelte';
+  import SolveBadge from '#lib/components/SolveBadge.svelte';
+  import { solveMilestones } from '#lib/progress/solve-milestones.js';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import QualityGem from '#lib/components/QualityGem.svelte';
   import GemBurst from '#lib/components/GemBurst.svelte';
@@ -52,6 +54,10 @@
   const quality = $derived<QualityStatus>(receipt && receipt.key === receiptKey ? receipt.result : { status: 'pending' });
   const xp = $derived(practice.lastSubmission?.attemptId === attempt?.attemptId ? practice.lastSubmissionXp : null);
   const reward = $derived(screen === 'receipt' && xp?.status === 'earned' ? xp.reward : null);
+  const unlocked = $derived(reward && attempt && practice.progressReady
+    ? solveMilestones(practice.progress).flatMap(group => group.badges
+      .filter(badge => badge.attemptId === attempt?.attemptId)
+      .map(badge => ({ ...badge, kind: group.kind }))) : []);
   // Show the strongest evidence earned by this submission, not the topic's historical high.
   const credit = $derived.by(() => {
     if (!reward || !attempt) return;
@@ -190,7 +196,16 @@
       onclick={() => dialog.close()}><X size={19} aria-hidden="true" /></button>
     {#if screen === 'receipt'}
       <div class="receipt-medal">
-        {#if reward}<AwardMedal milestone={reward.milestone} size={138} />
+        {#if unlocked.length}
+          <a class="badges" href={resolve('/progress') + '?badge=' + unlocked[0].kind + '#solve-badges'}>
+            <span class="pins">
+              {#each unlocked as badge (badge.kind)}
+                <SolveBadge kind={badge.kind} tier={badge.tier} earned size={unlocked.length === 1 ? 99 : Math.min(80, 230 / unlocked.length)} />
+              {/each}
+            </span>
+            <span>{unlocked.map(badge => badge.title).join(' · ')}</span>
+          </a>
+        {:else if reward}<AwardMedal milestone={reward.milestone} size={138} />
         {:else}<CircleCheck size={54} strokeWidth={1.6} aria-hidden="true" />{/if}
       </div>
     {/if}
@@ -273,7 +288,13 @@
   h2:focus { outline: none; }
   .award h2 { display: grid; align-items: center; min-block-size: 2.2em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
   .award h2, .xp-receipt, .quality-slot { justify-self: stretch; }
-  .receipt-medal { display: grid; place-items: center; width: 8.625rem; height: 8.625rem; color: var(--sage); }
+  .receipt-medal { display: grid; place-items: center; width: 100%; height: 8.625rem; color: var(--sage); }
+  .badges { display: grid; justify-items: center; gap: .3rem; color: var(--link); font-size: .86rem; font-weight: 650; line-height: 1.25; text-underline-offset: .16em; }
+  .pins { display: flex; align-items: center; justify-content: center; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pins { animation: pin-in .44s cubic-bezier(.18,.96,.43,1.4) both; }
+    @keyframes pin-in { from { opacity: 0; transform: scale(.63) rotate(-8deg); } }
+  }
   .credit strong { color: var(--ink); }
   .credit a { color: var(--link); text-underline-offset: .16em; }
   .xp-receipt { display: grid; min-block-size: 4.8rem; justify-items: center; align-content: center; margin-top: .18rem; }

@@ -6,7 +6,7 @@ test('Round One papers keep the original questions and their practice separate',
 	const app = await startAskFixture(t);
 	const { paperNavigation } = await app.loadModule('/src/lib/server/paper-navigation.ts');
 	const { paperCoverage } = await app.loadModule('/src/lib/curriculum/coverage/index.ts');
-	const { paperPartHref, paperSourceLinks } = await app.loadModule('/src/lib/papers/navigation.ts');
+	const { paperPartHref, paperSourceLabels } = await app.loadModule('/src/lib/papers/navigation.ts');
 	const { findQuestion } = await app.loadModule('/src/lib/curriculum/index.ts');
 	const { findWrittenSubject } = await app.loadModule('/src/lib/curriculum/written.ts');
 	const { textProblemContext } = await app.loadModule('/src/lib/curriculum/text-problems.ts');
@@ -20,8 +20,8 @@ test('Round One papers keep the original questions and their practice separate',
 			assert.deepEqual(entry.parts, parts.map(({ part, marks }) => ({ part, marks })));
 			assert.ok(entry.practice.length > 0);
 			for (const exercise of entry.practice) {
-				assert.ok(findQuestion(exercise.id).sourceRefs.flatMap(paperSourceLinks).some(ref =>
-					ref.href === paperPartHref(year, track)), year + ' ' + exercise.id);
+				assert.ok(findQuestion(exercise.id).sourceRefs.flatMap(paperSourceLabels)
+					.includes(`${year} Q${track}(a)`), year + ' ' + exercise.id);
 			}
 			for (const { part } of parts) {
 				const href = paperPartHref(year, track, part);
@@ -38,6 +38,18 @@ test('Round One papers keep the original questions and their practice separate',
 		assert.equal(destinations.size, 215);
 		assert.equal(textProblemContext(findWrittenSubject('paper-2026-q1c')).coding.id, 'tile-frontier');
 		assert.equal(textProblemContext(findWrittenSubject('paper-2023-q3c')).coding.id, 'shunting-rounds');
+	});
+
+	await t.test('original and adapted written practice both return to the coding exercise', async () => {
+		const { load } = await app.loadModule('/src/routes/text/[id]/+page.server.ts');
+		const parent = () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
+		for (const id of ['2023-q3c', 'paper-2023-q3c']) {
+			const url = new URL('/text/' + id + '?from=practice&exercise=shunting-rounds&topic=3.03', app.origin);
+			const data = await load({ params: { id }, url, parent, locals: {} });
+			assert.equal(data.textBack.href, '/practice/shunting-rounds?topic=3.03');
+			assert.equal(data.paperLinks, null);
+			assert.equal(new URL(data.relatedHref, app.origin).searchParams.get('exercise'), 'shunting-rounds');
+		}
 	});
 
 	await t.test('invalid and locked questions cannot open as a separate reader', async () => {
@@ -111,10 +123,13 @@ test('Round One papers keep the original questions and their practice separate',
 				if (await toggle.isVisible()) await toggle.click();
 				await editor.getByText('print(42)').waitFor();
 				await page.getByRole('navigation', {name:'Related coding practice'}).locator('a').first().click();
-				const sources = page.getByRole('navigation', {name:'Original paper questions'});
+				const sources = page.locator('.paper-references');
 				await sources.waitFor();
-				assert.equal(await sources.getByText('2026 Q1(a)').getAttribute('href'), '/curriculum/papers/2026/q1');
-				await sources.getByText('2026 Q1(b)').click();
+				assert.match(await sources.innerText(), /2026 Q1\(a\).*2026 Q1\(b\)/);
+				assert.equal(await page.locator('main a[href^="/curriculum/papers"]').count(), 0);
+				await page.goBack();
+				await checkNavigation('1(a)');
+				await link(nav, '1(b)').click();
 				await checkNavigation('1(b)');
 				await page.getByRole('link', {name:'Practice variant', exact:true}).click();
 				await page.waitForURL('**/text/2026-q1b?**');

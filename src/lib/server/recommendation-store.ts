@@ -6,6 +6,7 @@ import type { RecentDraft } from '#lib/progress/recommendations.svelte.js';
 import type { RecommendationAttempt, TextGrade } from '#lib/progress/text-completion.js';
 import { sessionAnalysisVersion, type SessionAnalysis } from '#lib/progress/session-analysis.js';
 import type { PracticeRecommendation } from '#lib/progress/recommendation.js';
+import { logFailure } from './failure-log.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
 export interface SavedRecommendation extends PracticeRecommendation {
@@ -109,6 +110,27 @@ function qualityActive(job: AnalysisJob | undefined) {
 	return job?.qualityPending === true && (job.qualityUntil ?? 0) > Date.now();
 }
 
+// The two workflow branches can finish in either order. Keep the existing
+// outbox deadline until the original award completes or its one recovery runs.
+function qualityDeadline(job: AnalysisJob) {
+	if (job.revision !== job.attempt?.attemptId || !('passed' in job.attempt) || !job.attempt.passed) return;
+	if (job.qualityPending || job.qualityIncomplete) return job.qualityUntil || undefined;
+}
+
+export async function finishQualityReview(key: string, revision: string, outcome: 'complete' | 'incomplete' | 'retry-later') {
+	const db = getFirestore();
+	const ref = analysisJobDocument(db, key, revision);
+	await db.runTransaction(async tx => {
+		const job = (await tx.get(ref)).data() as AnalysisJob | undefined;
+		if (!job || job.revision !== revision) return;
+		const qualityUntil = outcome === 'retry-later' ? Date.now() + qualityWindow : 0;
+		tx.update(ref, {
+			qualityPending: false, qualityUntil, qualityIncomplete: outcome !== 'complete',
+			...(!job.pending && { recoverAfter: qualityUntil || FieldValue.delete(), dispatchLease: null })
+		});
+	});
+}
+
 function jobStatus(job: AnalysisJob | undefined, now: number): 'queued' | 'running' | 'retrying' | 'stalled' {
 	if (!job?.pending) return 'stalled';
 	if ((job.workUntil ?? 0) > now) return 'running';
@@ -209,7 +231,10 @@ async function newestDraft(account: string): Promise<RecentDraft | null> {
 
 export async function readRecommendationState(account: string) {
 	const [{ recommendation, pending }, recentDraft] = await Promise.all([
-		readSessionAnalysis(account), newestDraft(account).catch(() => null)
+		readSessionAnalysis(account), newestDraft(account).catch(error => {
+			logFailure('recommendation.draft', error);
+			return null;
+		})
 	]);
 	if (!recommendation?.questionId) return { recommendation: null, pending, recentDraft };
 	const { analysis: _analysis, ...visible } = recommendation;
@@ -233,14 +258,16 @@ export async function claimDispatch(key: string, revision: string) {
 	return db.runTransaction(async (tx) => {
 		const state = (await tx.get(ref)).data() as AnalysisJob | undefined;
 		const now = Date.now();
-		if (!state?.pending || (state.recoverAfter ?? 0) > now || (state.workUntil ?? 0) > now) return null;
+		if (!state || (state.recoverAfter ?? 0) > now || (state.workUntil ?? 0) > now) return null;
+		const qualityOnly = !state.pending;
+		if (qualityOnly && (state.recoverAfter === undefined || (qualityDeadline(state) ?? Infinity) > now)) return null;
 		const lease = randomUUID();
 		// Retain the same hook for ambiguous retries. An admitted run that exceeded
 		// its recovery deadline needs a new hook, still guarded by the job's work lease.
 		const dispatchId = state.admitted ? randomUUID() : state.dispatchId ?? revision;
 		tx.update(ref, { dispatchLease: lease, dispatchId, admitted: false, recoverAfter: now + 30_000,
-			...(state.qualityPending && { qualityUntil: now + qualityWindow }) });
-		return { dispatchId, lease };
+			...(!qualityOnly && state.qualityPending && { qualityUntil: now + qualityWindow }) });
+		return { dispatchId, lease, qualityOnly };
 	});
 }
 
@@ -249,7 +276,15 @@ export async function finishDispatch(key: string, revision: string, lease: strin
 	const ref = analysisJobDocument(db, key, revision);
 	await db.runTransaction(async (tx) => {
 		const state = await tx.get(ref);
-		if (state.get('revision') !== revision || !state.get('pending') || state.get('dispatchLease') !== lease) return;
+		if (state.get('revision') !== revision || state.get('dispatchLease') !== lease) return;
+		if (!state.get('pending')) {
+			// Retain the hook on uncertain admission. Once accepted the recovery
+			// cannot enqueue another model attempt, even if its worker crashes.
+			tx.update(ref, accepted
+				? { dispatchLease: null, admitted: true, recoverAfter: FieldValue.delete(), qualityPending: true, qualityUntil: Date.now() + qualityWindow }
+				: { dispatchLease: null, recoverAfter: Date.now() + 60_000 });
+			return;
+		}
 		tx.update(ref, { dispatchLease: null, ...(accepted && { admitted: true }), recoverAfter: Date.now() + (accepted ? 10 * 60_000 : 1_000) });
 	});
 }
@@ -302,7 +337,7 @@ export async function saveRecommendationResult(key: string, revision: string, le
 			}
 			tx.update(ref, {
 				pending: false, recommendation: result, workLease: null, workUntil: 0, dispatchLease: null,
-				recoverAfter: FieldValue.delete()
+				recoverAfter: qualityDeadline(state.data() as AnalysisJob) ?? FieldValue.delete()
 			});
 		} else {
 			tx.update(ref, { workLease: null, workUntil: 0, failures: FieldValue.increment(1), recoverAfter: Date.now() + 65_000 });

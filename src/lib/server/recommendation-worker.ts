@@ -7,6 +7,7 @@ import type { PracticeAttempt } from '#lib/progress/model.js';
 import { recommendationScope, type RecommendationEvidence } from '#lib/progress/recommendation.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 import { readProgress } from './progress-store.js';
+import { logFailure } from './failure-log.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { readPaperResults } from './paper-results.js';
 import { recommendationActivity } from './recommendation-activity.js';
@@ -58,7 +59,8 @@ export async function processRecommendationJob(key: string, revision: string, an
 		let result;
 		try {
 			result = await analyze(evidence, undefined, createSessionArchive(learner));
-		} catch {
+		} catch (error) {
+			logFailure('recommendation.analyze', error);
 			if (state.failures < 2) throw new Error('Analysis unavailable');
 			result = fallbackRecommendation(evidence);
 		}
@@ -78,7 +80,8 @@ export async function processRecommendationJob(key: string, revision: string, an
 		});
 		if (committed) console.info('BIO recommendation completed', { trace, source: result.source, picks: result.picks.length, conversations: conversations.length });
 		return committed ? 'completed' : 'finished';
-	} catch {
+	} catch (error) {
+		logFailure('recommendation.worker', error);
 		const current = await saveRecommendationResult(key, revision, lease);
 		if (!current) return 'finished';
 		console.warn('BIO recommendation retry', { trace, attempt: state.failures + 1 });

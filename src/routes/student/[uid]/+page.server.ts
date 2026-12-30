@@ -1,3 +1,4 @@
+import { logFailure } from '#lib/server/failure-log.js';
 import { error } from '@sveltejs/kit';
 import { readWrittenResults } from '#lib/server/written-results.js';
 import { openedPaperYears } from '#lib/server/paper-sittings.js';
@@ -10,6 +11,13 @@ import { supervisorAnalysis } from '#lib/server/supervisor-analysis.js';
 import { supervisorProgress, supervisorReport } from '#lib/server/supervisor-reports.js';
 import type { PageServerLoad } from './$types';
 
+function missing(stage: string) {
+  return (error: unknown) => {
+    logFailure(stage, error);
+    return null;
+  };
+}
+
 export const load: PageServerLoad = async ({ locals, url, params, depends }) => {
   const date = supervisorDate(locals.user, url);
   const days: 7 | 28 = url.searchParams.get('days') === '28' ? 28 : 7;
@@ -21,16 +29,17 @@ export const load: PageServerLoad = async ({ locals, url, params, depends }) => 
   if (!detail) error(404, 'Student not found');
   const uid = detail.student.uid;
   const written = readWrittenResults(uid);
-  const progress = readProgress(uid, { repairLegacy: false }).catch(() => null);
+  const progress = readProgress(uid, { repairLegacy: false }).catch(missing('supervisor.progress'));
   return {
     student: detail.student, today: detail.today, date, days,
-    progress: Promise.all([progress, openedPaperYears(uid).catch(() => []), written])
-      .then(([records, opened, answers]) => records && supervisorProgress(records, opened, answers ?? [])),
+    progress: Promise.all([progress, openedPaperYears(uid).catch(missing('supervisor.opened')), written])
+      .then(([records, opened, answers]) => records && supervisorProgress(records, opened ?? [], answers ?? []))
+      .catch(missing('supervisor.overview')),
     paperMarks: readPaperResults(uid, 20),
     written,
-    feedback: readStudentFeedback(uid).catch(() => null),
-    quality: supervisorCodeQuality(uid, progress).catch(() => null),
-    analysis: supervisorAnalysis(uid, progress).catch(() => null),
-    report: detail.report.catch(() => null)
+    feedback: readStudentFeedback(uid).catch(missing('supervisor.feedback')),
+    quality: supervisorCodeQuality(uid, progress).catch(missing('supervisor.quality')),
+    analysis: supervisorAnalysis(uid, progress).catch(missing('supervisor.analysis')),
+    report: detail.report.catch(missing('supervisor.report'))
   };
 };

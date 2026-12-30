@@ -13,40 +13,80 @@ export async function readStreakCredits(learnerId: string): Promise<string[]> {
 	return streakCreditDates(learner.get('streakCredits'));
 }
 
+// Some legacy summaries no longer have a complete set of receipts. Remember this
+// in storage so an unknown first attempt never triggers a scan on every page.
+type StoredQuestion = QuestionProgress & { historyIncomplete?: true };
+
+function summaryOf(record: StoredQuestion): QuestionProgress {
+	const { historyIncomplete: _, ...summary } = record;
+	return summary;
+}
+
+function needsHistory(record: StoredQuestion, solving = false) {
+	return !record.historyIncomplete && (
+		(record.solved && !record.firstSolved) ||
+		((record.solved || solving) && record.attempts > 1 && !record.firstAttempt)
+	);
+}
+
+function recoverMilestones(record: QuestionProgress, history: PracticeAttempt[]) {
+	const fields: Partial<StoredQuestion> = {};
+	if (record.solved && !record.firstSolved) {
+		// Delivery order can differ from submission order for offline work.
+		const firstSolved = earliestSolve(record.best, record.latest, ...history);
+		if (firstSolved) fields.firstSolved = firstSolved;
+		else fields.historyIncomplete = true;
+	}
+	if (record.attempts > 1 && !record.firstAttempt) {
+		// A repeat after acceptance is not evidence that the student debugged a failure.
+		// Match addAttempt's ordering, including ties in device timestamps.
+		const complete = history.length === record.attempts && history.every(item =>
+			item.attemptId && typeof item.passed === 'boolean' && Number.isFinite(Date.parse(item.recordedAt)));
+		if (complete) {
+			fields.firstAttempt = history.reduce((prior, item) => item.recordedAt < prior.recordedAt ||
+				(item.recordedAt === prior.recordedAt && item.attemptId < prior.attemptId) ? item : prior);
+		} else fields.historyIncomplete = true;
+	}
+	return fields;
+}
+
 export async function readProgress(learnerId: string, { repairLegacy = true } = {}): Promise<ProgressMap> {
 	const db = getFirestore();
 	const learner = learnerDocument(db, learnerId);
 	const snapshot = await learner.collection('questions').get();
-	const progress: ProgressMap = Object.fromEntries(snapshot.docs.map((doc) => [doc.id, doc.data() as QuestionProgress]));
-	if (!repairLegacy) return progress;
-	// Older summaries kept the first perfect result received by the server, which can
-	// differ from the earliest submission when a device has an offline queue.
-	const legacy = snapshot.docs.filter((doc) => progress[doc.id].solved && !progress[doc.id].firstSolved);
-	if (!legacy.length) return progress;
-	const recovered = await db.runTransaction(async (tx) => {
-		const records = await tx.getAll(...legacy.map((doc) => doc.ref));
-		const updates: ProgressMap = Object.fromEntries(records.filter((doc) => doc.exists)
-			.map((doc) => [doc.id, doc.data() as QuestionProgress]));
-		const missing = records.filter((doc) => updates[doc.id]?.solved && !updates[doc.id].firstSolved);
-		if (!missing.length) return updates;
-		const accepted = await tx.get(learner.collection('attempts').where('passed', '==', true));
-		const firsts = new Map<string, PracticeAttempt>();
-		for (const event of accepted.docs) {
-			const attempt = event.data() as PracticeAttempt;
-			const first = earliestSolve(firsts.get(attempt.questionId), attempt);
-			if (first) firsts.set(attempt.questionId, first);
-		}
-		for (const doc of missing) {
-			const record = updates[doc.id];
-			const firstSolved = earliestSolve(record.best, record.latest, firsts.get(doc.id));
-			if (firstSolved) {
-				updates[doc.id] = { ...record, firstSolved };
-				tx.update(doc.ref, { firstSolved });
+	const progress: ProgressMap = {};
+	const legacy = [];
+	for (const doc of snapshot.docs) {
+		const record = doc.data() as StoredQuestion;
+		progress[doc.id] = summaryOf(record);
+		if (repairLegacy && needsHistory(record)) legacy.push(doc.ref);
+	}
+	// Bound each transaction to one Firestore "in" query on the affected questions.
+	for (let start = 0; start < legacy.length; start += 30) {
+		const batch = legacy.slice(start, start + 30);
+		const recovered = await db.runTransaction(async (tx) => {
+			const records = await tx.getAll(...batch);
+			const updates: ProgressMap = {};
+			const missing = [];
+			for (const doc of records) {
+				if (!doc.exists) continue;
+				const record = doc.data() as StoredQuestion;
+				updates[doc.id] = summaryOf(record);
+				if (needsHistory(record)) missing.push(doc);
 			}
-		}
-		return updates;
-	});
-	return { ...progress, ...recovered };
+			if (!missing.length) return updates;
+			const receipts = await tx.get(learner.collection('attempts').where('questionId', 'in', missing.map(doc => doc.id)));
+			const byQuestion = Map.groupBy(receipts.docs.map(doc => doc.data() as PracticeAttempt), item => item.questionId);
+			for (const doc of missing) {
+				const fields = recoverMilestones(updates[doc.id], byQuestion.get(doc.id) ?? []);
+				tx.update(doc.ref, fields);
+				updates[doc.id] = summaryOf({ ...updates[doc.id], ...fields });
+			}
+			return updates;
+		});
+		Object.assign(progress, recovered);
+	}
+	return progress;
 }
 
 export function writeAttempt(learnerId: string, attempt: PracticeAttempt, sourceCode?: WorkSnapshot): Promise<QuestionProgress> {
@@ -58,32 +98,33 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt, source
 		const key = recommendationJobKey(learnerId);
 		const job = analysisJobDocument(db, key, attempt.attemptId);
 		const [saved, record, queued] = await transaction.getAll(event, summary, job);
-		let previous = record.data() as QuestionProgress | undefined;
-		if (saved.exists) {
-			if (!previous || saved.get('questionId') !== attempt.questionId) {
-				throw new Error('Inconsistent practice attempt.');
-			}
-			if (queued.exists) return previous;
+		let previous = record.data() as StoredQuestion | undefined;
+		if (saved.exists && (!previous || saved.get('questionId') !== attempt.questionId)) {
+			throw new Error('Inconsistent practice attempt.');
 		}
-		if (!saved.exists && previous?.solved && !previous.firstSolved) {
+		// A queued submission can arrive before the first read of a legacy summary.
+		let recovered: Partial<StoredQuestion> | undefined;
+		if (previous && needsHistory(previous, !saved.exists && attempt.passed)) {
 			const history = await transaction.get(learner.collection('attempts').where('questionId', '==', attempt.questionId));
-			let firstSolved = earliestSolve(previous.best, previous.latest);
-			for (const doc of history.docs) firstSolved = earliestSolve(firstSolved, doc.data() as PracticeAttempt);
-			if (firstSolved) previous = { ...previous, firstSolved };
+			recovered = recoverMilestones(previous, history.docs.map(doc => doc.data() as PracticeAttempt));
+			previous = { ...previous, ...recovered };
+		}
+		if (saved.exists) {
+			if (!queued.exists) await enqueuePracticeAnalysis(transaction, learner, learnerId, saved.data() as PracticeAttempt);
+			if (recovered) transaction.update(summary, recovered);
+			return summaryOf(previous!);
 		}
 		const { problemSnapshot: pointer, ...facts } = attempt;
 		const observed = { id: facts.questionId, pointer, assessment: facts.assessment?.mode };
-		const problemForms = saved.exists ? undefined : await prepareProblemSnapshots(transaction, db, [observed]);
-		const problemSnapshot = problemForms?.pointerFor(observed);
-		const submitted = saved.exists ? saved.data() as PracticeAttempt :
-			await verifyCheck(transaction, learner, previous, { ...facts, ...(problemSnapshot && { problemSnapshot }) });
+		const problemForms = await prepareProblemSnapshots(transaction, db, [observed]);
+		const problemSnapshot = problemForms.pointerFor(observed);
+		const submitted = await verifyCheck(transaction, learner, previous, { ...facts, ...(problemSnapshot && { problemSnapshot }) });
 		await enqueuePracticeAnalysis(transaction, learner, learnerId, submitted);
-		if (saved.exists) return previous!;
-		problemForms?.write();
+		problemForms.write();
 		const next = addAttempt(previous, submitted);
 		transaction.create(event, submitted);
 		if (sourceCode) transaction.create(learner.collection('submissionCode').doc(attempt.attemptId), sourceCode);
-		transaction.set(summary, next);
+		transaction.set(summary, previous?.historyIncomplete ? { ...next, historyIncomplete: true } : next);
 		return next;
 	});
 }

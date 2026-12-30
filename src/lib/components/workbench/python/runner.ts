@@ -1,3 +1,4 @@
+import { reportFailure } from '#lib/diagnostics.js';
 import { resolve } from '$app/paths';
 import { version } from 'pyodide/package.json';
 import { pythonCaseTimeoutMs } from '#lib/python/limits.js';
@@ -22,6 +23,7 @@ export interface PythonCaseResult {
 export interface PythonProgress {
 	phase: 'loading' | 'running' | 'remote';
 	done: number;
+	passed?: number;
 	total: number;
 }
 
@@ -72,20 +74,25 @@ export class PythonRunner {
 				onProgress?.({ phase: 'remote', done: 0, total: cases.length });
 				({ results, startupMs, networkMs } = await runRemote(code, cases, account, run.signal));
 			} else {
+				let passed = 0;
 				for (const test of cases) {
 					run.signal.throwIfAborted();
 					const result = await runCase(code, test, run.signal, (elapsedMs) => {
 						startupMs = (startupMs ?? 0) + elapsedMs;
-						onProgress?.({ phase: 'running', done: results.length, total: cases.length });
+						onProgress?.({ phase: 'running', done: results.length, passed, total: cases.length });
 					});
 					results.push(result);
-					onProgress?.({ phase: 'running', done: results.length, total: cases.length });
+					if (result.status === 'passed') passed++;
+					onProgress?.({ phase: 'running', done: results.length, passed, total: cases.length });
 				}
 			}
 			run.signal.throwIfAborted();
 			if (settings?.accountId !== account) throw new Error('Your account changed. Try again.');
 			onTiming?.({ networkMs, startupMs, runMs: results.reduce((total, result) => total + result.durationMs, 0) });
 			return results;
+		} catch (error) {
+			if (!run.signal.aborted && this.#settings) reportFailure('python.runtime');
+			throw error;
 		} finally {
 			if (this.#currentRun === run) this.#currentRun = undefined;
 		}

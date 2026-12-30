@@ -16,7 +16,6 @@
   import { walkthroughs } from '#lib/curriculum/walkthroughs.js';
   import type { TextIndexRow } from '#lib/curriculum/text-index.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.js';
-  import { paperPartHref } from '#lib/papers/navigation.js';
   import { getProgress } from '#lib/progress/context.svelte.js';
   import { roundProgress } from '#lib/progress/round-one.js';
   import { writtenLocation } from '#lib/tutor/written-location.js';
@@ -145,13 +144,13 @@
             {#each (text ?? []).filter(row => reasoningIds[row.id] === item.id) as exercise}
               <h4>Written practice</h4>
               <div class="problem">
-                <a href={'/text/' + exercise.id}>{exercise.title}</a>
+                <a href={writtenLocation(url, exercise.id)}>{exercise.title}</a>
                 <DifficultyLabel rating={writtenDifficultyRating(exercise.id)} compact />
                 {#if evidence?.written?.verdict === 'correct'}<span class="solved">Correct</span>{/if}
               </div>
             {/each}
             {#if !parts.length && !steps.length && !direct.length && !contests.length && !Object.values(reasoningIds).includes(item.id)}
-              <p class="saved">These questions are reserved for timed practice. <a href="/curriculum/papers">View papers</a></p>
+              <p class="saved">These questions are reserved for timed practice.</p>
             {/if}
             {#if steps.length}<h4>Stepping stones</h4>{@render coding(steps)}{/if}
             {#if direct.length}<h4>Practise in Python</h4>{@render coding(direct)}{/if}
@@ -162,23 +161,19 @@
               </div>
             {/each}
             {#if parts.length}
-              <h4>Past papers</h4>
-              {#each parts as part (part.id)}
-                <div class="problem written">
-                  {#if part.part === 'a'}
-                    <a href={paperPartHref(part.year, part.track)}>{part.label}</a>
-                  {:else}
-                    <span>
-                      <a href={writtenLocation(url, 'paper-' + part.id)}>{part.label}</a>
-                      <DifficultyLabel rating={writtenDifficultyRating('paper-' + part.id)} compact />
-                    </span>
-                    <span>
-                      <a href={writtenLocation(url, part.id)} aria-label={'Practice variant of ' + part.label}>Practice variant</a>
-                      <DifficultyLabel rating={writtenDifficultyRating(part.id)} compact />
-                    </span>
-                  {/if}
-                </div>
-              {/each}
+              <h4>Past paper references</h4>
+              <ul class="references">
+                {#each parts as part (part.id)}
+                  <li>
+                    <span>{part.label}</span>
+                    {#if part.part !== 'a'}
+                      <a href={writtenLocation(url, part.id)} aria-label={'Written practice for ' + part.label}>
+                        <span>Written practice</span> <DifficultyLabel rating={writtenDifficultyRating(part.id)} compact />
+                      </a>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
             {/if}
           </div>
         </div>
@@ -259,8 +254,10 @@
   .saved { margin:0; color:var(--muted); font-size:.94rem; }
   .links h4:not(:first-child) { margin-top:1.1rem; }
   .problem { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .5rem; min-height:44px; padding-block:.4rem; border-bottom:1px solid var(--line); font-size:.94rem; }
-  .written { justify-content:space-between; }
-  .written span { display:inline-flex; align-items:center; gap:.3rem; flex-wrap:wrap; }
+  .references { list-style:none; padding:0; margin:.4rem 0 0; color:var(--muted); font-size:.9rem; }
+  .references li { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:0 .75rem; min-height:1.8rem; }
+  .references a { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; text-decoration:none; }
+  .references a > span { text-decoration:underline; text-underline-offset:.18em; }
   .practice { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5rem 3rem; }
   .practice section { min-height:12rem; }
   .practice h4 { margin-bottom:.6rem; }

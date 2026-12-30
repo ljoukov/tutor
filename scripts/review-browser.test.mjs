@@ -50,6 +50,10 @@ test('learner reviews test the full revision before displaying edits or attachin
 			const comparison = page.getByRole('region', {name:'Code review', exact:true});
 			try {
 				await comparison.getByText(/Testing the suggested revision/).waitFor();
+				await comparison.getByText('Starting Python', { exact: true }).waitFor();
+				assert.equal(await comparison.getByRole('progressbar').getAttribute('max'), String(count));
+				await comparison.getByText(/^\d+s$/).waitFor();
+				await comparison.getByText(detail.strength, { exact: true }).waitFor();
 				assert.equal(await comparison.getByText('Suggested change', {exact:true}).count(), 0);
 				assert.equal(await comparison.getByRole('region', {name:'Suggested revision'}).count(), 0);
 			} finally { gate.resolve(); }
@@ -59,6 +63,7 @@ test('learner reviews test the full revision before displaying edits or attachin
 				await comparison.getByRole('button', {name:'Ask about this change'}).click();
 			} else {
 				await comparison.getByText(/didn’t pass every test/).waitFor();
+				await comparison.getByRole('button', { name: 'Try another revision' }).waitFor();
 				assert.ok(!(await comparison.textContent()).includes('broken revision'));
 				assert.equal(await comparison.getByRole('region', {name:'Suggested revision'}).count(), 0);
 				await comparison.getByRole('button', {name:'Ask about this review'}).click();

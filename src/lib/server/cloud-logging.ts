@@ -2,7 +2,7 @@ import { waitUntil } from '@vercel/functions';
 import { GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_POOL_ID } from '$app/env/private';
 import { googleWorkloadAuth } from './google-workload-auth.js';
 
-type LogName = 'bio-ask' | 'bio-activity';
+type LogName = 'bio-ask' | 'bio-activity' | 'bio-failures';
 type Severity = 'INFO' | 'WARNING';
 let loggingAuth: ReturnType<typeof googleWorkloadAuth> | undefined;
 

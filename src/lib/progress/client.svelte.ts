@@ -1,3 +1,4 @@
+import { reportFailure } from '#lib/diagnostics.js';
 import { curriculumVersion } from '#lib/curriculum/round-one/index.js';
 import { submissionSnapshotLimit, workSnapshot, type WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { createRecommendations } from './recommendations.svelte.ts';
@@ -195,7 +196,10 @@ export function createProgress() {
 			}
 			syncStatus = 'synced';
 		} catch {
-			if (!signal.aborted) syncStatus = 'offline';
+			if (!signal.aborted) {
+				syncStatus = 'offline';
+				if (navigator.onLine) reportFailure('progress.sync');
+			}
 		} finally {
 			current.busy = false;
 			if (!signal.aborted) {

@@ -12,6 +12,8 @@ import { getFirestore, learnerDocument } from './firestore.js';
 import { readProblemSnapshot } from './problem-snapshots.js';
 import { analysisJobDocument, recommendationJobKey } from './recommendation-store.js';
 import { reviewModel } from './review-model.js';
+import { logFailure } from './failure-log.js';
+import type { ReviewStage, StageReporter } from '#lib/supervisor/review-stream.js';
 import { assessSolution, gradeInstructions, reviewInput, reviewSchema, solutionFingerprint } from './solution-quality.js';
 
 const detailSchema = z.object({
@@ -73,14 +75,33 @@ function resolveChanges(code: string, review: QualityReview, result: z.infer<typ
 
 export async function explainSolution(
 	solution: Parameters<typeof reviewInput>[0], review: QualityReview, generate = generateJson,
-	signal = AbortSignal.timeout(85_000)
+	signal = AbortSignal.timeout(85_000), show?: StageReporter, correction = false
 ): Promise<QualityDetail> {
 	const input = JSON.stringify({ ...reviewInput(solution), review, score: qualityScore(review) });
+	// Observe only the structure of the response. Never forward raw tokens,
+	// partial edits or provider reasoning to the page or to diagnostics.
+	let output = '';
+	let last: ReviewStage = 'planning';
+	show?.(correction ? 'repair' : last);
 	const result = await generate({
 		...reviewModel, telemetry: false, openAiSchemaName: 'bio_quality_detail', schema: detailSchema,
-		input, instructions, signal
+		input, instructions: correction ? instructions + '\nThe previous proposal could not be applied or failed a test. Recheck the input, output and boundaries. Use the smallest safe replacement. If uncertain, explain the submitted lines with after null.' : instructions,
+		signal, onEvent(event) {
+			if (!show || event.type !== 'delta' || event.channel !== 'response' || output.length > 65_536) return;
+			output += event.text;
+			const stage = /"check"\s*:/.test(output) ? 'trace' : /"changes"\s*:/.test(output) ? 'edits' : 'strength';
+			if (stage !== last) show(last = stage);
+		}
 	});
-	return resolveChanges(solution.code, review, detailSchema.parse(result.value));
+	show?.('validate');
+	try {
+		return resolveChanges(solution.code, review, detailSchema.parse(result.value));
+	} catch (error) {
+		logFailure('quality.validate', error);
+		// A malformed quote or replacement should not strand an otherwise valid review.
+		if (!correction && show && !signal.aborted) return explainSolution(solution, review, generate, signal, show, true);
+		throw error;
+	}
 }
 
 type StoredDetail = {
@@ -88,6 +109,7 @@ type StoredDetail = {
 	detail?: QualityDetail;
 	lease?: string;
 	until?: number;
+	regenerated?: true;
 };
 
 function sameReview(a: QualityReview, b: QualityReview) {
@@ -125,9 +147,10 @@ async function detailContext(uid: string, problemId: string, attemptId: string) 
 	if (!state.review && (dispatching || (rated.get('until') ?? 0) > now)) state.status = 'pending';
 	else if (existing?.review && (!state.review || sameReview(existing.review, state.review))) {
 		state.review = existing.review;
-		if (existing.detail) {
+		if (existing.detail && (existing.until ?? 0) <= now) {
 			state.status = 'ready';
 			state.detail = existing.detail;
+			if (existing.regenerated) state.regenerated = true;
 		}
 	}
 	if (state.status === 'available' && (existing?.until ?? 0) > Date.now()) state.status = 'generating';
@@ -140,16 +163,21 @@ export async function readQualityDetail(uid: string, problemId: string, attemptI
 
 /** Called only by the authenticated learner-side worker, never on submission or on a page preload. */
 export async function generateQualityDetail(
-	uid: string, problemId: string, attemptId: string, generate = generateJson
+	uid: string, problemId: string, attemptId: string, generate = generateJson,
+	show?: StageReporter, retry = false
 ): Promise<QualityDetailState | null> {
 	const context = await detailContext(uid, problemId, attemptId);
-	if (!context || !context.ref || context.state.status !== 'available') return context?.state ?? null;
+	if (!context || !context.ref) return context?.state ?? null;
 	const { db, ref, code, state, attempt, history, grade, learner, lastUpdate } = context;
+	const replace = retry && state.status === 'ready' && !state.regenerated &&
+		state.detail?.changes.some(change => change.after !== null);
+	if (state.status !== 'available' && !replace) return state;
+	const prior = replace ? { detail: state.detail } : {};
 	const lease = randomUUID();
 	const claimed = await db.runTransaction(async (tx) => {
 		const current = await tx.get(ref);
 		if (lastUpdate ? !current.updateTime?.isEqual(lastUpdate) : current.exists) return false;
-		tx.set(ref, { lease, until: Date.now() + 115_000, ...(state.review && { review: state.review }) });
+		tx.set(ref, { lease, until: Date.now() + 115_000, ...(state.review && { review: state.review }), ...prior });
 		return true;
 	});
 	if (!claimed) return readQualityDetail(uid, problemId, attemptId);
@@ -160,6 +188,7 @@ export async function generateQualityDetail(
 		const signal = AbortSignal.timeout(90_000);
 		// Older receipts may have gems but no dimensions. Obtain the same compact assessment
 		// once, without invoking the learner's award path or changing a historical grade.
+		if (!state.review) show?.('assessment');
 		const review = state.review ?? await assessSolution(solution, generate, signal);
 		if (!state.review) {
 			// Save the assessment before requesting the longer explanation so a retry can resume here.
@@ -170,7 +199,8 @@ export async function generateQualityDetail(
 			});
 			if (!saved) return readQualityDetail(uid, problemId, attemptId);
 		}
-		const detail = await explainSolution(solution, review, generate, signal);
+		const detail = await explainSolution(solution, review, generate, signal, show, replace);
+		show?.('save');
 		await db.runTransaction(async (tx) => {
 			const [current, rated, first, summary] = await tx.getAll(ref, grade, history, learner.collection('questions').doc(problemId));
 			if (current.get('lease') !== lease) return;
@@ -179,7 +209,7 @@ export async function generateQualityDetail(
 				tx.delete(ref);
 				return;
 			}
-			tx.set(ref, { review, detail });
+			tx.set(ref, { review, detail, ...(replace && { regenerated: true }) });
 			if (!first.exists && (rated.get('until') ?? 0) <= Date.now()
 				&& earliestSolve(summary.get('firstSolved'), summary.get('best'), summary.get('latest'))?.attemptId === attemptId) {
 				tx.create(history, { review });
@@ -191,7 +221,7 @@ export async function generateQualityDetail(
 			const current = await tx.get(ref);
 			if (current.get('lease') !== lease) return;
 			const review = current.get('review');
-			if (review) tx.set(ref, { review });
+			if (review) tx.set(ref, { review, ...prior });
 			else tx.delete(ref);
 		});
 		throw error;

@@ -161,6 +161,104 @@ test('history and award jobs converge on one review without changing legacy scor
   });
   assert.deepEqual((await overlapping.entry.get()).get('review'), clear);
   assert.deepEqual(await readSolutionQuality(overlapping.uid, overlapping.attemptId), { status:'rated', gems:3, earned:3 });
+
+  const store = await load('recommendation-store');
+  async function queued() {
+    const work = await setup();
+    const { uid, attemptId } = work;
+    const key = store.recommendationJobKey(uid);
+    const job = store.analysisJobDocument(getFirestore(), key, attemptId);
+    const recommendation = { source:'fallback', picks:[], focus:'', reason:'', rationale:'', questionId:null,
+      basedOnAttemptId:attemptId, updatedAt:new Date().toISOString() };
+    const claim = await store.claimRecommendationWork(key, attemptId);
+    return { ...work, key, job,
+      complete: () => store.saveRecommendationResult(key, attemptId, claim.lease, recommendation),
+      finish: outcome => store.finishQualityReview(key, attemptId, outcome),
+      due: () => store.dueRecommendationJobs(key),
+      expire: () => job.update({ qualityUntil: Date.now() - 1, recoverAfter: Date.now() - 1 }),
+      claim: () => store.claimDispatch(key, attemptId) };
+  }
+
+  await t.test('an expired grade gets one isolated recovery after the recommendation completes', async () => {
+    const work = await queued();
+    const { uid, attemptId, key, job } = work;
+    await work.complete();
+    const saved = await job.get();
+    assert.equal(saved.get('recoverAfter'), saved.get('qualityUntil'));
+    assert.ok(saved.get('recoverAfter') > Date.now());
+    assert.equal(await work.claim(), null, 'the original workflow still has time to finish');
+    await work.expire();
+    assert.deepEqual(await work.due(), [attemptId]);
+    const claims = (await Promise.all([work.claim(), work.claim()])).filter(Boolean);
+    assert.equal(claims.length, 1);
+    assert.equal(claims[0].qualityOnly, true);
+    await store.finishDispatch(key, attemptId, claims[0].lease, false);
+    await work.expire();
+    const retry = await work.claim();
+    assert.equal(retry.dispatchId, claims[0].dispatchId, 'an ambiguous admission retains its hook');
+    await store.finishDispatch(key, attemptId, retry.lease, true);
+    assert.deepEqual(await work.due(), []);
+    assert.equal(await store.claimRecommendationWork(key, attemptId), 'finished');
+    await work.review.set({ lease:'lost-worker', until:Date.now() + 90_000 });
+    assert.equal(await rateSolution(uid, attemptId, 'recovery', unused), 'busy');
+    await work.review.update({ until:Date.now() - 1 });
+    await rateSolution(uid, attemptId, 'recovery', () => ({ value:clear }));
+    await work.finish('complete');
+    assert.equal(await rateSolution(uid, attemptId, 'recovery', unused), 'done');
+    assert.deepEqual(await readSolutionQuality(uid, attemptId), { status:'rated', gems:3, earned:3 });
+    assert.deepEqual((await job.get()).get('recommendation'), saved.get('recommendation'));
+    assert.equal(await work.claim(), null);
+  });
+
+  await t.test('a terminal failure schedules one delayed grade, bounded across identical code and redelivery', async () => {
+    const work = await queued();
+    const { uid, attemptId, key, job } = work;
+    let calls = 0;
+    const outage = () => { calls++; throw new Error('Simulated provider outage'); };
+    assert.equal(await rateSolution(uid, attemptId, true, outage), 'retry-later');
+    await work.finish('retry-later');
+    await work.complete();
+    assert.deepEqual(await work.due(), []);
+    assert.ok((await job.get()).get('recoverAfter') > Date.now());
+    await work.expire();
+    const dispatch = await work.claim();
+    assert.equal(dispatch.qualityOnly, true);
+    assert.equal(await rateSolution(uid, attemptId, 'recovery', outage), 'unavailable');
+    await work.finish('incomplete');
+    await store.finishDispatch(key, attemptId, dispatch.lease, true);
+    assert.equal((await job.get()).get('qualityPending'), false, 'a late acknowledgement cannot reopen the job');
+    assert.deepEqual(await work.due(), []);
+    const duplicate = { ...(await job.get()).get('attempt'), attemptId:randomUUID() };
+    await writeAttempt(uid, duplicate, { text:'print(int(input()) + 1)' });
+    assert.equal(await rateSolution(uid, duplicate.attemptId, 'recovery', outage), 'unavailable');
+    assert.equal(await rateSolution(uid, attemptId, true, outage), 'unavailable');
+    assert.equal(calls, 2);
+    assert.deepEqual(await readSolutionQuality(uid, attemptId), { status:'unavailable' });
+  });
+
+  await t.test('healthy quick grades never leave a recovery in either completion order', async () => {
+    for (const first of [true, false]) {
+      const work = await queued();
+      if (first) await work.complete();
+      await work.finish('complete');
+      if (!first) await work.complete();
+      assert.equal((await work.job.get()).get('recoverAfter'), undefined);
+    }
+  });
+
+  await t.test('a delayed grade reuses a review that landed while the worker was unavailable', async () => {
+    const work = await queued();
+    await work.complete();
+    await work.review.set({ unavailable:true });
+    await work.finish('retry-later');
+    await work.expire();
+    assert.equal((await work.claim()).qualityOnly, true);
+    await work.entry.set({ review:clear });
+    await rateSolution(work.uid, work.attemptId, 'recovery', unused);
+    await work.finish('complete');
+    assert.deepEqual(await readSolutionQuality(work.uid, work.attemptId), { status:'rated', gems:3, earned:3 });
+    assert.deepEqual(await work.due(), []);
+  });
 });
 
 test('supervisor history scores only first accepts, keeps old awards and separates unavailable code from missing reviews', {

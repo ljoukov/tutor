@@ -1,3 +1,4 @@
+import { logFailure } from './failure-log.js';
 import { paperActive, type PaperSitting } from '#lib/papers/sitting.js';
 import type { RoundOnePaperEvidence } from '#lib/progress/recommendation.js';
 import { getFirestore, learnerDocument } from './firestore.js';
@@ -39,7 +40,8 @@ export async function readPaperResults(learnerId: string, limit = 3): Promise<Pa
 			.select('year', 'deadline', 'pausedAt', 'finishedAt', 'marks', 'clockVersion', 'exposure').get();
 		const now = Date.now();
 		return sittings.docs.flatMap(doc => paperResult(doc.id, doc.data() as SavedMarks, now) ?? []).slice(0, limit);
-	} catch {
+	} catch (error) {
+		logFailure('papers.results', error);
 		return null;
 	}
 }

@@ -1,3 +1,4 @@
+import { logFailure } from '#lib/server/failure-log.js';
 import { error } from '@sveltejs/kit';
 import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { findQuestion } from '#lib/curriculum/index.js';
@@ -30,7 +31,8 @@ async function submission(uid: string, problemId: string, attemptId: string, pap
 		const snapshot: WorkSnapshot | undefined = typeof text === 'string'
 			? { text, ...(source.get('truncated') && { truncated: true }) } : undefined;
 		return { status: 'accepted', at, snapshot, problemSnapshot: attempt.problemSnapshot } as const;
-	} catch {
+	} catch (error) {
+		logFailure('quality.submission', error);
 		return unavailable;
 	}
 }

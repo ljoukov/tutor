@@ -178,4 +178,42 @@ test('supervisor details expand the saved assessment without delaying or changin
 		await assert.rejects(explain(code, { ...simplify, aspect: 'logic' }), /Unexpected source edit/);
 		await assert.rejects(explain(code, { ...simplify, after: 'print(' }), /Invalid Python/);
 	});
+
+	await t.test('the review streams stages only and retries a mismatched excerpt once', async () => {
+		const account = randomUUID();
+		const id = await save(account, { text: code });
+		await rateSolution(account, id, false, () => ({ value: review }));
+		const stages = [];
+		let calls = 0;
+		const ready = await generateQualityDetail(account, questionId, id, request => {
+			request.onEvent({ type: 'delta', channel: 'thought', text: 'private' });
+			request.onEvent({ type: 'delta', channel: 'response', text: '{"strength":"Good","cha' });
+			request.onEvent({ type: 'delta', channel: 'response', text: 'nges":[{"before":"code"}],' });
+			request.onEvent({ type: 'delta', channel: 'response', text: '"check":' });
+			if (++calls === 1) return response({ ...remove, before: 'wrong' });
+			return response(remove, simplify);
+		}, stage => stages.push(stage));
+		assert.equal(ready.status, 'ready');
+		assert.equal(calls, 2);
+		assert.deepEqual(stages, ['planning', 'strength', 'edits', 'trace', 'validate', 'repair',
+			'strength', 'edits', 'trace', 'validate', 'save']);
+	});
+
+	await t.test('a failed revision can be replaced once without regrading, exposing a partial edit or losing the first result', async () => {
+		const account = randomUUID();
+		const id = await save(account, { text: code });
+		await rateSolution(account, id, false, () => ({ value: review }));
+		const bad = await generateQualityDetail(account, questionId, id, () => response({ ...simplify, after: 'print(0)' }));
+		const retry = generate => generateQualityDetail(account, questionId, id, generate, () => {}, true);
+		await assert.rejects(retry(() => { throw new Error('offline'); }));
+		assert.deepEqual(await readQualityDetail(account, questionId, id), bad);
+		const fixed = await retry(async () => {
+			assert.equal((await retry(unexpected)).status, 'generating');
+			return response(remove, simplify);
+		});
+		assert.equal(fixed.regenerated, true);
+		assert.equal(fixed.gems, bad.gems);
+		assert.deepEqual(fixed.review, bad.review);
+		assert.deepEqual(await retry(unexpected), fixed);
+	});
 });

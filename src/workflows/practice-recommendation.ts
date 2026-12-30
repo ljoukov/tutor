@@ -1,7 +1,8 @@
 import { capturePracticeFeedback } from './feedback.js';
 import { getStepMetadata, RetryableError } from 'workflow';
 import { processRecommendationJob } from '../lib/server/recommendation-worker.js';
-import { analysisJobDocument } from '../lib/server/recommendation-store.js';
+import { analysisJobDocument, finishQualityReview } from '../lib/server/recommendation-store.js';
+import { logFailure } from '../lib/server/failure-log.js';
 import { getFirestore } from '../lib/server/firestore.js';
 import { fillCodeQuality, rateSolution } from '../lib/server/solution-quality.js';
 
@@ -12,6 +13,7 @@ async function analyseSavedPractice(key: string, revision: string) {
 		if (result === 'busy') throw new RetryableError('Analysis lease active.', { retryAfter: '60s' });
 	} catch (error) {
 		if (RetryableError.is(error)) throw error;
+		logFailure('recommendation.workflow', error);
 		// The Workflow dashboard receives no conversation content or identifying metadata.
 		throw new RetryableError('Analysis temporarily unavailable.', { retryAfter: '15s' });
 	}
@@ -19,41 +21,44 @@ async function analyseSavedPractice(key: string, revision: string) {
 
 analyseSavedPractice.maxRetries = 8;
 
-async function reviewSolutionQuality(key: string, revision: string) {
+async function reviewSolutionQuality(key: string, revision: string, recovery: boolean) {
 	'use step';
 	const { attempt, maxAttempts } = getStepMetadata();
 	try {
 		const ref = analysisJobDocument(getFirestore(), key, revision);
 		const job = (await ref.get()).data();
-		if (!job) return;
-		let qualityIncomplete = false;
+		if (!job || (!job.qualityPending && !recovery)) return;
+		let outcome: 'complete' | 'incomplete' | 'retry-later' = 'complete';
 		// A recovered original job still owes its award. Rescoring history never awards gems.
 		if (job.attempt?.attemptId === revision && job.attempt.passed === true) {
-			const result = await rateSolution(job.account, revision, attempt >= maxAttempts);
+			const result = await rateSolution(job.account, revision, recovery ? 'recovery' : attempt >= maxAttempts);
 			if (result === 'busy') throw new RetryableError('Quality review lease active.', { retryAfter: '45s' });
-			qualityIncomplete = result === 'unavailable';
+			if (result === 'retry-later') outcome = result;
+			else if (result === 'unavailable') outcome = 'incomplete';
 		}
-		if (job.refreshHistory && job.qualityPending) {
+		if (job.refreshHistory && !recovery) {
 			try {
 				await fillCodeQuality(job.account);
 			} catch (error) {
 				if (attempt < maxAttempts) throw error;
-				qualityIncomplete = true;
-				console.warn('Code quality history refresh incomplete.');
+				if (outcome === 'complete') outcome = 'incomplete';
+				logFailure('quality.history-refresh', error);
 			}
 		}
-		if (job.qualityPending) await ref.update({ qualityPending: false, qualityUntil: 0, qualityIncomplete });
+		await finishQualityReview(key, revision, outcome);
 	} catch (error) {
 		if (RetryableError.is(error)) throw error;
+		logFailure('quality.workflow', error);
 		throw new RetryableError('Quality review temporarily unavailable.', { retryAfter: '10s' });
 	}
 }
 reviewSolutionQuality.maxRetries = 2;
 
-export async function runPracticeRecommendation(key: string, revision: string) {
+export async function runPracticeRecommendation(key: string, revision: string, qualityOnly = false) {
 	'use workflow';
+	if (qualityOnly) return reviewSolutionQuality(key, revision, true);
 	await Promise.all([
-		reviewSolutionQuality(key, revision),
+		reviewSolutionQuality(key, revision, false),
 		analyseSavedPractice(key, revision).then(() => capturePracticeFeedback(key, revision))
 	]);
 }

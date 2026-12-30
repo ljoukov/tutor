@@ -1,3 +1,6 @@
+import { streamHeaders } from '#lib/server/review-response.js';
+import { retryRevisionHeader, reviewStreamType } from '#lib/supervisor/review-stream.js';
+import { logFailure } from '#lib/server/failure-log.js';
 import { json } from '@sveltejs/kit';
 import { getVercelOidcToken } from '@vercel/oidc';
 import { readQualityDetail } from '#lib/server/quality-detail.js';
@@ -25,20 +28,30 @@ const quality: RequestHandler = async ({ locals, params, request, url }) => {
 		if (!await supervisorStudent(uid)) return missing();
 		const state = await readQualityDetail(uid, problemId, attemptId);
 		if (!state) return missing();
-		if (!generate || state.status !== 'available') return json(state, { headers });
+		const stream = request.headers.get('accept') === reviewStreamType;
+		const retry = stream && request.headers.get(retryRevisionHeader) === '1'
+			&& state.status === 'ready' && !state.regenerated && state.detail?.changes.some(edit => edit.after !== null);
+		if (!generate || (state.status !== 'available' && !retry)) return json(state, { headers });
 
-		// Only an explicit request for a saved solution without details reaches the learner site's writer.
+		// Only an explicit review or a retry after failed tests reaches the learner site's writer.
 		const token = await getVercelOidcToken();
 		const result = await fetch('https://bio.eviworld.com/api/quality/details', {
-			method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+			method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
+				...(stream && { accept: reviewStreamType }), ...(retry && { [retryRevisionHeader]: '1' }) },
 			body: JSON.stringify(input.data), redirect: 'error', signal: AbortSignal.timeout(110_000)
 		});
 		if (result.status === 404) return missing();
-		if (!result.ok || result.headers.get('content-type')?.split(';')[0] !== 'application/json') return unavailable();
+		const type = result.headers.get('content-type')?.split(';')[0];
+		if (stream && result.ok && type === reviewStreamType && result.body) return new Response(result.body, { headers: streamHeaders });
+		if (!result.ok || type !== 'application/json') {
+			logFailure('quality.worker-response', undefined, { status: result.status });
+			return unavailable();
+		}
 		const value = await result.json();
 		if (typeof value?.status !== 'string') return unavailable();
 		return json(value, { headers });
-	} catch {
+	} catch (error) {
+		logFailure('quality.supervisor', error);
 		return unavailable();
 	}
 };

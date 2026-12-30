@@ -10,7 +10,7 @@
   import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
   import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
-  import { paperSourceLinks } from '#lib/papers/navigation.js';
+  import { paperSourceLabels } from '#lib/papers/navigation.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { repairLabel, smallerExercise } from '#lib/curriculum/next-exercise.js';
   import { blindTitle, checkLabel } from '#lib/curriculum/check-mode.js';
@@ -32,14 +32,14 @@
   const practice = getProgress();
   const paper = getPaperLock();
   const rating = $derived(codingDifficultyRating(question.id));
-  const paperLinks = $derived(question.sourceRefs.filter(ref => !ref.year || !reserved.has(ref.year)).flatMap(paperSourceLinks));
+  const paperLabels = $derived(question.sourceRefs.filter(ref => !ref.year || !reserved.has(ref.year)).flatMap(paperSourceLabels));
   const externalSources = $derived(question.sourceRefs.filter((source) => !source.year));
   const placement = $derived(adaptiveExercise(question.id));
   const record = $derived(practice.progress[question.id]);
   const reviewAttempt = $derived.by(() => {
     if (!record?.solved) return;
     if (record.latest.passed) return record.latest.attemptId;
-    return record.bestQuality?.attemptId ?? record.best.attemptId;
+    return record.bestQuality?.attemptId ?? record.firstSolved?.attemptId ?? (record.best.passed ? record.best.attemptId : undefined);
   });
   const needsSupport = $derived(paper.allowsAssistance && assessment && assisted && !record?.solved);
   const smaller = $derived(needsSupport && practice.activityStatus === 'ready'
@@ -55,23 +55,19 @@
 
 <article aria-labelledby={titleId} data-protected-statement {@attach protectStatementClipboard}>
   <header>
-    <div class="metadata" class:ordinary={!assessment}>
-      {#if assessment}<span>{assisted ? 'Practice attempt' : checkLabel(question.id, assessment)}</span>{/if}
+    <div class="metadata">
       <DifficultyLabel difficulty={rating?.difficulty} {rating} />
-      {#if !assessment && (reviewAttempt || !practice.progressReady)}
+      {#if reviewAttempt || !practice.progressReady}
         <LearnerReviewLink questionId={question.id} attemptId={reviewAttempt} />
+      {:else if assessment}
+        <span>{assisted ? 'Practice attempt' : checkLabel(question.id, assessment)}</span>
       {/if}
     </div>
     <h1 id={titleId}>{assessment && !assisted && !record?.solved ? blindTitle(question) : question.title}</h1>
-    {#if paperLinks.length}
-      <nav class="paper-links" aria-label="Original paper questions">
-        <span>Practice for</span>
-        {#each paperLinks as link (link.href)}
-          <a href={link.href} title={link.title}>{link.label}</a>
-        {/each}
-      </nav>
+    {#if paperLabels.length}
+      <p class="paper-references">Practice for {paperLabels.join(' · ')}</p>
     {/if}
-    {#if !assessment || assisted || record?.solved}<DifficultyNote reason={rating?.reason} />{/if}
+    {#if !assessment}<DifficultyNote reason={rating?.reason} />{/if}
     {#if topics.length && !paper.active && (paper.allowsAssistance || paper.status === 'loading')}
       <nav class="topic-links" class:loading={paper.status === 'loading'} inert={!paper.allowsAssistance} aria-label="Problem topics">
         {#each topics as topic (topic.id)}
@@ -139,6 +135,10 @@
     </section>
   {/if}
 
+  {#if assessment && (assisted || record?.solved)}
+    <DifficultyNote reason={rating?.reason} />
+  {/if}
+
   {#if needsSupport && placement}
     <div class="support">
       {#if smaller}
@@ -173,14 +173,12 @@
 </article>
 
 <style>
-  article { container: statement / inline-size; min-inline-size: 0; min-block-size: 0; overflow: auto; scrollbar-color: var(--editor-line) transparent; padding: clamp(.9rem, 1.5vw, 1.55rem); background: var(--editor-panel); color: var(--editor-ink); }
-  header { margin-block-end: 1rem; --difficulty-note-ink: var(--editor-muted); }
+  article { container: statement / inline-size; min-inline-size: 0; min-block-size: 0; overflow: auto; scrollbar-color: var(--editor-line) transparent; padding: clamp(.9rem, 1.5vw, 1.55rem); background: var(--editor-panel); color: var(--editor-ink); --difficulty-note-ink: var(--editor-muted); }
+  header { margin-block-end: 1rem; }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
-  .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
-  .metadata.ordinary { --review-link: var(--editor-function); flex-wrap: nowrap; justify-content: space-between; min-height: 2rem; }
+  .metadata { --review-link: var(--editor-function); display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 2rem; color: var(--editor-muted); font-size: .82rem; }
   .topic-links { display: flex; flex-wrap: wrap; gap: 0 .75rem; min-inline-size: 0; margin-block-start: .45rem; }
-  .paper-links { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .55rem; font-size:.85rem; color:var(--editor-muted); margin-block-start:.35rem; }
-  .paper-links a { font-size:inherit; font-weight:610; }
+  .paper-references { margin:.35rem 0 0; font-size:.85rem; color:var(--editor-muted); }
   .topic-links.loading { visibility: hidden; }
   .topic-links a { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; }
   .topic-links a :global(svg) { flex: none; }
@@ -195,8 +193,7 @@
   .stepping-stones a > span:first-child { text-decoration: underline; text-underline-offset: .18em; }
   .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
   @media (any-pointer: coarse) {
-    .metadata.ordinary { min-height: 44px; }
-    .paper-links a { display: inline-flex; align-items: center; min-height: 44px; }
+    .metadata { min-height: 44px; }
     .stepping-stones summary, .stepping-stones a, .topic-links a { align-content: center; min-height: 44px; }
   }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }

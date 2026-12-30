@@ -24,7 +24,7 @@ test('a completed check links its own accepted code from the award, practice and
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
     await visit('/practice/next-ticket?mode=check');
     const link = page.getByRole('link', { name: 'View code review', exact: true });
-    assert.equal(await link.count(), 0, 'an earlier solve must not cue an independent check');
+    assert.equal(await link.getAttribute('href'), '/practice/next-ticket/review?attempt=first');
     await page.getByRole('button', { name: 'Code', exact: true }).click();
     await page.getByRole('textbox', { name: 'Python editor' }).focus();
     await page.keyboard.insertText('print(int(input()) + 1)');
@@ -44,6 +44,8 @@ test('a completed check links its own accepted code from the award, practice and
     await page.waitForURL(target);
     await page.getByRole('link', { name: 'Back to problem' }).click();
     assert.equal(await link.getAttribute('href'), target);
+    await visit('/practice/next-ticket?mode=check');
+    assert.equal(await link.getAttribute('href'), target);
     await visit('/progress/history');
     assert.equal(await link.getAttribute('href'), target);
     await page.evaluate(account => {
@@ -55,4 +57,39 @@ test('a completed check links its own accepted code from the award, practice and
     grade.resolve();
     await context.close();
   }
+});
+
+test('mixed checks show only accepted work, including after another try or a sync interruption', { timeout: 75_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const { context, page, visit, reload, switchAccount } = await app.session('learner-mixed-review');
+  t.after(() => context.close());
+  const questionId = 'bag-of-letters-route';
+  const path = '/practice/' + questionId;
+  const failed = { questionId, attemptId: 'failed', passed: false, passedCases: 2, totalCases: 5,
+    recordedAt: '2026-02-01T00:00:00.000Z' };
+  const accepted = { ...failed, attemptId: 'accepted', passed: true, passedCases: 5,
+    recordedAt: '2026-01-31T00:00:00.000Z', assessment: { mode: 'transfer', assistance: 'none' } };
+  let status = 200;
+  let record = { attempts: 1, solved: false, latest: failed, best: failed };
+  await context.route('**/api/progress', route => route.fulfill({ status,
+    json: status === 200 ? { progress: { [questionId]: record } } : { error: 'unavailable' } }));
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+  const link = page.getByRole('link', { name: 'View code review', exact: true });
+  await visit(path + '?mode=transfer');
+  await page.getByText('Practice attempt', { exact: true }).waitFor();
+  assert.equal(await link.count(), 0);
+  record = { attempts: 2, solved: true, latest: failed, best: accepted, firstSolved: accepted };
+  await reload();
+  assert.equal(await link.getAttribute('href'), path + '/review?attempt=accepted');
+  status = 503;
+  await reload();
+  assert.equal(await link.getAttribute('href'), path + '/review?attempt=accepted');
+  status = 409;
+  await reload();
+  await link.waitFor({ state: 'detached' });
+  await switchAccount('other-mixed-review');
+  status = 503;
+  await reload();
+  await page.getByText('Mixed check', { exact: true }).waitFor();
+  assert.equal(await link.count(), 0, 'a different account has no cached solution');
 });

@@ -113,6 +113,10 @@ test('coding problems are searchable by platform and keep their source links', a
 		await types.getByRole('button', { name: 'Text problems', exact: true }).waitFor();
 		await captureBank(page, library, process.env.BIO_BANK_CODING_SCREENSHOT);
 		const search = library.getByRole('searchbox');
+		await search.fill('BIO 2016 Q2(a) Migration');
+		await codingLink(library, 'relief-cascade').waitFor();
+		await library.getByText('BIO 2016 Q2(a)', { exact: true }).first().waitFor();
+		assert.equal(await library.locator('a[href^="/curriculum/papers"], a[href^="/text/paper-"]').count(), 0);
 		await search.fill('CF 520B');
 		const local = codingLink(library, 'cf-520b-two-buttons');
 		await local.waitFor();
