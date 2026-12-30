@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
 let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, codingDifficultyRating, skills;
-let progressOverview, smallerExercise, repairLabel;
+let progressOverview, smallerExercise, repairLabel, bankTopicId, difficulties;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
 const secondDay = '2026-12-04T09:00:00.000Z';
@@ -17,7 +17,8 @@ before(async () => {
 	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
 	({ progressOverview } = await server.ssrLoadModule('/src/lib/progress/overview.ts'));
 	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
-	({ codingDifficulty, codingDifficultyRating } = await server.ssrLoadModule('/src/lib/curriculum/difficulty.ts'));
+	({ codingDifficulty, codingDifficultyRating, difficulties } = await server.ssrLoadModule('/src/lib/curriculum/difficulty.ts'));
+	({ bankTopicId } = await server.ssrLoadModule('/src/lib/curriculum/bank-topics.ts'));
 });
 
 after(async () => server?.close());
@@ -95,26 +96,64 @@ test('the support link, topic choice and next exercise agree on an authored repa
 	for (const [questionId, expected] of [
 		['tray-slide-distance', 'tray-neighbours'], ['safe-regions', 'lc-733-flood-fill'],
 		['repayment-rounding', 'bank-service-charge'], ['prime-gap-pairs', 'bank-prime-window-count'],
-		['bank-hex-gate-latches', 'bank-shared-hex-edges']
+		['bank-hex-gate-latches', 'bank-shared-hex-edges'], ['vote-cards', 'two-baskets'],
+		['longest-run', 'stone-removals'], ['two-step-dial', 'numbered-dial'],
+		['adjacent-colours', 'last-two-digits'], ['deepest-brackets', 'score-after-each-round'],
+		['stream-fragment', 'read-the-label'], ['bank-bookends', 'two-baskets']
 	]) {
 		const failed = attempt(questionId, { passed: false });
 		const progress = records(failed);
-		const skill = adaptiveExercise(expected).skillId;
 		assert.equal(smallerExercise(questionId, progress)?.id, expected);
-		assert.equal(chooseExerciseForSkill(skill, progress, now)?.question.id, expected);
+		assert.equal(chooseExerciseForSkill(bankTopicId(questionId), progress, now)?.question.id, expected);
 		const next = chooseNextExercise(progress, null, failed, now);
 		assert.equal(next.kind, 'repair');
 		assert.equal(next.question.id, expected);
+		assert.equal(next.skillId, bankTopicId(expected));
+		assert.equal(next.href, '/practice/' + expected + '?topic=' + next.skillId);
+		assert.equal(next.workedExampleHref, '/curriculum?topic=' + next.skillId + '#worked-example');
 		assert.notEqual(smallerExercise(questionId, records(failed, attempt(expected)))?.id, expected);
 	}
 });
 
-test('a repair never raises the numeric rating or calls an equal rating smaller', () => {
+test('finishing a linked step resumes ordinary practice or finds a fresh check in the original topic', () => {
+	const failed = attempt('longest-run', { passed: false });
+	const step = attempt('stone-removals', { recordedAt: secondDay });
+	const progress = records(failed, step);
+	for (const next of [chooseNextExercise(progress, null, step, now), chooseExerciseForSkill('scan-input', progress, now)]) {
+		assert.equal(next.kind, 'application');
+		assert.equal(next.href, '/practice/longest-run?topic=scan-input');
+	}
+
+	const check = attempt('bank-rotating-drawer', { mode: 'check', passed: false });
+	assert.equal(chooseNextExercise(records(check), null, check, now).href, '/practice/numbered-dial?topic=ordered-state');
+	const dial = attempt('numbered-dial', { recordedAt: secondDay });
+	const repaired = records(check, dial);
+	for (const next of [chooseNextExercise(repaired, null, dial, now), chooseExerciseForSkill('integer-rules', repaired, now)]) {
+		assert.equal(next.kind, 'check');
+		assert.equal(next.href, '/practice/packing-trays?topic=integer-rules&mode=check');
+	}
+});
+
+test('a step does not revive a solved problem, an interrupted attempt or an old failure', () => {
+	const failed = attempt('longest-run', { passed: false });
+	const step = attempt('stone-removals', { recordedAt: secondDay });
+	const earlier = '2026-12-02T09:00:00.000Z';
+	for (const progress of [
+		records(attempt('longest-run', { recordedAt: earlier }), failed, step),
+		records(attempt('stone-removals', { recordedAt: earlier }), failed, step),
+		records(failed, attempt('packing-trays', { recordedAt: '2026-12-03T10:00:00.000Z' }), step),
+		records(attempt('longest-run', { passed: false, recordedAt: '2026-11-10T10:00:00.000Z' }), step)
+	]) assert.notEqual(chooseNextExercise(progress, null, step, now).question.id, failed.questionId);
+});
+
+test('repairs reserve assessments and never raise the difficulty tier or numeric rating', () => {
 	for (const { id } of questions) {
 		const repair = smallerExercise(id, {});
 		if (!repair) continue;
 		const score = codingDifficultyRating(id).score;
 		const repairScore = codingDifficultyRating(repair.id).score;
+		assert.ok(!['check', 'transfer'].includes(adaptiveExercise(repair.id)?.role), id + ' -> ' + repair.id);
+		assert.ok(difficulties.indexOf(codingDifficulty(repair.id)) <= difficulties.indexOf(codingDifficulty(id)), id + ' -> ' + repair.id);
 		assert.ok(repairScore <= score, id + ' -> ' + repair.id);
 		assert.equal(repairLabel(id, repair.id), repairScore < score ? 'Try a smaller problem' : 'Try a related problem');
 	}

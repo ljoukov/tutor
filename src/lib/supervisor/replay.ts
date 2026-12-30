@@ -19,21 +19,34 @@ export interface ReviewProblem {
   diagram?: string;
 }
 
+export interface ReviewAttachment {
+  note: string;
+  selection?: {
+    from: number;
+    to: number;
+    explanation: string;
+    before: string;
+    replacement?: string;
+  };
+}
+
 export interface ReplayEvent {
   id: string;
   at: number;
   label: string;
   kind: 'edit' | 'run' | 'submit' | 'ask' | 'reply';
+  acceptedAttemptId?: string;
   result?: string;
   feedback?: string;
   snapshot?: WorkSnapshot;
   thread?: { id: string; number: number };
   message?: string;
-  attachment?: { code?: string; writtenAnswer?: string; runOutput?: string };
+  attachment?: { code?: string; writtenAnswer?: string; runOutput?: string; review?: ReviewAttachment };
   replyTiming?: 'unknown';
 }
 
 export interface ReplayPage {
+  firstAcceptedId?: string;
   events: ReplayEvent[];
   selection: number;
   page: number;

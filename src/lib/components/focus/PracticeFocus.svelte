@@ -12,7 +12,7 @@
   const paper = getPaperLock();
   const practice = getProgress();
   const account = $derived(page.data.user?.id ?? null);
-  const codingId = $derived(page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
+  const codingId = $derived(page.route.id === '/practice/[id]' ? page.params.id : undefined);
   const subject = $derived(codingId ?? page.data.writtenSubject?.id);
   const canCheckIn = $derived(!!subject && paper.allowsAssistance &&
     (!codingId || (practice.progressReady && !practice.progress[codingId])));
@@ -46,7 +46,7 @@
   });
 </script>
 
-<div class="strip" bind:clientHeight={height}>
+<div class="strip" class:explore={page.url.pathname === '/curriculum' || page.url.pathname === '/progress'} bind:clientHeight={height}>
   <span class="sr-only" role="status" aria-live="polite">
     {#if canCheckIn && focus.active && focus.prompt === 'return'}An optional practice check-in is available.
     {:else if canCheckIn && focus.active && focus.prompt === 'resume'}Welcome back. You can resume practice.{/if}
@@ -100,6 +100,9 @@
 </dialog>
 
 <style>
+  /* Use the page's existing top inset for a first-visit greeting. */
+  .explore { position: relative; }
+  .explore .greeting:not(:empty) { position: absolute; top: 100%; inset-inline: 0; background: var(--panel); }
   .strip { color:var(--ink); background:var(--panel); }
   .sr-only { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .return,.greeting:not(:empty) { display:flex; gap:.7rem; align-items:center; flex-wrap:wrap; padding:.3rem clamp(.65rem,3vw,2.2rem); border-bottom:1px solid var(--line); line-height:1.4; font-size:.85rem; }

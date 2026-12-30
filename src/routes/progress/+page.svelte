@@ -146,7 +146,7 @@
 </div>
 
 <style>
-	.progress-page { max-width: 68rem; padding-block: clamp(1.35rem, 3.5vw, 2.65rem) 3rem; }
+	.progress-page { max-width: 68rem; padding-block: 2.65rem 3rem; }
 	.page-heading, .section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; }
 	.page-heading { margin-bottom: clamp(.9rem, 2vw, 1.45rem); }
 	.history, .section-heading a, .resume { display: inline-flex; min-height: 44px; align-items: center; gap: .43rem; color: var(--link); text-decoration: none; font-size: .89rem; font-weight: 590; }

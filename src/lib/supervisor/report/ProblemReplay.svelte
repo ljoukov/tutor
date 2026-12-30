@@ -3,6 +3,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
   import { problemUrl } from './format.js';
+  import QualityLink from './QualityLink.svelte';
   import type { ReplayPage, ReviewProblem } from '#lib/supervisor/replay.js';
 
   let { replay, uid, problem, date }: { replay: ReplayPage; uid: string; problem: ReviewProblem; date: string | null } = $props();
@@ -62,6 +63,10 @@
       <div><strong>{event.label}</strong><time datetime={new Date(event.at).toISOString()}>{time.format(event.at)} UTC{event.replyTiming ? ' · approximate' : ''}</time></div>
       {#if event.result}<p>{event.result}</p>{/if}
       {#if event.feedback}<p>{event.feedback}</p>{/if}
+      {#if replay.firstAcceptedId && problem.kind === 'coding'}
+        <QualityLink {uid} problemId={problem.id} {date} attemptId={event.acceptedAttemptId ?? replay.firstAcceptedId}
+          label={event.acceptedAttemptId ? 'View code review' : 'Review first accepted solution'} />
+      {/if}
     </div>
     {#if problem.kind !== 'ask'}<section class="artifact" aria-labelledby="work-title">
       <h3 id="work-title">{workLabel}{work && work.id !== event.id ? ' at last checkpoint' : ''}</h3>
@@ -89,8 +94,22 @@
                 <div class="message-body"><ProblemProse text={item.message} mode="reply" /></div>
               {:else}<p>{item.message}</p>{/if}
               {#if item.attachment}
+                {@const review = item.attachment.review}
+                {@const change = review?.selection}
                 <details class="attachment">
-                  <summary>Work attached to this message</summary>
+                  <summary>
+                    {review ? 'Code review attached to this message' : 'Work attached to this message'}
+                    {#if change}{' · ' + (change.from === change.to ? 'Line ' + change.from : 'Lines ' + change.from + '–' + change.to)}{/if}
+                  </summary>
+                  {#if review?.note}<p>{review.note}</p>{/if}
+                  {#if change}
+                    <p>{change.explanation}</p>
+                    <h4>Selected lines</h4><pre><code>{change.before}</code></pre>
+                    {#if change.replacement !== undefined}
+                      <h4>Suggested change</h4>
+                      {#if change.replacement}<pre><code>{change.replacement}</code></pre>{:else}<p>Remove these lines.</p>{/if}
+                    {/if}
+                  {/if}
                   {#if item.attachment.code}<h4>Python code</h4><pre><code>{item.attachment.code}</code></pre>{/if}
                   {#if item.attachment.writtenAnswer}<h4>Written answer</h4><pre>{item.attachment.writtenAnswer}</pre>{/if}
                   {#if item.attachment.runOutput}<h4>Run result</h4><pre>{item.attachment.runOutput}</pre>{/if}

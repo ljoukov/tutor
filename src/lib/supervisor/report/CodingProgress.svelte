@@ -49,6 +49,18 @@
           </section>
         {/each}
       </div>
+      <details>
+        <summary>Past-paper techniques</summary>
+        <p class="rule">Each question counts its linked exercises once, including stepping stones. One exercise can support several questions. Each method shows its stepping stones and full practice separately.</p>
+        {#each overview.tracks as { number, practice } (number)}
+          <details class="methods">
+            <summary>Q{number} · {practice.solved} / {practice.total} linked exercises solved</summary>
+            {#each practice.methods as method (method.id)}
+              <div class="method"><span>{method.title}</span><strong>{#if method.steps}{method.stepsSolved} / {method.steps} steps · {/if}{method.solved} / {method.total} practice</strong></div>
+            {/each}
+          </details>
+        {/each}
+      </details>
       {#if overview.covered < overview.total}
         <details>
           <summary>Topics still to cover</summary>
@@ -103,6 +115,10 @@
 </section>
 
 <style>
+  .methods { margin-block: .5rem; }
+  .method { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; padding-block: .5rem; border-top: 1px solid var(--line); font-size: .9rem; }
+  .method strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
   h2 { font-size: clamp(1.65rem, 2.8vw, 2.2rem); margin-bottom: .8rem; }
   .coverage { min-block-size: 13.5rem; padding: clamp(.9rem, 2.5vw, 1.55rem); background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; }
   .total-label, h3 { font-size: .94rem; font-weight: 660; line-height: 1.35; }

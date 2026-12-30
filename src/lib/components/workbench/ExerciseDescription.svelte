@@ -4,6 +4,7 @@
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import DifficultyNote from '#lib/components/DifficultyNote.svelte';
   import ProblemProse from '#lib/components/ProblemProse.svelte';
+  import LearnerReviewLink from '#lib/components/quality/LearnerReviewLink.svelte';
   import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
@@ -29,7 +30,13 @@
   const paper = getPaperLock();
   const rating = $derived(codingDifficultyRating(question.id));
   const placement = $derived(adaptiveExercise(question.id));
-  const needsSupport = $derived(paper.allowsAssistance && assessment && assisted && !practice.progress[question.id]?.solved);
+  const record = $derived(practice.progress[question.id]);
+  const reviewAttempt = $derived.by(() => {
+    if (!record?.solved) return;
+    if (record.latest.passed) return record.latest.attemptId;
+    return record.bestQuality?.attemptId ?? record.best.attemptId;
+  });
+  const needsSupport = $derived(paper.allowsAssistance && assessment && assisted && !record?.solved);
   const smaller = $derived(needsSupport && practice.activityStatus === 'ready'
     ? smallerExercise(question.id, practice.progress) : undefined);
 </script>
@@ -43,9 +50,12 @@
 
 <article aria-labelledby={titleId} data-protected-statement {@attach protectStatementClipboard}>
   <header>
-    <div class="metadata">
+    <div class="metadata" class:ordinary={!assessment}>
       {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>{/if}
       <DifficultyLabel difficulty={rating?.difficulty} {rating} />
+      {#if !assessment && (reviewAttempt || !practice.progressReady)}
+        <LearnerReviewLink questionId={question.id} attemptId={reviewAttempt} />
+      {/if}
     </div>
     <h1 id={titleId}>{question.title}</h1>
     <DifficultyNote reason={rating?.reason} />
@@ -154,6 +164,7 @@
   header { margin-block-end: 1rem; --difficulty-note-ink: var(--editor-muted); }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; color: var(--editor-muted); font-size: .82rem; }
+  .metadata.ordinary { --review-link: var(--editor-function); flex-wrap: nowrap; justify-content: space-between; min-height: 2rem; }
   .topic-links { display: flex; flex-wrap: wrap; gap: 0 .75rem; min-inline-size: 0; margin-block-start: .45rem; }
   .topic-links.loading { visibility: hidden; }
   .topic-links a { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; }
@@ -169,6 +180,7 @@
   .stepping-stones a > span:first-child { text-decoration: underline; text-underline-offset: .18em; }
   .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
   @media (any-pointer: coarse) {
+    .metadata.ordinary { min-height: 44px; }
     .stepping-stones summary, .stepping-stones a, .topic-links a { align-content: center; min-height: 44px; }
   }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }

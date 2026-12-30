@@ -5,6 +5,7 @@ export const trackTwoRatings = {
 		'queue-in-ticks': [800, 'Each bell uses the queue as it stood at the start of that bell, and the queue and bell count are both small.', 'codeforces'],
 		'cut-and-deal': [900, 'The deck has at most 26 cards, and every deal repeats the same turn-and-remove rule.'],
 		'quarter-turn-log': [800, 'A single signpost has four possible directions and just two turn commands.'],
+		'cube-trail': [1000, 'Each roll has a given direction, but the label it brings to the top depends on earlier rolls.'],
 		'shortest-checkout': [900, 'Each arrival compares only three queues, with one fixed priority order for ties.'],
 		'courier-returns': [800, 'Every command is one step in a fixed direction, and only the final position matters.'],
 		'open-neighbours': [900, 'Only the four cells that can share a side with the start can count.'],
@@ -39,6 +40,7 @@ export const trackTwoRatings = {
 		'paired-dials': [1000, 'The display has at most 14,400 possible pairs and the same update rule applies at every tick.']
 	},
 	Medium: {
+		'parity-switches': [1400, 'A station’s next exit depends on all its lights, and a return trip can change a different set of lights.'],
 		'bank-quiet-console': [1100, "A new message can replace an old one, zero still counts as a pending message, and the total can change independently of the count."],
 		'repeating-route': [1300, 'The tape repeats forever, so the question depends on what happens across repetitions as well as within one.'],
 		'bead-rings': [1200, 'The same clockwise pattern can be written from different starting beads, even when the records look different.'],
@@ -86,6 +88,10 @@ export const trackTwoRatings = {
 		'sweeper-endpoint': [1600, 'The position alone does not tell you what a repeating tape will do next, and up to 10¹⁸ commands are possible.']
 	},
 	Hard: {
+		'drifting-trail': [1700, 'A walk can repeat in a different place, but every mark’s age, the heading and the tape position must still agree.'],
+		'triangle-patrol': [1900, 'Filling across a flag’s starting edge can change both flags’ positions and cut a whole section off the outer perimeter.'],
+		'three-stamps': [1700, 'Different placements can leave exactly the same print while disagreeing about which two stamps touch.'],
+		'prefix-families': [1700, 'Grouping changes the order of list lookups, and recipes with different later entries can still share a prefix.'],
 		'nested-lookup': [1600, 'Deeply nested repetitions can describe many more letters than appear in the input, and the requested position can be as large as 10¹⁸.'],
 		'ring-exchange': [2000, 'A legal move must be judged against the opponent’s possible replies, and the same layout can recur with either player to move.'],
 		'triangular-tile-boundary': [1700, 'Two kinds of triangular cell share sides differently, and a filled tile can border either the outside or an enclosed pocket.'],

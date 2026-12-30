@@ -1,33 +1,12 @@
 <script lang="ts">
   import type { Token } from 'marked';
-  import { pythonLanguage } from '@codemirror/lang-python';
-  import { highlightTree, tagHighlighter, tags } from '@lezer/highlight';
+  import { pythonTokens } from '#lib/python/highlight.js';
   import { problemMarkup, problemMath, type ProseMode } from '#lib/curriculum/problem-markup.js';
 
   let { text, id, mode = 'problem', streaming = false }: {
     text: string; id?: string; mode?: ProseMode; streaming?: boolean;
   } = $props();
   const tokens = $derived(problemMarkup(text, mode));
-
-  const pythonStyle = tagHighlighter([
-    { tag: [tags.keyword, tags.operatorKeyword], class: 'py-keyword' },
-    { tag: [tags.string, tags.escape], class: 'py-string' },
-    { tag: [tags.number, tags.bool, tags.atom], class: 'py-number' },
-    { tag: [tags.function(tags.variableName), tags.standard(tags.name), tags.typeName], class: 'py-function' },
-    { tag: [tags.comment, tags.meta], class: 'py-comment' }
-  ]);
-
-  function pythonTokens(source: string) {
-    const parts: { text: string; style?: string }[] = [];
-    let start = 0;
-    highlightTree(pythonLanguage.parser.parse(source), pythonStyle, (from, to, style) => {
-      if (from > start) parts.push({ text: source.slice(start, from) });
-      parts.push({ text: source.slice(from, to), style });
-      start = to;
-    });
-    if (start < source.length) parts.push({ text: source.slice(start) });
-    return parts;
-  }
 
   function replyLink(href: string) {
     if (!href || /[\u0000-\u0020\u007f\\]/u.test(href) || href.startsWith('//')) return;

@@ -14,6 +14,7 @@ export function learnerReturnTo(value: string | null, origin: string) {
 	const { pathname } = new URL(target, origin);
 	const learnerPage = ['/', '/curriculum', '/progress', '/progress/history', '/curriculum/papers'].includes(pathname)
 		|| /^\/(?:practice|text)\/[\w-]+\/?$/.test(pathname)
+		|| /^\/practice\/[\w-]+\/review\/?$/.test(pathname)
 		|| /^\/curriculum\/papers\/sit\/\d{4}(?:\/scheme)?\/?$/.test(pathname);
 	return learnerPage ? target : '/';
 }

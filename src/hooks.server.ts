@@ -29,10 +29,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const supervisorRoute = supervisorSignIn || route.startsWith('/student/') || route === '/feedback';
 	const authRoute = ['/auth/start', '/auth/continue', '/auth/logout'].includes(route);
 	// These learner-site workers verify the supervisor project's OIDC token themselves.
-	if (!supervisorMode && (route === '/api/feedback/summarize' || route === '/api/recommendations/refresh')) {
+	if (!supervisorMode && (route === '/api/feedback/summarize' || route === '/api/recommendations/refresh' || route === '/api/quality/details')) {
 		return resolve(event);
 	}
 	if (!supervisorMode && supervisorRoute) return authError('Page not found.', 404);
+	// Both sites use the same cookie-free, CSP-restricted Python worker to test proposed edits.
+	if (route === '/runtime/python-worker/[version]/[asset]') return resolve(event);
 	if (supervisorMode) {
 		if (route !== '/' && !authRoute && !supervisorRoute) return authError('Page not found.', 404);
 		if (!authRoute && !supervisorSignIn && !isSupervisor(event.locals.user)) {
@@ -45,7 +47,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			});
 		}
 		// The Python worker runs without cookies. Workflow routes authenticate their own callers.
-		const publicResource = route === '/bio-reminder-worker.js' || route === '/runtime/python-worker/[version]/[asset]'
+		const publicResource = route === '/bio-reminder-worker.js'
 			|| route.startsWith('/.well-known/workflow/v1/');
 		if (!publicResource && event.route.id) {
 			const next = learnerReturnTo(event.url.pathname + event.url.search, event.url.origin);

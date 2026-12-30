@@ -31,17 +31,19 @@ function ask(page) {
 test('saved Ask conversations', async (t) => {
   const app = await startAskFixture(t);
 
-  await t.test('quality reviews preserve independent work and a lower gem award opens a new review', async () => {
+  await t.test('quality reviews preserve independent work and the award separates draft feedback from the saved review', async () => {
     const { page, context, visit, reload } = await app.session('ask-quality', { width: 390, height: 844 });
     const chat = ask(page);
     const prompt = 'How can I improve my solution quality?';
     const review = 'The name `n` is fine here. If you keep the next number in a variable, make its purpose clear.';
     const scope = 'exercise/next-ticket';
     const pending = Promise.withResolvers();
+    const polls = [];
     let rated = false;
     let saved;
     app.scriptAnswer(prompt, { reply: review, qualityReview: true });
     await context.route('**/api/quality?*', async (route) => {
+      polls.push(route.request());
       pending.resolve();
       await route.fulfill({ json: rated ? { status: 'rated', gems: 2, earned: 2 } : { status: 'pending' } });
     });
@@ -94,8 +96,8 @@ test('saved Ask conversations', async (t) => {
       await page.waitForFunction(() => window.awardNotes.some((note) => note.wave === 'triangle' && note.hz > 500));
       await pending.promise;
       rated = true;
-      const improve = award.getByRole('button', { name: /Improve solution quality/u });
-      await improve.waitFor();
+      const askDraft = award.getByRole('button', { name: /Ask about current draft/u });
+      await askDraft.waitFor({ timeout: 2_000 });
       const facet = award.locator('[data-gems="2"] i').first();
       await facet.waitFor();
       await page.waitForFunction(() => window.awardNotes.some((note) => note.wave === 'sine' && note.hz > 2600));
@@ -105,18 +107,33 @@ test('saved Ask conversations', async (t) => {
       assert.ok(gem.at > xp.at);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await facet.waitFor({ state: 'hidden' });
-      const badge = improve.locator('img');
+      const badge = askDraft.locator('img');
       assert.ok(await badge.evaluate((img) => img.decode().then(() => img.naturalWidth > 0)));
-      assert.match(await improve.innerText(), /2 \/ 3 Quality Gems/);
+      assert.match(await askDraft.innerText(), /2 \/ 3 Quality Gems/);
+      assert.equal(await award.getByRole('link', { name: 'View code review' }).getAttribute('href'),
+        '/practice/next-ticket/review?attempt=' + saved.attemptId);
       assert.deepEqual(saved.assessment, { mode: 'check', assistance: 'none' });
+      assert.ok(polls.length >= 2);
+      for (const request of polls) {
+        assert.equal(request.headers()['x-bio-progress-account'], 'ask-quality');
+        assert.equal(new URL(request.url()).searchParams.get('attempt'), saved.attemptId);
+      }
+      const pollCount = polls.length;
+      await award.getByRole('button', { name: 'Dismiss award' }).click();
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+      await page.getByRole('button', { name: 'Submission details' }).click();
+      await askDraft.waitFor();
+      assert.equal(await facet.count(), 0, 'Reopening a receipt does not replay the gem burst.');
+      assert.equal(polls.length, pollCount, 'An already rated submission keeps its receipt.');
       const reviewedAgain = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/tutor'
         && request.method() === 'POST' && request.postDataJSON().action === 'quality');
-      await improve.click();
+      await askDraft.click();
       await reviewedAgain;
       await chat.log.getByText(/If you keep the next number/).waitFor();
       assert.equal(await page.locator('.workbench').getAttribute('data-pane'), 'code');
       const reviews = app.posts.filter((post) => post.scope === scope && post.action === 'quality');
       assert.equal(reviews.length, 2);
+      assert.equal(reviews[1].reviewContext, undefined);
       assert.notEqual(reviews[0].threadId, reviews[1].threadId);
       await visit('/progress');
       const gems = page.getByRole('region', { name: 'Quality Gems', exact: true });

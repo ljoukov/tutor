@@ -29,6 +29,7 @@
   import TestCases from './TestCases.svelte';
   import PaneDivider from './PaneDivider.svelte';
   import { getWorkspaceCommands } from './commands.svelte.ts';
+  import { submissionCases } from '#lib/python/submission-cases.js';
   import { PythonRunner, type PythonCaseResult, type PythonProgress } from './python/runner';
   import type { PythonRunTiming } from './python/run-timing';
 
@@ -86,10 +87,7 @@
   let stopped = $state(false);
   let lastRunCode = $state<string | null>(null);
   let stale = $derived(lastRunCode !== null && lastRunCode !== editorCode);
-  let submitCases = $derived([
-    ...question.examples,
-    ...question.tests.filter((test) => !question.examples.some((example) => example.input === test.input && example.output === test.output))
-  ]);
+  const submitCases = $derived(submissionCases(question));
 
   let mobilePane = $state<MobilePane>('problem');
   let descriptionWidth = $state(44);

@@ -1,4 +1,4 @@
-import { findQuestion } from './index';
+import { findQuestion, questions } from './index';
 import { paperCoverage } from './coverage';
 import { papers } from './papers';
 import { findWrittenSubject, type WrittenSubject } from './written';
@@ -48,6 +48,15 @@ for (const { year, track, parts } of paperCoverage) {
 		const id = year + '-q' + track + part.part;
 		for (const questionId of part.practiceIds) associate(questionId,id);
 		for (const questionId of code?.practiceIds ?? []) associate(questionId,'paper-' + id);
+	}
+}
+
+// A runnable extension can target a particular written follow-up. Keep the
+// original coding context above and offer the exact part alongside the extension.
+for (const { id, sourceRefs } of questions) {
+	for (const source of sourceRefs) {
+		const match = /^Q([123])\(([b-f])\)$/.exec(source.question ?? '');
+		if (source.year && match) associate(id, 'paper-' + source.year + '-q' + match[1] + match[2]);
 	}
 }
 

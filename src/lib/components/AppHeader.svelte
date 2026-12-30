@@ -31,7 +31,7 @@
   const practice = getProgress();
   const commands = getWorkspaceCommands();
   const paperLock = getPaperLock();
-  const practiceId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : null);
+  const practiceId = $derived(page.route.id === '/practice/[id]' ? page.params.id : null);
   const inSitting = $derived(page.route.id === '/curriculum/papers/sit/[year]');
   const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
   const workspace = $derived(!!practiceId || page.url.pathname.startsWith('/text/'));
@@ -54,7 +54,7 @@
   function active(href: string) {
     const path = page.url.pathname;
     const paper = path === '/curriculum/papers' || path.startsWith('/curriculum/papers/');
-    return href === '/' ? path === '/' || workspace || paper : !paper && path.startsWith(href);
+    return href === '/' ? path === '/' || path.startsWith('/practice/') || workspace || paper : !paper && path.startsWith(href);
   }
 
   function closeMenus(event?: MouseEvent | KeyboardEvent) {

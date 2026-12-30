@@ -100,6 +100,8 @@ test('learning review respects job leases, preserves observations on failure and
 	assert.equal(await store.refreshSessionAnalysis(uid, true), null);
 	await original.update({ qualityPending: false });
 	assert.equal((await read()).quality[0].attemptId, attempt.attemptId);
+	await header.update({ 'recommendation.analysis.version': 10, analysisVersion: 10 });
+	assert.equal((await read()).assessmentAt, recommendation.updatedAt, 'keep the previous curriculum review visible during refresh');
 	await header.update({ 'recommendation.analysis.version': 9 });
 	await header.update({ analysisVersion: 9 });
 	const outdated = await read();

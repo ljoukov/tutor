@@ -13,3 +13,5 @@ test-results
 /static/.well-known/workflow/
 /.workflow-data/
 /.swc
+
+__pycache__/

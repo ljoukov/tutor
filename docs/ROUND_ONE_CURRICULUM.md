@@ -1,5 +1,25 @@
 # Round One curriculum audit
 
+## 3.2 coverage
+
+The [Q1](bio-round-one-q1.md), [Q2](bio-round-one-q2.md) and [Q3](bio-round-one-q3.md) reviews link each year to its paper and marking scheme. They distinguish the submitted program from the changes of scale, counting questions, traces and proofs needed for the written marks.
+
+| Years | Programs | Written parts | Program marks | Written marks |
+| --- | ---: | ---: | ---: | ---: |
+| 2017–2026 | 30 | 76 | 734 | 266 |
+| 2007–2016 | 30 | 79 | 731 | 269 |
+| All | 60 | 155 | 1,465 | 535 |
+
+**Explore → Techniques** opens 136 guides across the 15 core topics, with recent appearances first. Each guide has a recognition cue, a method, a worked example and a self-check. The [coverage test](../scripts/techniques.test.mjs) checks every marked part and all 284 coding exercises. A link identifies a useful technique or a smaller step. To measure performance under exam conditions, keep a paper unseen and mark a timed sitting against the scheme.
+
+The 20 new exercises include 16 adaptations of paper demands and four smaller steps. The [prerequisite graph](../src/lib/curriculum/stepping-stones.ts) links 400 pairs of exercises. It covers all 144 Medium and 45 Hard exercises, plus 77 Easy ones. Directed links leave 18 starting points. A small step can be useful across topics. A learner who solves it can return to the unfinished draft. Independent assessments use a new check when one is available.
+
+The [additional Codeforces problems](../src/lib/curriculum/techniques/codeforces.ts) use published ratings and open the official judge for submission. BIO adaptations have their own ratings and grading cases. The [Codeforces materials licence](https://codeforces.com/blog/entry/967?locale=en) restricts placing their tests on public judging sites.
+
+Two details affected grading. The 2023 Q2 practice now keeps the given tile orientations. For [2020 Q2(d)](bio-round-one-q2.md), the published scheme gives 96 while two independent counts using the stated rule give 54. The grader accepts either answer. The [regression test](../scripts/official-2020-tree.test.mjs) checks all 262,144 plans and verifies the result by constructing trees in reverse.
+
+## Earlier audit
+
 The Round One paper asks for three programs and written answers in a single three-hour sitting. In 2026 the programs accounted for 71 of 100 marks. Some written parts can be attempted separately, and the mark scheme credits particular cases, including cases that distinguish a working small-input program from one that meets the full limits. [2027 rules](https://www.olympiad.org.uk/2027/rules.html) · [2026 paper](https://www.olympiad.org.uk/papers/2026/bio/bio26-exam.pdf) · [2026 marks](https://www.olympiad.org.uk/papers/2026/bio/bio26-marks.pdf)
 
 The December 2026 review used the public catalogue at v1.3.0, with 243 coding exercises, 170 written exercises, 15 guided topics and parts from 20 past papers. The mapped written parts account for 535 of 2,000 marks. Gemini 4 Neon examined the complete catalogue inventory and representative statement excerpts, then proposed stronger links from drills to past-paper demands. Codex verified the prioritised links against the full local statements and the official papers. The audit used public curriculum material.

@@ -115,7 +115,8 @@
     color: var(--ink);
     text-decoration: none;
   }
-  .choice.continue { min-block-size: 5.875rem; padding-block: 1rem; background: var(--hero); }
+  /* Reserve two title lines in both the placeholder and its replacement. */
+  .choice.continue { min-block-size: 7rem; padding-block: .5rem; background: var(--hero); }
   .more-choices .choice { border-block-start: 1px solid var(--line); }
   a.choice:hover { background: var(--hero-panel); }
   a.choice.continue:hover { background: var(--hover); }
@@ -130,12 +131,13 @@
   .placeholder-topic { inline-size: min(60%, 9rem); block-size: .5rem; margin-block: .35rem .6rem; }
   .placeholder-title { inline-size: min(80%, 13rem); block-size: .75rem; margin-block: .35rem; }
   .placeholder-action { inline-size: 10rem; block-size: 44px; border-radius: .42rem; }
-  @media (max-width: 540px) {
+  @media (max-width: 640px) {
     .recommendations { --row-inset: var(--row-padding); }
-    .choice.continue { grid-template-columns: minmax(0, 1fr); min-block-size: 8.625rem; align-content: start; }
+    .choice.continue { grid-template-columns: minmax(0, 1fr); min-block-size: 9.75rem; }
+    .more-choices .choice { min-block-size: 5.5rem; padding-block: .5rem; }
   }
-  @media (max-width: 360px) {
-    /* Reserve room for a title to wrap while keeping the action directly below it. */
-    .choice.continue { min-block-size: 10.25rem; }
+  @media (max-width: 375px) {
+    /* The longest stepping stone titles need a third line on small phones. */
+    .choice.continue { min-block-size: 11rem; }
   }
 </style>

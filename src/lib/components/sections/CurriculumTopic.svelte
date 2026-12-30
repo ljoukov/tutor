@@ -7,6 +7,7 @@
   import { curriculumBankHref, curriculumTopicHref } from '#lib/curriculum/navigation.js';
   import { skillById } from '#lib/curriculum/skills.js';
   import { chooseUnsolvedExerciseForSkill, codingForTopic, topicProblemHref } from '#lib/curriculum/topic-practice.js';
+  import { techniques } from '#lib/curriculum/techniques/index.js';
   import { courseLessons, type Lesson } from '#lib/curriculum/topics.js';
   import { bioTracks } from '#lib/curriculum/units.js';
   import { walkthroughs } from '#lib/curriculum/walkthroughs.js';
@@ -64,6 +65,11 @@
     </a>
     <h2 id="lesson-heading">{topicTitle(lesson)}</h2>
     <p class="description">{lesson.focus}</p>
+    {#if techniques.some(item => item.skill === lesson.id)}
+      <a class="group-link" href={'/curriculum?view=techniques&focus=' + lesson.id}>
+        Past-paper techniques <ArrowRight size={14} aria-hidden="true" />
+      </a>
+    {/if}
   </header>
 
   {#if example}<WorkedExample {example} />{/if}

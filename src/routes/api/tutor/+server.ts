@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { start } from 'workflow/api';
 import { HookConflictError, WorkflowStartError } from 'workflow/errors';
 import { z } from 'zod';
+import { submissionSnapshotLimit } from '#lib/activity/work-snapshot.js';
 import { tutorConfigured } from '#lib/server/tutor.js';
 import { logAsk } from '#lib/server/ask-logging.js';
 import { AskStoreError, askLeaseDuration, attachAskRun, beginAskTurn, failAskTurn } from '#lib/server/ask-store.js';
@@ -10,12 +11,13 @@ import { problemSnapshotPattern } from '#lib/server/problem-snapshots.js';
 import { activePaperSitting } from '#lib/server/paper-sittings.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
-import { qualityAskPrompt, sitePages } from '#lib/tutor/protocol.js';
+import { askCodeLimit, qualityAskPrompt, reviewContextLimit, sitePages } from '#lib/tutor/protocol.js';
 import type { TutorAccessProblem, TutorError, TutorResponse, TutorStatus } from '#lib/tutor/protocol.js';
 import { runAskReply } from '../../../workflows/ask-reply.js';
 import type { RequestHandler } from './$types';
 
-const maxBodyBytes = 64 * 1024;
+// A review question can include the complete stored submission, with JSON escaping.
+const maxBodyBytes = 64 * 1024 + submissionSnapshotLimit * 6;
 const count = z.number().int().min(0).max(10_000);
 const requestSchema = z.object({
 	action: z.enum(['hint', 'ask', 'quality']),
@@ -35,8 +37,9 @@ const requestSchema = z.object({
 	solved: z.array(z.string().min(1).max(180)).max(200).optional(),
 	nextQuestionId: z.string().min(1).max(180).optional(),
 	text: z.string().trim().max(2000).optional(),
-	code: z.string().max(12_000).optional(),
+	code: z.string().max(submissionSnapshotLimit).optional(),
 	runOutput: z.string().max(5000).optional(),
+	reviewContext: z.string().max(reviewContextLimit).refine((text) => Boolean(text.trim())).optional(),
 	previousHint: z.string().max(500).optional(),
 	history: z.array(z.object({
 		role: z.enum(['user', 'assistant']),
@@ -45,6 +48,9 @@ const requestSchema = z.object({
 }).refine((value) => [value.questionId, value.writtenId, value.page].filter(Boolean).length === 1)
 	.refine((value) => value.action === 'hint' ? Boolean(value.questionId || value.writtenId) : Boolean(value.text))
 	.refine((value) => value.action !== 'quality' || Boolean(value.questionId && value.code?.trim() && !value.caseLabel && value.text === qualityAskPrompt))
+	.refine((value) => value.reviewContext === undefined
+		? (value.code?.length ?? 0) <= askCodeLimit
+		: Boolean(value.questionId && value.action === 'ask' && value.code?.trim() && !value.caseLabel && !value.runOutput))
   .refine((value) => !value.caseLabel || Boolean((value.questionId && value.runOutput) || (value.writtenId && (value.code || value.runOutput))))
   .refine((value) => value.code === undefined && value.runOutput === undefined || Boolean(value.questionId || (value.writtenId && value.caseLabel)))
   .refine((value) => !value.writtenAnswer || Boolean(value.writtenId))

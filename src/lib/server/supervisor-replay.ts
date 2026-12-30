@@ -1,4 +1,5 @@
 import type { DocumentReference } from '@google-cloud/firestore';
+import { z } from 'zod';
 import type { ActivityEvent } from '#lib/activity/types.js';
 import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
@@ -7,7 +8,7 @@ import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { textProblemContext } from '#lib/curriculum/text-problems.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
-import type { ReplayEvent, ReplayPage, ReviewProblem } from '#lib/supervisor/replay.js';
+import type { ReplayEvent, ReplayPage, ReviewAttachment, ReviewProblem } from '#lib/supervisor/replay.js';
 import { readScopeHistory } from './ask-evidence.js';
 import { eventLabels, outcomeLabels } from './supervisor-reports.js';
 
@@ -30,6 +31,31 @@ export function reviewProblem(id: string): ReviewProblem | null {
 }
 
 const pageSize = 120;
+
+const selectedChange = z.object({
+  selected: z.literal(true), from: z.int().positive(), to: z.int().positive(),
+  explanation: z.string(), before: z.string(), replacement: z.string().optional()
+});
+
+// Preserve the excerpt the learner actually sent, even if a later review replaced it.
+// The transport is bounded, so a final line may be an incomplete JSON object.
+function attachedReview(context?: string): ReviewAttachment | undefined {
+  if (!context?.startsWith('Accepted submission. ')) return;
+  const [header, ...lines] = context.split('\n');
+  const note = header.slice('Accepted submission. '.length).trim();
+  const checked = /^The combined revision passed all [1-9]\d* current tests\.$/.test(lines[0]);
+  const excerpt = lines[checked ? 1 : 0];
+  if (excerpt?.startsWith('{')) {
+    try {
+      const change = selectedChange.safeParse(JSON.parse(excerpt));
+      if (change.success && change.data.from <= change.data.to) {
+        const { from, to, explanation, before, replacement } = change.data;
+        return { note, selection: { from, to, explanation, before, ...(checked && { replacement }) } };
+      }
+    } catch { /* Keep the short review when the excerpt was cut off. */ }
+  }
+  return note ? { note } : undefined;
+}
 
 export async function readProblemReplay(
   learner: DocumentReference, problem: ReviewProblem, selected: string | null, requestedPage: number
@@ -56,6 +82,7 @@ export async function readProblemReplay(
         feedback: attempt.grade?.feedback, snapshot: { text: attempt.answer } });
     } else {
       events.push({ id: 'saved-' + attempt.attemptId, at, kind: 'submit', label: 'Submitted code',
+        ...(attempt.passed && { acceptedAttemptId: attempt.attemptId }),
         result: (attempt.passed ? 'Accepted' : 'Not accepted') + ' · ' + attempt.passedCases + '/' + attempt.totalCases + ' tests passed' });
     }
   }
@@ -86,8 +113,9 @@ export async function readProblemReplay(
     for (const turn of turns) {
       const id = 'ask-' + turn.id;
       const { text, code, writtenAnswer, runOutput } = turn.request;
+      const review = coding ? attachedReview(turn.request.reviewContext) : undefined;
       events.push({ id, at: turn.createdAt, label: 'Asked', kind: 'ask', thread, message: text || 'Asked for a hint',
-        attachment: code || writtenAnswer || runOutput ? { code, writtenAnswer, runOutput } : undefined,
+        attachment: code || writtenAnswer || runOutput || review ? { code, writtenAnswer, runOutput, review } : undefined,
         result: turn.status === 'failed' ? 'Reply unavailable' : undefined });
       if (turn.status === 'answered') events.push({
         id: id + '-reply', at: turn.answeredAt ?? turn.createdAt, label: 'Ask replied', kind: 'reply', thread,
@@ -110,5 +138,7 @@ export async function readProblemReplay(
       for (const [index, doc] of code.entries()) missingCode[index].snapshot = doc.data() as WorkSnapshot | undefined;
     }
   }
-  return { events: window, selection: target < 0 ? window.length - 1 : target - start, page, pages, total: events.length, baseline };
+  const firstAcceptedId = events.find((event) => event.acceptedAttemptId)?.acceptedAttemptId;
+  return { events: window, selection: target < 0 ? window.length - 1 : target - start, page, pages, total: events.length, baseline,
+    ...(firstAcceptedId && { firstAcceptedId }) };
 }

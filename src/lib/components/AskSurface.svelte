@@ -12,7 +12,7 @@
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import X from '@lucide/svelte/icons/x';
   import { getAsk, type RunContext } from '#lib/tutor/context.svelte.ts';
-  import { qualityAskPrompt, type SitePage, type TutorAction, type TutorPracticeRequest } from '#lib/tutor/protocol.ts';
+  import { askCodeLimit, qualityAskPrompt, reviewContextLimit, type SitePage, type TutorAction, type TutorPracticeRequest } from '#lib/tutor/protocol.ts';
   import { browserValue, SubjectChat } from '#lib/tutor/chat-client.svelte.ts';
   import { writtenDraftKey } from '#lib/tutor/written-location.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -49,18 +49,21 @@
     const current = questionId ? ask.exercise?.() : undefined;
     return current?.questionId === questionId ? current : undefined;
   });
-  const title = $derived(written?.title ?? (questionId ? page.data.question?.title : undefined) ?? 'BIO practice');
+  const title = $derived(written?.title ?? exercise?.title ?? (questionId ? page.data.question?.title : undefined) ?? 'BIO practice');
   const context = $derived(scope === 'general' && sitePage !== 'practice' ? selectedTopic?.title ?? (paperYear ? 'Round One · ' + paperYear : pageLabels[sitePage]) : undefined);
   const hasCode = $derived(!!exercise?.code.trim());
+  const reviewContext = $derived(exercise?.reviewContext?.slice(0, reviewContextLimit));
+  const canReviewQuality = $derived(hasCode && !reviewContext);
   const solved = $derived(!!questionId && (exercise?.result === 'accepted' || practice.progress[questionId]?.solved === true));
   const suggested = $derived.by(() => {
     if (!questionId) return written ? 'How should I approach this question?' : choices[sitePage];
+    if (reviewContext) return 'Explain this change';
     if (!hasCode) return solved ? 'How could I revisit this problem?' : 'Where should I start?';
     if (exercise?.result === 'failed') return 'Help me debug this result';
     if (solved) return 'Review code quality';
     return exercise?.result === 'passed' ? 'What else should I test?' : 'What should I check in my code?';
   });
-  const suggestedAction = $derived<TutorAction>(questionId && hasCode && solved && exercise?.result !== 'failed' ? 'quality' : 'ask');
+  const suggestedAction = $derived<TutorAction>(questionId && canReviewQuality && solved && exercise?.result !== 'failed' ? 'quality' : 'ask');
   const chat = $derived(new SubjectChat(account, scope, contextForTurn));
   const panelKey = $derived('bio:ask:open:' + encodeURIComponent(account ?? 'guest'));
 
@@ -72,9 +75,13 @@
 
   function snapshot(run?: RunContext): Partial<TutorPracticeRequest> {
     const utcOffsetMinutes = -new Date().getTimezoneOffset();
-    const problemSnapshot = (page.data as { problemSnapshot?: string }).problemSnapshot;
+    const problemSnapshot = exercise?.problemSnapshot ?? (page.data as { problemSnapshot?: string }).problemSnapshot;
     if (questionId) {
-      return { questionId, utcOffsetMinutes, problemSnapshot, code: (run?.code ?? exercise?.code ?? '').slice(0,12_000), runOutput: (run?.runOutput ?? exercise?.runOutput ?? '').slice(0,5000) };
+      // The selected edit can refer to any line of the saved submission, including lines beyond the editor excerpt.
+      if (!run && reviewContext && exercise) {
+        return { questionId, utcOffsetMinutes, problemSnapshot, code: exercise.code, reviewContext };
+      }
+      return { questionId, utcOffsetMinutes, problemSnapshot, code: (run?.code ?? exercise?.code ?? '').slice(0, askCodeLimit), runOutput: (run?.runOutput ?? exercise?.runOutput ?? '').slice(0,5000) };
     }
     if (written) {
       const live = ask.written?.();
@@ -160,7 +167,7 @@
       chat.thread.turns.some((turn) => turn.status === 'answered' && !turn.qualityReview && !turn.notice)) exercise.onHelp?.();
   });
   $effect(() => {
-    if (!mounted || !ask.open || !questionId || ask.qualityRequest !== questionId || !exercise?.code.trim()
+    if (!mounted || !ask.open || !questionId || ask.qualityRequest !== questionId || !canReviewQuality
       || chat.availability !== 'ready' || chat.generationUnavailable || chat.busy) return;
     const current = chat;
     untrack(() => {
@@ -168,7 +175,7 @@
       ask.qualityRequest = null;
       historyOpen = false;
       void current.choose('new').then((selected) => {
-        if (selected && chat === current && ask.open) current.send({ ...input, action: 'quality', text: qualityAskPrompt }, false);
+        if (selected && chat === current && ask.open && !reviewContext) current.send({ ...input, action: 'quality', text: qualityAskPrompt }, false);
       });
     });
   });
@@ -299,8 +306,8 @@
       {#if chat.error}<p role="status">{chat.error}</p><button class="more" type="button" onclick={() => chat.refresh()}>Try again</button>{/if}
     </section>
   {:else if mounted}
-    {#if context}<div class="subject">{context}</div>{/if}
-    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} retryDisabled={chat.switching || chat.writing || chat.generationUnavailable} isExercise={!!questionId} canReviewQuality={hasCode}
+    {#if exercise?.reviewLabel || context}<div class="subject">{exercise?.reviewLabel ?? context}</div>{/if}
+    <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} retryDisabled={chat.switching || chat.writing || chat.generationUnavailable} isExercise={!!questionId} {canReviewQuality} reviewing={!!reviewContext}
       canHint={!!questionId && (!solved || exercise?.result === 'failed')} suggestion={suggested} suggestionAction={suggestedAction}
       run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.retry(id)}
       onReconnect={() => chat.connect()} onDraft={(value) => chat.draft(value)} hasEarlier={chat.beforeTurn !== null}

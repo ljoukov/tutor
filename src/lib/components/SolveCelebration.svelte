@@ -16,6 +16,7 @@
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import QualityGem from '#lib/components/QualityGem.svelte';
   import GemBurst from '#lib/components/GemBurst.svelte';
+  import LearnerReviewLink from '#lib/components/quality/LearnerReviewLink.svelte';
   import { playAwardSound } from '#lib/progress/award-audio.js';
   import RelatedText, { type TextProblemLink } from './workbench/RelatedText.svelte';
 
@@ -38,10 +39,11 @@
   let screen = $state<'receipt' | 'next'>('receipt');
   let nextStep = $state.raw<PracticeChoice>();
   let visible = $state(false);
-  let qualityAttempt = $state<string>();
-  let quality = $state.raw<QualityStatus>({ status: 'pending' });
+  let receipt = $state.raw<{ key: string; result: QualityStatus }>();
   let gemBurst = $state<{ x: number; y: number; gems: 1 | 2 | 3 }>();
   const account = $derived(page.data.user?.id);
+  const receiptKey = $derived(account && attempt?.passed ? account + '/' + attempt.attemptId : undefined);
+  const quality = $derived<QualityStatus>(receipt && receipt.key === receiptKey ? receipt.result : { status: 'pending' });
   const xp = $derived(practice.lastSubmission?.attemptId === attempt?.attemptId ? practice.lastSubmissionXp : null);
   const reward = $derived(screen === 'receipt' && xp?.status === 'earned' ? xp.reward : null);
   const title = $derived(screen === 'next' ? 'Up next' : reward?.milestone === 'bonus' ? 'Daily bonus earned'
@@ -75,35 +77,36 @@
   }
 
   $effect(() => {
-    if (!visible || !account || !attempt?.passed) return;
-    const attemptId = attempt.attemptId;
+    if (!visible || !account || !attempt || !receiptKey || untrack(() => quality.status === 'rated')) return;
+    const key = receiptKey;
     const controller = new AbortController();
-    const endpoint = resolve('/api/quality') + '?' + new URLSearchParams({ attempt: attemptId });
+    const endpoint = resolve('/api/quality') + '?' + new URLSearchParams({ attempt: attempt.attemptId });
     const headers = { [progressAccountHeader]: account };
-    const expires = Date.now() + 115_000;
+    const started = Date.now();
     let timer: number;
-    qualityAttempt = attemptId;
-    quality = { status: 'pending' };
+    receipt = undefined;
     async function check() {
       try {
         const response = await fetch(endpoint, { headers, signal: controller.signal });
         if ([400, 401, 404, 409].includes(response.status)) {
-          if (!controller.signal.aborted) quality = { status: 'unavailable' };
+          if (!controller.signal.aborted) receipt = { key, result: { status: 'unavailable' } };
           return;
         }
         if (response.ok) {
           const result: QualityStatus = await response.json();
           if (controller.signal.aborted) return;
           if (result.status !== 'pending') {
-            quality = result;
+            receipt = { key, result };
             if (result.status === 'rated') void practice.refreshProgress();
             return;
           }
         }
       } catch { /* Retry while the submission syncs or the review is running. */ }
       if (controller.signal.aborted) return;
-      if (Date.now() >= expires) quality = { status: 'unavailable' };
-      else timer = window.setTimeout(check, 2500);
+      // The short grade often lands during the celebration. Back off for longer reviews and offline sync.
+      const elapsed = Date.now() - started;
+      if (elapsed >= 115_000) receipt = { key, result: { status: 'unavailable' } };
+      else timer = window.setTimeout(check, elapsed < 8_000 ? 1_000 : elapsed < 20_000 ? 2_500 : 6_000);
     }
     void check();
     return () => { controller.abort(); window.clearTimeout(timer); };
@@ -116,9 +119,9 @@
   });
 
   $effect(() => {
-    if (!visible || screen !== 'receipt' || !attempt || qualityAttempt !== attempt.attemptId || quality.status !== 'rated' || !quality.earned
-      || lastGemAward === attempt.attemptId || !qualitySlot) return;
-    lastGemAward = attempt.attemptId;
+    if (!visible || screen !== 'receipt' || !receiptKey || quality.status !== 'rated' || !quality.earned
+      || lastGemAward === receiptKey || !qualitySlot) return;
+    lastGemAward = receiptKey;
     const slot = qualitySlot.getBoundingClientRect();
     gemBurst = { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2, gems: quality.gems };
     playAwardSound('gem');
@@ -174,7 +177,7 @@
         {:else if quality.status === 'rated'}
           {#if quality.gems < 3}
             <button type="button" class="quality" onclick={() => { dialog.close(); onImprove(); }}>
-              <QualityGem artwork={quality.gems} size={56} /><span><strong>{quality.gems} / 3 Quality Gems</strong><small>Improve solution quality</small></span>
+              <QualityGem artwork={quality.gems} size={56} /><span><strong>{quality.gems} / 3 Quality Gems</strong><small>Ask about current draft</small></span>
             </button>
           {:else}
             <a class="quality" href={resolve('/progress') + '#quality-gems'}>
@@ -182,9 +185,10 @@
             </a>
           {/if}
         {:else}
-          <p class="quality-unavailable" role="status">Quality review unavailable.</p>
+          <p class="quality-unavailable" role="status">Gem score unavailable.</p>
         {/if}
       </div>
+      <LearnerReviewLink questionId={attempt.questionId} attemptId={attempt.attemptId} />
     {/if}
     {#if screen === 'receipt'}
       <button type="button" class="button primary continue" onclick={() => { if (attempt) void show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
@@ -222,14 +226,15 @@
   h2 { max-width: calc(100% - 1.8rem); font-size: clamp(1.6rem, 6vw, 2rem); }
   h2:focus { outline: none; }
   .award h2 { display: grid; align-items: center; min-block-size: 2.2em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
+  .award h2, .xp-receipt, .quality-slot { justify-self: stretch; }
   .receipt-medal { display: grid; place-items: center; width: 8.625rem; height: 8.625rem; color: var(--sage); }
-  .xp-receipt { display: grid; min-block-size: 3.25rem; justify-items: center; align-content: center; margin-top: .18rem; }
+  .xp-receipt { display: grid; min-block-size: 3.75rem; justify-items: center; align-content: center; margin-top: .18rem; }
   .xp-receipt p:not(.earned) { color: var(--muted); font-size: .82rem; line-height: 1.35; }
   .earned { margin-top: .2rem; color: var(--sage); font-size: 1.05rem; font-weight: 650; }
   .earned.repeat { color: var(--ink); }
   .continue { margin-top: .9rem; }
-  .quality-slot { display: grid; align-items: center; min-block-size: 4.2rem; margin-top: .45rem; }
-  .quality { display: inline-flex; align-items: center; gap: .45rem; justify-self: start; padding: .25rem .65rem .25rem .35rem; min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; color: var(--link); background: var(--panel); text-align: start; text-decoration: none; }
+  .quality-slot { display: grid; place-items: center; min-block-size: 4.2rem; margin-top: .45rem; }
+  .quality { display: inline-flex; align-items: center; gap: .45rem; padding: .25rem .65rem .25rem .35rem; min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; color: var(--link); background: var(--panel); text-align: start; text-decoration: none; }
   .quality:hover { background: var(--hover); }
   .quality span { display: grid; gap: .08rem; }
   .quality strong, .quality small, .quality-unavailable { font-size: .82rem; }

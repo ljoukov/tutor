@@ -21,6 +21,8 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
   const url = new URL('https://bio.example.test/api/tutor');
   const locals = { user: { id }, authConfigured: true };
   const question = { questionId: 'adjacent-colours' };
+  const review = { ...question, action: 'ask', text: 'Why is the while loop not needed?',
+    code: 'while True:\n    break', reviewContext: 'Remove a loop that runs exactly once.' };
   function post(data, origin = url.origin) {
     const scope = data.questionId ? 'exercise/' + data.questionId : data.writtenId ? 'written/' + data.writtenId : 'general';
     const request = new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ask-account': id, origin },
@@ -31,6 +33,16 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
   const cases = [
     [400, { ...question, action: 'ask', text: '' }],
     [400, { ...question, action: 'ask', text: ' \n\t ' }],
+    [400, { ...review, reviewContext: 'x'.repeat(5001) }],
+    [400, { ...review, reviewContext: '   ' }],
+    [400, { ...review, code: '' }],
+    [400, { ...review, code: 'x'.repeat(64 * 1024 + 1) }],
+    [400, { ...review, code: 'x'.repeat(12_001), reviewContext: undefined }],
+    [400, { ...review, action: 'hint' }],
+    [400, { ...review, action: 'quality', text: 'How can I improve my solution quality?' }],
+    [400, { ...review, caseLabel: 'Example 1', runOutput: '10' }],
+    [400, { page: 'progress', action: 'ask', text: review.text, reviewContext: review.reviewContext }],
+    [400, { writtenId: 'foundation-run-trace', action: 'ask', text: review.text, reviewContext: review.reviewContext }],
     [404, { questionId: 'missing-for-check', action: 'hint' }],
     [400, { page: 'progress', ...question, action: 'hint' }],
     [404, { writtenId: 'missing-for-check', action: 'ask', text: 'What should I check?' }],
@@ -45,7 +57,7 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
     assert.equal(response.status, expected, JSON.stringify({ input, response: await response.json() }));
   }
 
-  const { readThreadView, beginAskTurn, completeAskTurn } = await vite.ssrLoadModule('/src/lib/server/ask-store.ts');
+  const { readThreadView, beginAskTurn, readAskClaim, completeAskTurn } = await vite.ssrLoadModule('/src/lib/server/ask-store.ts');
   const { startPaperSitting } = await vite.ssrLoadModule('/src/lib/server/paper-sittings.ts');
   const scope = 'exercise/adjacent-colours';
   const threadId = (await readThreadView(id, scope)).threadId;
@@ -87,6 +99,18 @@ test('signed Ask rejects invalid requests before starting a conversation turn', 
   assert.deepEqual(JSON.parse(await finished.text()), { type: 'finished', reply, reasoning });
   const replay = await post({ ...input, scope, threadId, turnId });
   assert.deepEqual(await replay.json(), { kind: 'answer', text: reply, reasoning });
+
+  const reviewId = randomUUID();
+  const full = { ...review, code: review.code.padStart(64 * 1024, '\n'), reviewContext: review.reviewContext.padEnd(5000, ' ') };
+  const reviewing = await beginAskTurn(id, scope, threadId, reviewId, full);
+  const saved = await readAskClaim(id, scope, threadId, reviewId, reviewing.lease);
+  assert.equal(saved.request.reviewContext, full.reviewContext);
+  assert.equal(saved.request.code, full.code);
+  assert.equal(saved.request.history.at(-1).text, reply);
+  const explanation = 'The unconditional break ends the loop on its first pass.';
+  await completeAskTurn(id, scope, threadId, reviewId, reviewing.lease, explanation, undefined, undefined, true);
+  const reviewReplay = await post({ ...full, scope, threadId, turnId: reviewId });
+  assert.deepEqual(await reviewReplay.json(), { kind: 'answer', text: explanation, qualityReview: true });
 
   const closedTurnId = randomUUID();
   const closingInput = { ...input, text: 'A later comment' };

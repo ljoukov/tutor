@@ -2,6 +2,12 @@ export const trackOneSteppingStones = {
 	'bank-bookends': [
 		['two-baskets', 'Read several space-separated values from one line.']
 	],
+	'vote-cards': [
+		['two-baskets', 'Read and add the numbers on a single line before handling several rows of votes.']
+	],
+	'bank-first-breach': [
+		['bank-bookends', 'Read a counted row and locate values by their position in the row.']
+	],
 	'score-after-each-round': [
 		['bank-bookends', 'Read a whole row of space-separated data in order.']
 	],
@@ -20,8 +26,8 @@ export const trackOneSteppingStones = {
 		['gaps-between-readings', 'Check overlapping groups so an item can belong to more than one match.']
 	],
 	'bank-visitor-badges': [
-		['rail-switch-log', 'Track an independent state for each named or numbered item.'],
-		['longest-run', 'Keep a current value and a separate best value.']
+		['bank-claim-log', 'Add or remove a record by its ID and handle a removal when that ID is absent.'],
+		['deepest-brackets', 'Track how many groups are open now and the most that were open at once.']
 	],
 	'bank-market-day': [
 		['longest-run', 'Recognise group changes and include the group at the end.'],
@@ -34,14 +40,44 @@ export const trackOneSteppingStones = {
 	'bank-balanced-load': [
 		['score-after-each-round', 'Track how the total of the part already read changes at each position.']
 	],
+	'shortened-labels': [
+		['read-the-label', 'Pick out a single character by position before combining the first and last letters.']
+	],
+	'mirror-prefix': [
+		['read-the-label', 'Find a digit by position, counting leading zeroes as part of the label.']
+	],
+	'fewest-coins': [
+		['cf-633a-ebony-and-ivory', 'Reach an exact total with as many copies of two values as needed.'],
+		['stepping-stones-small', 'Work backwards from a landing to the smaller positions that can reach it in one jump.']
+	],
+	'counter-wheels': [
+		['next-ticket', 'Increase a whole number by one, including when the result needs an extra digit.']
+	],
+	'bank-split-nameplate': [
+		['read-the-label', 'Count character positions from one at the left.']
+	],
+	'bank-entry-seal': [
+		['bank-split-nameplate', 'Follow a repeating pattern of positions, starting with a cycle of two.']
+	],
+	'bank-roman-label': [
+		['bank-entry-seal', 'Work out what each digit contributes from its position, including when the digit is zero.']
+	],
+	'bank-rotated-serial': [
+		['bank-rotating-drawer', 'Find the new starting position after a move that can wrap around many times.']
+	],
+	'bank-corrected-stamp': [
+		['two-stamps', 'Choose two different positions even when the values at those positions match.']
+	],
 	'sequence-digit': [
-		['read-the-label', 'Find the requested digit of one number using its written position.']
+		['stream-fragment', 'Count digit positions across the joins between consecutive numbers in a short stream.'],
+		['bank-rank-label-rolls', 'Find which block contains a requested position and how far into the block it falls.']
 	],
 	'letter-recurrence': [
 		['bank-rotating-drawer', 'Wrap a value correctly even when an update moves backwards.'],
 		['stone-removals', 'Read consecutive letters and save the preceding value as you scan.']
 	],
 	'next-mirror': [
+		['mirror-prefix', 'Build a mirror number from its left half, handling an odd middle digit just once.'],
 		['counter-wheels', 'Carry through several nines and handle a new leading digit.']
 	],
 	'base-multiplier-catalogue': [
@@ -57,7 +93,7 @@ export const trackOneSteppingStones = {
 	],
 	'mirror-change': [
 		['next-mirror', 'Recognise and construct decimal numbers that read the same both ways.'],
-		['tagged-chip-score', 'Identify distinct collections of values that reach an exact sum.']
+		['fewest-coins', 'Find the fewest coins for an exact total when you can use each value as often as needed.']
 	],
 	'bank-display-total': [
 		['counter-wheels', 'Work through consecutive carries and an extra leading place.'],
@@ -68,7 +104,21 @@ export const trackOneSteppingStones = {
 		['two-stamps', 'Count a pair of positions only once.']
 	],
 	'tagged-chip-score': [
-		['two-stamps', 'Distinguish choices by position even when the selected values repeat.']
+		['two-stamps', 'Distinguish choices by position even when the selected values repeat.'],
+		['repair-roster', 'Count groups of three distinct items once each, whichever order you pick them in.']
+	],
+	'square-flooring': [
+		['packing-trays', 'Count how many whole units cover one length, including a partly used final unit.']
+	],
+	'bank-delivery-brackets': [
+		['reel-invoice', 'Apply a separate unit price to each group and combine the charges.']
+	],
+	'bank-service-charge': [
+		['packing-trays', 'Separate the whole groups from the remainder before applying a rounding rule.']
+	],
+	'bank-exchange-vouchers': [
+		['bank-service-charge', 'Keep a fractional amount exact until the point where the rule says to round.'],
+		['score-after-each-round', 'Carry the balance after one change into the next.']
 	],
 	'repayment-rounding': [
 		['bank-service-charge', 'Work out a rounded percentage in whole pence.'],
@@ -78,7 +128,13 @@ export const trackOneSteppingStones = {
 		['lc-70-climbing-stairs', 'Build a sequence where each new count is the sum of the previous two.']
 	],
 	'fraction-walk': [
-		['rail-switch-log', 'Keep two or more independent values and update only the one named by each instruction.']
+		['paired-dials', 'Use both old values to work out a new pair before changing either value.']
+	],
+	'bank-rotating-drawer': [
+		['numbered-dial', 'Try smaller turns across the join between the first and last positions in both directions.']
+	],
+	'bank-ribbon-cuts': [
+		['packing-trays', 'Recognise when a whole number of equal groups uses everything with no remainder.']
 	],
 	'bank-prime-window-count': [
 		['bank-ribbon-cuts', 'Use exact division to check whether one whole number divides another.']
@@ -94,6 +150,26 @@ export const trackOneSteppingStones = {
 		['bank-gallery-tile', 'Locate a tile in a grid when the numbering convention matters.'],
 		['bank-display-total', 'Read and write a place-value representation in a base other than ten.']
 	],
+	'tile-frontier': [
+		['tile-address', 'Convert a tile’s coordinates into the sequence of letters for its nested squares.']
+	],
+	'prefix-parades': [
+		['mirror-split-count', 'Test a split and reverse each group independently before checking its smaller pieces.']
+	],
+	'first-stream-match': [
+		['stream-fragment', 'Recognise a match that starts in one integer and continues through the next.'],
+		['sequence-digit', 'Connect a position in the full stream to a digit inside one integer.']
+	],
+	'fibonacci-budgets': [
+		['fibonacci-sum', 'Represent a total with nonconsecutive terms of the Fibonacci sequence.'],
+		['separated-picks', 'Choose a fixed number of nonadjacent positions while excluding one forbidden index.']
+	],
+	'apex-switches': [
+		['adjacent-colours', 'Trace the colour rule for overlapping pairs all the way down to one lamp.']
+	],
+	'bank-gallery-tile': [
+		['packing-trays', 'Find how many equal-sized groups are needed to hold a given number of items.']
+	],
 	'bank-club-budget': [
 		['bank-service-charge', 'Keep track of the fraction of a penny left over after integer division.'],
 		['bank-warmest-room', 'Use input order to settle a tie between equal values.']
@@ -102,12 +178,26 @@ export const trackOneSteppingStones = {
 		['bank-courtyard-bells', 'Compare two periodic schedules and recognise a shared event.']
 	],
 	'repeating-pairs': [
-		['two-step-dial', 'Look for a repeated state that includes both values affecting the next step.'],
-		['bank-rotating-drawer', 'Use remainders to keep a number within a fixed cycle.']
+		['paired-dials', 'Follow a sequence built from two previous values and spot when a whole pair repeats.']
 	],
 	'dial-reunion': [
 		['bank-rotating-drawer', 'Compute a wrapped position after a signed move.'],
 		['bank-ribbon-cuts', 'Connect exact division and the greatest common factor.']
+	],
+	'gaps-between-readings': [
+		['stone-removals', 'Compare each pair of neighbours, including pairs that share a middle item.']
+	],
+	'last-two-digits': [
+		['gaps-between-readings', 'Build one row of results in order, using every overlapping pair once.']
+	],
+	'bank-hilltop-readings': [
+		['gaps-between-readings', 'Find the two consecutive pairs that share an interior reading.']
+	],
+	'bank-retired-colours': [
+		['stone-removals', 'Spot equal neighbours, including several matching pairs in a longer run.']
+	],
+	'bank-signal-relay': [
+		['bank-retired-colours', 'Use the original neighbours for every decision in a single update.']
 	],
 	'adjacent-colours': [
 		['last-two-digits', 'Build each new row from overlapping pairs in the previous row.']
@@ -126,7 +216,7 @@ export const trackOneSteppingStones = {
 	],
 	'bank-thaw-line': [
 		['longest-run', 'Measure consecutive blocks and recognise blocks that touch an end.'],
-		['bank-ink-proof', 'Keep changes made during one tick from affecting other changes in that tick.']
+		['one-ink-tick', 'Trace a single step of spreading when newly changed cells must wait until the next step.']
 	],
 	'bank-badge-packets': [
 		['last-two-digits', 'Process rounds on a shrinking row and save each result for the next round.']
@@ -139,7 +229,7 @@ export const trackOneSteppingStones = {
 		['mirror-split-count', 'Split a string at valid cuts and count decompositions of smaller strings.']
 	],
 	'separated-picks': [
-		['two-stamps', 'Choose distinct positions without counting a rearrangement as a new choice.'],
+		['ribbon-block', 'Count ways to choose exactly the required number of positions for one symbol.'],
 		['closed-landing', 'Carry counts through a row that contains a forbidden position.']
 	]
 } as const;

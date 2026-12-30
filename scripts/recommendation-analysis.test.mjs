@@ -29,6 +29,23 @@ const evidence = {
   }] }]
 };
 
+test('a direct cross-topic step reaches the model and fallback without an Ask conversation', async () => {
+  const failed = attempt('longest-run', false);
+  const sample = { attempt: failed, recentAttempts: [failed], conversations: [],
+    progress: { 'longest-run': { solved: false, attempts: 1, latest: failed, best: failed } } };
+  assert.equal(fallbackRecommendation(sample).picks[0], 'stone-removals');
+  const recommendation = await analyzePractice(sample, async ({ input }) => {
+    const [first] = JSON.parse(input).candidates;
+    assert.equal(first.purpose, 'repair');
+    assert.equal(first.id, 'stone-removals');
+    assert.equal(first.skillId, 'simultaneous-updates');
+    assert.match(first.reason, /consecutive letters/);
+    return { value: { picks: [first.id], focus: 'Runs', rationale: 'Compare adjacent letters.' } };
+  });
+  assert.equal(recommendation.source, 'model');
+  assert.equal(recommendation.picks[0], 'stone-removals');
+});
+
 test('selects only available exercises and sends bounded evidence without account or event identifiers', async () => {
   const testEvidence = { ...evidence, email: 'private@example.test', account: 'private-account',
     conversations: [...evidence.conversations, ...Array.from({length: 8}, () => ({
@@ -326,7 +343,8 @@ test('live subscription recommends a scoped repair when the discussion confirms 
   assert.match(overlap.focus + ' ' + overlap.rationale, /adjacent|consecutive|pair|overlap/i);
   const repair = adaptiveExercise(overlap.picks[0]);
   assert.equal(repair?.skillId, 'simultaneous-updates', JSON.stringify(overlap));
-  assert.equal(repair.role, 'prerequisite');
+  assert.equal(overlap.picks[0], 'last-two-digits');
+  assert.equal(repair.role, 'application');
 
   console.log({ picks: selected.map(({ title, topic, purpose }) => ({ title, topic, purpose })), rationale: overlap.rationale });
 });

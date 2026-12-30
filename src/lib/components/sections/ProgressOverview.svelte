@@ -15,7 +15,7 @@
 			{#if loading}<LoadingStatus label="Loading progress…" compact />
 			{:else}{overview.solved} coding {overview.solved === 1 ? 'problem' : 'problems'} solved{/if}
 		</div>
-		<p class="rule">One accepted solution covers its topic.</p>
+		<p class="rule">One accepted solution covers its topic. A linked exercise can help with more than one question.</p>
 	</div>
 
 	<div class="map">
@@ -34,12 +34,17 @@
 						<span class="cell" data-stage={loading ? 'unstarted' : skill.stage}></span>
 					{/each}
 				</span>
+				<span class="evidence">{loading ? '–' : track.practice.solved} / {track.practice.total} linked exercises solved</span>
 			</a>
 		{/each}
+		<a class="techniques" href="/curriculum?view=techniques">Explore past-paper techniques</a>
 	</div>
 </section>
 
 <style>
+	.evidence { grid-column: 1/-1; color: var(--hero-muted); font-size: .85rem; }
+	.techniques { justify-self: start; color: var(--link); text-underline-offset: .18em; font-size: .91rem; }
+
 	.overview {
 		--enamel: light-dark(#faf5ed, #1c252e);
 		display: grid;

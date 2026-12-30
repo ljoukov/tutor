@@ -2,6 +2,7 @@
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
 	import { aspects, qualityTrend, type QualityEntry } from '#lib/supervisor/code-quality.js';
 	import ProblemLink from './ProblemLink.svelte';
+	import QualityLink from './QualityLink.svelte';
 
 	let { uid, entries, refreshing, unavailable, retry }: {
 		uid: string; entries?: QualityEntry[]; refreshing: boolean; unavailable: boolean; retry: () => void;
@@ -95,6 +96,9 @@
 					<div class="problem">
 						<time datetime={row.date}>{solvedDay.format(new Date(row.date))}</time>
 						<ProblemLink {uid} problem={row.problem} date={row.date} event={'saved-' + row.attemptId} />
+						{#if !row.noCode}
+							<div><QualityLink {uid} problemId={row.problem.id} date={row.date} attemptId={row.attemptId} /></div>
+						{/if}
 					</div>
 					<div>
 						{#if row.review}

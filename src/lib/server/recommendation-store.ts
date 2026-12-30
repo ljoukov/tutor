@@ -168,10 +168,10 @@ export async function readSupervisorReview(account: string) {
 		else if (recommendation?.basedOnAttemptId !== latest.attemptId || (version && version !== sessionAnalysisVersion)) {
 			status = 'outdated';
 		} else status = recommendation.analysis ? 'ready' : 'fallback';
-		// Version 9 already used the current linked evidence format. Keep it visible during refresh.
+		// Linked evidence has the same shape since version 9. Keep it visible during refresh.
 		const saved = recommendation?.analysis ? recommendation : state?.previousAssessment;
 		const savedVersion: number | undefined = saved?.analysis?.version;
-		const assessment = savedVersion === sessionAnalysisVersion || savedVersion === 9 ? saved?.analysis : undefined;
+		const assessment = savedVersion !== undefined && savedVersion >= 9 && savedVersion <= sessionAnalysisVersion ? saved?.analysis : undefined;
 		const assessmentAt = assessment && saved ? saved.updatedAt : null;
 		const current = status !== 'stalled' && status !== 'outdated' && status !== 'empty';
 		const qualityPending = current && qualityActive(job);

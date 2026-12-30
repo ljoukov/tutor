@@ -5,6 +5,7 @@ import { codingDifficulty, codingDifficultyRating } from '#lib/curriculum/diffic
 import { practiceOptions, practiceOptionsForText, rankPracticeAlternatives } from '#lib/curriculum/next-exercise.js';
 import { practiceSequence } from '#lib/curriculum/sequence.js';
 import { skillById } from '#lib/curriculum/skills.js';
+import { steppingStoneLinks } from '#lib/curriculum/stepping-stones.js';
 import { courseStages } from '#lib/curriculum/topics.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
@@ -59,8 +60,10 @@ function candidates(evidence: RecommendationEvidence) {
     ? practiceOptionsForText(evidence.progress, relatedExercises(attempt.questionId).map(({ id }) => id), attempt.grade?.verdict)
     : practiceOptions(evidence.progress, attempt);
   const repairSkill = bankTopicId(attempt.questionId);
-  return options.filter(({ kind, skillId, earlierCheck }) => kind !== 'repair' || 'kind' in attempt ||
-    skillId === repairSkill || hasRelevantDiscussion || earlierCheck).map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating }) => ({
+  const steps = steppingStoneLinks.get(attempt.questionId);
+  const eligible = options.filter(({ question, kind, skillId, earlierCheck }) => kind !== 'repair' || 'kind' in attempt ||
+    skillId === repairSkill || steps?.some(([id]) => id === question.id) || hasRelevantDiscussion || earlierCheck);
+  return eligible.map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating }) => ({
     ...catalog.get(question.id),
     id: question.id, title: question.title, skill: question.skill, difficulty: codingDifficulty(question.id), skillId,
     topic: skillById(skillId)?.title ?? catalog.get(question.id)?.topic,

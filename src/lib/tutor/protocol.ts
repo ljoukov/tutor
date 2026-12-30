@@ -1,5 +1,7 @@
 export type TutorAction = 'hint' | 'ask' | 'quality';
 export const qualityAskPrompt = 'How can I improve my solution quality?';
+export const askCodeLimit = 12_000;
+export const reviewContextLimit = 5000;
 export const sitePages = ['practice', 'curriculum', 'papers', 'progress'] as const;
 export type SitePage = typeof sitePages[number];
 
@@ -34,6 +36,7 @@ export interface TutorPracticeRequest {
   text?: string;
   code?: string;
   runOutput?: string;
+  reviewContext?: string;
   previousHint?: string;
   history?: TutorMessage[];
 }

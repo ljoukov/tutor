@@ -1,12 +1,15 @@
 import { createContext } from 'svelte';
 import { noteStudyEvent } from '#lib/activity/events.js';
-import type { AskNotice, TutorPracticeRequest } from './protocol';
+import { askCodeLimit, type AskNotice, type TutorPracticeRequest } from './protocol';
 
 interface ExerciseContext {
   questionId: string;
   title: string;
+  problemSnapshot?: string;
   code: string;
   runOutput: string;
+  reviewContext?: string;
+  reviewLabel?: string;
   result?: 'failed' | 'passed' | 'accepted';
   onHelp?: () => void;
 }
@@ -74,7 +77,7 @@ class AskState {
 
   aboutRun(context: RunContext) {
     if (this.open && this.run?.label === context.label && this.run.code === context.code && this.run.runOutput === context.runOutput) return;
-    this.run = { label: context.label.slice(0, 120), code: context.code.slice(0, 12_000), runOutput: context.runOutput.slice(0, 5000) };
+    this.run = { label: context.label.slice(0, 120), code: context.code.slice(0, askCodeLimit), runOutput: context.runOutput.slice(0, 5000) };
     this.show();
   }
 

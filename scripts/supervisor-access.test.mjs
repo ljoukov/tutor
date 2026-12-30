@@ -237,8 +237,15 @@ test('supervisor HTML and page data require the separate verified Google session
   const gapThread = learner.collection('askScopes').doc(Buffer.from('exercise/display-reading').toString('base64url'))
     .collection('threads').doc('saved-conversation');
   await gapThread.set({ id:gapThread.id, updatedAt:gapAt, turnCount:1 });
+  const { reviewContext } = await vite.ssrLoadModule('/src/lib/components/quality/review-context.ts');
+  const reviewedCode = 'n = input()\ni = 0\nwhile i < 1:\n    print(n)\n    i += 1';
+  const attachedNote = 'The reading only needs to be printed once.';
+  const explanation = 'The loop executes once, so one print call has the same effect.';
+  const reviewAttachment = reviewContext(reviewedCode, { status: 'ready', review: { note:attachedNote }, detail: {
+    changes: [{ from:2, to:5, aspect:'readability', explanation, after:'print(n)' }]
+  } }, 6, 2);
   await gapThread.collection('turns').doc('saved-question').set({ id:'saved-question', sequence:1, createdAt:gapAt,
-    request:{ text:'What does the input return?', utcOffsetMinutes:0 }, status:'failed' });
+    request:{ text:'Why is the while loop unnecessary?', code:reviewedCode, reviewContext:reviewAttachment, utcOffsetMinutes:0 }, status:'failed' });
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   for (const width of [390, 1280]) {
@@ -371,7 +378,7 @@ test('supervisor HTML and page data require the separate verified Google session
       const nextProblems = review.getByRole('region', { name:'Next problems', exact:true });
       const evidence = review.getByRole('region', { name:'What the work shows', exact:true });
       const coding = page.getByRole('region', { name:'Coding progress', exact:true });
-      const topicCoverage = coding.locator('details');
+      const topicCoverage = coding.locator('details').filter({ hasText:'Topics still to cover' });
       const questions = learner.collection('questions');
       const progressGate = Promise.withResolvers();
       const readQuestions = collection.get;
@@ -616,6 +623,13 @@ test('supervisor HTML and page data require the separate verified Google session
           .getByRole('listitem').filter({ hasText:'Exact arithmetic' }).getByText('· Attempted', { exact:true }).isVisible());
         assert.equal(await coding.getByRole('heading', { name:'Timed paper marks' }).count(), 0);
 
+        const methods = coding.getByText('Past-paper techniques', { exact:true });
+        await methods.click();
+        for (const track of expected.tracks) {
+          assert.ok(await coding.getByText('Q' + track.number + ' · ' + track.practice.solved + ' / ' + track.practice.total + ' linked exercises solved', {exact:true}).isVisible());
+        }
+        await methods.click();
+
         const sittingStart = Date.parse(recordedAt) - 60_000;
         await learner.collection('paperSittings').doc('coverage-partial').set({
           year:2024, startedAt:sittingStart, deadline:sittingStart + 180 * 60_000,
@@ -700,6 +714,62 @@ test('supervisor HTML and page data require the separate verified Google session
       await quality.getByRole('combobox').selectOption('Medium');
       assert.equal(await quality.getByText(/A comparison needs four/).count(), 1);
       assert.equal(await quality.locator('[data-difficulty="Easy"]').count(), 0);
+      await quality.getByRole('combobox').selectOption('');
+      const saved = (await questions.doc('packing-trays').get()).get('firstSolved');
+      await learner.collection('attempts').doc(saved.attemptId).set(saved);
+      await learner.collection('submissionCode').doc(saved.attemptId).set({ text:'n, c = map(int, input().split())\nq = (n + c - 1) // c\nprint(q)' });
+      const reviewLink = quality.getByRole('listitem').filter({ hasText:'Packing trays' }).getByRole('link', { name:'View code review' });
+      const reviewHref = await reviewLink.getAttribute('href');
+      assert.equal(reviewHref, await quality.getByRole('link', {name:'Packing trays', exact:true}).getAttribute('href') + '&view=quality');
+      let generations = 0;
+      const reloadGate = Promise.withResolvers();
+      const reviewNote = 'Name the result after the trays being counted.';
+      const answer = { status:'ready', gems:2, review:{ naming:'refine', readability:'clear', logic:'clear', efficiency:'clear', note:reviewNote },
+        detail:{ strength:'The initial count is read once.', check:'Try one full tray.',
+          changes:[{ aspect:'naming', explanation:'Name the count by its role.', from:2, to:3, after:'trays = (n + c - 1) // c\nprint(trays)' }] } };
+      await page.route('**/problem/packing-trays/quality?*', async route => {
+        assert.equal(new URL(route.request().url()).searchParams.get('attempt'), 'quality-packing-trays');
+        if (route.request().method() === 'POST') {
+          generations++;
+          return route.fulfill({ json:answer });
+        }
+        if (generations === 1) await reloadGate.promise;
+        return route.fulfill({ json:{ status:'available', review:answer.review, gems:2 } });
+      });
+      await reviewLink.click();
+      const comparison = page.getByRole('region', { name:'Code review', exact:true });
+      const revision = comparison.getByRole('region', { name:'Suggested revision' });
+      await revision.waitFor({ timeout:35_000 });
+      assert.equal(generations, 1);
+      await comparison.getByText('Suggested revision passed all 7 tests.', {exact:false}).waitFor();
+      assert.equal(await revision.textContent(), 'n, c = map(int, input().split())\ntrays = (n + c - 1) // c\nprint(trays)');
+      assert.equal(await comparison.getByRole('region', { name:'Before' }).textContent(), 'q = (n + c - 1) // c\nprint(q)');
+      assert.equal(await comparison.getByRole('region', { name:'Submitted solution' }).textContent(), 'n, c = map(int, input().split())\nq = (n + c - 1) // c\nprint(q)');
+      for (const colorScheme of ['light','dark']) {
+        await page.emulateMedia({colorScheme});
+        assert.ok(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth));
+        for (const el of [comparison.getByText('Refine', { exact:true }), comparison.getByText('Clear', { exact:true }).first(),
+          revision, comparison.getByText(reviewNote)]) assert.ok(await textContrast(el) >= 4.5);
+      }
+      await page.reload({ waitUntil:'domcontentloaded' });
+      await comparison.getByText('Loading review', {exact:true}).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const controls = [page.getByRole('link', { name:'View problem history' }), page.getByText('Read the problem statement')];
+      const positions = await Promise.all(controls.map(el => el.boundingBox()));
+      await page.evaluate(() => { window.replayShifts = []; });
+      reloadGate.resolve();
+      const generate = comparison.getByRole('button', {name:'Generate details'});
+      await generate.waitFor({ timeout:35_000 });
+      assert.equal(generations, 1, 'reloading does not pay for a second review');
+      assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
+      assert.deepEqual(await Promise.all(controls.map(el => el.boundingBox())), positions);
+      await generate.click();
+      await revision.waitFor();
+      assert.equal(generations, 2);
+      await page.getByRole('link', { name:'View problem history' }).click();
+      await page.getByRole('region', { name:'Problem history', exact:true }).getByRole('link', { name:'View code review' }).waitFor();
+      await learner.collection('attempts').doc('quality-packing-trays').delete();
+      await learner.collection('submissionCode').doc('quality-packing-trays').delete();
       if (width === 390) {
         for (const id of problemIds) {
           await questions.doc(id).delete();
@@ -721,7 +791,17 @@ test('supervisor HTML and page data require the separate verified Google session
       await page.waitForURL((url) => url.pathname.endsWith('/problem/display-reading') && url.searchParams.get('event') === 'ask-saved-question');
       const replay = page.getByRole('region', { name:'Problem history', exact:true });
       await replay.getByRole('slider', { name:'Timeline' }).waitFor();
-      await replay.getByRole('region', { name:'Ask conversations' }).getByText('What does the input return?', { exact:true }).waitFor();
+      await askMessages.getByText('Why is the while loop unnecessary?', { exact:true }).waitFor();
+      const summary = askMessages.getByText('Code review attached to this message · Lines 2–5', {exact:true});
+      await summary.click();
+      const excerpt = askMessages.locator('details[open]');
+      assert.deepEqual(await excerpt.locator('p').allTextContents(), [attachedNote, explanation]);
+      assert.deepEqual(await excerpt.locator('pre').allTextContents(), [reviewedCode.split('\n').slice(1).join('\n'), 'print(n)', reviewedCode]);
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await textContrast(summary) >= 4.5);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
     } finally { await context.close(); }
   }
   assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);

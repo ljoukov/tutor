@@ -46,7 +46,8 @@ test('an unassisted blank-editor check and a check with help record different ev
     await page.getByText('Practice attempt', { exact: true }).waitFor();
     await reload();
     await page.getByText('Practice attempt', { exact: true }).waitFor();
-    const related = page.getByRole('link', { name: /Try a related problem.*Display reading/i });
+    const related = page.getByRole('link', { name: /Try a related problem.*Two baskets/i });
+    assert.equal(await related.getAttribute('href'), '/practice/two-baskets');
     assert.equal(await related.locator('[data-rating]').innerText(), '800');
     assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
     await submit('check', 'used', 'print(sum(sum(map(int, input().split())) >= 2 for _ in range(int(input()))))');
@@ -54,9 +55,9 @@ test('an unassisted blank-editor check and a check with help record different ev
     await award.getByRole('button', { name: 'Continue', exact: true }).click();
     const nextSteps = page.getByRole('dialog', { name: 'Up next' });
     await nextSteps.waitFor();
-    assert.doesNotMatch(await nextSteps.innerText(), /smaller problem|topic guide/i);
+    assert.doesNotMatch(await nextSteps.innerText(), /(?:smaller|related) problem|topic guide/i);
     await nextSteps.getByRole('button', { name: 'Back to test results' }).click();
-    assert.doesNotMatch(await page.getByRole('article').innerText(), /smaller problem|topic guide/i);
+    assert.doesNotMatch(await page.getByRole('article').innerText(), /(?:smaller|related) problem|topic guide/i);
 
     await visit('/practice/bank-warmest-room');
     await submit(null, null, 'print("X")', false);
@@ -65,6 +66,25 @@ test('an unassisted blank-editor check and a check with help record different ev
     assert.equal(await suggestion.count(), 1);
     assert.match(await suggestion.innerText(), /Try a related problem/);
     assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
+
+    await visit('/practice/longest-run');
+    await submit(null, null, 'print(0)', false);
+    const step = page.getByRole('link', { name: 'Next problem · Stones on the Table', exact: true });
+    assert.equal(await step.getAttribute('href'), '/practice/stone-removals?topic=simultaneous-updates');
+    assert.match(await step.innerText(), /Try a smaller problem/);
+    assert.equal(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'),
+      '/curriculum?topic=simultaneous-updates#worked-example');
+    await step.click();
+    await page.getByRole('heading', { name: 'Stones on the Table', exact: true }).waitFor();
+    await submit(null, null, 'input()\ns = input()\nprint(sum(a == b for a, b in zip(s, s[1:])))');
+    await award.getByRole('button', { name: 'Continue', exact: true }).click();
+    const resume = nextSteps.getByRole('link', { name: 'Open problem · Longest run', exact: true });
+    assert.equal(await resume.getAttribute('href'), '/practice/longest-run?topic=scan-input');
+    await resume.click();
+    await page.waitForURL('/practice/longest-run?topic=scan-input');
+    const restored = page.getByRole('textbox', { name: 'Python editor' });
+    await restored.filter({ hasText: 'print(0)' }).waitFor();
+    assert.equal((await restored.innerText()).trim(), 'print(0)');
 
     await visit('/practice/bank-first-breach');
     await page.getByRole('button', { name: 'Ask', exact: true }).click();

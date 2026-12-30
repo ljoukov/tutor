@@ -4,6 +4,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
+	import LearnerReviewLink from '#lib/components/quality/LearnerReviewLink.svelte';
 	import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
 	import { findQuestion } from '#lib/curriculum/index.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
@@ -84,6 +85,9 @@
 										<span class:accepted={attempt.verdict === 'correct'}>{verdictLabels[attempt.verdict]}</span>
 									{:else if attempt.passed}
 										<span class="accepted">Accepted</span>
+										{#if question}
+											<LearnerReviewLink questionId={question.id} attemptId={attempt.attemptId} />
+										{/if}
 									{:else}
 										<span>{attempt.passedCases} / {attempt.totalCases} cases</span>
 									{/if}
@@ -143,6 +147,7 @@
 	.exercise a span { text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
 	.exercise a:hover span { color: var(--link); }
 	time, .result { font-size: 0.87rem; color: var(--muted); }
+	.result { display: grid; justify-items: end; }
 	.accepted { color: var(--sage); font-weight: 650; }
 	nav { display: flex; justify-content: end; margin-top: 1rem; }
 	@media (max-width: 27rem) { .skeleton li:first-child span { max-inline-size: 40%; } }

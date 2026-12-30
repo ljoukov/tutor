@@ -1,4 +1,5 @@
 import { findQuestion, questions } from '#lib/curriculum/index.js';
+import { techniqueProgress } from '#lib/curriculum/techniques/index.js';
 import { bioTracks } from '#lib/curriculum/units.js';
 import type { ProgressMap } from './model.js';
 import { summarizeSkills, type SkillSummary } from './skill-progress.js';
@@ -21,7 +22,7 @@ export function progressOverview(progress: ProgressMap, now: Date) {
 	const skills = summarizeSkills(progress, now);
 	const tracks = bioTracks.map(({ number, title }) => {
 		const topics = skills.filter(({ track }) => track === number);
-		return { number, title, skills: topics, ...countStages(topics) };
+		return { number, title, skills: topics, ...countStages(topics), practice: techniqueProgress(progress, number) };
 	});
 	const { covered, solo, transfer } = countStages(skills);
 	const total = skills.length;

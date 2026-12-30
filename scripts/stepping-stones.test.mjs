@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 
-test('stepping stones cover the intermediate and advanced bank without cycles or dangling links', async (t) => {
+test('stepping stones cover all Medium and Hard problems and connect beginner practice without cycles', async (t) => {
 	const vite = await createServer({ mode: 'test', logLevel: 'silent', server: { middlewareMode: true, ws: false } });
 	t.after(() => vite.close());
 	const [{ questions, findQuestion }, { codingDifficulty, codingDifficultyRating, difficulties }, { steppingStoneLinks, steppingStonesForQuestion },
@@ -18,10 +18,16 @@ test('stepping stones cover the intermediate and advanced bank without cycles or
 		.reduce((sum, track) => sum + Object.keys(track).length, 0);
 	assert.equal(steppingStoneLinks.size, targetCount, 'a target appears in more than one track');
 
-	for (const { id } of questions) {
+	function hasStep(target, source) {
+		assert.ok(steppingStonesForQuestion(target).some(({ id }) => id === source), `${target} needs a link to ${source}`);
+	}
+
+	for (const { id, adaptive } of questions) {
 		if (['Medium', 'Hard'].includes(codingDifficulty(id))) {
 			assert.ok(steppingStoneLinks.has(id), `${id} needs a precise stepping stone`);
 		}
+		// A targeted repair should also be available before the learner submits.
+		for (const target of adaptive?.repairFor ?? []) hasStep(target, id);
 	}
 
 	for (const [target, links] of steppingStoneLinks) {
@@ -57,11 +63,26 @@ test('stepping stones cover the intermediate and advanced bank without cycles or
 	for (const target of steppingStoneLinks.keys()) visit(target);
 
 	assert.deepEqual(steppingStonesForQuestion('bank-market-day').map(({ id }) => id), ['longest-run', 'bank-warmest-room']);
-	assert.ok(steppingStonesForQuestion('bank-hex-gate-latches').some(({ id }) => id === 'bank-shared-hex-edges'));
-	assert.ok(steppingStonesForQuestion('hex-edge-rounds').some(({ id }) => id === 'bank-hex-gate-latches'));
-	assert.ok(steppingStonesForQuestion('tri-state-panel').some(({ id }) => id === 'bank-three-state-strip'));
-	assert.ok(steppingStonesForQuestion('roman-run-counts').some(({ id }) => id === 'bank-roman-label'));
-	assert.ok(steppingStonesForQuestion('bank-list-expression').some(({ id }) => id === 'bank-list-composition'));
-	assert.ok(steppingStonesForQuestion('prime-gap-pairs').some(({ id }) => id === 'bank-prime-window-count'));
-	assert.ok(steppingStonesForQuestion('jump-corridor').some(({ id }) => id === 'bank-shortest-corridor-counts'));
+	for (const path of [
+		['square-flooring', 'packing-trays'],
+		['adjacent-colours', 'last-two-digits', 'gaps-between-readings', 'stone-removals'],
+		['mirror-change', 'next-mirror', 'mirror-prefix'],
+		['mirror-change', 'fewest-coins'],
+		['roman-run-counts', 'bank-roman-label'],
+		['prime-gap-pairs', 'bank-prime-window-count'],
+		['labelled-cube-walk', 'cube-trail'],
+		['hex-edge-rounds', 'bank-hex-gate-latches', 'bank-shared-hex-edges'],
+		['bank-list-expression', 'bank-list-composition'],
+		['bank-museum-drawer', 'counter-queue', 'bank-receipt-strip'],
+		['bank-covered-length', 'booked-slots'],
+		['tri-state-panel', 'bank-three-state-strip'],
+		['jump-corridor', 'bank-shortest-corridor-counts', 'nearest-marked-station', 'next-room-layer'],
+		['lc-90-subsets-ii', 'stamp-value-pairs', 'two-stamps'],
+		['closed-landing', 'lc-70-climbing-stairs']
+	]) {
+		for (let i = 1; i < path.length; i++) hasStep(path[i - 1], path[i]);
+	}
+	for (const start of ['next-ticket', 'read-the-label', 'bank-receipt-strip', 'stepping-stones-small']) {
+		assert.deepEqual(steppingStonesForQuestion(start), []);
+	}
 });

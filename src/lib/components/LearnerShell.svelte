@@ -77,7 +77,7 @@
   <AppHeader {user} {fullscreenAvailable} {fullscreenActive} {toggleFullscreen} />
   <PracticeFocus bind:height={focusHeight} />
   <div class="page-shell" class:docked>
-    <main id="main-content" tabindex="-1">
+    <main id="main-content" tabindex="-1" class:discussing={page.route.id === '/practice/[id]/review' && ask.open && paperLock.allowsAssistance}>
       {@render children()}
     </main>
     {#if docked}
@@ -95,6 +95,9 @@
     --workspace-gap: .45rem;
   }
   main { min-width: 0; }
+  @media (min-width: 1180px) {
+    main.discussing { margin-inline-end: var(--ask-width); }
+  }
   .workspace main { min-height: calc(100dvh - var(--app-header-height)); }
   .page-shell.docked {
     --workspace-end-inset: 0px;

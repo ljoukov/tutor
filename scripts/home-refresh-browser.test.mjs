@@ -111,6 +111,40 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
     }
   });
 
+  await t.test('a long stepping stone fits the primary and alternative slots on reload', async () => {
+    const failure = (id) => addAttempt(undefined, { ...attempt(id), recordedAt: new Date(Date.parse(now) - 1000).toISOString(),
+      passed: false, passedCases: 0 });
+    const beforeStep = { 'adjacent-colours': failure('adjacent-colours') };
+    const afterStep = { 'longest-run': failure('longest-run'), 'stone-removals': addAttempt(undefined, attempt('stone-removals')) };
+    for (const [width, data, slot] of [[320, beforeStep, '.continue'], [390, afterStep, '.more-choices'], [1280, beforeStep, '.continue']]) {
+      const account = 'long-step-' + width;
+      const { page, context, visit } = await app.session(account, { width, height: 900 });
+      const release = Promise.withResolvers();
+      try {
+        await visit('/');
+        await page.getByRole('link', { name: 'Start practice', exact: true }).waitFor();
+        await page.evaluate((id) => localStorage.removeItem(`bio-tutor:account:v2:${id}:progress`), account);
+        await recordLayoutShifts(page);
+        await context.route('**/api/progress', async (route) => {
+          await release.promise;
+          await route.fulfill({ json: { progress: data } });
+        });
+        await page.reload({ waitUntil: 'commit' });
+        await page.getByRole('status', { name: 'Finding your next problem' }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const before = await box(page, 'Browse topics');
+        release.resolve();
+        await page.locator(slot).getByRole('heading', { name: 'Check If Digits Are Equal in String After Operations I' }).waitFor();
+        const observed = await shifts(page);
+        stable(before, await box(page, 'Browse topics'), 'y', 'Browse topics at ' + width + 'px', observed);
+        assert.ok(observed.reduce((sum, shift) => sum + shift.value, 0) < 0.01, JSON.stringify(observed));
+      } finally {
+        release.resolve();
+        await context.close();
+      }
+    }
+  });
+
   for (const width of [390, 1280]) {
     await t.test(`ranked practice choices retain their slots at ${width}px`, async () => {
       const account = `refresh-choices-${width}`;

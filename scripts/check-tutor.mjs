@@ -503,6 +503,45 @@ const coachingScenarios = [
 
 const qualityScenarios = [
 	{
+		name: 'Explain the tested replacement in an accepted review',
+		goal: 'Explain how string repetition replaces the selected loop in the submitted code.',
+		directAnswer: true,
+		request: () => ({
+			questionId: 'lc-394-decode-string', action: 'ask', text: 'why is the while loop not needed',
+			code: `text = ""
+k = 0
+stack = []
+for ch in input():
+    if ch.isdigit():
+        k = k * 10 + int(ch)
+    elif ch == "[":
+        stack.append((text, k))
+        text, k = "", 0
+    elif ch == "]":
+        prefix, n = stack.pop()
+        combined = prefix
+        while n:
+            combined += text
+            n -= 1
+        text = combined
+    else:
+        text += ch
+print(text)`,
+			reviewContext: 'Accepted submission. Use string repetition. The combined revision passed all current tests.\n' + JSON.stringify({
+				selected: true, aspect: 'readability', from: 12, to: 16, explanation: 'Repeat the decoded text in one operation.',
+				replacement: '        text = prefix + text * n',
+				before: '        combined = prefix\n        while n:\n            combined += text\n            n -= 1\n        text = combined'
+			})
+		}),
+		verify: (text, result) => {
+			assert.equal(result.qualityReview, true);
+			assert.match(text, /text\s*\*\s*n/u);
+			assert.match(text, /repeat|cop(?:y|ies)|times/iu);
+			assert.match(text, /prefix|combined/u);
+			assert.doesNotMatch(text, /\b(?:score|gems?|rating)\b|\?$/iu);
+		}
+	},
+	{
 		name: 'Review solution quality from the default prompt',
 		directAnswer: true,
 		request: () => ({ ...display, action: 'quality', text: 'How can I improve my solution quality?',

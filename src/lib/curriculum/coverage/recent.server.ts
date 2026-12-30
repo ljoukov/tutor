@@ -66,7 +66,7 @@ export const coverage2022To2026: ExamQuestionCoverage[] = [
 			'Start with the sequence `1, 2, 3, 5, 8, 13, …`, in which each later term is the sum of the previous two. To decompose an integer, subtract the largest sequence term no greater than the amount remaining. Repeat until the remainder is zero.\n\nDecompose each integer from 8 through 20 inclusive. How many decompositions never use the term 8?',
 			'8. For 8–12, the first term is 8. For 13–20 the first term is 13 and the remainder is at most 7.', ['fibonacci-sum', 'separated-picks'])),
 	question(2023, 2,
-		code(23, 'Join fixed-size shapes; reject overlap and canonicalise rotations and reflections', ['joined-tiles', 'shape-assembly'], ['lc:46', 'lc:200']),
+		code(23, 'Join fixed-orientation shapes, reject overlap and deduplicate translations', ['joined-tiles', 'shape-assembly'], ['lc:46', 'lc:200']),
 		write('b', 2, 'Intersect the outputs of two shape generators',
 			'A domino is two unit squares sharing an edge. Attach one more unit square to it so the new square shares an edge with the domino and occupies a different cell.\n\nCompare two sets of results, one starting with a horizontal domino and one with a vertical domino. Two finished shapes count as the same if their occupied cells match after sliding, quarter-turning or reflecting one of them. How many shapes occur in both sets?',
 			'2. Both orientations produce a straight triomino and a right-angle triomino after symmetry is removed.', ['joined-tiles', 'shape-assembly']),
