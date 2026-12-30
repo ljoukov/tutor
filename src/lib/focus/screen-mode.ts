@@ -5,14 +5,25 @@ type WebKitDocument = Document & {
 };
 type WebKitRoot = HTMLElement & { webkitRequestFullscreen?: () => void | Promise<void> };
 
+// WebKit's WebPage::elementDidFocus exits document fullscreen when a text
+// control or contenteditable gains focus. This also happens with hardware
+// keyboards. A Home Screen app does not depend on document fullscreen.
+export function isAppleMobile() {
+	return typeof (navigator as Navigator & { standalone?: boolean }).standalone === 'boolean'
+		|| /iPad|iPhone|iPod/.test(navigator.userAgent)
+		|| (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 function controls() {
 	const doc = document as WebKitDocument;
 	const root = doc.documentElement as WebKitRoot;
+	const appleMobile = isAppleMobile();
 	const request = root.requestFullscreen ?? root.webkitRequestFullscreen;
 	const exit = doc.exitFullscreen ?? doc.webkitExitFullscreen;
 	return {
-		fullscreen: (doc.fullscreenElement ?? doc.webkitFullscreenElement) === root,
-		available: (doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled) !== false &&
+		appleMobile,
+		fullscreen: !appleMobile && (doc.fullscreenElement ?? doc.webkitFullscreenElement) === root,
+		available: !appleMobile && (doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled) !== false &&
 			typeof request === 'function' && typeof exit === 'function',
 		request, exit
 	};
@@ -55,14 +66,13 @@ function smallerWindow(mobile: boolean, fullscreen: boolean, standalone: boolean
 
 export function readScreenMode() {
 	if (typeof window === 'undefined') {
-		return { fullscreen: false, split: false, available: false, standalone: false };
+		return { fullscreen: false, split: false, available: false, standalone: false, appleMobile: false };
 	}
-	const { fullscreen, available } = controls();
+	const { fullscreen, available, appleMobile } = controls();
 	const ios = (navigator as Navigator & { standalone?: boolean }).standalone;
-	const mobile = typeof ios === 'boolean' || window.matchMedia('(pointer: coarse)').matches ||
-		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+	const mobile = appleMobile || window.matchMedia('(pointer: coarse)').matches;
 	const standalone = mobile && (ios === true || window.matchMedia('(display-mode: standalone)').matches);
-	return { fullscreen, split: smallerWindow(mobile, fullscreen, standalone), available, standalone };
+	return { appleMobile, fullscreen, split: smallerWindow(mobile, fullscreen, standalone), available, standalone };
 }
 
 export async function enterFullscreen() {

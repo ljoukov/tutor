@@ -25,12 +25,12 @@ function device(t, options = {}) {
 }
 
 test('server rendering starts closed', () => {
-	assert.deepEqual(readScreenMode(), { fullscreen: false, split: false, available: false, standalone: false });
+	assert.deepEqual(readScreenMode(), { fullscreen: false, split: false, available: false, standalone: false, appleMobile: false });
 });
 
 test('only document fullscreen qualifies in a desktop browser, including an installed desktop window', async t => {
 	const { win, doc, root } = device(t, { tablet: false, installed: true });
-	assert.deepEqual(readScreenMode(), { fullscreen: false, split: false, available: true, standalone: false });
+	assert.deepEqual(readScreenMode(), { fullscreen: false, split: false, available: true, standalone: false, appleMobile: false });
 	doc.fullscreenElement = {};
 	assert.equal(readScreenMode().fullscreen, false);
 	await enterFullscreen();
@@ -47,9 +47,23 @@ test('only document fullscreen qualifies in a desktop browser, including an inst
 	assert.equal(readScreenMode().fullscreen, false);
 });
 
-test('iPad split panes remain detectable when WebKit still reports fullscreen', async t => {
-	const { win, screen, doc } = device(t);
-	await enterFullscreen();
+test('native document fullscreen cannot support an iPad editor, even when advertised', async t => {
+	const { doc, root, navigator } = device(t);
+	assert.equal(readScreenMode().available, false);
+	await assert.rejects(enterFullscreen(), /unavailable/);
+	assert.equal(doc.fullscreenElement, null);
+	doc.fullscreenElement = root;
+	assert.equal(readScreenMode().fullscreen, false);
+	navigator.maxTouchPoints = 0;
+	navigator.userAgent = 'Safari iPad';
+	assert.equal(readScreenMode().available, false);
+	navigator.userAgent = 'Safari';
+	navigator.standalone = false;
+	assert.equal(readScreenMode().available, false);
+});
+
+test('iPad standalone detects split panes without confusing the keyboard with a second window', t => {
+	const { win, screen, doc } = device(t, { installed: true });
 	win.visualViewport = { width: 683, height: 512, scale: 2 };
 	assert.equal(readScreenMode().split, false, 'pinch zoom');
 	win.innerWidth = 1093;
@@ -81,7 +95,7 @@ test('an installed mobile app must still fit the display', async t => {
 	const { win, doc, navigator } = device(t, { installed: true });
 	doc.fullscreenEnabled = false;
 	win.innerHeight -= 40;
-	assert.deepEqual(readScreenMode(), { fullscreen: false, split: false, available: false, standalone: true });
+	assert.deepEqual(readScreenMode(), { fullscreen: false, split: false, available: false, standalone: true, appleMobile: true });
 	win.innerWidth = 672;
 	assert.equal(readScreenMode().split, true);
 	win.matchMedia = () => ({ matches: false });
@@ -91,7 +105,7 @@ test('an installed mobile app must still fit the display', async t => {
 });
 
 test('prefixed WebKit APIs preserve activation and a refused request stays closed', async t => {
-	const { doc, root } = device(t);
+	const { doc, root } = device(t, { tablet: false });
 	delete doc.fullscreenEnabled;
 	delete root.requestFullscreen;
 	delete doc.exitFullscreen;

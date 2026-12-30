@@ -109,7 +109,7 @@
         <ProblemTime account={user.id} resource={practiceId} paused={!screen.allowed || onBreak} {evaluating} {finishedAt} />
       {/if}
       <HeaderProgress />
-      <button class="fullscreen" type="button" disabled={!fullscreenAvailable}
+      <button class="fullscreen" class:apple={screen.mode.appleMobile} type="button" disabled={!fullscreenAvailable}
         aria-label={fullscreenLabel} title={fullscreenAvailable ? fullscreenLabel : 'Fullscreen is unavailable'} onclick={screen.toggle}>
         {#if fullscreenActive}<Minimize size={17} aria-hidden="true" />{:else}<Maximize size={17} aria-hidden="true" />{/if}
       </button>
@@ -173,6 +173,8 @@
   .fullscreen:hover:not(:disabled) { background: var(--hover); }
   .workspace .fullscreen:hover:not(:disabled) { background: var(--editor-active); }
   .fullscreen:disabled { opacity: .45; cursor: default; }
+  .fullscreen.apple { visibility: hidden; }
+  @supports (-webkit-touch-callout: none) { .fullscreen { display: none; } }
   .ask:disabled { color: var(--muted); cursor: default; background: transparent; }
   .ask :global(.status-spin) { animation: paper-status-spin .85s linear infinite; }
   @keyframes paper-status-spin { to { transform: rotate(1turn); } }

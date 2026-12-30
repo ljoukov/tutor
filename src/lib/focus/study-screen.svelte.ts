@@ -5,11 +5,6 @@ import { enterFullscreen, exitFullscreen, readScreenMode } from './screen-mode.j
 
 export type ReturnReason = 'reference' | 'paper' | 'thinking' | 'break' | 'distracted' | 'other';
 export const sittingRoute = '/curriculum/papers/sit/[year]';
-export const readerRoute = '/curriculum/papers/[year]/[question]';
-export function requiresFullScreen(route: string | null) {
-	// iPadOS can leave document fullscreen when an editor opens the keyboard.
-	return route === sittingRoute;
-}
 
 function savedBreak(key: string) {
 	try {
@@ -25,12 +20,13 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 	let paperPausing = $state(false);
 	const key = $derived(resource() === reviewing ? null : resource());
 	let current = $state<string | null>(null);
-	let mode = $state.raw({ fullscreen: false, split: false, available: false, standalone: false });
+	let mode = $state.raw({ fullscreen: false, split: false, available: false, standalone: false, appleMobile: false });
 	let ready = $state(false);
 	let focused = $state(false);
 	let opened = $state(false);
 	let reason = $state<ScreenInterruption | null>(null);
 	let pending: ReturnReason | undefined;
+	let focusCheck = 0;
 	let restore: HTMLElement | undefined;
 	let failed = $state(false);
 	const full = $derived(mode.fullscreen || mode.standalone);
@@ -40,7 +36,7 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 		mode = readScreenMode();
 		ready = true;
 		const hidden = document.hidden || event?.type === 'pagehide';
-		focused = !hidden && event?.type !== 'blur' && document.hasFocus();
+		focused = !hidden && event?.type !== 'blur' && (focusCheck !== 0 || document.hasFocus());
 		if (!current || key !== current) return;
 		const cause = !full ? 'exit' : mode.split ? 'split' : hidden ? 'hidden' : !focused ? 'blur' : null;
 		if (cause) {
@@ -95,10 +91,22 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 		const options = { signal: controller.signal };
 		let frame = 0;
 		let settle = 0;
+		function checkFocus(event: Event) {
+			clearTimeout(focusCheck);
+			focusCheck = 0;
+			// Let a transient keyboard focus change settle in an installed iPad
+			// app. Hiding the app or leaving the page still pauses immediately.
+			if (event.type === 'blur' && allowed && mode.appleMobile && mode.standalone &&
+				!document.hidden && document.activeElement?.closest('input,textarea,[contenteditable="true"]')) {
+				focusCheck = window.setTimeout(() => { focusCheck = 0; update(); }, 300);
+				return;
+			}
+			update(event);
+		}
 		function measure(event: Event) {
 			cancelAnimationFrame(frame);
 			// iPadOS can report a new orientation a frame ahead of the new
-			// viewport. Only debounce a possible split, never an exit or blur.
+			// viewport. Never debounce a real exit or a visibility change.
 			const next = readScreenMode();
 			if (allowed && next.split && (next.fullscreen || next.standalone)) {
 				if (!settle) settle = window.setTimeout(() => { settle = 0; update(); }, 150);
@@ -110,12 +118,13 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 		for (const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event, measure, options);
 		for (const event of ['fullscreenerror','webkitfullscreenerror']) document.addEventListener(event, failure, options);
 		for (const event of ['resize','orientationchange','pageshow']) window.addEventListener(event, measure, options);
-		for (const event of ['focus','blur','pagehide']) window.addEventListener(event, update, options);
+		for (const event of ['focus','blur','pagehide']) window.addEventListener(event, checkFocus, options);
 		document.addEventListener('visibilitychange', update, options);
 		window.screen.orientation?.addEventListener('change', measure, options);
 		return () => {
 			controller.abort();
 			clearTimeout(settle);
+			clearTimeout(focusCheck);
 			cancelAnimationFrame(frame);
 		};
 	});
@@ -135,7 +144,7 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 		get allowed() { return allowed; },
 		get interrupted() { return key === current && !!reason; },
 		get reason() { return key === current ? reason : null; },
-		get mounted() { return allowed || (key === current && opened); },
+		get needsHomeScreen() { return mode.appleMobile && !mode.standalone; },
 		get mode() { return mode; },
 		get full() { return full; },
 		get ready() { return ready; },

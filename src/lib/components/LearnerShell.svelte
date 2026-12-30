@@ -11,7 +11,7 @@
   import { provideProgress } from '#lib/progress/context.svelte.ts';
   import { provideFocus } from '#lib/focus/context.svelte.ts';
   import { providePythonSettings } from '#lib/python/settings.svelte.ts';
-  import { provideStudyScreen, readerRoute, requiresFullScreen, sittingRoute } from '#lib/focus/study-screen.svelte.js';
+  import { provideStudyScreen, sittingRoute } from '#lib/focus/study-screen.svelte.js';
   import StudyGate from './focus/StudyGate.svelte';
   import PracticeFocus from './focus/PracticeFocus.svelte';
   import type { Learner } from '#lib/auth/types.js';
@@ -32,13 +32,12 @@
   const paperLock = providePaperLock(untrack(() => data.paperStatus));
   const coding = $derived(page.route.id === '/practice/[id]');
   const workspace = $derived(coding || page.url.pathname.startsWith('/text/'));
-  const resource = $derived(requiresFullScreen(page.route.id)
+  const sitting = $derived(page.route.id === sittingRoute);
+  const resource = $derived(sitting
     ? 'bio:screen:' + encodeURIComponent(user.id) + ':' + page.url.pathname : null);
   const screen = provideStudyScreen(() => resource, () => {
     if (focus.paused) focus.takeBreak(false);
   });
-  const sitting = $derived(page.route.id === sittingRoute);
-  const paper = $derived(sitting || page.route.id === readerRoute);
   const onBreak = $derived(workspace && focus.paused);
   const assistance = $derived(paperLock.allowsAssistance && screen.allowed && !onBreak);
   let viewportWidth = $state(1180);
@@ -74,11 +73,9 @@
   <div class="page-shell" class:docked>
     <main id="main-content" tabindex="-1" class:discussing={page.route.id === '/practice/[id]/review' && ask.open && assistance}>
       {#if !screen.allowed}
-        {#key resource}<StudyGate {paper} />{/key}
+        {#key resource}<StudyGate />{/key}
       {/if}
-      {#if sitting || screen.mounted}
-        <div class="content" hidden={!screen.allowed || onBreak} inert={!screen.allowed || onBreak}>{@render children()}</div>
-      {/if}
+      <div class="content" hidden={!screen.allowed || onBreak} inert={!screen.allowed || onBreak}>{@render children()}</div>
     </main>
     {#if docked}
       <PaneDivider orientation="vertical" label="Ask width" panel="bio-ask" min={askMinWidth} max={askMaxWidth} bind:value={askWidth} pixels trailing />

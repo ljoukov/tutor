@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resumeStudy, startAskFixture } from './ask-browser-fixture.mjs';
+import { startAskFixture } from './ask-browser-fixture.mjs';
 
 test('practice welcome, reminders, return, break and resumed session', async (t) => {
-  const app = await startAskFixture(t);
+  const app = await startAskFixture(t, { realFullscreen: true });
   const screenshots = process.env.BIO_FOCUS_SCREENSHOTS;
   if (screenshots) await mkdir(screenshots, {recursive:true});
   for (const [device, viewport] of [['desktop', {width:1379,height:836}], ['phone',{width:390,height:844}]]) {
@@ -49,8 +49,11 @@ test('practice welcome, reminders, return, break and resumed session', async (t)
       await page.evaluate(()=>window.testVisibility(true));
       await page.clock.fastForward(130_000);
       await page.evaluate(()=>window.testVisibility(false));
-      await resumeStudy(page, { reason: 'break' });
-      assert.deepEqual(await page.evaluate(()=>window.returnReasons), ['break']);
+      const interruption = page.getByRole('combobox', { name: 'What interrupted you?', exact: true });
+      assert.equal(await interruption.count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Run', exact: true }).isVisible(), false);
+      await checkin.getByRole('button', { name: 'Resume practice' }).click();
+      assert.deepEqual(await page.evaluate(()=>window.returnReasons), []);
       await checkin.waitFor({state:'hidden'});
       if(device==='phone') await page.getByRole('group',{name:'Workspace view'}).getByRole('button',{name:'Code'}).click();
       const editor=page.getByRole('textbox',{name:'Python editor'});
@@ -60,21 +63,19 @@ test('practice welcome, reminders, return, break and resumed session', async (t)
       await page.evaluate(()=>window.testVisibility(true));
       await page.clock.fastForward(124_000);
       await page.evaluate(()=>window.testVisibility(false));
-      await page.getByRole('combobox', { name: 'What interrupted you?', exact: true }).waitFor();
-      assert.equal(await checkin.count(), 0, 'a screen interruption should not also trigger a reminder');
-      assert.equal(await editor.isVisible(), false, 'a return does not unlock the problem');
-      await shot('return');
-      await resumeStudy(page);
+      assert.equal(await interruption.count(), 0, 'returning to practice does not require fullscreen');
+      assert.equal(await checkin.count(), 0, 'a visibility change does not start a manual break');
       await editor.and(page.locator(':focus')).waitFor();
+      await shot('return');
       assert.equal(await editor.innerText(), 'print(0)', 'return preserves the draft');
-      assert.deepEqual(await page.evaluate(()=>window.returnReasons),['break','thinking']);
+      assert.deepEqual(await page.evaluate(()=>window.returnReasons),[]);
       await page.clock.fastForward(21_000);
       await page.evaluate(()=>window.testVisibility(true));
       await page.clock.fastForward(10*60_000);
       await page.evaluate(()=>window.testVisibility(false));
-      await resumeStudy(page, { reason: 'other' });
+      assert.equal(await interruption.count(), 0);
       assert.equal(await checkin.count(), 0);
-      assert.deepEqual(await page.evaluate(()=>window.returnReasons),['break','thinking','other']);
+      assert.deepEqual(await page.evaluate(()=>window.returnReasons),[]);
       const returnAfterSubmission = async () => {
         await reload();
         if (device === 'phone') await page.getByRole('group', { name: 'Workspace view' }).getByRole('button', { name: 'Code' }).click();
@@ -84,9 +85,9 @@ test('practice welcome, reminders, return, break and resumed session', async (t)
         await page.clock.fastForward(124_000);
         await page.evaluate(() => window.testVisibility(false));
         assert.equal(await checkin.count(), 0, 'a submitted exercise has no optional check-in');
-        await resumeStudy(page);
+        assert.equal(await interruption.count(), 0);
         await editor.waitFor();
-        assert.deepEqual(await page.evaluate(()=>window.returnReasons), ['thinking']);
+        assert.deepEqual(await page.evaluate(()=>window.returnReasons), []);
       };
       await editor.fill('print(-1)');
       await page.getByRole('button', { name: 'Submit', exact: true }).click();

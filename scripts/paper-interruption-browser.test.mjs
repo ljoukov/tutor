@@ -99,3 +99,86 @@ test('the timed paper follows full-screen changes and keeps the server lock duri
     });
   }
 });
+
+test('iPad papers use the Home Screen app so starting to type cannot exit document fullscreen', {
+  skip: !emulator && 'Requires a loopback Firestore emulator.', timeout: 120_000
+}, async t => {
+  const app = await startAskFixture(t, { localFirestore: true, realFullscreen: true });
+  const store = await app.loadModule('/src/lib/server/paper-sittings.ts');
+  for (const [width,height,scheme] of [[1366,1024,'light'],[820,1180,'dark']]) {
+    await t.test('iPad ' + width, async () => {
+      const account = 'ipad-sitting-' + randomUUID();
+      const {context, page, visit} = await app.session(account, {width,height}, 'Tablet');
+      const year = 2024;
+      const path = '/curriculum/papers/sit/' + year;
+      const start = page.getByRole('button',{name:'Start paper', exact:true});
+      const interruptions = page.getByRole('combobox',{name:'What interrupted you?'});
+      const actions = [];
+      try {
+        await page.emulateMedia({colorScheme:scheme});
+        await context.route('**/curriculum/papers/source/*', route => route.abort());
+        await page.addInitScript(({width,height}) => {
+          Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+          Object.defineProperty(navigator,'maxTouchPoints',{value:5});
+          Object.defineProperty(navigator,'standalone',{value:location.search.includes('installed')});
+          Object.defineProperty(screen,'width',{value:width});
+          Object.defineProperty(screen,'height',{value:height});
+          Object.defineProperty(screen.orientation,'type',{value:width > height ? 'landscape-primary' : 'portrait-primary'});
+          window.nativeRequests = 0;
+          Element.prototype.requestFullscreen = async () => { window.nativeRequests++; };
+        }, {width,height});
+        page.on('request', r => {
+          if (r.url().endsWith('/api/papers/sitting') && r.method()==='POST') actions.push(r.postDataJSON().action);
+        });
+        await visit(path);
+        await page.getByRole('heading',{name:'Open BIO from your Home Screen'}).waitFor();
+        assert.equal(await start.isVisible(), false);
+        assert.equal(await page.getByRole('button',{name:/Enter full ?screen/}).count(), 0);
+        assert.equal(await store.activePaperSitting(account), null);
+        if (process.env.BIO_SCREEN_SHOTS) await page.screenshot({path:process.env.BIO_SCREEN_SHOTS + '/install-' + width + '.png'});
+        await visit(path + '?installed');
+        await start.click();
+        const editor = page.getByRole('region', {name:'Question 1 Python program'}).getByRole('textbox',{name:'Python editor'});
+        await editor.focus();
+        await page.keyboard.insertText('print(');
+        await page.setViewportSize({width,height:height-380});
+        await page.evaluate(async () => {
+          document.hasFocus = () => false;
+          window.dispatchEvent(new Event('blur'));
+          window.dispatchEvent(new Event('resize'));
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          delete document.hasFocus;
+          window.dispatchEvent(new Event('focus'));
+        });
+        await page.waitForTimeout(420);
+        await page.keyboard.insertText('23)');
+        assert.equal((await editor.innerText()).trim(),'print(23)');
+        await page.setViewportSize({width,height});
+        await page.getByRole('button',{name:'Q1(b)', exact:true}).click();
+        const answer = page.getByRole('textbox',{name:'Q1(b)', exact:true});
+        await answer.fill('written');
+        await page.setViewportSize({width,height:height-400});
+        await page.waitForTimeout(320);
+        await page.keyboard.insertText(' answer');
+        assert.equal(await answer.inputValue(),'written answer');
+        assert.equal(await interruptions.count(),0);
+        assert.equal(await page.evaluate(() => window.nativeRequests),0);
+        assert.ok(!actions.includes('pause'));
+        const paused = page.waitForResponse(r => r.url().endsWith('/api/papers/sitting') &&
+          r.request().method()==='POST' && r.request().postDataJSON().action==='pause');
+        await page.setViewportSize({width:Math.floor(width*.55),height:height-400});
+        await interruptions.waitFor();
+        assert.equal((await paused).status(),200);
+        assert.equal(await answer.isVisible(),false);
+        const record = await store.readPaperSitting(account, year);
+        assert.ok(record.pausedAt);
+        assert.equal(record.answers.q1,'print(23)');
+        assert.equal(record.answers.q1b,'written answer');
+        await page.setViewportSize({width,height});
+        await resumeStudy(page);
+        assert.equal(await answer.inputValue(),'written answer');
+        assert.equal(await page.evaluate(() => window.nativeRequests),0);
+      } finally { await context.close(); }
+    });
+  }
+});

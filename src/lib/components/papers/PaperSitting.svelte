@@ -226,7 +226,10 @@
 					{#if account && session.syncing}<span role="status">Saving…</span>{/if}
 					{#if sitting.finishedAt}
 						{#if startError}<span role="status">Enter full screen to start another sitting.</span>{/if}
-						{#if lock.status === 'ready'}<button class="quiet" disabled={session.busy} onclick={start}>Start another sitting</button>
+						{#if screen.needsHomeScreen}
+							<span>Open BIO from your Home Screen to start another sitting.</span>
+						{:else if lock.status === 'ready'}
+							<button class="quiet" disabled={session.busy} onclick={start}>Start another sitting</button>
 						{:else if lock.status === 'loading' || checkingStatus}<LoadingStatus label="Checking paper status…" compact />
 						{:else}<button class="quiet" onclick={retryStatus}>Retry paper status</button>{/if}
 					{/if}
