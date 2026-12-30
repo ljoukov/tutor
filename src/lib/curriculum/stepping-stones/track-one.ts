@@ -1,4 +1,11 @@
 export const trackOneSteppingStones = {
+	'strip-scanner': [
+		['last-two-digits', 'Follow a row of adjacent digit sums forwards.'],
+		['till-readings', 'Reconstruct neighbouring values from one known value.']
+	],
+	'till-readings': [
+		['gaps-between-readings', 'Work out how the balance changes between two readings.']
+	],
 	'bank-bookends': [
 		['two-baskets', 'Read several space-separated values from one line.']
 	],

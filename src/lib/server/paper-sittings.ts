@@ -1,3 +1,4 @@
+import { exerciseYears, reserveFromIds } from '#lib/papers/reserve.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 import { changePaperClock, newPaperSitting, paperActive, paperLock, paperMarks, type ActivePaper, type PaperSitting } from '#lib/papers/sitting.js';
 
@@ -10,6 +11,27 @@ export async function activePaperSitting(account: string): Promise<ActivePaper |
 	const learner = learnerDocument(getFirestore(), account);
 	const record = (await learner.collection('paperStatus').doc('active').get()).data() as ActivePaper | undefined;
 	return record && paperActive(record) ? record : null;
+}
+
+/** Keep the same marker for practice releases and timed attempts. */
+export async function openedPaperYears(account: string): Promise<number[]> {
+	const learner = learnerDocument(getFirestore(), account);
+	const [opened, written] = await Promise.all([
+		learner.collection('paperYears').select().get(),
+		learner.collection('textCompletions').select().get()
+	]);
+	return [...new Set([...opened.docs.map(doc => Number(doc.id)), ...written.docs.flatMap(doc => exerciseYears(doc.id))])];
+}
+
+export async function releasePaper(account: string, year: number) {
+	const db = getFirestore();
+	const learner = learnerDocument(db, account);
+	const ref = learner.collection('paperYears').doc(String(year));
+	await db.runTransaction(async (tx) => {
+		const [lock, prior] = await tx.getAll(learner.collection('paperStatus').doc('active'), ref);
+		if (paperActive(lock.data())) throw new PaperStoreError(423, 'Finish your paper first.');
+		if (!prior.exists) tx.create(ref, { openedAt: Date.now() });
+	});
 }
 
 export async function readPaperSitting(account: string, year: number, id?: string) {
@@ -29,7 +51,7 @@ export async function startPaperSitting(account: string, year: number, id: strin
 	const selected = learner.collection('paperYears').doc(String(year));
 	const ref = learner.collection('paperSittings').doc(id);
 	return db.runTransaction(async (tx) => {
-		const [lock, prior] = await tx.getAll(active, ref);
+		const [lock, prior, previousYear] = await tx.getAll(active, ref, selected);
 		const now = Date.now();
 		if (paperActive(lock.data(), now)) {
 			if (lock.get('year') !== year) throw new PaperStoreError(409, `Finish the ${lock.get('year')} paper before starting another.`);
@@ -43,6 +65,20 @@ export async function startPaperSitting(account: string, year: number, id: strin
 			return saved;
 		}
 		const sitting = newPaperSitting(id, year, now);
+		if (previousYear.get('latest')) sitting.exposure = 'repeat';
+		else if (previousYear.exists) sitting.exposure = 'practice';
+		else {
+			// Freeze this at the start. Reviewing material after handing in must
+			// never turn an earlier protected sitting into a practice result.
+			const [coding, written] = await Promise.all([
+				tx.get(learner.collection('questions').select()),
+				tx.get(learner.collection('textCompletions').select())
+			]);
+			const reserved = reserveFromIds(coding.docs.map(doc => doc.id),
+				written.docs.flatMap(doc => exerciseYears(doc.id)));
+			if (reserved.has(year)) sitting.exposure = 'reserved';
+			else if ([...coding.docs, ...written.docs].some(doc => exerciseYears(doc.id).includes(year))) sitting.exposure = 'practice';
+		}
 		tx.create(ref, sitting);
 		tx.set(active, paperLock(sitting));
 		tx.set(selected, { latest: id });

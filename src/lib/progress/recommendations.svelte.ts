@@ -1,8 +1,15 @@
 import { resolve } from '$app/paths';
-import { progressAccountHeader } from './model';
+import { progressAccountHeader, type AssessmentMode } from './model';
 import type { TextGrade } from './text-completion';
 
+export interface RecentDraft {
+  questionId: string;
+  assessment: AssessmentMode | null;
+  updatedAt: number;
+}
+
 export interface NextProblemRecommendation {
+  curriculumVersion?: string;
   questionId: string;
   picks?: string[];
   reason: string;
@@ -13,11 +20,13 @@ export interface NextProblemRecommendation {
   relatedPicks?: string[];
 }
 interface RecommendationResponse {
+  recentDraft?: RecentDraft | null;
   recommendation: NextProblemRecommendation | null;
   pending: boolean;
 }
 
 export function createRecommendations() {
+  let recentDraft = $state.raw<RecentDraft | null>(null);
   let current = $state.raw<NextProblemRecommendation | null>(null);
   let accountId: string | null = null;
   let controller: AbortController | undefined;
@@ -32,6 +41,7 @@ export function createRecommendations() {
   function setAccount(id: string | null) {
     cancel();
     accountId = id;
+    recentDraft = null;
     current = null;
     if (id) refresh();
   }
@@ -50,10 +60,11 @@ export function createRecommendations() {
       try {
         const response = await fetch(resolve('/api/recommendations'), { headers, signal: active.signal, cache: 'no-store' });
         if (active.signal.aborted) return;
-        if (response.status === 401 || response.status === 409) { current = null; return; }
+        if (response.status === 401 || response.status === 409) { current = null; recentDraft = null; return; }
         if (!response.ok) throw new Error();
-        const { recommendation, pending }: RecommendationResponse = await response.json();
+        const { recommendation, pending, recentDraft: draft }: RecommendationResponse = await response.json();
         if (active.signal.aborted) return;
+        recentDraft = draft ?? null;
         // A pending revision still carries the previous result until its worker finishes.
         current = pending ? null : recommendation;
         again = pending || Boolean(attemptId && recommendation?.basedOnAttemptId !== attemptId);
@@ -67,5 +78,5 @@ export function createRecommendations() {
     }
     void load();
   }
-  return { get current() { return current; }, setAccount, refresh, cancel };
+  return { get recentDraft() { return recentDraft; }, get current() { return current; }, setAccount, refresh, cancel };
 }

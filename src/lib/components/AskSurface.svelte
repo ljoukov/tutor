@@ -16,7 +16,8 @@
   import { browserValue, SubjectChat } from '#lib/tutor/chat-client.svelte.ts';
   import { writtenDraftKey } from '#lib/tutor/written-location.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import { courseLessons } from '#lib/curriculum/topics.ts';
+  import { roundTopics } from '#lib/curriculum/round-one/index.js';
+  import { roundSelection } from '#lib/curriculum/round-one/selection.js';
   import TutorPanel from './workbench/TutorPanel.svelte';
 
   let { workspace, docked }: { workspace: boolean; docked: boolean } = $props();
@@ -24,7 +25,7 @@
   const practice = getProgress();
   const dock = new MediaQuery('(min-width: 1180px)');
   const pageLabels: Record<SitePage, string> = { practice: 'Practice', curriculum: 'Explore', papers: 'Paper practice', progress: 'Progress' };
-  let pickNext = $state<typeof import('#lib/curriculum/next-exercise.js').chooseNextExercise>();
+  let nextModule = $state.raw<typeof import('#lib/curriculum/next-exercise.js')>();
   const choices: Record<SitePage, string> = {
     practice: 'Which exercise should I try next?', curriculum: 'What should I focus on in this topic?',
     papers: 'Where can I practise these techniques?', progress: 'What should I revisit?'
@@ -40,7 +41,7 @@
   const questionId = $derived(page.params.id && page.url.pathname.startsWith('/practice/') ? page.params.id : undefined);
   const siteRoutes: Partial<Record<string, SitePage>> = { '/curriculum':'curriculum', '/curriculum/papers':'papers', '/progress':'progress', '/progress/history':'progress' };
   const sitePage = $derived(page.url.pathname.startsWith('/curriculum/papers/') ? 'papers' : siteRoutes[page.url.pathname] ?? 'practice');
-  const selectedTopic = $derived(sitePage === 'curriculum' ? courseLessons.find((item) => item.id === page.url.searchParams.get('topic')) ?? courseLessons[0] : undefined);
+  const selection = $derived(sitePage === 'curriculum' ? roundSelection(page.shallow?.url ?? page.url) : undefined);
   const yearParam = $derived(sitePage === 'papers' ? page.params.year ?? page.url.hash.match(/^#paper-(\d{4})$/)?.[1] : undefined);
   const paperYear = $derived(yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : undefined);
   const written = $derived(page.data.writtenSubject);
@@ -50,12 +51,14 @@
     return current?.questionId === questionId ? current : undefined;
   });
   const title = $derived(written?.title ?? exercise?.title ?? (questionId ? page.data.question?.title : undefined) ?? 'BIO practice');
-  const context = $derived(scope === 'general' && sitePage !== 'practice' ? selectedTopic?.title ?? (paperYear ? 'Round One · ' + paperYear : pageLabels[sitePage]) : undefined);
+  const context = $derived(scope === 'general' && sitePage !== 'practice' ? selection?.technique?.title ?? selection?.topic?.title ?? (paperYear ? 'Round One · ' + paperYear : pageLabels[sitePage]) : undefined);
   const hasCode = $derived(!!exercise?.code.trim());
   const reviewContext = $derived(exercise?.reviewContext?.slice(0, reviewContextLimit));
   const canReviewQuality = $derived(hasCode && !reviewContext);
   const solved = $derived(!!questionId && (exercise?.result === 'accepted' || practice.progress[questionId]?.solved === true));
   const suggested = $derived.by(() => {
+    if (sitePage === 'curriculum' && !selection?.topic) return 'Which topic should I try next?';
+    if (selection?.technique) return 'Can you show me another example?';
     if (!questionId) return written ? 'How should I approach this question?' : choices[sitePage];
     if (reviewContext) return 'Explain this change';
     if (!hasCode) return solved ? 'How could I revisit this problem?' : 'Where should I start?';
@@ -68,7 +71,10 @@
   const panelKey = $derived('bio:ask:open:' + encodeURIComponent(account ?? 'guest'));
 
   function contextForTurn(request: TutorPracticeRequest) {
-    if (request.page === 'curriculum') return courseLessons.find((item) => item.id === request.topic)?.title ?? pageLabels.curriculum;
+    if (request.page === 'curriculum') {
+      const topic = roundTopics.find((item) => item.id === request.topic);
+      return topic?.techniques.find((item) => item.id === request.technique)?.title ?? topic?.title ?? pageLabels.curriculum;
+    }
     if (request.page === 'papers') return request.year ? 'Round One · ' + request.year : pageLabels.papers;
     return request.page === 'progress' ? pageLabels.progress : undefined;
   }
@@ -88,16 +94,18 @@
       const answer = live && live.writtenId === written.id ? live.answer : browserValue('localStorage', writtenDraftKey(account, written.id));
       return { writtenId:written.id, utcOffsetMinutes, problemSnapshot, writtenAnswer:answer.slice(0,6000), ...(run && { code:run.code, runOutput:run.runOutput }) };
     }
-    const location = { page: sitePage, topic: selectedTopic?.id, year: paperYear, utcOffsetMinutes };
+    const location = { page: sitePage, topic: selection?.topic?.id, technique: selection?.technique?.id, year: paperYear, utcOffsetMinutes };
     if (practice.activityStatus !== 'ready') return location;
     const solved = Object.entries(practice.progress).filter(([, item]) => item.solved).map(([id]) => id);
     const { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } = practice.activity;
-    return { ...location, nextQuestionId:pickNext?.(practice.progress, practice.recommendation, undefined, practice.now)?.question.id, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
+    const next = nextModule?.resumeDraft(practice.progress, practice.recentDraft, practice.now, practice.recommendation?.basedOnTextAt)
+      ?? nextModule?.chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now);
+    return { ...location, nextQuestionId: next?.question.id, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
   }
 
   function send(action: TutorAction, text?: string, fromComposer = false) {
     if (chat.thread.closed) return;
-    if (questionId && exercise?.questionId === questionId && action === 'hint') exercise.onHelp?.();
+    if (questionId && exercise?.questionId === questionId && !solved) exercise.onHelp?.();
     chat.send({ ...snapshot(), action, text: action === 'quality' ? qualityAskPrompt : text }, fromComposer);
   }
 
@@ -163,8 +171,8 @@
   });
   $effect(() => { if (workspace) expanded = false; });
   $effect(() => {
-    if (ask.open && questionId && exercise?.questionId === questionId &&
-      chat.thread.turns.some((turn) => turn.status === 'answered' && !turn.qualityReview && !turn.notice)) exercise.onHelp?.();
+    if (ask.open && !solved && questionId && exercise?.questionId === questionId &&
+      chat.thread.turns.some((turn) => turn.status === 'answered' && !turn.notice)) exercise.onHelp?.();
   });
   $effect(() => {
     if (!mounted || !ask.open || !questionId || ask.qualityRequest !== questionId || !canReviewQuality
@@ -182,8 +190,8 @@
 
   // General Ask uses the same recommendation as Home. Load the exercise bank only when relevant.
   $effect(() => {
-    if (mounted && ask.open && scope === 'general' && !pickNext) {
-      void import('#lib/curriculum/next-exercise.js').then((m) => { pickNext = m.chooseNextExercise; }).catch(() => {});
+    if (mounted && ask.open && scope === 'general' && !nextModule) {
+      void import('#lib/curriculum/next-exercise.js').then((m) => { nextModule = m; }).catch(() => {});
     }
   });
 

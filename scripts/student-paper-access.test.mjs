@@ -46,7 +46,7 @@ test('signed-in paper answers are private, including direct links and SvelteKit 
     const first = (await response.text()).split('\n', 1)[0];
     return unflatten(JSON.parse(first).nodes.at(-1).data);
   }
-  for (const path of ['/', '/curriculum?topic=nested-input', '/curriculum/papers', '/progress', '/practice/longest-run',
+  for (const path of ['/', '/curriculum?topic=2.12', '/curriculum/papers', '/progress', '/practice/longest-run',
     '/text/paper-2024-q1b', '/curriculum/papers/2024/q1', '/curriculum/papers/2024/q1/__data.json',
     '/curriculum/papers/sit/2024', '/curriculum/papers/sit/2024/scheme', '/text/paper-2024-q1b/__data.json',
     '/curriculum/papers/sit/2024/__data.json', '/progress/__data.json']) await redirects(path, '/welcome');

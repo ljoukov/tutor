@@ -204,6 +204,7 @@ test('supervisor HTML and page data require the separate verified Google session
   const data = await get(url.replace('?', '/__data.json?'), cookie);
   assert.match(await data.text(), /print\(42\)/);
   const { recommendationDocument, recommendationJobKey } = await vite.ssrLoadModule('/src/lib/server/recommendation-store.ts');
+  const { curriculumVersion } = await vite.ssrLoadModule('/src/lib/curriculum/round-one/index.ts');
   const { sessionAnalysisVersion } = await vite.ssrLoadModule('/src/lib/progress/session-analysis.ts');
   const observation = {
     comparison: 'observation',
@@ -220,7 +221,7 @@ test('supervisor HTML and page data require the separate verified Google session
     ifBlocked:'Write down the state before and after the first round.'
   };
   const recommendation = {
-    questionId:nextCheck.questionId, reason:'Select a fresh state-tracing exercise.', basedOnAttemptId:'example',
+    curriculumVersion, questionId:nextCheck.questionId, reason:'Select a fresh state-tracing exercise.', basedOnAttemptId:'example',
     updatedAt:recordedAt, source:'model', picks:[nextCheck.questionId, 'counter-queue', 'safe-regions'],
     focus:'State updates', rationale:'Use another context.',
     analysis:{
@@ -230,7 +231,7 @@ test('supervisor HTML and page data require the separate verified Google session
     }
   };
   const recommendationRef = recommendationDocument(db, recommendationJobKey(learnerId));
-  const currentHeader = { recommendation, pending:false, revision:'example', analysisVersion:sessionAnalysisVersion,
+  const currentHeader = { curriculumVersion, recommendation, pending:false, revision:'example', analysisVersion:sessionAnalysisVersion,
     latest:(await learner.collection('attempts').doc('example').get()).data() };
   await recommendationRef.set(currentHeader);
   const gapAt = Date.parse('2026-12-06T15:00:00Z');
@@ -311,7 +312,7 @@ test('supervisor HTML and page data require the separate verified Google session
         await row.waitFor();
         assert.equal(await page.locator('input[type=date]').count(), 0);
         assert.equal(await row.getAttribute('href'), '/student/' + learnerId);
-        assert.match(await row.innerText(), /Q1\s+1\/\d/);
+        assert.match(await row.innerText(), /Q1\s*0\/12/); // A preparatory exercise alone does not establish the topic.
         const rosterXp = row.locator('.measure').filter({ has:page.getByText('XP', { exact:true }) }).locator('strong');
         assert.equal(await rosterXp.textContent(), '1');
         for (const colorScheme of ['light', 'dark']) {
@@ -377,8 +378,10 @@ test('supervisor HTML and page data require the separate verified Google session
       const judgment = review.getByText(observation.text, { exact:true });
       const nextProblems = review.getByRole('region', { name:'Next problems', exact:true });
       const evidence = review.getByRole('region', { name:'What the work shows', exact:true });
-      const coding = page.getByRole('region', { name:'Coding progress', exact:true });
-      const topicCoverage = coding.locator('details').filter({ hasText:'Topics still to cover' });
+      const coding = page.getByRole('region', { name:'Round One progress', exact:true });
+      const trackCoverage = number => coding.locator('details[data-track="' + number + '"]');
+      const topicCoverage = coding.locator('[data-topic="1.01"]');
+      const coverageToggle = trackCoverage(1).locator(':scope > summary');
       const questions = learner.collection('questions');
       const progressGate = Promise.withResolvers();
       const readQuestions = collection.get;
@@ -427,16 +430,19 @@ test('supervisor HTML and page data require the separate verified Google session
         }
       }
       await coding.getByText('0 coding problems solved', { exact:true }).waitFor();
-      assert.equal(await coding.getByRole('heading', { name:'Timed paper marks' }).count(), 0);
-      const coverageToggle = topicCoverage.getByText('Topics still to cover', { exact:true });
-      await coverageToggle.click();
-      await topicCoverage.getByText('Read and scan input', { exact:true }).waitFor();
-      for (const [track, total, topic] of [['Q1', 4, 'Exact arithmetic'], ['Q2', 5, 'Grid updates and regions'], ['Q3', 6, 'Shortest paths']]) {
-        const trackCoverage = coding.getByRole('region', { name:track + ' topic coverage' });
-        assert.equal(await trackCoverage.getByText(`0 / ${total}`, { exact:true }).isVisible(), true);
-        assert.ok(await topicCoverage.getByRole('region', { name:track + ' remaining topics' })
-          .getByText(topic, { exact:true }).isVisible());
+      await coding.getByText('No timed papers yet.', {exact:true}).waitFor();
+      for (const [number, total] of [[1,12],[2,13],[3,12]]) {
+        const track = trackCoverage(number);
+        assert.equal(await track.getByText(`0 / ${total}`, { exact:true }).isVisible(), true);
+        assert.equal(await track.locator('[data-topic]').count(), total);
       }
+      await coverageToggle.click();
+      await topicCoverage.getByText('Scanning, counting and sets', { exact:true }).waitFor();
+      await topicCoverage.locator('summary').click();
+      const firstCheck = topicCoverage.locator('.evidence').filter({ hasText:'Next check' }).getByRole('link').first();
+      await firstCheck.waitFor();
+      assert.ok(await firstCheck.locator('[data-rating]').isVisible());
+      assert.ok(await firstCheck.locator('[data-difficulty]').isVisible());
       const nominatedProblem = nextProblems.getByRole('link', { name:/^Cut and deal/ });
       assert.equal(await nominatedProblem.getAttribute('href'), '/student/' + learnerId + '/problem/cut-and-deal?date=2026-12-04');
       for (const colorScheme of ['light', 'dark']) {
@@ -455,8 +461,8 @@ test('supervisor HTML and page data require the separate verified Google session
         for (const locator of [judgment, acceptance, nominatedProblem,
           ...await review.locator('[data-rating]').all(), ...await review.locator('[data-difficulty]').all(),
           nextProblems.getByText(nextCheck.successCheck, { exact:true }), coverageToggle,
-          topicCoverage.getByText('Shortest paths', { exact:true }), coding.getByText('0 coding problems solved', { exact:true }),
-          coding.getByText('Q1', { exact:true }).first(), coding.getByText('0 / 4', { exact:true })]) {
+          topicCoverage.getByText('Scanning, counting and sets', { exact:true }), firstCheck, coding.getByText('0 coding problems solved', { exact:true }),
+          coding.getByText('Q1', { exact:true }).first(), trackCoverage(1).getByText('0 / 12', { exact:true })]) {
           assert.ok(await textContrast(locator) >= 4.5, `review text contrast at ${width}px in ${colorScheme} mode`);
         }
       }
@@ -588,8 +594,13 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.ok(await review.getByText('Suggestions have been adjusted for current progress.', { exact:true }).isVisible());
         assert.ok(await review.getByText('Review complete', { exact:true }).isVisible());
         await coverageToggle.click();
-        assert.equal(await topicCoverage.getByText('Read and scan input', { exact:true }).count(), 0);
-        assert.ok(await coding.getByRole('list', { name:'Covered topics' }).getByText('Read and scan input', { exact:true }).isVisible());
+        await topicCoverage.locator('summary').click();
+        const step = topicCoverage.locator('.evidence').filter({ hasText:'Step solved' });
+        const stepLink = step.getByRole('link', { name:'Running Sum of 1d Array' });
+        await stepLink.waitFor();
+        assert.equal(await stepLink.getAttribute('href'), url + '&date=2026-12-04');
+        assert.equal(await stepLink.locator('[data-rating]').innerText(), '800');
+        assert.match(await step.locator('time').innerText(), /4 Dec 2026.*12:00 UTC/);
         const quality = page.getByRole('region', { name: 'Code quality' });
         await quality.getByText('First solutions reviewed · 0 of 1', { exact:true }).waitFor();
         assert.match(await quality.getByRole('listitem').innerText(), /Original score 2 \/ 3/);
@@ -608,27 +619,25 @@ test('supervisor HTML and page data require the separate verified Google session
           await questions.doc(questionId).set(progress[questionId]);
         }
         const expected = progressOverview(progress, new Date());
-        assert.deepEqual([expected.covered, expected.total, expected.solved], [3, 15, 9]);
+        assert.deepEqual([expected.total, expected.solved], [37, 9]);
+        assert.equal(expected.solo, 0, 'no independent evidence is recorded for these attempts');
         await page.goto(origin + '/student/' + learnerId + '?date=2026-12-05');
         await coding.getByText('9 coding problems solved', { exact:true }).waitFor();
-        assert.match(await coding.locator('.total').textContent(), /3\s*\/\s*15/);
+        assert.equal((await coding.locator('.total').textContent()).replaceAll(' ', ''), expected.covered + '/37');
         for (const track of expected.tracks) {
-          const section = coding.getByRole('region', { name:`Q${track.number} topic coverage` });
-          assert.equal(await section.getByText(`${track.covered} / ${track.skills.length}`, { exact:true }).isVisible(), true);
-          assert.deepEqual(await section.getByRole('listitem').allTextContents(),
-            track.skills.filter(({ stage }) => stage !== 'unstarted').map(({ title }) => title));
+          const section = trackCoverage(track.number);
+          assert.ok(await section.getByText(`${track.covered} / ${track.skills.length}`, { exact:true }).isVisible());
+          await section.locator(':scope > summary').click();
+          assert.deepEqual((await section.locator('[data-topic] .name').allTextContents()).map(name => name.trim()),
+            track.skills.map(({ title }) => title));
         }
-        await coverageToggle.click();
-        assert.ok(await topicCoverage.getByRole('region', { name:'Q1 remaining topics' })
-          .getByRole('listitem').filter({ hasText:'Exact arithmetic' }).getByText('· Attempted', { exact:true }).isVisible());
-        assert.equal(await coding.getByRole('heading', { name:'Timed paper marks' }).count(), 0);
-
-        const methods = coding.getByText('Past-paper techniques', { exact:true });
-        await methods.click();
-        for (const track of expected.tracks) {
-          assert.ok(await coding.getByText('Q' + track.number + ' · ' + track.practice.solved + ' / ' + track.practice.total + ' linked exercises solved', {exact:true}).isVisible());
-        }
-        await methods.click();
+        await topicCoverage.locator('summary').click();
+        await topicCoverage.getByText('Practised', {exact:true}).first().waitFor();
+        assert.ok(await topicCoverage.getByText('0 independent', {exact:true}).isVisible());
+        const rounding = coding.locator('[data-topic="1.04"]');
+        await rounding.locator('summary').click();
+        await rounding.getByText('Attempted', {exact:true}).first().waitFor();
+        await coding.getByText('No timed papers yet.', {exact:true}).waitFor();
 
         const sittingStart = Date.parse(recordedAt) - 60_000;
         await learner.collection('paperSittings').doc('coverage-partial').set({
@@ -636,10 +645,14 @@ test('supervisor HTML and page data require the separate verified Google session
           finishedAt:Date.parse(recordedAt), marks:{ q1:5 }
         });
         await page.goto(origin + '/student/' + learnerId + '?date=2026-12-04');
-        const marks = coding.getByRole('region', { name:'Timed paper marks' });
+        const marks = coding.getByRole('region', { name:'Timed papers' });
         await marks.getByText('2024 paper', { exact:true }).waitFor();
-        assert.match(await marks.innerText(), /Q1 coding\s+5 \/ \d+/);
-        assert.doesNotMatch(await marks.innerText(), /Q2 coding|Q1 written|0 \/| total/u);
+        const questionMarks = marks.getByRole('list', {name:'Q1 marks by part'});
+        assert.match(await questionMarks.innerText(), /\(a\) Code\s+5\/\d+/);
+        assert.match(await questionMarks.innerText(), /\(b\) Written\s+Pending/);
+        assert.match(await marks.innerText(), /Marking in progress/);
+        assert.equal(await marks.getByRole('link').count(), 0, 'No student routes in supervisor paper results');
+        assert.doesNotMatch(await marks.innerText(), /0\s*\/| total/u);
 
         collection.get = async function (...args) {
           if (this.path === questions.path) throw new Error('Progress temporarily unavailable in browser fixture');

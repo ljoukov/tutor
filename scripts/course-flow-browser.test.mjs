@@ -121,18 +121,26 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await page.getByRole('heading', { name: 'Next ticket', level: 1 }).waitFor();
       assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
       await page.goto('/');
+      // The destination links are painted server-side before SvelteKit takes over navigation.
+      await page.getByRole('link', { name: 'Start practice', exact: true }).waitFor();
       const destinations = page.getByRole('navigation', { name: 'Practice destinations' });
       await destinations.getByRole('link', { name: 'Problem bank', exact: true }).waitFor();
       await destinations.getByRole('link', { name: /^Paper practice/ }).waitFor();
       await destinations.getByRole('link', { name: 'Browse topics', exact: true }).click();
+      await page.getByText('Techniques practised in each topic', { exact: true }).waitFor();
       for (const question of ['Q1', 'Q2', 'Q3']) {
         await page.getByRole('heading', { name: new RegExp(`^${question}\\b`) }).waitFor();
       }
       assert.equal(await page.getByRole('main').getByRole('link', { name: 'Paper practice', exact: true }).count(), 0);
       assert.equal(await page.getByRole('region', { name: 'Problem bank' }).count(), 0);
-      await page.getByRole('link', { name: 'Read and scan input', exact: true }).click();
-      await page.waitForURL((url) => url.searchParams.get('topic') === 'scan-input');
-      const lesson = page.getByRole('region', { name: 'Read and scan input' });
+      for (const [number, count] of [[1, 12], [2, 13], [3, 12]]) {
+        assert.equal(await page.locator('#topics-q' + number).getByRole('link').count(), count);
+      }
+      await page.locator('#topics-q1').getByRole('link', { name: /^Scanning, counting and sets/ }).click();
+      await page.waitForURL((url) => url.searchParams.get('topic') === '1.01');
+      const lesson = page.getByRole('region', { name: 'Scanning, counting and sets' });
+      await lesson.getByRole('status').filter({ hasText: '0 of 6 practised' }).waitFor();
+      await lesson.locator('summary').filter({ hasText: /^Worked example/ }).click();
       const guide = lesson.getByRole('article');
       await guide.getByRole('heading', { name: 'Worked example' }).waitFor();
       assert.ok(await guide.getByRole('figure').getByRole('listitem').count() >= 2);
@@ -140,13 +148,18 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       assert.equal(await answer.getAttribute('open'), null);
       await guide.getByText('See the answer', { exact: true }).click();
       assert.notEqual(await answer.getAttribute('open'), null);
-      const check = lesson.getByRole('link', { name: 'Open problem', exact: true });
-      const checkTarget = new URL(await check.getAttribute('href'), origin);
-      assert.equal(checkTarget.pathname, '/practice/next-ticket');
-      assert.equal(checkTarget.searchParams.get('mode'), 'check');
-      assert.ok((await guide.boundingBox()).y < (await check.boundingBox()).y, 'read the guide before opening a suggested problem');
-      await lesson.getByRole('link', { name: /More problems/ }).click();
-      await page.waitForURL((url) => url.searchParams.get('view') === 'bank' && url.searchParams.get('skill') === 'scan-input');
+      const methods = lesson.locator('details[id^=technique-]');
+      assert.equal(await methods.count(), 6);
+      await methods.first().locator('summary').first().click();
+      await page.waitForURL(url => url.hash === '#technique-1.01a');
+      const technique = methods.first();
+      await technique.getByRole('heading', { name: 'Stepping stones' }).waitFor();
+      await technique.getByRole('heading', { name: 'Practise in Python' }).waitFor();
+      assert.equal(await technique.getByRole('link', { name: 'Team', exact: true }).getAttribute('href'),
+        '/practice/vote-cards?topic=1.01', 'opening a cued problem does not offer an independent check');
+      assert.ok(await technique.locator('a[href^="/practice/two-baskets?"]').isVisible());
+      await lesson.getByRole('link', { name: 'Problem bank', exact: true }).click();
+      await page.waitForURL((url) => url.searchParams.get('view') === 'bank' && url.searchParams.get('skill') === '1.01');
       assert.equal(await lesson.count(), 0);
       const library = page.getByRole('region', { name: 'Problem bank' });
       assert.equal(await library.getByRole('button', { name: 'Coding problems', exact: true }).getAttribute('aria-pressed'), 'true');
@@ -158,29 +171,33 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       await page.getByRole('heading', { name: 'Team', exact: true }).waitFor();
       assert.match(page.url(), /\/practice\/vote-cards/);
       const topics = page.getByRole('navigation', { name: 'Problem topics' });
-      const topicLink = topics.getByRole('link', { name: 'Read and scan input', exact: true });
+      const topicLink = topics.getByRole('link', { name: 'Scanning, counting and sets', exact: true });
       await topicLink.waitFor();
-      assert.equal(await topicLink.getAttribute('href'), '/curriculum?topic=scan-input');
+      assert.equal(await topicLink.getAttribute('href'), '/curriculum?topic=1.01');
       await page.getByLabel('BIO navigation', { exact: true }).click();
       await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
-      await page.waitForURL((url) => url.searchParams.get('q') === '231A' && url.searchParams.get('skill') === 'scan-input');
+      await page.waitForURL((url) => url.searchParams.get('q') === '231A' && url.searchParams.get('skill') === '1.01');
       await local.waitFor();
     } finally { await context.close(); }
   });
 
   await t.test('topic guide and navigation are stable while progress loads', async () => {
     const { addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts');
-    const { bankTopicId } = await server.ssrLoadModule('/src/lib/curriculum/bank-topics.ts');
+    const { findQuestion } = await server.ssrLoadModule('/src/lib/curriculum/index.ts');
+    const { submissionCases } = await server.ssrLoadModule('/src/lib/python/submission-cases.ts');
+    const count = submissionCases(findQuestion('counter-queue')).length;
     const solved = addAttempt(undefined, {
       questionId: 'counter-queue', attemptId: randomUUID(), recordedAt: new Date().toISOString(),
-      passed: true, passedCases: 5, totalCases: 5, assessment: { mode: 'check', assistance: 'none' }
+      passed: true, passedCases: count, totalCases: count, assessment: { mode: 'check', assistance: 'none' }
     });
     for (const options of [phone, { viewport: { width: 1440, height: 980 }, colorScheme: 'dark' }]) {
       const context = await browser.newContext({ baseURL: origin, ...options });
       const progress = Promise.withResolvers();
+      const requested = Promise.withResolvers();
       try {
         await addAccount(context, 'topic-' + randomUUID());
         await context.route('**/api/progress', async (route) => {
+          requested.resolve();
           await progress.promise;
           await route.fulfill({ json: { progress: { 'counter-queue': solved } } });
         });
@@ -189,56 +206,54 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
           window.topicLayoutShifts = [];
           new PerformanceObserver((list) => {
             for (const entry of list.getEntries().filter((event) => !event.hadRecentInput)) {
-              window.topicLayoutShifts.push(...entry.sources.map((source) => source.node?.closest?.('.topic-intro, #worked-example, .views')?.className));
+              window.topicLayoutShifts.push(...entry.sources.map((source) => source.node?.closest?.('.lesson > header, .walkthrough, .views, .technique > summary')?.className));
             }
           }).observe({ type: 'layout-shift', buffered: true });
         });
-        await page.goto('/curriculum?topic=ordered-state', { waitUntil: 'domcontentloaded' });
-        const waiting = page.getByText('Finding your next problem…', { exact: true });
-        await waiting.waitFor();
-        await page.getByText(/Good (morning|afternoon|evening), BIO\./).waitFor();
+        const topicUrl = '/curriculum?topic=2.02';
+        await page.goto(topicUrl, { waitUntil: 'domcontentloaded' });
+        const lesson = page.getByRole('region', { name: 'Queues, piles and shrinking circles' });
+        const method = lesson.locator('[id="technique-2.02a"] > summary');
+        await method.waitFor();
+        await lesson.getByRole('status').filter({ hasText:'Loading progress…' }).waitFor();
+        await requested.promise;
+        assert.equal(await page.getByText(/Good (morning|afternoon|evening), BIO\./).count(), 0);
         await page.evaluate(() => document.fonts.ready);
         const top = page.getByRole('navigation', { name: 'Explore views' });
-        const guide = page.getByRole('article');
-        const before = await Promise.all([top.boundingBox(), guide.boundingBox()]);
+        const example = lesson.locator('summary').filter({ hasText: /^Worked example/ });
+        const before = await Promise.all([top.boundingBox(), example.boundingBox(), method.boundingBox()]);
         const scrollBefore = await page.evaluate(() => scrollY);
         await page.evaluate(() => { window.topicLayoutShifts.length = 0; });
-        const next = page.getByRole('link', { name: 'Open problem', exact: true });
-        assert.equal(await next.count(), 0);
+        const checked = method.getByText('On my own', { exact: true });
+        assert.equal(await checked.count(), 0);
+        assert.equal(await lesson.getByText('0 of 5 practised', { exact: true }).count(), 0);
         progress.resolve();
-        await next.waitFor();
+        await checked.waitFor();
+        await lesson.getByText('1 of 5 practised', { exact: true }).waitFor();
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const target = new URL(await next.getAttribute('href'), origin);
-        const id = target.pathname.split('/').at(-1);
-        assert.notEqual(id, 'counter-queue');
-        assert.equal(bankTopicId(id), 'ordered-state');
-        assert.equal(target.searchParams.get('topic'), 'ordered-state');
-        const after = await Promise.all([top.boundingBox(), guide.boundingBox()]);
+        const after = await Promise.all([top.boundingBox(), example.boundingBox(), method.boundingBox()]);
         const scrollAfter = await page.evaluate(() => scrollY);
         for (const [index, box] of after.entries()) {
           assert.ok(Math.abs(box.y - before[index].y) <= 1,
-            `article and navigation stay fixed when the suggestion arrives: ${before[index].y} → ${box.y}, scroll ${scrollBefore} → ${scrollAfter}`);
+            `controls stay fixed when results arrive: ${before[index].y} → ${box.y}, scroll ${scrollBefore} → ${scrollAfter}`);
         }
         assert.deepEqual(await page.evaluate(() => window.topicLayoutShifts.filter((value) => value != null)), []);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.goto('/practice/counter-queue');
-        const link = page.getByRole('navigation', { name: 'Problem topics' }).getByRole('link', { name: 'Queues and circular state' });
+        const link = page.getByRole('navigation', { name: 'Problem topics' }).getByRole('link', { name: 'Queues, piles and shrinking circles' });
         await link.waitFor();
         assert.ok(await difficultyContrast(link) >= 4.5, 'topic link contrast');
         await link.click();
-        await page.waitForURL((url) => url.pathname === '/curriculum' && url.searchParams.get('topic') === 'ordered-state');
-        await page.goto('/practice/counter-queue?mode=check');
-        await page.getByText('Quick check', { exact: true }).waitFor();
-        assert.equal(await page.getByRole('navigation', { name: 'Problem topics' }).count(), 0);
+        await page.waitForURL((url) => url.pathname === '/curriculum' && url.searchParams.get('topic') === '2.02');
         await context.route('**/api/progress', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
-        await page.goto('/curriculum?topic=ordered-state');
-        await next.waitFor();
-        assert.equal(await next.getAttribute('href'), target.pathname + target.search, 'verified browser progress remains usable offline');
+        await page.goto(topicUrl);
+        await checked.waitFor();
         await page.evaluate(() => localStorage.clear());
         await page.reload();
-        await page.getByText('Your current progress is unavailable.', { exact: true }).waitFor();
-        assert.equal(await next.count(), 0);
-        await page.getByRole('link', { name: 'Browse problems', exact: true }).waitFor();
+        await lesson.getByRole('status').filter({ hasText: 'Progress unavailable' }).waitFor();
+        assert.equal(await checked.count(), 0);
+        assert.equal(await lesson.getByText('0 of 5 practised', { exact: true }).count(), 0);
+        await lesson.getByRole('link', { name: 'Problem bank', exact: true }).waitFor();
       } finally {
         progress.resolve();
         await context.close();
@@ -308,6 +323,7 @@ test('BIO course and timed-paper journeys', { timeout: 240_000 }, async (t) => {
       const examples = check.getByRole('region', { name: 'Example cases' });
       await examples.waitFor();
       assert.equal(await examples.locator('.trace').count(), 0);
+      assert.equal(await check.getByRole('navigation', { name: 'Problem topics' }).count(), 0);
     } finally {
       await Promise.all([desktop.close(), mobile.close()]);
     }

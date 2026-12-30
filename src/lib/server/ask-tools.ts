@@ -1,6 +1,11 @@
 import { tool } from '@ljoukov/llm';
 import { z } from 'zod';
-import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
+import { chooseNextExercise, resumeDraft } from '#lib/curriculum/next-exercise.js';
+import { blindTitle } from '#lib/curriculum/check-mode.js';
+import { papers } from '#lib/curriculum/index.js';
+import { reserveFromIds, reservedExercise, reservedYears } from '#lib/papers/reserve.js';
+import { readWrittenResults } from './written-results.js';
+import { roundProgress } from '#lib/progress/round-one.js';
 import { calculateActivity, localDay } from '#lib/progress/activity.js';
 import type { AttemptResult } from '#lib/progress/model.js';
 import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
@@ -8,7 +13,7 @@ import type { TutorPracticeRequest } from '#lib/tutor/protocol.js';
 import { listProblems, publicProblem } from './ask-catalog.js';
 import { sitePracticeProgress } from './ask-site.js';
 import { getFirestore, learnerDocument } from './firestore.js';
-import { activePaperSitting } from './paper-sittings.js';
+import { activePaperSitting, openedPaperYears } from './paper-sittings.js';
 import { readProblemSnapshot } from './problem-snapshots.js';
 import { readProgress, readStreakCredits } from './progress-store.js';
 import { readPythonPreferences } from './python-preferences.js';
@@ -26,10 +31,27 @@ function score(attempt?: AttemptResult) {
 	return attempt && { passed: attempt.passed, passedCases: attempt.passedCases, totalCases: attempt.totalCases, assessment: attempt.assessment };
 }
 
-export function askTools(request: TutorPracticeRequest, signal: AbortSignal, account?: string, problemSnapshot?: string) {
+// Share the same account snapshot across page context, problem searches and private tools in a turn.
+export function askRecords(request: TutorPracticeRequest, account?: string) {
+	let progressRead: ReturnType<typeof readProgress> | undefined;
+	let reservedRead: Promise<Set<number>> | undefined;
+	function progress() {
+		if (!account) throw new Error('No signed-in learner');
+		return progressRead ??= readProgress(account, { repairLegacy: false });
+	}
+	function reserved() {
+		if (!account) return Promise.resolve(reserveFromIds(request.solved ?? []));
+		return reservedRead ??= Promise.all([progress(), openedPaperYears(account)])
+			.then(([records, opened]) => reservedYears(records, opened))
+			.catch(() => new Set(papers.map(({ year }) => year)));
+	}
+	return { progress, reserved };
+}
+
+export function askTools(request: TutorPracticeRequest, signal: AbortSignal, account?: string,
+	problemSnapshot?: string, records = askRecords(request, account)) {
 	let remainingCalls = 12;
 	let paperCheck: Promise<unknown> | undefined;
-	let progressRead: ReturnType<typeof readProgress> | undefined;
 	let screenRead: ReturnType<typeof readProblemSnapshot> | undefined;
 	let pythonPreferencesRead: ReturnType<typeof readPythonPreferences> | undefined;
 	const filteredAttempts = new Map<string, Promise<FirebaseFirestore.QueryDocumentSnapshot[]>>();
@@ -62,21 +84,35 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 			// Offline and test snapshots carry the same public indicators used by Practice.
 			if (!account) return { status: 'snapshot', ...sitePracticeProgress(request) };
 			return privateRead(async (learner, learnerId) => {
-				progressRead ??= readProgress(learnerId, { repairLegacy: false });
-				const [progress, credits, { recommendation }, writtenCount] = await Promise.all([
-					progressRead, readStreakCredits(learnerId), readRecommendationState(learnerId).catch(() => ({ recommendation: null })),
-					learner.collection('textCompletions').count().get().catch(() => undefined)
+				const [progress, credits, { recommendation, recentDraft }, writing] = await Promise.all([
+					records.progress(), readStreakCredits(learnerId),
+					readRecommendationState(learnerId).catch(() => ({ recommendation: null, recentDraft: null })),
+					readWrittenResults(learnerId)
 				]);
 				const recent = Object.entries(progress).sort((a, b) => b[1].latest.recordedAt.localeCompare(a[1].latest.recordedAt));
 				const offset = request.utcOffsetMinutes ?? recent[0]?.[1].latest.utcOffsetMinutes ?? 0;
 				const activity = calculateActivity(progress, localDay(new Date(), offset), credits);
-				const next = chooseNextExercise(progress, recommendation?.questionId
-					? { ...recommendation, questionId: recommendation.questionId } : null);
+				const now = new Date();
+				const draft = resumeDraft(progress, recentDraft, now, recommendation?.basedOnTextAt);
+				const next = draft ?? chooseNextExercise(progress, recommendation?.questionId
+					? { ...recommendation, questionId: recommendation.questionId } : null, undefined, now);
+				const blind = next?.href.includes('?mode=');
+				const { topics } = roundProgress(progress, now, [], writing ?? []);
+				const selected = topics.find(topic => topic.id === request.topic);
 				return {
 					status: 'ok', activity,
 					solved: recent.filter(([, item]) => item.solved).length,
-					attempted: recent.length, writtenPartsCompleted: writtenCount?.data().count,
-					next: next && { id: next.question.id, title: next.question.title, url: `/practice/${next.question.id}`, reason: next.reason },
+					attempted: recent.length, writtenPartsCompleted: writing?.length,
+					topics: topics.filter(topic => topic.attempted).map(({ title, track, techniques, practised, solo, transfer }) => ({
+						title, question: track, totalTechniques: techniques.length, practised, onMyOwn: solo, usedAgain: transfer,
+						reviewDue: techniques.filter(t => t.reviewDue).map(t => t.title)
+					})),
+					selectedTechniques: selected?.techniques.map(({ title, stage, reviewDue, evidence }) => ({
+						title, stage, reviewDue, exercises: evidence.map(item => ({ id: item.id, kind: item.kind, at: item.at }))
+					})),
+					next: next && (blind
+						? { title: blindTitle(next.question), url: '/', reason: next.reason }
+						: { id: next.question.id, title: next.question.title, url: next.href, reason: next.reason }),
 					problems: (ids.length ? ids : recent.slice(0, 10).map(([id]) => id)).map((id) => {
 						const item = progress[id];
 						return { id, solved: item?.solved ?? false, attempts: item?.attempts ?? 0, best: score(item?.best), latest: score(item?.latest) };
@@ -122,7 +158,7 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 				kind: z.enum(['all', 'python', 'written']).describe('Type of problem. Use all when unknown.'),
 				offset: z.number().int().min(0).max(20_000).describe('Start at zero. Use the returned nextOffset for a later page.')
 			}),
-			execute: ({ query, kind, offset }) => reserve() ? listProblems(query, kind, offset) : { status: 'tool-limit' }
+			execute: async ({ query, kind, offset }) => reserve() ? listProblems(query, kind, offset, await records.reserved()) : { status: 'tool-limit' }
 		}),
 		read_problems: tool({
 			description: 'Read the public statements, rules, constraints and examples of up to six problems in one call using exact problem IDs. Multiple calls can run in parallel. Use before describing a named BIO problem or comparing problems.',
@@ -130,7 +166,9 @@ export function askTools(request: TutorPracticeRequest, signal: AbortSignal, acc
 			execute: async ({ ids }) => {
 				if (!reserve()) return { status: 'tool-limit' };
 				return Promise.all([...new Set(ids)].map(async (id) => {
-					if (account && problemSnapshot && id === (request.questionId ?? request.writtenId)) {
+					const current = id === (request.questionId ?? request.writtenId);
+					if (!current && reservedExercise(id, await records.reserved())) return { status: 'reserved-paper' };
+					if (account && problemSnapshot && current) {
 						screenRead ??= readProblemSnapshot(getFirestore(), problemSnapshot).catch(() => undefined);
 						const screen = await screenRead;
 						if (screen?.id === id) return screen;

@@ -8,7 +8,7 @@ import { startAskFixture } from './ask-browser-fixture.mjs';
 test('text workspaces grade revisions, recover retries and preserve private writing across screen sizes', { timeout: 160_000 }, async (t) => {
   const fixture = await startAskFixture(t);
   const id = 'foundation-run-trace';
-  const url = '/text/' + id + '?from=curriculum&topic=scan-input';
+  const url = '/text/' + id + '?from=curriculum&topic=1.02';
   const directory = process.env.BIO_SCREENSHOT_DIR;
   if (directory) await mkdir(directory, { recursive: true });
   for (const [width, colorScheme] of [[320, 'light'], [390, 'dark'], [1366, 'light'], [1366, 'dark']]) {
@@ -74,7 +74,7 @@ test('text workspaces grade revisions, recover retries and preserve private writ
         assert.equal(await page.getByRole('heading', {name:'Trace the current and best run'}).isVisible(), true);
         assert.equal(await page.getByRole('heading', {name:'Marking notes'}).count(), 0);
         assert.equal(await page.getByRole('button', {name:'Ask',exact:true}).isVisible(), true);
-        assert.equal(await page.locator('.text-back').getAttribute('href'), '/curriculum?topic=scan-input');
+        assert.equal(await page.locator('.text-back').getAttribute('href'), '/curriculum?topic=1.02');
         const title = await page.locator('article h1').evaluate((h) => parseFloat(getComputedStyle(h).fontSize));
         assert.ok(title >= 22 && title <= 28);
         const header = await page.locator('header.workspace').boundingBox();

@@ -4,7 +4,7 @@ import { bankTopicId } from '#lib/curriculum/bank-topics.js';
 import { codingDifficulty, codingDifficultyRating } from '#lib/curriculum/difficulty.js';
 import { practiceOptions, practiceOptionsForText, rankPracticeAlternatives } from '#lib/curriculum/next-exercise.js';
 import { practiceSequence } from '#lib/curriculum/sequence.js';
-import { skillById } from '#lib/curriculum/skills.js';
+import { roundTopics } from '#lib/curriculum/round-one/index.js';
 import { steppingStoneLinks } from '#lib/curriculum/stepping-stones.js';
 import { courseStages } from '#lib/curriculum/topics.js';
 import { textProblemContext, textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
@@ -12,7 +12,7 @@ import { findWrittenSubject } from '#lib/curriculum/written.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import { recommendationScope, type PracticeRecommendation, type RecommendationEvidence } from '#lib/progress/recommendation.js';
 import { coachingApproaches, sessionAnalysisVersion, type AnalysisSource, type SessionAnalysis } from '#lib/progress/session-analysis.js';
-import { summarizeSkills } from '#lib/progress/skill-progress.js';
+import { roundProgress } from '#lib/progress/round-one.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
 import { investigateSessions, type SessionArchive } from './recommendation-agent.js';
 import { reviewModel } from './review-model.js';
@@ -26,9 +26,9 @@ const analysisSchema = z.object({
 });
 const schema = z.object({ picks: z.array(z.string()), focus: z.string(), rationale: z.string(), assessment: analysisSchema });
 
-const instructions = `Choose the next BIO Round One Python problems. Return up to three distinct IDs from candidates, with the best next problem first. The others should be viable choices now in other useful topics when possible. Explain the first choice once in rationale (one student-facing sentence, max 270 characters). Focus is the skill or habit (max 100 characters). For a transfer, describe it as an independent check without revealing the method.
+const instructions = `Choose the next BIO Round One Python problems. Return up to three distinct IDs from candidates, with the best next problem first. The others should be viable choices now in other useful topics when possible. Explain the first choice once in rationale (one student-facing sentence, max 270 characters). Focus is the skill or habit (max 100 characters). For a check or transfer, do not reveal the method. If the first choice has priority, keep it first. These are returns to unfinished work or reviews of a specific technique. A second check needs a different context at least 24 hours later.
 
-Rank rated candidates against their topic targetRating. Use the first candidate as the default. Prefer a fresh step up in the topic of a strong independent solve, with similarly demanding alternatives elsewhere. For an introductory pool, rotate through reachable topics and question types. A supported repair or spaced check may take priority. Assisted or repeated solves do not justify a larger jump. For written work, distinguish the grader's verdict from self-assessment. A relevant partial answer can justify a coding repair. Separate timed paper marks from practice results.
+Rank rated candidates against their topic targetRating. Use the first candidate as the default. Prefer a fresh step up in the topic of a strong independent solve, with similarly demanding alternatives elsewhere. For an introductory pool, rotate through reachable topics and question types. A supported repair or spaced check may take priority. Assisted or repeated solves do not justify a larger jump. For written work, distinguish the grader's verdict from self-assessment. A relevant partial answer can justify a coding repair. Separate timed paper marks from practice results. When choosing between appropriate candidates, favour a skill from a lower-scoring marked part of a fresh, uninterrupted paper. Part (a) tests coding. Later parts test written reasoning. Marks are self-reported. A null mark is pending. Do not attribute a missing mark to a particular technique without supporting work.
 
 For the supervisor, return one observation and one nextCheck. Each should add information the rationale does not already give.
 
@@ -43,10 +43,11 @@ const course = practiceSequence.map(({ question, lesson }) => {
   return {
     id: question.id, title: question.title, skill: question.skill, difficulty: rating?.difficulty,
     problemRating: rating?.score, ratingSource: rating?.source,
-    unit: question.unitId, topic: lesson?.title, stage: courseStages.find((stage) => stage.id === lesson?.stage)?.title
+    unit: question.unitId, topicId: lesson?.id, topic: lesson?.title, stage: courseStages.find((stage) => stage.id === lesson?.stage)?.title
   };
 });
 const catalog = new Map(course.map((entry) => [entry.id, entry]));
+const roundById = new Map(roundTopics.map(topic => [topic.id, topic]));
 
 function relatedExercises(textId: string) {
   return course.filter(({ id }) => textProblemsForQuestion(id).some((item) => item.id === textId));
@@ -63,11 +64,10 @@ function candidates(evidence: RecommendationEvidence) {
   const steps = steppingStoneLinks.get(attempt.questionId);
   const eligible = options.filter(({ question, kind, skillId, earlierCheck }) => kind !== 'repair' || 'kind' in attempt ||
     skillId === repairSkill || steps?.some(([id]) => id === question.id) || hasRelevantDiscussion || earlierCheck);
-  return eligible.map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating }) => ({
+  return eligible.map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating, priority }) => ({
     ...catalog.get(question.id),
     id: question.id, title: question.title, skill: question.skill, difficulty: codingDifficulty(question.id), skillId,
-    topic: skillById(skillId)?.title ?? catalog.get(question.id)?.topic,
-    track: skillById(skillId)?.track, purpose: kind, reason, ...(introductory && { introductory: true }),
+    track: roundById.get(catalog.get(question.id)?.topicId ?? '')?.track, purpose: kind, reason, ...(priority && { priority }), ...(introductory && { introductory: true }),
     ...(earlierCheck && { earlierCheck }), ...(targetRating && { targetRating })
   }));
 }
@@ -77,7 +77,7 @@ function fallbackFor(pool: ReturnType<typeof candidates>): PracticeRecommendatio
   if (!first) return { picks: [], focus: '', rationale: '', source: 'fallback' };
   return {
     picks: [first, ...rankPracticeAlternatives(first.skillId, pool.slice(1))].map(({ id }) => id),
-    focus: first.purpose === 'transfer' ? 'Independent check' : first.skill,
+    focus: first.purpose === 'transfer' || first.purpose === 'check' ? 'Independent check' : first.skill,
     rationale: first.reason,
     source: 'fallback'
   };
@@ -222,7 +222,10 @@ function priorReview(previous: SessionAnalysis, reference: (source: AnalysisSour
 /** Provider failures propagate to the durable retry. Invalid selections use the same candidates as the learner. */
 export async function analyzePractice(evidence: RecommendationEvidence, generate?: typeof generateJson, archive?: SessionArchive): Promise<PracticeRecommendation> {
   const pool = candidates(evidence);
-  const skills = summarizeSkills(evidence.progress);
+  const skills = roundProgress(evidence.progress, new Date(), [], evidence.writtenResults).topics.map(({ id, title, track, attempted, practised, solo, transfer, techniques }) => ({
+    id, title, track, attempted, practised, solo, transfer,
+    techniques: techniques.filter(item => item.attempted).map(({ id, title, stage, reviewDue }) => ({ id, title, stage, reviewDue }))
+  }));
   const progress = course.flatMap(({ id }) => {
     const record = evidence.progress[id];
     return record ? [{ id, attempts: record.attempts, solved: record.solved,
@@ -330,6 +333,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   if (!picks.length || picks.length > 3 || new Set(picks).size !== picks.length || !picks.every((id) => allowed.has(id)) ||
     !usableText(focus.trim(), 100) || !usableText(rationale.trim(), 270)) return withAnalysis(fallbackFor(pool));
   const first = allowed.get(picks[0]);
-  if (first?.purpose === 'transfer') return withAnalysis({ picks, focus: 'Independent check', rationale: first.reason, source: 'model' });
+  if (pool[0]?.priority && pool[0].id !== first?.id) return withAnalysis(fallbackFor(pool));
+  if (first?.purpose === 'transfer' || first?.purpose === 'check') return withAnalysis({ picks, focus: 'Independent check', rationale: first.reason, source: 'model' });
   return withAnalysis({ picks, focus: focus.trim(), rationale: rationale.trim(), source: 'model' });
 }

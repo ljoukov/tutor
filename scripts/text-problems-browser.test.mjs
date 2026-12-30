@@ -57,14 +57,14 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
       await follow(page, '/curriculum/papers');
       assert.equal(new URL(page.url()).hash, '#paper-2022');
 
-      await visit('/curriculum?topic=scan-input&written=' + partB);
+      await visit('/curriculum?topic=1.06&written=' + partB);
       await follow(page, '/text/' + partB);
       await page.getByRole('heading', {level:1}).waitFor();
-      await page.locator('a[href="/curriculum?topic=scan-input"]').first().click();
+      await page.locator('a[href="/curriculum?topic=1.06"]').first().click();
       await follow(page, '/curriculum');
-      assert.equal(new URL(page.url()).searchParams.get('topic'), 'scan-input');
+      assert.equal(new URL(page.url()).searchParams.get('topic'), '1.06');
 
-      await visit('/practice/longest-run?topic=scan-input');
+      await visit('/practice/longest-run?topic=1.02');
       const link = page.locator('main a[href^="/text/"]').first();
       await link.waitFor();
       const target = new URL(await link.getAttribute('href'), app.origin);
@@ -85,7 +85,7 @@ test('full-screen text problems', {timeout:240_000}, async (t) => {
   await t.test('text workspace returns to the exact filtered bank', async () => {
     const {page, visit, context} = await app.session('text-bank-navigation', {width:390,height:844});
     try {
-      const bank = '/curriculum?view=bank&track=1&skill=scan-input&kind=written&difficulty=Easy&q=Trace+the+current';
+      const bank = '/curriculum?view=bank&track=1&skill=1.02&kind=written&difficulty=Easy&q=Trace+the+current';
       await visit(bank);
       await page.getByRole('region', {name:'Problem bank'}).getByRole('link', {name:/Trace the current and best run/}).click();
       await follow(page, '/text/foundation-run-trace');

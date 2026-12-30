@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let server, chooseNextExercise, choosePracticeRecommendations, createRecommendations, practiceOptions, practiceSequence, rankPracticeAlternatives;
+let server, resumeDraft, chooseNextExercise, choosePracticeRecommendations, createRecommendations, practiceOptions, practiceSequence, rankPracticeAlternatives;
 let addAttempt, codingDifficulty;
 before(async () => {
   server = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
-  ({ chooseNextExercise, choosePracticeRecommendations, practiceOptions, rankPracticeAlternatives } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
+  ({ resumeDraft, chooseNextExercise, choosePracticeRecommendations, practiceOptions, rankPracticeAlternatives } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
   ({ createRecommendations } = await server.ssrLoadModule('/src/lib/progress/recommendations.svelte.ts'));
   ({ practiceSequence } = await server.ssrLoadModule('/src/lib/curriculum/sequence.ts'));
   ({ addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts'));
@@ -214,4 +214,27 @@ test('polls a pending recommendation and publishes the result for the acknowledg
     if (priorDocument === undefined) delete globalThis.document;
     else globalThis.document = priorDocument;
   }
+});
+
+
+test('the most recent edit resumes in the correct editor until a newer submission supersedes it', () => {
+  const now = new Date('2026-12-03T11:00:00.000Z');
+  const draft = { questionId: 'counter-queue', assessment: 'check', updatedAt: now.getTime() - 1000 };
+  assert.equal(resumeDraft({}, draft, now).href, '/practice/counter-queue?mode=check');
+  assert.equal(resumeDraft({}, { ...draft, assessment: null }, now).href, '/practice/counter-queue');
+  assert.equal(resumeDraft({ 'counter-queue': record('counter-queue', true) }, draft, now), undefined);
+  assert.equal(resumeDraft({}, draft, now, now.toISOString()), undefined);
+  const blocked = record('counter-queue', false);
+  assert.equal(resumeDraft({ 'counter-queue': blocked }, { ...draft, updatedAt: Date.parse(blocked.latest.recordedAt) - 10 }, now), undefined);
+  assert.equal(resumeDraft({}, { ...draft, updatedAt: now.getTime() - 8 * 86400000 }, now), undefined);
+  assert.equal(resumeDraft({}, { ...draft, questionId: 'unknown' }, now), undefined);
+});
+
+test('a recommendation from another curriculum cannot change the Round One choice', () => {
+  const earlier = record('next-ticket', true);
+  const progress = { 'next-ticket': earlier };
+  const base = choosePracticeRecommendations(progress, null);
+  const alternative = { questionId: base[1].question.id, basedOnAttemptId: earlier.latest.attemptId, reason: 'Old suggestion.' };
+  assert.equal(chooseNextExercise(progress, alternative).question.id, alternative.questionId);
+  assert.equal(chooseNextExercise(progress, { ...alternative, curriculumVersion: 'other' }).question.id, base[0].question.id);
 });

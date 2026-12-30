@@ -17,11 +17,9 @@ export interface SkillSummary {
 
 const dayMs = 86_400_000;
 
-/** First local midnight after the check, or a week after the latest transfer. */
+// The pacing graph must respect the same elapsed-time rule across time zones.
 function reviewAt(attempt: PracticeAttempt, days: number) {
-	const offset = (attempt.utcOffsetMinutes ?? 0) * 60_000;
-	const day = Math.floor((Date.parse(attempt.recordedAt) + offset) / dayMs);
-	return (day + days) * dayMs - offset;
+	return Date.parse(attempt.recordedAt) + days * dayMs;
 }
 
 function independentAttempts(record: QuestionProgress) {
@@ -46,7 +44,7 @@ export interface SkillEvidence {
 	dueAt?: number;
 }
 
-export function skillEvidence(progress: ProgressMap, now = new Date()) {
+export function skillEvidence(progress: ProgressMap, now = new Date(), beforeChange = false) {
 	const groups = new Map<string, { attempted: boolean; practised: boolean; checks: Evidence[]; transfers: Evidence[] }>();
 	for (const [id, record] of Object.entries(progress)) {
 		const exercise = adaptiveExercise(id);
@@ -71,7 +69,7 @@ export function skillEvidence(progress: ProgressMap, now = new Date()) {
 	for (const [skill, group] of groups) {
 		const checks = group.checks.sort(byTime);
 		const transfer = group.transfers.filter((item) => checks.some(({ attempt, context }) =>
-			context !== item.context && reviewAt(attempt, 1) <= Date.parse(item.attempt.recordedAt)
+			context !== item.context && (beforeChange ? oldReviewAt(attempt) : reviewAt(attempt, 1)) <= Date.parse(item.attempt.recordedAt)
 		)).sort(byTime).at(-1);
 		const dueAt = transfer ? reviewAt(transfer.attempt, 7) : checks[0] ? reviewAt(checks[0].attempt, 1) : undefined;
 		evidence.set(skill, { attempted: group.attempted, practised: group.practised, checks, transfer, dueAt });
@@ -79,8 +77,14 @@ export function skillEvidence(progress: ProgressMap, now = new Date()) {
 	return evidence;
 }
 
-export function summarizeSkills(progress: ProgressMap, now = new Date()): SkillSummary[] {
-	const evidence = skillEvidence(progress, now);
+// Used solely to preserve awards earned under the original local-midnight rule.
+function oldReviewAt(attempt: PracticeAttempt) {
+	const offset = (attempt.utcOffsetMinutes ?? 0) * 60_000;
+	return (Math.floor((Date.parse(attempt.recordedAt) + offset) / dayMs) + 1) * dayMs - offset;
+}
+
+export function summarizeSkills(progress: ProgressMap, now = new Date(), beforeChange = false): SkillSummary[] {
+	const evidence = skillEvidence(progress, now, beforeChange);
 	const archiveAttempts = new Map<string, boolean>();
 	for (const [questionId, record] of Object.entries(progress)) {
 		if (adaptiveExercise(questionId)) continue;

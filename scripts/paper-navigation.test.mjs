@@ -77,6 +77,16 @@ test('Round One papers keep the original questions and their practice separate',
 					assert.ok(await nav.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
 				};
 				await link(current, '2(d)').waitFor();
+				for (const year of [2021, 2018]) {
+					const reserved = page.locator('#paper-' + year);
+					await page.getByRole('button', { name: 'Show reserved ' + year + ' paper' }).click();
+					await page.waitForURL(url => url.hash === '#paper-' + year);
+					await reserved.getByRole('link', { name: 'Start ' + year + ' timed paper' }).waitFor();
+					assert.equal(await reserved.locator('li, a[aria-label^="Open "]').count(), 0);
+					assert.ok(!(await reserved.innerText()).includes(paperNavigation[year][0].title));
+					await reserved.getByRole('button', { name: 'Reveal ' + year + ' for practice' }).click();
+					await reserved.getByRole('link', { name: 'Open ' + year + ' Q1(a)' }).waitFor();
+				}
 				assert.equal(await page.locator('.papers a[aria-label^="Open "]').count(), 215);
 				assert.equal(await current.getByRole('link', { name:'Open 2026 Q1(d)' }).count(), 0);
 				await page.getByRole('searchbox').fill('2026 Q2(d)');

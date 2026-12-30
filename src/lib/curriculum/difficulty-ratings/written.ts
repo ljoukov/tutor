@@ -1,5 +1,11 @@
 export const writtenRatings = {
 	Easy: {
+		'reason-message-strip': [1000, 'A short strip must carry three messages, and its minimum length needs a justification.'],
+		'reason-ring-dispatch': [900, 'Three turns test how the dial handles blocked positions and the end of the circle.'],
+		'reason-camera-view': [900, 'One move determines the centre and orientation of a small printed view.'],
+		'reason-tile-swing': [900, 'A single move affects the owners of two tiles with different starting scores.'],
+		'reason-window-echo': [1000, 'The display shows only part of a wire over two simultaneous updates.'],
+		'reason-route-log': [800, 'Two short journeys require separate counts of trips and log entries.'],
 		'reason-hex-edge-aliases': [1000, 'Four paint instructions use fixed directions on a four-tile board.'],
 		'foundation-run-trace': [800, 'Six letters give a short trace of the current run length and the best length so far.'],
 		'foundation-group-trace': [800, 'One short word is enough to see each change of letter and where the last group ends.'],
@@ -79,6 +85,9 @@ export const writtenRatings = {
 		'2026-q3b': [900, 'The threshold and the one-rise rule constrain which nearby integers need checking.'],
 	},
 	Medium: {
+		'reason-prize-row': [1400, 'The upper limit on the score must hold for every shelf length.'],
+		'reason-stalled-balance': [1200, 'A single month’s figures must support a conclusion about all future payments.'],
+		'reason-stamp-clash': [1200, 'The latest possible first clash needs both an example and a justification.'],
 		'reason-decode-across-boundary': [1200, 'Nested repeats affect the positions, and the requested range must be located without a full expansion.'],
 		'reason-panel-total': [1400, 'Each press advances several lights, and ruling out a solution requires an argument that covers every press sequence.'],
 		'reason-shared-finish': [1300, 'Two jobs can finish at one mark, and the final time depends on how much work remains when the speed changes.'],
@@ -173,6 +182,8 @@ export const writtenRatings = {
 		'2026-q3d': [1400, 'Pairs must be consecutive among the qualifying numbers and differ in exactly two digit positions.'],
 	},
 	Hard: {
+		'reason-folding-cards': [1500, 'The claim about possible cuts must cover all row lengths and the test on each reversed part.'],
+		'reason-bid-comparison': [1500, 'Both bids can contain many tokens, and the comparison must hold for all legal choices.'],
 		'reason-two-moves-largest-gap': [1500, 'The last unreachable total needs an argument that covers every larger total.'],
 		'2016-q2d': [1600, 'The question turns on whether a final landscape and one recorded placement uniquely determine the landscape before migration.'],
 		'2016-q3d': [1600, 'The order of the primes can differ even when the visited set matches, and the conclusion must hold for paths of any length.'],

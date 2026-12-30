@@ -24,6 +24,7 @@ export const trackThreeRatings = {
 		'bank-courtyard-bells': [1000, "The log has at most 200 entries, drawn from two fixed schedules with one rule for simultaneous rings."],
 	},
 	Medium: {
+		'festival-passes': [1200, 'Only venues reached for the first time on a given day count.'],
 		'bank-neighbouring-shifts': [1200, "The log can be long, and every possible start compares two consecutive blocks of the same length."],
 		'bank-radio-window': [1400, "The queue can contain 50,000 clips, and the answer needs both the maximum length and its earliest starting position."],
 		'bank-covered-length': [1300, "Bookings can overlap or share endpoints, and the range of slots is much larger than the number of bookings."],
@@ -90,6 +91,7 @@ export const trackThreeRatings = {
 		'bank-survey-dispatches': [1900, "Three repeating schedules can coincide. Only minutes with exactly two signals count, and the dispatch index can be huge."],
 	},
 	Hard: {
+		'orbital-console': [1500, 'The same display can return on a later press and different buttons can have identical effects.'],
 		'bank-orchard-layers': [1600, "Removing leaves can expose new leaves or isolate a junction, and thousands of queries can ask about different rounds."],
 		'bank-divisible-builds': [1700, "There can be many selections of the same length, and a part's eligibility changes with its position in the selection."],
 		'lc-902-digit-set': [1500, "The limit can reach a billion, and numbers of each length contribute different counts under the allowed-digit rule."],

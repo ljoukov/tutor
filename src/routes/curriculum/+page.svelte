@@ -4,7 +4,11 @@
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import { onMount } from 'svelte';
   import { curriculumBankHref, curriculumBankReturn, isCurriculumBank } from '#lib/curriculum/navigation.js';
-  import { courseLessons } from '#lib/curriculum/topics.js';
+  import { roundTopics } from '#lib/curriculum/round-one/index.js';
+  import { writtenPractice } from '#lib/progress/written.svelte.js';
+  import { getProgress } from '#lib/progress/context.svelte.js';
+  import { getPaperLock } from '#lib/papers/lock.svelte.js';
+  import { reservedYears, reservedExercise } from '#lib/papers/reserve.js';
   import CurriculumTopic from '#lib/components/sections/CurriculumTopic.svelte';
   import Techniques from '#lib/components/sections/Techniques.svelte';
   import CurriculumTopics from '#lib/components/sections/CurriculumTopics.svelte';
@@ -15,18 +19,21 @@
   let ready = $state(false);
   onMount(() => { ready = true; });
 
+  const practice = getProgress();
+  const results = writtenPractice(() => data.writtenResults, () => data.user?.id);
+  const lock = getPaperLock();
+  const reserved = $derived(reservedYears(practice.progressReady ? practice.progress : undefined, lock.openedYears));
   const current = $derived(page.shallow?.url ?? page.url);
   const location = $derived(ready ? current : new URL(current.pathname + current.search, 'https://bio.invalid'));
   const methods = $derived(location.searchParams.get('view') === 'techniques');
   const bank = $derived(isCurriculumBank(location));
-  const selected = $derived(courseLessons.find((lesson) => lesson.id === location.searchParams.get('topic')));
+  const selected = $derived(roundTopics.find((topic) => topic.id === location.searchParams.get('topic')));
   type Written = Awaited<PageProps['data']['written']>;
   let settled = $state.raw<{ source: Promise<Written>; result: Written }>();
   const written = $derived(data.written instanceof Promise
     ? settled?.source === data.written ? settled.result : undefined
     : data.written);
-  const hasMoreText = $derived(written?.textRows.some(({ id, skillIds }) =>
-    skillIds.some((skill) => skill === selected?.id) && !written.lessonText.some((row) => row.id === id)) ?? false);
+  const textRows = $derived(written?.textRows.filter(({ id }) => !reservedExercise(id, reserved)));
 
   $effect(() => {
     const source = data.written;
@@ -35,7 +42,7 @@
     void source.then((result) => {
       if (!disposed) settled = { source, result };
     }, () => {
-      if (!disposed) settled = { source, result: { textRows: [], lessonText: [], unavailable: true } };
+      if (!disposed) settled = { source, result: { textRows: [], unavailable: true } };
     });
     return () => { disposed = true; };
   });
@@ -50,22 +57,22 @@
     <a href="/curriculum" aria-current={bank || methods ? undefined : selected ? 'location' : 'page'}>
       <BookOpen size={17} aria-hidden="true" /> Topics
     </a>
-    <a href="/curriculum?view=techniques" aria-current={methods ? 'page' : undefined}>Techniques</a>
+    <a href="/curriculum?view=techniques" aria-current={methods ? 'page' : undefined}>Find a technique</a>
     <a href={bank ? curriculumBankReturn(location) ?? curriculumBankHref() : curriculumBankHref()} aria-current={bank ? 'page' : undefined}>
       <ListFilter size={17} aria-hidden="true" /> Problem bank
     </a>
   </nav>
 
   {#if methods}
-    <Techniques />
+    <Techniques {reserved} />
   {:else if bank}
-    <ExerciseBank textRows={written?.textRows} textUnavailable={written?.unavailable} />
+    <ExerciseBank {reserved} {textRows} textUnavailable={written?.unavailable} />
   {:else if selected}
     {#key selected.id}
-      <CurriculumTopic lesson={selected} text={written?.lessonText} textUnavailable={written?.unavailable} {hasMoreText} />
+      <CurriculumTopic writing={results.rows} {ready} topic={selected} {reserved} text={textRows?.filter(row => row.skillIds.includes(selected.id))} textUnavailable={written?.unavailable} />
     {/key}
   {:else}
-    <CurriculumTopics />
+    <CurriculumTopics writing={results.rows} />
   {/if}
 </div>
 

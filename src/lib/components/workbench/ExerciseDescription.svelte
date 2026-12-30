@@ -13,6 +13,8 @@
   import { paperSourceLinks } from '#lib/papers/navigation.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { repairLabel, smallerExercise } from '#lib/curriculum/next-exercise.js';
+  import { blindTitle, checkLabel } from '#lib/curriculum/check-mode.js';
+  import { exampleTopics } from '#lib/curriculum/round-one/examples.js';
   import { adaptiveExercise } from '#lib/curriculum/skills.js';
   import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
   import type { PracticeQuestion } from '#lib/curriculum/types.ts';
@@ -20,9 +22,9 @@
   import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
   import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
-  let { question, relatedText, steppingStones, topics, assessment = null, assisted = false }: {
+  let { question, relatedText, steppingStones, topics, reserved, assessment = null, assisted = false }: {
     question: PracticeQuestion; relatedText: TextProblemLink[]; steppingStones: SteppingStone[];
-    topics: PracticeTopicLink[];
+    topics: PracticeTopicLink[]; reserved: ReadonlySet<number>;
     assessment?: AssessmentMode | null; assisted?: boolean;
   } = $props();
   const runtimeLimits = `${pythonCaseTimeoutMs / 1000} seconds per test case · ${cloudPythonAddressSpaceMiB} MB memory · Python standard library only`;
@@ -30,7 +32,7 @@
   const practice = getProgress();
   const paper = getPaperLock();
   const rating = $derived(codingDifficultyRating(question.id));
-  const paperLinks = $derived(question.sourceRefs.flatMap(paperSourceLinks));
+  const paperLinks = $derived(question.sourceRefs.filter(ref => !ref.year || !reserved.has(ref.year)).flatMap(paperSourceLinks));
   const externalSources = $derived(question.sourceRefs.filter((source) => !source.year));
   const placement = $derived(adaptiveExercise(question.id));
   const record = $derived(practice.progress[question.id]);
@@ -54,13 +56,13 @@
 <article aria-labelledby={titleId} data-protected-statement {@attach protectStatementClipboard}>
   <header>
     <div class="metadata" class:ordinary={!assessment}>
-      {#if assessment}<span>{assisted ? 'Practice attempt' : assessment === 'transfer' ? 'Mixed check' : 'Quick check'}</span>{/if}
+      {#if assessment}<span>{assisted ? 'Practice attempt' : checkLabel(question.id, assessment)}</span>{/if}
       <DifficultyLabel difficulty={rating?.difficulty} {rating} />
       {#if !assessment && (reviewAttempt || !practice.progressReady)}
         <LearnerReviewLink questionId={question.id} attemptId={reviewAttempt} />
       {/if}
     </div>
-    <h1 id={titleId}>{question.title}</h1>
+    <h1 id={titleId}>{assessment && !assisted && !record?.solved ? blindTitle(question) : question.title}</h1>
     {#if paperLinks.length}
       <nav class="paper-links" aria-label="Original paper questions">
         <span>Practice for</span>
@@ -69,7 +71,7 @@
         {/each}
       </nav>
     {/if}
-    <DifficultyNote reason={rating?.reason} />
+    {#if !assessment || assisted || record?.solved}<DifficultyNote reason={rating?.reason} />{/if}
     {#if topics.length && !paper.active && (paper.allowsAssistance || paper.status === 'loading')}
       <nav class="topic-links" class:loading={paper.status === 'loading'} inert={!paper.allowsAssistance} aria-label="Problem topics">
         {#each topics as topic (topic.id)}
@@ -148,7 +150,7 @@
           </span>
         </a>
       {/if}
-      <a class="smaller" href={curriculumTopicHref(placement.skillId) + '#worked-example'}>Read the topic guide</a>
+      <a class="smaller" href={curriculumTopicHref(exampleTopics[placement.skillId]) + '#worked-example'}>Read the topic guide</a>
     </div>
   {/if}
 

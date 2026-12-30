@@ -1,9 +1,10 @@
+import { curriculumVersion } from '#lib/curriculum/round-one/index.js';
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
 import { submissionSnapshotLimit } from '#lib/activity/work-snapshot.js';
 import { readJson } from '#lib/server/json-body.js';
 import { findQuestion } from '#lib/curriculum/index.js';
-import { adaptiveExercise } from '#lib/curriculum/skills.js';
+import { validCheckMode } from '#lib/curriculum/check-mode.js';
 import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.js';
 import { isProgressConfigured, readProgress, readStreakCredits, writeAttempt } from '#lib/server/progress-store.js';
 import { recommendationJobKey } from '#lib/server/recommendation-store.js';
@@ -28,7 +29,7 @@ function identifyLearner({ locals, request }: RequestEvent): string | Response {
 
 function validAttempt(input: unknown): PracticeAttempt | undefined {
 	if (input === null || typeof input !== 'object') return;
-	const { questionId, attemptId, passedCases, totalCases, recordedAt, utcOffsetMinutes, assessment, problemSnapshot } = input as Partial<PracticeAttempt>;
+	const { questionId, attemptId, passedCases, totalCases, recordedAt, utcOffsetMinutes, assessment, checkSession, problemSnapshot } = input as Partial<PracticeAttempt>;
 	if (typeof questionId !== 'string' || !findQuestion(questionId)) return;
 	if (typeof attemptId !== 'string' || !uuid.test(attemptId)) return;
 	if (typeof totalCases !== 'number' || !Number.isInteger(totalCases) || totalCases < 1 || totalCases > 250) return;
@@ -36,10 +37,11 @@ function validAttempt(input: unknown): PracticeAttempt | undefined {
 	if (typeof recordedAt !== 'string' || !Number.isFinite(Date.parse(recordedAt))) return;
 	if (utcOffsetMinutes !== undefined && (typeof utcOffsetMinutes !== 'number' || !Number.isInteger(utcOffsetMinutes) || Math.abs(utcOffsetMinutes) > 840)) return;
 	if (assessment !== undefined && (!assessment || typeof assessment !== 'object' ||
-		(assessment.mode !== 'check' && assessment.mode !== 'transfer') ||
-		(assessment.assistance !== 'none' && assessment.assistance !== 'used') ||
-		adaptiveExercise(questionId)?.role !== assessment.mode)) return;
+		!validCheckMode(questionId, assessment.mode) ||
+		(assessment.assistance !== 'none' && assessment.assistance !== 'used'))) return;
+	if (checkSession !== undefined && (!assessment || typeof checkSession !== 'string' || !uuid.test(checkSession))) return;
 	return {
+		curriculum: curriculumVersion,
 		questionId,
 		attemptId,
 		passed: passedCases === totalCases,
@@ -48,6 +50,7 @@ function validAttempt(input: unknown): PracticeAttempt | undefined {
 		recordedAt: new Date(Math.min(Date.parse(recordedAt), Date.now())).toISOString(),
 		...(utcOffsetMinutes !== undefined && { utcOffsetMinutes }),
 		...(typeof problemSnapshot === 'string' && problemSnapshotPattern.test(problemSnapshot) && { problemSnapshot }),
+		...(checkSession && { checkSession }),
 		...(assessment && { assessment: { mode: assessment.mode, assistance: assessment.assistance } })
 	};
 }

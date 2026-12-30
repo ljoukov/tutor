@@ -87,7 +87,8 @@ test('supervisor reports join device-local days and prior attempts without expos
   assert.equal(row.activeSeconds,230);
   assert.equal(row.dailyStreak,2);
   assert.equal(row.weeklyStreak,1);
-  assert.deepEqual(row.tracks.map(({ number, covered }) => [number, covered]), [[1,1],[2,0],[3,0]]);
+  assert.deepEqual(row.tracks.map(({ number, covered, total }) => [number, covered, total]),
+    [[1,0,12],[2,0,13],[3,0,12]], 'A solved stepping stone gives no direct topic credit');
   assert.equal(row.solved,1);
   assert.equal(row.points,1);
   assert.equal(roster.find((s) => s.uid===other.uid).activeSeconds,null);

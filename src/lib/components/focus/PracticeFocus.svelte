@@ -7,7 +7,6 @@
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import { getFocus } from '#lib/focus/context.svelte.ts';
-  import DailyWelcome from './DailyWelcome.svelte';
   let { height = $bindable(0) }: { height?: number } = $props();
   const focus = getFocus();
   const screen = getStudyScreen();
@@ -18,16 +17,6 @@
   const subject = $derived(codingId ?? page.data.writtenSubject?.id);
   const canCheckIn = $derived(!!subject && paper.allowsAssistance &&
     (!codingId || (practice.progressReady && !practice.progress[codingId])));
-  const goal = $derived.by(() => {
-    if (!paper.allowsAssistance) return '';
-    if (page.data.writtenSubject) return 'Try writing your reasoning in one sentence.';
-    if (subject) {
-      if (!practice.progressReady || practice.progress[subject]?.solved) return '';
-      const previous = practice.progress[subject]?.latest;
-      return previous && !previous.passed ? 'Try tracing the input from your last attempt.' : 'Try the first example by hand.';
-    }
-    return '';
-  });
   let settings = $state<HTMLDialogElement>();
   $effect(() => {
     const owner = account;
@@ -46,16 +35,13 @@
   });
 </script>
 
-<div class="strip" class:explore={page.url.pathname === '/curriculum' || page.url.pathname === '/progress'} bind:clientHeight={height}>
+<div class="strip" bind:clientHeight={height}>
   <span class="sr-only" role="status">{focus.settingFeedback}</span>
   {#if screen.allowed && subject && focus.paused}
     <aside class="return" aria-label="Practice check-in">
       <Coffee size={16} aria-hidden="true" /><strong>On a break</strong>
       <button type="button" onclick={() => focus.takeBreak(false)}>Resume practice</button>
     </aside>
-  {/if}
-  {#if screen.allowed && !focus.paused && page.url.pathname !== '/' && !page.url.pathname.startsWith('/curriculum/papers')}
-    <div class="greeting">{#key account + page.url.pathname}<DailyWelcome {goal}/>{/key}</div>
   {/if}
 </div>
 
@@ -80,17 +66,11 @@
 </dialog>
 
 <style>
-  /* Use the page's existing top inset for a first-visit greeting. */
-  .explore { position: relative; }
-  .explore .greeting:not(:empty) { position: absolute; top: 100%; inset-inline: 0; background: var(--panel); }
   .strip { color:var(--ink); background:var(--panel); }
   .sr-only { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-  .return,.greeting:not(:empty) { display:flex; gap:.7rem; align-items:center; flex-wrap:wrap; padding:.3rem clamp(.65rem,3vw,2.2rem); border-bottom:1px solid var(--line); line-height:1.4; font-size:.85rem; }
+  .return { display:flex; gap:.7rem; align-items:center; flex-wrap:wrap; padding:.3rem clamp(.65rem,3vw,2.2rem); border-bottom:1px solid var(--line); line-height:1.4; font-size:.85rem; }
   .return { background:var(--sage-soft); }
   .return button { min-height:34px; border:1px solid var(--line); border-radius:.36rem; color:var(--ink); background:var(--panel); padding:.3rem .6rem; font:inherit; }
-  .greeting:empty { display:none; }
-  .greeting:not(:empty) { color:var(--muted); }
-  .greeting :global(span) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .icon { flex:none; color:var(--muted); background:transparent; border:0; display:grid; place-items:center; min-width:35px; min-height:35px; }
   button { font:inherit; cursor:pointer; }
   dialog { width:min(24rem,calc(100vw - 2rem)); padding:1.2rem; margin:auto; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:.75rem; }

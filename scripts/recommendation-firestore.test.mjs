@@ -92,8 +92,10 @@ test('each saved submission gets one analysis and only the newest recorded attem
 	assert.equal(await processRecommendationJob(key, recent.attemptId, async (evidence) => {
 		assert.equal(evidence.attempt.questionId, recent.questionId);
 		assert.equal(evidence.submittedCode.get(recent.attemptId).text, 'print(3)');
-		assert.deepEqual(evidence.paperEvidence, [{ year, endedAt: now - 4000, score: null, maximum: 100,
+		assert.deepEqual(evidence.paperEvidence, [{ year, endedAt: now - 4000, score: null, maximum: 100, exposure: 'unknown', paused: false,
 			questions: questions.map(({ number, codeMarks, parts }) => ({ number,
+				parts: [{ part:'a', score: number === 1 ? 3 : number === 2 ? 0 : null, maximum: codeMarks },
+					...parts.map(({ part, marks }) => ({ part, score: number === 1 ? 0 : null, maximum: marks }))],
 				coding: { score: number === 1 ? 3 : number === 2 ? 0 : null, maximum: codeMarks },
 				written: { score: number === 1 ? 0 : null, maximum: parts.reduce((sum, part) => sum + part.marks, 0) }
 			}))

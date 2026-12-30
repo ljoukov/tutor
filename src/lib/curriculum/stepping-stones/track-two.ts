@@ -1,4 +1,11 @@
 export const trackTwoSteppingStones = {
+	'jetty-repairs': [
+		['shape-cavities', 'Distinguish enclosed water from water that reaches the edge.'],
+		['safe-regions', 'Find a connected area and check what touches its boundary.']
+	],
+	'corner-flags': [
+		['open-neighbours', 'Check which cells share a side with a marked cell.']
+	],
 	// Ordered state
 	'parity-switches': [
 		['rail-switch-log', 'Track each switch independently so that visiting one leaves the others unchanged.']

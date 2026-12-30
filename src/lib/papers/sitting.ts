@@ -12,6 +12,8 @@ export interface PaperQuestion {
 
 export interface PaperSitting extends ActivePaper {
 	startedAt: number;
+	/** Exposure at the start of this sitting, independent of later practice. */
+	exposure?: 'reserved' | 'practice' | 'repeat';
 	finishedAt: number | null;
 	answers: Record<string, string>;
 	marks: Record<string, number>;
@@ -43,6 +45,7 @@ export function changePaperClock(saved: PaperSitting, action: 'pause' | 'resume'
 export interface PaperStatus {
 	activePaper: ActivePaper | null;
 	paperStatusUnavailable: boolean;
+	openedYears?: number[];
 }
 
 export function newPaperSitting(id: string, year: number, now: number): PaperSitting {

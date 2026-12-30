@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import { localDay } from '#lib/progress/activity.js';
   import { readPreference, writePreference } from '#lib/focus/absence.js';
-  let { fallback = '', goal = '' }: { fallback?: string; goal?: string } = $props();
+  let { fallback = '' }: { fallback?: string } = $props();
   let greeting = $state('');
   let ready = $state(false);
   onMount(() => {
@@ -28,4 +28,4 @@
   });
 </script>
 
-{#if greeting}<span>{goal ? `${greeting} ${goal}` : greeting}</span>{:else if ready && fallback}{fallback}{/if}
+{#if greeting}<span>{greeting}</span>{:else if ready && fallback}{fallback}{/if}

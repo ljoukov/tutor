@@ -1,0 +1,1640 @@
+[
+	{
+		"id": "3.01",
+		"title": "States and legal moves",
+		"aim": "Turn a puzzle into a graph whose edges match exactly the moves you can make.",
+		"recent": 3,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "3.01a",
+				"title": "Keep the whole arrangement in each state",
+				"criterion": "Distinguish positions with the same pieces in a different order or with a gap in a different place.",
+				"guide": "q3-arrangement",
+				"parts": [
+					"3-2023a",
+					"3-2023c",
+					"3-2021a",
+					"3-2021b",
+					"3-2021c",
+					"3-2018a",
+					"3-2018b",
+					"3-2018c",
+					"3-2010a",
+					"3-2010b",
+					"3-2010c",
+					"3-2008a",
+					"3-2008b",
+					"3-2008c"
+				],
+				"practice": [
+					"tray-slide-distance",
+					"tray-transfers",
+					"locker-labels",
+					"shelf-cycle-distance",
+					"lock-dials",
+					"borrowed-pass",
+					"cabin-changes"
+				],
+				"steps": [
+					"tray-neighbours"
+				],
+				"checks": [
+					"tray-slide-distance",
+					"tray-transfers",
+					"locker-labels",
+					"shelf-cycle-distance"
+				]
+			},
+			{
+				"id": "3.01b",
+				"title": "Allow moves before the next item arrives",
+				"criterion": "Work out which item comes next and find a shortest route that rearranges earlier items first.",
+				"parts": [
+					"3-2021a",
+					"3-2021b",
+					"3-2021c"
+				],
+				"practice": [
+					"belt-sort"
+				],
+				"steps": [
+					"locker-labels"
+				],
+				"checks": [
+					"belt-sort"
+				]
+			},
+			{
+				"id": "3.01c",
+				"title": "Check both sides of a swap",
+				"criterion": "Handle swaps at either end and count a swap once when both neighbours allow it.",
+				"guide": "q3-swap-neighbours",
+				"parts": [
+					"3-2018a",
+					"3-2018b",
+					"3-2018c"
+				],
+				"practice": [
+					"bracket-swaps"
+				],
+				"steps": [
+					"tray-neighbours"
+				],
+				"checks": [
+					"bracket-swaps"
+				]
+			},
+			{
+				"id": "3.01d",
+				"title": "Stop a transfer when the source empties or the destination fills",
+				"criterion": "Reject a target that would require stopping a pour partway through.",
+				"guide": "q3-last-move",
+				"parts": [
+					"3-2010a",
+					"3-2010b",
+					"3-2010c",
+					"3-2010d"
+				],
+				"practice": [
+					"sealed-jugs"
+				],
+				"steps": [
+					"tray-transfers"
+				],
+				"checks": [
+					"sealed-jugs"
+				]
+			},
+			{
+				"id": "3.01e",
+				"title": "Compare letter counts without merging words",
+				"criterion": "Keep different words one move apart even when their letter counts are identical.",
+				"guide": "q3-frequency-edge",
+				"parts": [
+					"3-2012a",
+					"3-2012b",
+					"3-2012c",
+					"3-2012d"
+				],
+				"practice": [
+					"bag-of-letters-route"
+				],
+				"steps": [
+					"bank-reordered-labels"
+				],
+				"checks": [
+					"bag-of-letters-route"
+				]
+			},
+			{
+				"id": "3.01f",
+				"title": "Generate jumps and filter their destinations",
+				"criterion": "Try jumps in both directions and reject destinations that fail the rule for a valid position.",
+				"guide": "q3-generated-edges",
+				"parts": [
+					"3-2016a",
+					"3-2016c"
+				],
+				"practice": [
+					"jump-corridor"
+				],
+				"steps": [
+					"prime-gap-pairs"
+				],
+				"checks": [
+					"jump-corridor"
+				]
+			},
+			{
+				"id": "3.01g",
+				"title": "Bound the length of a neighbouring word",
+				"criterion": "Show why a length difference greater than the number of allowed edits rules out a move.",
+				"parts": [
+					"3-2012b"
+				],
+				"practice": [],
+				"steps": [
+					"bag-of-letters-route",
+					"bank-reordered-labels"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.02",
+		"title": "Shortest routes and components",
+		"aim": "Find a shortest route and decide how far apart the most distant reachable positions can be.",
+		"recent": 3,
+		"prerequisites": [
+			"3.01"
+		],
+		"techniques": [
+			{
+				"id": "3.02a",
+				"title": "Find the fewest moves by searching in layers",
+				"criterion": "Find the first arrival despite cycles, converging paths and unreachable goals.",
+				"guide": "q3-search-layers",
+				"parts": [
+					"3-2023a",
+					"3-2021a",
+					"3-2021b",
+					"3-2021c",
+					"3-2018a",
+					"3-2018b",
+					"3-2016a",
+					"3-2012a",
+					"3-2012c",
+					"3-2010a",
+					"3-2008a",
+					"3-2008c"
+				],
+				"practice": [
+					"fewest-corridors",
+					"night-bus",
+					"nearest-marked-station",
+					"lock-dials",
+					"borrowed-pass",
+					"cf-520b-two-buttons",
+					"bank-orchard-layers",
+					"cabin-changes"
+				],
+				"steps": [
+					"next-room-layer",
+					"lc-841-keys-and-rooms",
+					"workshop-exits"
+				],
+				"checks": [
+					"fewest-corridors",
+					"night-bus",
+					"nearest-marked-station",
+					"lock-dials",
+					"borrowed-pass",
+					"cf-520b-two-buttons"
+				]
+			},
+			{
+				"id": "3.02b",
+				"title": "Distinguish moves from positions visited",
+				"criterion": "Give both counts for a route, including one that starts at its destination.",
+				"parts": [
+					"3-2016a",
+					"3-2012a"
+				],
+				"practice": [],
+				"steps": [
+					"fewest-corridors",
+					"bag-of-letters-route"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.02c",
+				"title": "Reconstruct a shortest route",
+				"criterion": "Keep a previous state and the action that led to each discovery. Replay the actions in order.",
+				"parts": [
+					"3-2010b"
+				],
+				"practice": [],
+				"steps": [
+					"sealed-jugs",
+					"tray-neighbours"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.02d",
+				"title": "Work backwards from the goal",
+				"criterion": "Find the distance to the nearest exit for several starting positions, including one with no route.",
+				"parts": [
+					"3-2008c"
+				],
+				"practice": [
+					"clinic-evacuation"
+				],
+				"steps": [
+					"nearest-marked-station"
+				],
+				"checks": [
+					"clinic-evacuation"
+				]
+			},
+			{
+				"id": "3.02e",
+				"title": "Distinguish reach, diameter and component count",
+				"criterion": "Find the furthest point from a given start. Compare that distance with the longest shortest route in its component.",
+				"guide": "q3-components",
+				"parts": [
+					"3-2018a",
+					"3-2018b",
+					"3-2018c",
+					"3-2012c",
+					"3-2008c"
+				],
+				"practice": [
+					"bracket-swaps"
+				],
+				"steps": [
+					"lc-841-keys-and-rooms",
+					"shelf-cycle-distance",
+					"painted-scraps"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.02f",
+				"title": "Count ordered pairs at the maximum distance",
+				"criterion": "Include both directions once, even if several shortest routes connect the pair.",
+				"parts": [
+					"3-2012c"
+				],
+				"practice": [],
+				"steps": [
+					"bank-shortest-corridor-counts",
+					"bracket-swaps"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.02g",
+				"title": "Choose one representative per component",
+				"criterion": "Explain why a larger selection must include two positions that can reach each other.",
+				"parts": [
+					"3-2018c"
+				],
+				"practice": [],
+				"steps": [
+					"lc-841-keys-and-rooms",
+					"display-bracelets",
+					"painted-scraps"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.03",
+		"title": "Counting positions and routes",
+		"aim": "Decide when a repeat contributes another answer and when it counts only once.",
+		"recent": 2,
+		"prerequisites": [
+			"3.02"
+		],
+		"techniques": [
+			{
+				"id": "3.03a",
+				"title": "Count positions after exactly k moves",
+				"criterion": "Include the starting position if a move can be undone. Count each final position only once.",
+				"guide": "q3-exact-steps",
+				"parts": [
+					"3-2023c",
+					"3-2008b"
+				],
+				"practice": [
+					"shunting-rounds",
+					"orbital-console"
+				],
+				"steps": [
+					"tray-neighbours"
+				],
+				"checks": [
+					"shunting-rounds",
+					"orbital-console"
+				]
+			},
+			{
+				"id": "3.03b",
+				"title": "Find positions first reached on move k",
+				"criterion": "Exclude positions reached earlier even if another route returns to them on move k.",
+				"parts": [
+					"3-2021b"
+				],
+				"practice": [
+					"festival-passes",
+					"orbital-console"
+				],
+				"steps": [
+					"next-room-layer",
+					"belt-sort"
+				],
+				"checks": [
+					"festival-passes",
+					"orbital-console"
+				]
+			},
+			{
+				"id": "3.03c",
+				"title": "Count shortest sequences of moves",
+				"criterion": "Add routes that meet at the same position. Count two different buttons separately even when they have the same effect.",
+				"guide": "q3-shortest-count",
+				"parts": [
+					"3-2021c"
+				],
+				"practice": [
+					"belt-sort",
+					"orbital-console",
+					"bank-shortest-corridor-counts",
+					"jump-corridor",
+					"ipsc-counting-shortest-sorts"
+				],
+				"steps": [
+					"fewest-corridors",
+					"closed-landing"
+				],
+				"checks": [
+					"belt-sort",
+					"orbital-console"
+				]
+			},
+			{
+				"id": "3.03d",
+				"title": "Avoid repeats within a single route",
+				"criterion": "Allow a stop on different routes while rejecting a second visit on the same route.",
+				"guide": "q3-simple-paths",
+				"parts": [
+					"3-2016b"
+				],
+				"practice": [
+					"one-use-trails"
+				],
+				"steps": [
+					"lc-841-keys-and-rooms"
+				],
+				"checks": [
+					"one-use-trails"
+				]
+			},
+			{
+				"id": "3.03e",
+				"title": "Find a shortcut where two routes diverge",
+				"criterion": "Use the first differing edge to show that one route through the same vertices can be shortened.",
+				"parts": [
+					"3-2016d"
+				],
+				"practice": [],
+				"steps": [
+					"one-use-trails"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.03f",
+				"title": "Count each undirected edge once",
+				"criterion": "Count a connected pair once by considering it from the smaller endpoint.",
+				"parts": [
+					"3-2016c"
+				],
+				"practice": [],
+				"steps": [
+					"prime-gap-pairs",
+					"jump-corridor",
+					"shelf-pairs"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.04",
+		"title": "Counting arrangements and groups",
+		"aim": "Decide which swaps change an answer before counting the possibilities.",
+		"recent": 2,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "3.04a",
+				"title": "Count arrangements with repeated letters",
+				"criterion": "Count each distinct order once after one copy of a repeated letter has been used.",
+				"guide": "q3-multiset",
+				"parts": [
+					"3-2015a",
+					"3-2015b"
+				],
+				"practice": [
+					"museum-placards",
+					"multiset-lineup",
+					"ribbon-rank",
+					"ribbon-at-position"
+				],
+				"steps": [
+					"lc-90-subsets-ii",
+					"ribbon-block"
+				],
+				"checks": [
+					"museum-placards",
+					"multiset-lineup"
+				]
+			},
+			{
+				"id": "3.04b",
+				"title": "Group increasing selections by length",
+				"criterion": "Count the choices of each length before looking up a selection in the full list.",
+				"guide": "q3-length-groups",
+				"parts": [
+					"3-2014a",
+					"3-2014b",
+					"3-2014c",
+					"3-2014d"
+				],
+				"practice": [
+					"ordered-subsets"
+				],
+				"steps": [
+					"bank-rank-three-drawers",
+					"bank-rank-microfilm-index",
+					"repair-roster"
+				],
+				"checks": [
+					"ordered-subsets"
+				]
+			},
+			{
+				"id": "3.04c",
+				"title": "Divide identical items among groups",
+				"criterion": "Explain how adjacent dividers let a group receive no items.",
+				"parts": [
+					"3-2017c"
+				],
+				"practice": [],
+				"steps": [
+					"bounded-packs"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.04d",
+				"title": "Count stack sizes before assigning labels",
+				"criterion": "Compare the same stack sizes with identical and distinct pieces. Include empty stacks when allowed.",
+				"guide": "q3-capacities",
+				"parts": [
+					"3-2023b",
+					"3-2023d"
+				],
+				"practice": [
+					"bounded-packs"
+				],
+				"steps": [
+					"tray-transfers"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.04e",
+				"title": "Infer stack sizes from the number of moves",
+				"criterion": "Use the number of legal source and destination pairs to rule out impossible stack sizes.",
+				"parts": [
+					"3-2023b"
+				],
+				"practice": [],
+				"steps": [
+					"tray-transfers",
+					"shunting-rounds"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.04f",
+				"title": "Decide which swaps change a grouping",
+				"criterion": "Count a group once regardless of its internal order. Check whether swapping two groups creates a new assignment.",
+				"guide": "q3-group-counts",
+				"parts": [
+					"3-2017a",
+					"3-2017b"
+				],
+				"practice": [
+					"equal-weight-kits",
+					"quilt-stacks",
+					"repair-roster"
+				],
+				"steps": [
+					"shelf-pairs",
+					"stamp-value-pairs",
+					"lc-90-subsets-ii"
+				],
+				"checks": [
+					"equal-weight-kits",
+					"quilt-stacks"
+				]
+			},
+			{
+				"id": "3.04g",
+				"title": "Order pairs and choose their orientations",
+				"criterion": "Count the possible pair orders, then account for the two orientations of each distinct pair.",
+				"parts": [
+					"3-2011b"
+				],
+				"practice": [],
+				"steps": [
+					"multiset-lineup"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.05",
+		"title": "How many ways can I finish?",
+		"aim": "Use dynamic programming to count completions from a small record of what still matters.",
+		"recent": 6,
+		"prerequisites": [
+			"3.04"
+		],
+		"techniques": [
+			{
+				"id": "3.05a",
+				"title": "Count endings using the remaining target and recent symbols",
+				"criterion": "Distinguish prefixes with the same amount left but different legal next symbols.",
+				"guide": "q3-suffix-state",
+				"parts": [
+					"3-2024a",
+					"3-2024b",
+					"3-2024c",
+					"3-2024d",
+					"3-2020a",
+					"3-2020b",
+					"3-2009a",
+					"3-2009d"
+				],
+				"practice": [
+					"roll-call-cards",
+					"bank-signal-patterns",
+					"limited-run-rank",
+					"three-blue-flags",
+					"word-rank"
+				],
+				"steps": [
+					"stepping-stones-small",
+					"lc-70-climbing-stairs",
+					"workshop-rail",
+					"closed-landing"
+				],
+				"checks": [
+					"roll-call-cards",
+					"bank-signal-patterns",
+					"limited-run-rank",
+					"three-blue-flags"
+				]
+			},
+			{
+				"id": "3.05b",
+				"title": "Add alternatives and multiply independent counts",
+				"criterion": "Combine choices from separate branches without losing alternatives that lead to the same result.",
+				"guide": "q3-combine-states",
+				"parts": [
+					"3-2024a",
+					"3-2024c",
+					"3-2022a",
+					"3-2021c",
+					"3-2020a",
+					"3-2017a",
+					"3-2017b",
+					"3-2009a"
+				],
+				"practice": [
+					"branch-sensors",
+					"rehearsal-requests",
+					"lc-494-target-sum",
+					"one-blue-plaque",
+					"bank-divisible-builds"
+				],
+				"steps": [
+					"closed-landing",
+					"lc-70-climbing-stairs"
+				],
+				"checks": [
+					"branch-sensors",
+					"rehearsal-requests",
+					"lc-494-target-sum"
+				]
+			},
+			{
+				"id": "3.05c",
+				"title": "Count an exact finish once and a dead end zero times",
+				"criterion": "Include the empty ending when the target is met. Reject an unfinished suffix that cannot be filled.",
+				"parts": [
+					"3-2024a",
+					"3-2024b",
+					"3-2024c",
+					"3-2020a",
+					"3-2020b",
+					"3-2019a",
+					"3-2019d",
+					"3-2009a",
+					"3-2009d"
+				],
+				"practice": [
+					"museum-recording",
+					"shipping-dividers",
+					"one-blue-plaque",
+					"closed-landing",
+					"workshop-rail"
+				],
+				"steps": [
+					"stepping-stones-small",
+					"lc-70-climbing-stairs"
+				],
+				"checks": [
+					"museum-recording",
+					"shipping-dividers",
+					"one-blue-plaque"
+				]
+			},
+			{
+				"id": "3.05d",
+				"title": "Include longer words with the same score",
+				"criterion": "Count a longer word that reaches the target and comes earlier in the stated order.",
+				"parts": [
+					"3-2024a",
+					"3-2024b",
+					"3-2024c",
+					"3-2024d"
+				],
+				"practice": [
+					"word-rank"
+				],
+				"steps": [
+					"rank-composition"
+				],
+				"checks": [
+					"word-rank"
+				]
+			},
+			{
+				"id": "3.05e",
+				"title": "Spot a prefix that cannot be completed",
+				"criterion": "Reject a prefix that is legal so far but forces a forbidden pattern later.",
+				"parts": [
+					"3-2019a",
+					"3-2019d"
+				],
+				"practice": [
+					"no-rising-triple"
+				],
+				"steps": [
+					"museum-placards"
+				],
+				"checks": [
+					"no-rising-triple"
+				]
+			},
+			{
+				"id": "3.05f",
+				"title": "Count by relative order of the unused values",
+				"criterion": "Track how many values remain and how many are below the smallest value used. Count the largest unused choice once.",
+				"guide": "q3-relative-order",
+				"parts": [
+					"3-2019a",
+					"3-2019d"
+				],
+				"practice": [
+					"no-rising-triple"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "3.05g",
+				"title": "Count exactly k special choices",
+				"criterion": "Allow the number of options to vary from step to step, including a step where every option is special.",
+				"guide": "q3-weighted-count",
+				"parts": [
+					"3-2022d"
+				],
+				"practice": [
+					"studio-bookings"
+				],
+				"steps": [
+					"one-blue-plaque",
+					"parking-preference-rank"
+				],
+				"checks": [
+					"studio-bookings"
+				]
+			},
+			{
+				"id": "3.05h",
+				"title": "Combine groups by weight and item count",
+				"criterion": "Add the products of the group counts over all possible splits of the items.",
+				"parts": [
+					"3-2017a",
+					"3-2017b"
+				],
+				"practice": [
+					"equal-weight-kits"
+				],
+				"steps": [
+					"bounded-packs"
+				],
+				"checks": [
+					"equal-weight-kits"
+				]
+			},
+			{
+				"id": "3.05i",
+				"title": "Bound an unknown common weight",
+				"criterion": "Find the least and greatest possible common weight before summing the counts for feasible weights.",
+				"parts": [
+					"3-2017b"
+				],
+				"practice": [],
+				"steps": [
+					"equal-weight-kits",
+					"quilt-stacks"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.06",
+		"title": "Finding a rank or the nth answer",
+		"aim": "Move between an entry and its position without listing every earlier entry.",
+		"recent": 6,
+		"prerequisites": [
+			"3.05"
+		],
+		"techniques": [
+			{
+				"id": "3.06a",
+				"title": "Find a rank or an entry by counting prefix groups",
+				"criterion": "Handle the last entry of one group and the first of the next, even with empty groups in between.",
+				"guide": "q3-prefix-rank",
+				"parts": [
+					"3-2026b",
+					"3-2026c",
+					"3-2024a",
+					"3-2024b",
+					"3-2022a",
+					"3-2020a",
+					"3-2020b",
+					"3-2019d",
+					"3-2017c",
+					"3-2015a",
+					"3-2015b",
+					"3-2014a",
+					"3-2011a",
+					"3-2009a"
+				],
+				"practice": [
+					"ribbon-rank",
+					"ribbon-at-position",
+					"rank-composition",
+					"bank-rank-tool-sequences",
+					"bank-rank-parcel-decks",
+					"bank-rank-microfilm-index",
+					"bank-rank-ticket-strips",
+					"bank-rank-cupboard-position",
+					"bank-rank-three-drawers",
+					"multiset-lineup",
+					"limited-run-rank",
+					"lc-1415-happy-strings"
+				],
+				"steps": [
+					"bank-rank-label-rolls",
+					"ribbon-block"
+				],
+				"checks": [
+					"ribbon-rank",
+					"ribbon-at-position",
+					"rank-composition",
+					"bank-rank-tool-sequences",
+					"bank-rank-parcel-decks",
+					"bank-rank-microfilm-index",
+					"bank-rank-ticket-strips",
+					"bank-rank-cupboard-position",
+					"bank-rank-three-drawers"
+				]
+			},
+			{
+				"id": "3.06b",
+				"title": "Follow the stated order of letters, lengths and scores",
+				"criterion": "Compare entries of different lengths and use the given alphabet even when it differs from dictionary order.",
+				"parts": [
+					"3-2024a",
+					"3-2017c",
+					"3-2014a",
+					"3-2014b",
+					"3-2009c"
+				],
+				"practice": [
+					"ordered-subsets",
+					"word-rank",
+					"lc-90-subsets-ii"
+				],
+				"steps": [
+					"bank-rank-three-drawers"
+				],
+				"checks": [
+					"ordered-subsets"
+				]
+			},
+			{
+				"id": "3.06c",
+				"title": "Find the first or last valid completion",
+				"criterion": "Skip an early choice if it would make a complete ending impossible.",
+				"guide": "q3-first-end",
+				"parts": [
+					"3-2026b",
+					"3-2026d",
+					"3-2024b",
+					"3-2024d",
+					"3-2019d"
+				],
+				"practice": [
+					"signal-book-ends",
+					"museum-placards",
+					"secret-timetable"
+				],
+				"steps": [
+					"cf-633a-ebony-and-ivory"
+				],
+				"checks": [
+					"signal-book-ends",
+					"museum-placards"
+				]
+			},
+			{
+				"id": "3.06d",
+				"title": "Order groups by counts of each type",
+				"criterion": "Compare how many copies of the highest type occur, then use the next type to break a tie.",
+				"guide": "q3-multiplicity-order",
+				"parts": [
+					"3-2017c"
+				],
+				"practice": [],
+				"steps": [
+					"bounded-packs",
+					"lc-90-subsets-ii",
+					"bank-rank-ticket-strips"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.06e",
+				"title": "Recover possible requests from the final order",
+				"criterion": "Replay arrivals to find the earliest request that could give each person their assigned place.",
+				"guide": "q3-fixed-outcome",
+				"parts": [
+					"3-2022a",
+					"3-2022b",
+					"3-2022c",
+					"3-2022d"
+				],
+				"practice": [
+					"first-parking-list",
+					"parking-preference-rank",
+					"studio-bookings"
+				],
+				"steps": [],
+				"checks": [
+					"first-parking-list",
+					"parking-preference-rank"
+				]
+			},
+			{
+				"id": "3.06f",
+				"title": "Multiply the remaining choices for a fixed outcome",
+				"criterion": "Find the requested entry when several choices leave exactly the same possibilities for later arrivals.",
+				"parts": [
+					"3-2022a"
+				],
+				"practice": [
+					"parking-preference-rank"
+				],
+				"steps": [
+					"first-parking-list"
+				],
+				"checks": [
+					"parking-preference-rank"
+				]
+			}
+		]
+	},
+	{
+		"id": "3.07",
+		"title": "Counting up to a limit with digit DP",
+		"aim": "Count numbers up to a large limit and find a qualifying number by its position.",
+		"recent": 1,
+		"prerequisites": [
+			"3.06"
+		],
+		"techniques": [
+			{
+				"id": "3.07a",
+				"title": "Count up to and including a limit",
+				"criterion": "Include a valid endpoint. Release the upper limit on later digits once the prefix is smaller.",
+				"guide": "q3-digit-bound",
+				"parts": [
+					"3-2026a",
+					"3-2026b",
+					"3-2026c"
+				],
+				"practice": [
+					"lc-902-digit-set",
+					"bank-count-stock-labels",
+					"seven-window",
+					"bank-count-spaced-lamps",
+					"one-rise-numbers",
+					"bank-count-terminal-parity",
+					"bank-count-printed-rolls",
+					"bank-count-ridge-watches",
+					"bank-count-front-desk-ledger",
+					"neighbouring-digits",
+					"bank-count-badge-drops"
+				],
+				"steps": [
+					"bank-count-first-mark",
+					"three-key-counter"
+				],
+				"checks": [
+					"lc-902-digit-set",
+					"bank-count-stock-labels",
+					"seven-window",
+					"bank-count-spaced-lamps",
+					"one-rise-numbers",
+					"bank-count-terminal-parity",
+					"bank-count-printed-rolls",
+					"bank-count-ridge-watches",
+					"bank-count-front-desk-ledger"
+				]
+			},
+			{
+				"id": "3.07b",
+				"title": "Distinguish padding from real zeros",
+				"criterion": "Ignore zeros before the first digit while counting zeros inside a number, including adjacent zeros.",
+				"parts": [
+					"3-2026a",
+					"3-2026b",
+					"3-2026c"
+				],
+				"practice": [
+					"neighbouring-digits",
+					"bank-count-front-desk-ledger",
+					"one-rise-numbers"
+				],
+				"steps": [
+					"bank-count-printed-rolls"
+				],
+				"checks": [
+					"neighbouring-digits",
+					"bank-count-front-desk-ledger"
+				]
+			},
+			{
+				"id": "3.07c",
+				"title": "Count strict drops between neighbours",
+				"criterion": "Reject a second drop and ignore equal neighbours.",
+				"parts": [
+					"3-2026a",
+					"3-2026b",
+					"3-2026c",
+					"3-2026d"
+				],
+				"practice": [
+					"bank-count-badge-drops",
+					"single-drop-rank"
+				],
+				"steps": [
+					"one-rise-numbers"
+				],
+				"checks": [
+					"bank-count-badge-drops",
+					"single-drop-rank"
+				]
+			},
+			{
+				"id": "3.07d",
+				"title": "Find the first bound that reaches a rank",
+				"criterion": "Use binary search on the count to find the first qualifying value, even when the count stays flat for a long interval.",
+				"guide": "q3-numeric-rank",
+				"parts": [
+					"3-2026b",
+					"3-2026c"
+				],
+				"practice": [
+					"single-drop-rank",
+					"balanced-mirrors"
+				],
+				"steps": [
+					"lc-902-digit-set",
+					"one-rise-numbers"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.07e",
+				"title": "Skip whole lengths before choosing digits",
+				"criterion": "Find the length of the requested number, including the first number of a new length.",
+				"parts": [
+					"3-2026c",
+					"3-2011a",
+					"3-2011c"
+				],
+				"practice": [
+					"single-drop-rank",
+					"balanced-mirrors"
+				],
+				"steps": [
+					"lc-902-digit-set"
+				],
+				"checks": [
+					"single-drop-rank",
+					"balanced-mirrors"
+				]
+			},
+			{
+				"id": "3.07f",
+				"title": "Use a fixed sum to bound the supply of each digit",
+				"criterion": "Find the most copies of each digit that could be needed. Compare the largest numerical and dictionary entries.",
+				"guide": "q3-fixed-sum",
+				"parts": [
+					"3-2009b",
+					"3-2009c"
+				],
+				"practice": [],
+				"steps": [
+					"rank-composition",
+					"bank-rank-ticket-strips"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.08",
+		"title": "Neighbours in a sorted list",
+		"aim": "Count or compare consecutive entries even when the sorted list is far too large to build.",
+		"recent": 2,
+		"prerequisites": [
+			"3.06"
+		],
+		"techniques": [
+			{
+				"id": "3.08a",
+				"title": "Compare the ends of neighbouring groups",
+				"criterion": "Skip empty groups and include each pair that crosses a boundary exactly once.",
+				"parts": [
+					"3-2026d",
+					"3-2024d",
+					"3-2015c",
+					"3-2014d"
+				],
+				"practice": [
+					"neighbouring-fanfares",
+					"beacon-differences"
+				],
+				"steps": [
+					"signal-book-ends"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.08b",
+				"title": "Find the biggest gap and count ties",
+				"criterion": "Combine tied maxima inside groups and across boundaries.",
+				"guide": "q3-adjacent-blocks",
+				"parts": [
+					"3-2024d"
+				],
+				"practice": [
+					"neighbouring-fanfares"
+				],
+				"steps": [
+					"signal-book-ends"
+				],
+				"checks": [
+					"neighbouring-fanfares"
+				]
+			},
+			{
+				"id": "3.08c",
+				"title": "Distinguish a missing pair from a gap of zero",
+				"criterion": "Return different counts for one entry and two neighbouring entries of the same length.",
+				"parts": [
+					"3-2024d"
+				],
+				"practice": [
+					"neighbouring-fanfares"
+				],
+				"steps": [],
+				"checks": [
+					"neighbouring-fanfares"
+				]
+			},
+			{
+				"id": "3.08d",
+				"title": "Include shared prefixes when comparing neighbours",
+				"criterion": "Count all matching positions, including the common prefix, when two entries have equal length.",
+				"guide": "q3-agreements",
+				"parts": [
+					"3-2026d"
+				],
+				"practice": [
+					"beacon-differences"
+				],
+				"steps": [
+					"bank-count-badge-drops"
+				],
+				"checks": [
+					"beacon-differences"
+				]
+			},
+			{
+				"id": "3.08e",
+				"title": "Explain when the first symbol changes",
+				"criterion": "Describe the last suffix of one group and the first of the next. Include the case of identical suffix symbols.",
+				"guide": "q3-successor",
+				"parts": [
+					"3-2015c"
+				],
+				"practice": [],
+				"steps": [
+					"multiset-lineup",
+					"signal-book-ends"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.08f",
+				"title": "Find neighbours that use the whole alphabet between them",
+				"criterion": "Use length parity and the smallest letter to decide which complementary selections can be consecutive.",
+				"guide": "q3-complementary-neighbours",
+				"parts": [
+					"3-2014d"
+				],
+				"practice": [],
+				"steps": [
+					"ordered-subsets"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.09",
+		"title": "Exhaustive search and forced choices",
+		"aim": "Prove that every possible answer is covered even when you try only a small fraction of the choices.",
+		"recent": 3,
+		"prerequisites": [
+			"3.04"
+		],
+		"techniques": [
+			{
+				"id": "3.09a",
+				"title": "Check short permutations for forbidden subsequences",
+				"criterion": "List all small cases and reject rising triples even when their entries are separated.",
+				"parts": [
+					"3-2019b"
+				],
+				"practice": [
+					"no-rising-triple"
+				],
+				"steps": [
+					"museum-placards"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.09b",
+				"title": "Prove when a pattern can cross a join",
+				"criterion": "Show that the condition on each ordered segment is necessary and that together the conditions are sufficient.",
+				"guide": "q3-crossing-proof",
+				"parts": [
+					"3-2019c"
+				],
+				"practice": [],
+				"steps": [
+					"no-rising-triple"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.09c",
+				"title": "Find the only two-way choice",
+				"criterion": "When the product of the choice counts is two, explain how one rising pair forces the rest of the order.",
+				"guide": "q3-single-rise",
+				"parts": [
+					"3-2022c"
+				],
+				"practice": [],
+				"steps": [
+					"first-parking-list",
+					"parking-preference-rank",
+					"studio-bookings"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.09d",
+				"title": "Check which cells each press affects",
+				"criterion": "Detect a forbidden overlap at the moment it occurs, even if a later press hides it.",
+				"guide": "q3-press-overlap",
+				"parts": [
+					"3-2013b",
+					"3-2013c"
+				],
+				"practice": [],
+				"steps": [
+					"lc-1284-minimum-flips",
+					"ring-lights",
+					"bank-three-state-strip",
+					"bank-embroidery-repair"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.09e",
+				"title": "Choose the first row of presses and force the rest",
+				"criterion": "Count the press patterns that clear every row, rejecting those that fail at the bottom edge.",
+				"guide": "q3-forced-rows",
+				"parts": [
+					"3-2013a"
+				],
+				"practice": [
+					"bank-three-state-strip",
+					"tri-state-panel"
+				],
+				"steps": [
+					"lc-1284-minimum-flips",
+					"ring-lights",
+					"bank-circular-dial-repair"
+				],
+				"checks": [
+					"bank-three-state-strip",
+					"tri-state-panel"
+				]
+			},
+			{
+				"id": "3.09f",
+				"title": "Recover capacities from a known count",
+				"criterion": "Search capacity lists in order. Check when repeats are allowed and justify why sorting preserves the count.",
+				"parts": [
+					"3-2023d",
+					"3-2010c"
+				],
+				"practice": [],
+				"steps": [
+					"bounded-packs",
+					"sealed-jugs"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.10",
+		"title": "Symmetry and proofs",
+		"aim": "Use a reversible change or a quantity that stays fixed to justify a claim for every size.",
+		"recent": 1,
+		"prerequisites": [
+			"3.06"
+		],
+		"techniques": [
+			{
+				"id": "3.10a",
+				"title": "Build a mirror from its free half",
+				"criterion": "Reconstruct both even and odd lengths and choose the middle digit when one is needed.",
+				"guide": "q3-mirrored-halves",
+				"parts": [
+					"3-2011a",
+					"3-2011b",
+					"3-2011c"
+				],
+				"practice": [
+					"balanced-mirrors"
+				],
+				"steps": [],
+				"checks": [
+					"balanced-mirrors"
+				]
+			},
+			{
+				"id": "3.10b",
+				"title": "Count symmetric entries with a fixed total",
+				"criterion": "Consider each possible centre and the case with no centre. Reject impossible half sums.",
+				"guide": "q3-palindrome-sum",
+				"parts": [
+					"3-2009d"
+				],
+				"practice": [],
+				"steps": [
+					"rank-composition",
+					"balanced-mirrors"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.10c",
+				"title": "Compare even and odd lengths by inserting a centre",
+				"criterion": "Pair entries and give an example where only the longer member satisfies an extra condition.",
+				"guide": "q3-insert-centre",
+				"parts": [
+					"3-2011d"
+				],
+				"practice": [],
+				"steps": [
+					"balanced-mirrors"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.10d",
+				"title": "Relabel symbols to compare ranks or routes",
+				"criterion": "Use the inverse relabelling to map a hypothetical shorter route back to the original puzzle.",
+				"guide": "q3-reverse-order",
+				"parts": [
+					"3-2020c",
+					"3-2008d"
+				],
+				"practice": [],
+				"steps": [
+					"shelf-cycle-distance",
+					"limited-run-rank"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.10e",
+				"title": "Test whether a middle word is legal",
+				"criterion": "Find words fixed by reversing the alphabet and check whether a run limit rules them out.",
+				"parts": [
+					"3-2020c"
+				],
+				"practice": [],
+				"steps": [
+					"limited-run-rank"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.10f",
+				"title": "Show what stays different under identical presses",
+				"criterion": "Prove that applying the same presses to two boards preserves the difference at each cell.",
+				"parts": [
+					"3-2013d"
+				],
+				"practice": [],
+				"steps": [
+					"bank-three-state-strip",
+					"tri-state-panel"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.10g",
+				"title": "Extend a one-digit route to longer numbers",
+				"criterion": "Explain why unchanged digits cancel and how to keep the leading digit nonzero.",
+				"parts": [
+					"3-2012d"
+				],
+				"practice": [],
+				"steps": [
+					"bag-of-letters-route"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.11",
+		"title": "Decisions at event times",
+		"aim": "Explore every legal schedule and count the distinct intervals it can measure.",
+		"recent": 1,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "3.11a",
+				"title": "Process simultaneous events together",
+				"criterion": "Advance to the next event and process all changes at that instant before making another decision.",
+				"guide": "q3-event-boundaries",
+				"parts": [
+					"3-2025a",
+					"3-2025b"
+				],
+				"practice": [
+					"bell-events",
+					"bank-inspection-desk",
+					"bank-survey-dispatches",
+					"bank-channel-calibration",
+					"bank-covered-length"
+				],
+				"steps": [
+					"bank-courtyard-bells",
+					"booked-slots",
+					"bank-depot-openings"
+				],
+				"checks": [
+					"bell-events",
+					"bank-inspection-desk",
+					"bank-survey-dispatches",
+					"bank-channel-calibration"
+				]
+			},
+			{
+				"id": "3.11b",
+				"title": "Choose starts, waits and speed changes together",
+				"criterion": "Include simultaneous starts and allow a job to wait while another runs.",
+				"guide": "q3-event-jump",
+				"parts": [
+					"3-2025a",
+					"3-2025b",
+					"3-2025c"
+				],
+				"practice": [
+					"duet-scheduler",
+					"clock-intervals"
+				],
+				"steps": [
+					"bell-events",
+					"bank-channel-calibration"
+				],
+				"checks": [
+					"duet-scheduler"
+				]
+			},
+			{
+				"id": "3.11c",
+				"title": "Use exact time units for repeated halvings",
+				"criterion": "Bound the number of halvings and justify a tick size that represents every finish time exactly.",
+				"parts": [
+					"3-2025a",
+					"3-2025b",
+					"3-2025c"
+				],
+				"practice": [
+					"duet-scheduler"
+				],
+				"steps": [
+					"bank-reservoir-readings"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.11d",
+				"title": "Measure intervals within one schedule",
+				"criterion": "Include nonconsecutive marks. Count a duration once across all schedules without mixing marks from different schedules.",
+				"guide": "q3-event-spans",
+				"parts": [
+					"3-2025a",
+					"3-2025b",
+					"3-2025c"
+				],
+				"practice": [
+					"clock-intervals",
+					"duet-scheduler"
+				],
+				"steps": [
+					"bank-neighbouring-shifts",
+					"bank-radio-window"
+				],
+				"checks": [
+					"clock-intervals",
+					"duet-scheduler"
+				]
+			},
+			{
+				"id": "3.11e",
+				"title": "Maximise the number of distinct intervals",
+				"criterion": "Compare schedules as duration ratios change. Give an upper bound and show how to attain it.",
+				"guide": "q3-event-maximum",
+				"parts": [
+					"3-2025c"
+				],
+				"practice": [],
+				"steps": [
+					"clock-intervals",
+					"duet-scheduler"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "3.12",
+		"title": "Counting through string rewrites",
+		"aim": "Answer questions about huge rewritten strings without expanding them in full.",
+		"recent": 0,
+		"prerequisites": [
+			"3.05"
+		],
+		"techniques": [
+			{
+				"id": "3.12a",
+				"title": "Track replacement lengths one round at a time",
+				"criterion": "Update each symbol from the previous round only. Check total lengths after several rounds.",
+				"parts": [
+					"3-2007a",
+					"3-2007b"
+				],
+				"practice": [
+					"rewritten-prefix-counts"
+				],
+				"steps": [
+					"bank-lazy-flat-blocks"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.12b",
+				"title": "Skip complete blocks of a rewritten string",
+				"criterion": "Count a prefix ending exactly at a block boundary and one that stops inside a later block.",
+				"guide": "q3-rewrite-count",
+				"parts": [
+					"3-2007a"
+				],
+				"practice": [
+					"rewritten-prefix-counts"
+				],
+				"steps": [
+					"bank-lazy-flat-blocks"
+				],
+				"checks": [
+					"rewritten-prefix-counts"
+				]
+			},
+			{
+				"id": "3.12c",
+				"title": "Bound runs across replacement boundaries",
+				"criterion": "Find the longest possible run of a letter, including runs spanning more than one replacement.",
+				"guide": "q3-rewrite-runs",
+				"parts": [
+					"3-2007c"
+				],
+				"practice": [],
+				"steps": [
+					"rewritten-prefix-counts"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.12d",
+				"title": "Construct different inputs with the same output",
+				"criterion": "Give two distinct starting strings that produce the same result. Check that every symbol eventually expands.",
+				"guide": "q3-preimages",
+				"parts": [
+					"3-2007d"
+				],
+				"practice": [],
+				"steps": [
+					"museum-recording",
+					"rewritten-prefix-counts"
+				],
+				"checks": []
+			},
+			{
+				"id": "3.12e",
+				"title": "Rule out smaller sets of rewrite rules",
+				"criterion": "Explain why a single symbol or rules that never increase length cannot meet the requirements.",
+				"parts": [
+					"3-2007d"
+				],
+				"practice": [],
+				"steps": [
+					"rewritten-prefix-counts"
+				],
+				"checks": []
+			}
+		]
+	}
+]

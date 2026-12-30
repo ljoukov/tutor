@@ -1,4 +1,6 @@
-import { createContext } from 'svelte';
+import { createContext, untrack } from 'svelte';
+import { page } from '$app/state';
+import { exerciseYears } from './reserve.js';
 import { resolve } from '$app/paths';
 import { invalidate } from '$app/navigation';
 import { activePaperKey, paperActive, parseLocal, writeLocal, type ActivePaper, type PaperStatus } from './sitting.js';
@@ -12,11 +14,32 @@ function currentPaper(saved: ActivePaper | null) {
 class PaperLock {
 	active = $state<ActivePaper | null>(null);
 	status = $state<'loading' | 'ready' | 'unavailable'>('loading');
+	openedYears = $state.raw<number[]>([]);
 	private account: string | null | undefined;
+	private pending = new Map<number, Promise<boolean>>();
+
+	release(year: number) {
+		const account = this.account;
+		if (!this.allowsAssistance || !account) return Promise.resolve(false);
+		if (this.openedYears.includes(year)) return Promise.resolve(true);
+		const running = this.pending.get(year);
+		if (running) return running;
+		const request = fetch('/curriculum/papers/opened?year=' + year, {
+			method: 'POST', headers: { 'x-paper-account': account }, keepalive: true
+		}).then(response => {
+			if (!response.ok || this.account !== account) return false;
+			this.openedYears = [...new Set([...this.openedYears, year])];
+			writeLocal('bio:papers:opened:' + account, this.openedYears);
+			return true;
+		}, () => false).finally(() => this.pending.delete(year));
+		this.pending.set(year, request);
+		return request;
+	}
 
 	constructor(initial: IncomingStatus) {
 		if ('activePaper' in initial) {
 			this.active = currentPaper(initial.activePaper);
+			this.openedYears = initial.openedYears ?? [];
 			this.status = initial.paperStatusUnavailable ? 'unavailable' : 'ready';
 		}
 	}
@@ -27,7 +50,12 @@ class PaperLock {
 		const key = activePaperKey(account);
 		const previousAccount = this.account;
 		this.account = account;
-		if (previousAccount !== account) this.active = currentPaper(parseLocal<ActivePaper>(key));
+		if (previousAccount !== account) {
+			this.active = currentPaper(parseLocal<ActivePaper>(key));
+			const cached = parseLocal<number[]>('bio:papers:opened:' + account);
+			this.openedYears = Array.isArray(cached) ? cached.filter(Number.isInteger) : [];
+			this.pending.clear();
+		}
 		let version = 0;
 		let fetching = false;
 		let disposed = false;
@@ -38,6 +66,9 @@ class PaperLock {
 				return;
 			}
 			if (account) writeLocal(key, result.activePaper);
+			if (result.openedYears) {
+				this.openedYears = [...new Set([...untrack(() => this.openedYears), ...result.openedYears])];
+			}
 			this.active = currentPaper(account ? result.activePaper : parseLocal<ActivePaper>(key));
 			this.status = 'ready';
 		};
@@ -108,7 +139,20 @@ class PaperLock {
 
 const [getLock, setLock] = createContext<PaperLock>();
 export const getPaperLock = getLock;
-export const providePaperLock = (initial: IncomingStatus) => setLock(new PaperLock(initial));
+export function providePaperLock(initial: IncomingStatus) {
+	const lock = setLock(new PaperLock(initial));
+	// A direct link, including a saved bookmark, can bypass the archive. Only
+	// count actual navigation. Server preloads must never record an exposure.
+	$effect(() => {
+		if (!lock.allowsAssistance) return;
+		const path = page.url.pathname;
+		const paper = /^\/curriculum\/papers\/(\d{4})\/q[123]$/.exec(path);
+		const exercise = /^\/(?:text|practice)\/([^/]+)/.exec(path);
+		const years = paper ? [Number(paper[1])] : exercise ? exerciseYears(exercise[1]) : [];
+		for (const year of years) untrack(() => { void lock.release(year); });
+	});
+	return lock;
+}
 
 export function updatePaperLock(account: string | null, active: ActivePaper | null) {
 	const previous = parseLocal<ActivePaper>(activePaperKey(account));

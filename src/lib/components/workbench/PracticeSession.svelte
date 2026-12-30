@@ -10,6 +10,8 @@
   import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
   import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
+  import { canContinueCheck } from '#lib/progress/model.js';
+  import { blindTitle } from '#lib/curriculum/check-mode.js';
   import { nextSolveMilestone } from '#lib/progress/activity.js';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -24,6 +26,7 @@
   import PythonEditor from './PythonEditor.svelte';
   import type { TextProblemLink } from './RelatedText.svelte';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
+  import { practiceLinks, reservedYears } from '#lib/papers/reserve.js';
   import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import { writtenLockedByPaper, writtenPaperYear } from '#lib/tutor/written-location.js';
   import RunResults from './RunResults.svelte';
@@ -38,9 +41,10 @@
 
   type Action = 'run' | 'submit';
   type MobilePane = 'problem' | 'code' | 'results';
-  let { question, assessment, draftKey, practiceDraftKey, accountId, relatedText, steppingStones, topics, onAttempt }: {
+  let { question, assessment, cued, draftKey, practiceDraftKey, accountId, relatedText, steppingStones, topics, onAttempt }: {
     question: PracticeQuestion;
     assessment: AssessmentMode | null;
+    cued: boolean;
     draftKey: string;
     practiceDraftKey: string;
     accountId: string | null;
@@ -54,7 +58,9 @@
   const practice = getProgress();
   const paperLock = getPaperLock();
   const studyScreen = getStudyScreen();
-  const availableText = $derived(relatedText.filter(({ id }) => paperLock.status === 'ready'
+  const reserved = $derived(reservedYears(practice.progressReady ? practice.progress : undefined, paperLock.openedYears));
+  const availableSteps = $derived(practiceLinks(steppingStones, reserved));
+  const availableText = $derived(practiceLinks(relatedText, reserved).filter(({ id }) => paperLock.status === 'ready'
     ? !writtenLockedByPaper(id, paperLock.active?.year)
     : writtenPaperYear(id) === undefined));
   const commands = getWorkspaceCommands();
@@ -71,7 +77,9 @@
     unavailable: ['Local', 'Cloud draft unavailable. You can keep editing on this device.'],
     'too-large': ['Local', 'This draft is too large to save to your account.'], conflict: ['Conflict', 'Choose which draft to keep.']
   };
+  const checkSession = crypto.randomUUID();
   let assisted = $state(false);
+  let localHistoryAvailable = true;
   let draftRestored = $state(false);
   const helpKey = $derived(practiceDraftKey + ':help');
   let runVersion = 0;
@@ -110,8 +118,10 @@
 
   onMount(() => {
     try {
-      assisted = !!assessment && (localStorage.getItem(helpKey) === 'used' || !!localStorage.getItem(practiceDraftKey)?.trim());
-    } catch { assisted = !!assessment; }
+      // Only a mounted workspace can expose a solution method. A prefetched route cannot.
+      if (!assessment || cued) localStorage.setItem(helpKey, 'used');
+      assisted = !!assessment && (cued || localStorage.getItem(helpKey) === 'used' || !!localStorage.getItem(practiceDraftKey)?.trim());
+    } catch { localHistoryAvailable = false; assisted = !!assessment; }
     draftClient = new PythonDraftClient(draftKey, { questionId: question.id, assessment }, accountId, {
       restore: ({ code, history }) => {
         editorCode = code;
@@ -120,10 +130,9 @@
       status: (status) => { draftStatus = status; },
       assisted: () => markAssisted(false)
     });
-    if (assisted) draftClient.noteAssistance();
     draftRestored = true;
     const helpInAnotherTab = (event: StorageEvent) => {
-      if (event.key === helpKey && event.newValue === 'used') markAssisted();
+      if (assessment && event.key === helpKey && event.newValue === 'used') markAssisted();
     };
     const stopOnExit = () => { if (progress) stop(); };
     window.addEventListener('pagehide', stopOnExit, true);
@@ -162,12 +171,13 @@
       const result = stale ? undefined : submittedAttempt?.passed ? 'accepted'
         : (error && !stopped) || results.some((entry) => entry.status !== 'passed') ? 'failed'
         : results.length ? 'passed' : undefined;
-      return { questionId, title: question.title, code: editorCode, runOutput: lastOutput(), result, onHelp: markAssisted };
+      return { questionId, title: assessment && !assisted && !practice.progress[questionId]?.solved ? blindTitle(question) : question.title, code: editorCode, runOutput: lastOutput(), result, onHelp: markAssisted };
     });
   });
   $effect(() => {
-    const previous = practice.progress[question.id]?.latest;
-    if (draftRestored && assessment && previous && !previous.assessment) markAssisted();
+    const previous = practice.progress[question.id];
+    if (!draftRestored || !assessment || previous?.firstSolved?.checkSession === checkSession) return;
+    if (cued || !canContinueCheck(previous, checkSession)) markAssisted(false);
   });
 
   function markAssisted(sync = true) {
@@ -179,6 +189,16 @@
   function setCode(next: string, history: () => PythonDraftHistory | null) {
     editorCode = next;
     draftClient?.edit(next, history);
+    if (!accountId) return;
+    try {
+      const key = 'bio:recent-draft:' + encodeURIComponent(accountId);
+      if (next.trim()) {
+        localStorage.setItem(key, JSON.stringify({ questionId: question.id, assessment, updatedAt: Date.now() }));
+      } else {
+        const recent = JSON.parse(localStorage.getItem(key) ?? 'null');
+        if (recent?.questionId === question.id && recent.assessment === assessment) localStorage.removeItem(key);
+      }
+    } catch { /* Resume is optional. The editor still retains the draft. */ }
   }
   function caseLabel(index: number) {
     return ranCustom ? 'Custom case' : `${action === 'run' ? 'Example' : 'Case'} ${index + 1}`;
@@ -204,7 +224,7 @@
   }
   function askAboutResult(index: number, label: string) {
     if (!paperLock.allowsAssistance) return;
-    markAssisted();
+    if (!practice.progress[question.id]?.solved) markAssisted();
     ask.aboutRun({
       label: index < 0 ? 'Python could not start' : `${caseLabel(index)} · ${label}`,
       runOutput: index < 0 ? error : caseText(index), code: lastRunCode ?? editorCode
@@ -241,7 +261,10 @@
     if (!studyScreen.allowed || (next === 'submit' ? !canSubmit : !canRun)) return;
     const version = ++runVersion;
     const submittedCode = editorCode;
-    const submittedAssistance = assisted ? 'used' as const : 'none' as const;
+    // Missing history is not evidence of help or of an independent attempt.
+    const known = localHistoryAvailable && practice.activityStatus === 'ready';
+    const submittedAssistance = assisted || cued || !canContinueCheck(practice.progress[question.id], checkSession)
+      ? 'used' as const : 'none' as const;
     if (next === 'submit' && paperLock.allowsAssistance) prepareAwardAudio();
     if (next === 'submit' && !practice.progress[question.id]?.solved) {
       new Image().src = medalArtwork[nextSolveMilestone(practice.activity)];
@@ -272,7 +295,7 @@
       if (next === 'submit') {
         const passedCases = finished.filter((item) => item.status === 'passed').length;
         onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length,
-          ...(assessment && { assessment: { mode: assessment, assistance: submittedAssistance } }) }, submittedCode);
+          ...(assessment && known && { checkSession, assessment: { mode: assessment, assistance: submittedAssistance } }) }, submittedCode);
         celebrateOnSubmit = paperLock.allowsAssistance;
         submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
       }
@@ -315,7 +338,7 @@
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
-    <ExerciseDescription {question} {assessment} {assisted} {steppingStones} {topics} relatedText={availableText} />
+    <ExerciseDescription {question} {assessment} {assisted} {reserved} steppingStones={availableSteps} {topics} relatedText={availableText} />
   </div>
   <PaneDivider orientation="vertical" label="Problem width" panel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
@@ -357,7 +380,7 @@
       </div>
       <div class="console-scroll">
         {#if consoleTab === 'result'}
-          <RunResults {results} {timing} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
+          <RunResults blind={!!assessment && !assisted} {results} {timing} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
             bind:receiptButton onReceipt={accepted ? () => solveDialog.showReceipt() : undefined} onAsk={askAboutResult} />
         {:else}
           <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />

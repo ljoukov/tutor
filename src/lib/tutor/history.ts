@@ -20,7 +20,7 @@ export function buildAskHistory(turns: AnsweredTurn[]): { history: TutorMessage[
         ? { label: caseLabel, code: request.code, output: request.runOutput }
         : { label: caseLabel }, ...(request.writtenAnswer && { writtenAnswer:request.writtenAnswer }) };
     } else if (request.page) {
-      context = { page: request.page, topic: request.topic, year: request.year };
+      context = { page: request.page, topic: request.topic, ...(request.technique && { technique: request.technique }), year: request.year };
     } else if (request.writtenAnswer) {
       context = { writtenAnswer: request.writtenAnswer };
     }

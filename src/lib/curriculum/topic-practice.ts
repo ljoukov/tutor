@@ -1,10 +1,5 @@
-import type { ProgressMap } from '#lib/progress/model.js';
-import { bankTopicId } from './bank-topics';
-import { findQuestion, questions } from './index';
 import { curriculumTopicHref } from './navigation';
-import { chooseExerciseForSkill } from './next-exercise';
-import { adaptiveExercise, guidedExercises, skillById } from './skills';
-import { courseLessons } from './topics';
+import { roundTopics } from './round-one/index';
 
 export interface PracticeTopicLink {
 	id: string;
@@ -12,37 +7,26 @@ export interface PracticeTopicLink {
 	href: string;
 }
 
+// An exercise can be a direct application in one topic and a smaller step in another.
+// List the topics it tests first, followed by other practice and then foundations.
+const byExercise = new Map<string, Map<string, PracticeTopicLink>>();
+for (const role of ['checks', 'practice', 'steps'] as const) {
+	for (const { id, title, techniques } of roundTopics) {
+		const link = { id, title, href: curriculumTopicHref(id) };
+		for (const technique of techniques) {
+			for (const exercise of technique[role]) {
+				const topics = byExercise.get(exercise) ?? new Map<string, PracticeTopicLink>();
+				topics.set(id, link);
+				byExercise.set(exercise, topics);
+			}
+		}
+	}
+}
+
 export function practiceTopicsForQuestion(id: string): PracticeTopicLink[] {
-	const primary = bankTopicId(id);
-	return courseLessons.filter((lesson) => lesson.id === primary || lesson.exercises.includes(id))
-		.sort((a, b) => Number(b.id === primary) - Number(a.id === primary))
-		.map((lesson) => ({
-			id: lesson.id,
-			title: skillById(lesson.id)?.title ?? lesson.title,
-			href: curriculumTopicHref(lesson.id)
-		}));
+	return Array.from(byExercise.get(id)?.values() ?? []);
 }
 
 export function topicProblemHref(id: string, topic: string) {
 	return '/practice/' + encodeURIComponent(id) + '?' + new URLSearchParams({ topic });
-}
-
-export function codingForTopic(topic: string) {
-	const ids = new Set(guidedExercises(topic));
-	for (const { id } of questions) if (bankTopicId(id) === topic) ids.add(id);
-	return [...ids].flatMap((id) => {
-		const question = findQuestion(id);
-		return question ? [question] : [];
-	});
-}
-
-export function chooseUnsolvedExerciseForSkill(skillId: string, progress: ProgressMap, now: Date) {
-	const next = chooseExerciseForSkill(skillId, progress, now);
-	if (next && !progress[next.question.id]?.solved) return next;
-	const unsolved = codingForTopic(skillId).filter(({ id }) => !progress[id]?.solved);
-	const question = unsolved.find(({ id }) => adaptiveExercise(id)?.role === 'application')
-		?? unsolved.find(({ id }) => adaptiveExercise(id)?.role !== 'transfer') ?? unsolved[0];
-	if (!question) return undefined;
-	const href = topicProblemHref(question.id, skillId);
-	return { question, href: adaptiveExercise(question.id)?.role === 'check' ? href + '&mode=check' : href };
 }

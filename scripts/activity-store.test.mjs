@@ -26,6 +26,8 @@ test('activity input accepts known metrics and rejects text, invalid timestamps,
   const valid = { slices: [slice('reading')], events: [event('run', { outcome:'syntax-error' }), event('returnReason', { outcome:'thinking' }), event('answerEdit', { resource:'written:foundation-run-trace', operations:1, inserted:3, deleted:2 })] };
   const now = epoch + 100_000;
   assert.deepEqual(parseActivityBatch(valid, now), valid);
+  const topics = { slices:[{...slice('reading'),resource:'topic:1.01'}], events:[event('askOpen',{ resource:'topic:3.12' })] };
+  assert.deepEqual(parseActivityBatch(topics, now), topics);
   const waiting = { slices:[{...slice('editing'),evaluating:true}], events:[] };
   assert.deepEqual(parseActivityBatch(waiting, now),waiting);
   for (const resource of ['longest-run','written:foundation-run-trace','paper-2023']) {
@@ -34,6 +36,7 @@ test('activity input accepts known metrics and rejects text, invalid timestamps,
     assert.deepEqual(parseActivityBatch({slices:[],events}, now),{slices:[],events});
   }
   for (const invalid of [
+    { slices:[{...slice('reading'), resource:'topic:1.99'}], events:[] },
     { slices:[], events:[event('interruption',{resource:'progress',outcome:'exit'})] },
     { slices:[], events:[event('interruption',{resource:'longest-run',outcome:'paper'})] },
     { slices:[], events:[event('returnReason',{resource:'longest-run',outcome:'split'})] },

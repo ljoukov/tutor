@@ -2,7 +2,7 @@ import type { ActivityOutcome } from '../activity/types';
 import type { WorkSnapshot } from '../activity/work-snapshot';
 import type { SessionAnalysis } from './session-analysis';
 import type { PracticeAttempt, ProgressMap } from './model';
-import type { RecommendationAttempt, TextCompletion } from './text-completion';
+import type { RecommendationAttempt, TextCompletion, WrittenResult } from './text-completion';
 
 export function recommendationScope(attempt: RecommendationAttempt) {
   return ('kind' in attempt ? 'written/' : 'exercise/') + attempt.questionId;
@@ -38,7 +38,10 @@ interface PaperSectionScore {
 export interface RoundOnePaperEvidence extends PaperSectionScore {
   year: number;
   endedAt: number;
-  questions: { number: 1 | 2 | 3; coding: PaperSectionScore; written: PaperSectionScore }[];
+  exposure?: 'reserved' | 'practice' | 'repeat' | 'unknown';
+  paused?: boolean;
+  questions: { number: 1 | 2 | 3; coding: PaperSectionScore; written: PaperSectionScore;
+    parts?: (PaperSectionScore & { part: string })[] }[];
 }
 
 /** All fields come from the submitting account's saved records. */
@@ -48,6 +51,7 @@ export interface RecommendationEvidence {
   recentAttempts: PracticeAttempt[];
   submittedCode?: ReadonlyMap<string, WorkSnapshot>;
   recentText?: TextCompletion[];
+  writtenResults?: WrittenResult[];
   /** Learner-entered marks from ended sittings. A null list means the results were unavailable. */
   paperEvidence?: RoundOnePaperEvidence[] | null;
   conversations: RecommendationConversation[];

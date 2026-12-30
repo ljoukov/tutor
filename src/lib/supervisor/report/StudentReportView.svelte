@@ -9,8 +9,9 @@
 	import { count, formatDay, offsetDescription, problemUrl, reportUrl } from './format.js';
 	import LearningReview from './LearningReview.svelte';
 	import CodingProgress from './CodingProgress.svelte';
-	import type { ProgressOverview } from '#lib/progress/overview.js';
-	import type { RoundOnePaperEvidence } from '#lib/progress/recommendation.js';
+	import type { SupervisorProgress } from '#lib/server/supervisor-reports.js';
+	import type { readPaperResults } from '#lib/server/paper-results.js';
+	import type { WrittenResult } from '#lib/progress/text-completion.js';
 	import type { QualityEntry } from '#lib/supervisor/code-quality.js';
 	import type { SupervisorAnalysis } from '#lib/server/supervisor-analysis.js';
 	import DayActivity from './DayActivity.svelte';
@@ -22,7 +23,7 @@
 	import StudentStreaks from './StudentStreaks.svelte';
 	import ReportTotals from './ReportTotals.svelte';
 
-	let { student, date, today, days, report, analysis, quality, feedback, progress, paperMarks }: {
+	let { student, date, today, days, report, analysis, quality, feedback, progress, paperMarks, written }: {
 		student: StudentIdentity;
 		date: string | null;
 		today: string | null;
@@ -31,8 +32,9 @@
 		analysis: Promise<SupervisorAnalysis | null>;
 		quality: Promise<QualityEntry[] | null>;
 		feedback?: Promise<StudentFeedback[] | null>;
-		progress: Promise<ProgressOverview | null>;
-		paperMarks: Promise<RoundOnePaperEvidence[]>;
+		progress: Promise<SupervisorProgress | null>;
+		paperMarks: ReturnType<typeof readPaperResults>;
+		written: Promise<WrittenResult[] | null>;
 	} = $props();
 	const root = $derived('/student/' + encodeURIComponent(student.uid));
 	const rosterUrl = '/';
@@ -120,7 +122,7 @@
 			</dl>
 		</div>
 		<div class="review-links">
-			<a class="review-link" href="#coding-progress">Coding progress</a>
+			<a class="review-link" href="#coding-progress">Round One progress</a>
 			<a class="review-link" href="#code-quality">Code quality</a>
 			<a class="review-link" href="#learning-review">Learning review</a>
 			{#if feedback}<a class="review-link" href="#student-feedback">Feedback</a>{/if}
@@ -160,7 +162,7 @@
 		<div class="empty"><p role="alert">Could not load student activity.</p><button class="button" type="button" onclick={() => invalidate('bio:supervisor-report')}>Try again</button></div>
 	{/if}
 	<div class="block">
-		{#key student.uid}<CodingProgress {progress} {paperMarks} />{/key}
+		{#key student.uid}<CodingProgress uid={student.uid} {date} {progress} {paperMarks} {written} />{/key}
 	</div>
 	<div class="block">
 		{#key student.uid}<LearningReview {analysis} {quality} uid={student.uid} {date} />{/key}

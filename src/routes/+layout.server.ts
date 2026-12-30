@@ -1,5 +1,5 @@
 import { dev } from '$app/env';
-import { activePaperSitting } from '#lib/server/paper-sittings.js';
+import { activePaperSitting, openedPaperYears } from '#lib/server/paper-sittings.js';
 import { isFirestoreConfigured } from '#lib/server/firestore.js';
 import { supervisorMode } from '#lib/server/supervisor-access.js';
 import type { PaperStatus } from '#lib/papers/sitting.js';
@@ -12,8 +12,8 @@ const unavailable: PaperStatus = { activePaper: null, paperStatusUnavailable: tr
 
 function paperStatus(account: string): PaperStatus | Promise<PaperStatus> {
   if (!isFirestoreConfigured()) return dev ? clear : unavailable;
-  return activePaperSitting(account).then(
-    (activePaper) => ({ activePaper, paperStatusUnavailable: false }),
+  return Promise.all([activePaperSitting(account), openedPaperYears(account).catch(() => undefined)]).then(
+    ([activePaper, openedYears]) => ({ activePaper, paperStatusUnavailable: false, openedYears }),
     () => unavailable
   );
 }

@@ -1,7 +1,6 @@
-import { bankTopicId } from './bank-topics';
+import { practiceTopicsForQuestion } from './topic-practice';
 import { codingDifficultyRating } from './difficulty';
 import { questions, questionTrack, units } from './index';
-import { skillById } from './skills';
 import type { PaperReference } from './types';
 
 interface PlatformProblem {
@@ -46,20 +45,23 @@ function searchText(title: string, topic: string, source?: PlatformProblem, extr
 const unitTitles = new Map(units.map((unit) => [unit.id, unit.title]));
 export const codingLibrary = questions.map((question) => {
 	const source = question.sourceRefs.map(platformProblem).find(Boolean);
-	const papers = question.sourceRefs.filter((ref) => ref.year).map((ref) => 'BIO ' + ref.label);
-	const skillId = bankTopicId(question.id);
-	const skillTitle = skillId && skillById(skillId)?.title;
+	const papers = question.sourceRefs.flatMap(ref => ref.year
+		? [{ year: ref.year, search: normalized('BIO ' + ref.label) }] : []);
+	const topics = practiceTopicsForQuestion(question.id);
+	const skillIds = topics.map(({ id }) => id);
+	const skillTitle = topics.map(({ title }) => title).join(' ');
 	const rating = codingDifficultyRating(question.id);
 	const difficulty = rating?.difficulty;
 	return {
-		question, source, skillId, difficulty, rating, track: questionTrack(question),
-		search: searchText(question.title, question.skill, source, [difficulty, rating?.score, unitTitles.get(question.unitId), skillTitle, ...papers].join(' '))
+		question, source, skillId: skillIds[0], skillIds, difficulty, rating, track: questionTrack(question),
+		search: searchText(question.title, question.skill, source, [difficulty, rating?.score, unitTitles.get(question.unitId), skillTitle].join(' ')), papers
 	};
 });
 
-export function searchLibrary(entries: typeof codingLibrary, filter: string) {
+export function searchLibrary(entries: typeof codingLibrary, filter: string, reserved?: ReadonlySet<number>) {
 	const terms = searchTerms(filter);
-	return entries.filter((entry) => terms.every((term) => entry.search.includes(term)));
+	return entries.filter(entry => terms.every(term => entry.search.includes(term) ||
+		entry.papers.some(paper => !reserved?.has(paper.year) && paper.search.includes(term))));
 }
 
 export function matchesSearch(text: string, terms: readonly string[]) {

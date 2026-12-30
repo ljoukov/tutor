@@ -3,15 +3,15 @@ import test from 'node:test';
 import { createServer } from 'vite';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
-test('techniques cover every marked part with a self-check and runnable practice', async t => {
+test('Round One maps every marked part and keeps stepping stones separate from direct checks', async t => {
 	const vite = await createServer({ mode:'test', logLevel:'error', server:{ middlewareMode:true, ws:false } });
 	t.after(() => vite.close());
 	const load = path => vite.ssrLoadModule('/src/lib/curriculum/' + path + '.ts');
-	const { techniques, techniqueProgress } = await load('techniques/index');
+	const { techniques } = await load('techniques/index');
+	const { roundTopics, isRoundCheck } = await load('round-one/index');
 	const { contests } = await load('techniques/codeforces');
 	const { paperCoverage } = await load('coverage/index');
-	const { skills } = await load('skills');
-	const { questions, findQuestion, questionTrack } = await load('index');
+	const { questions, findQuestion } = await load('index');
 	const { writtenBank } = await load('course.server');
 	const { textProblemsForQuestion } = await load('text-problems');
 	assert.ok(textProblemsForQuestion('shunting-rounds').some(row => row.id === 'paper-2023-q3c'));
@@ -21,7 +21,6 @@ test('techniques cover every marked part with a self-check and runnable practice
 		parts.map(({ part }) => year + '-q' + track + part)));
 	assert.equal(archive.size, 215);
 	assert.equal(new Set(techniques.map(({ id }) => id)).size, techniques.length);
-	assert.deepEqual(new Set(techniques.map(item => item.skill)), new Set(skills.map(skill => skill.id)));
 	const mapped = new Set();
 	for (const entry of techniques) {
 		const { id, track, papers, practice, exercises } = entry;
@@ -48,20 +47,51 @@ test('techniques cover every marked part with a self-check and runnable practice
 		assert.equal(url, 'https://codeforces.com/problemset/problem/' + id.slice(0, -1) + '/' + id.slice(-1));
 		assert.equal(rating.source, 'codeforces');
 	}
-	const progress = Object.fromEntries(questions.map(({ id }, n) => [id, { solved: n % 2 === 0 }]));
-	for (const track of [1, 2, 3]) {
-		const linked = new Set(techniques.filter(row => row.track === track).flatMap(row => row.exercises));
-		for (const question of questions.filter(q => questionTrack(q) === track)) {
-			assert.ok(linked.has(question.id), 'missing technique for ' + question.id);
+	const parts = new Set();
+	const links = new Set();
+	const checked = new Set();
+	const topics = new Set();
+	const actions = new Set();
+	assert.deepEqual([1, 2, 3].map(q => roundTopics.filter(t => t.track === q).length), [12, 13, 12]);
+	for (const topic of roundTopics) {
+		assert.ok(!topics.has(topic.id) && topic.id.startsWith(topic.track + '.'), topic.id);
+		assert.ok(topic.title.trim() && topic.aim.trim(), topic.id);
+		for (const prerequisite of topic.prerequisites) {
+			assert.ok(topics.has(prerequisite), topic.id + ' has unknown or later prerequisite ' + prerequisite);
 		}
-		const counts = techniqueProgress(progress, track);
-		assert.equal(counts.total, linked.size);
-		assert.equal(counts.solved, [...linked].filter(id => progress[id].solved).length);
-		assert.equal(techniqueProgress({}, track).solved, 0);
+		topics.add(topic.id);
+		assert.ok(topic.techniques.length >= 5 && topic.techniques.length <= 10, topic.id);
+		for (const { id, title, criterion, guide, practice, steps, checks, parts: references } of topic.techniques) {
+			assert.ok(id.startsWith(topic.id) && !actions.has(id), id);
+			actions.add(id);
+			assert.ok(title.trim() && criterion.trim() && references.length, id);
+			if (guide) assert.ok(techniques.some(row => row.id === guide && row.track === topic.track), id + ' → ' + guide);
+			for (const key of references) {
+				const [, year, letter] = /^\d-(\d{4})([a-f])$/.exec(key) ?? [];
+				assert.equal(key[0], String(topic.track), key);
+				const part = year + '-q' + topic.track + letter;
+				assert.ok(archive.has(part), id + ' → ' + key);
+				parts.add(part);
+			}
+			const exercises = [...practice, ...steps];
+			assert.equal(new Set(exercises).size, exercises.length, id + ' must distinguish steps and direct problems');
+			for (const key of exercises) {
+				assert.ok(findQuestion(key)?.tests.length && codingDifficultyRating(key), id + ' → ' + key);
+				links.add(key);
+			}
+			for (const key of checks) {
+				assert.ok(practice.includes(key), id + ' cannot be checked by a stepping stone');
+				checked.add(key);
+			}
+		}
 	}
-	const first = techniqueProgress({'next-ticket': {solved:true}}, 1);
-	assert.equal(first.solved, 1);
-	assert.ok(first.methods.some(method => method.stepsSolved && !method.solved));
+	assert.equal(actions.size, 242);
+	assert.deepEqual(parts, archive);
+	assert.deepEqual(links, new Set(questions.map(q => q.id)), 'all exercises are reachable');
+	for (const { id } of questions) assert.equal(isRoundCheck(id), checked.has(id), id);
+	const exact = roundTopics.find(t => t.id === '3.03').techniques.find(a => a.id === '3.03a');
+	assert.ok(exact.checks.includes('shunting-rounds') && exact.parts.includes('3-2023c'));
+	assert.ok(exact.steps.includes('tray-neighbours'));
 });
 
 test('Explore connects methods, examples, ratings and written practice at both widths', async t => {
@@ -74,49 +104,55 @@ test('Explore connects methods, examples, ratings and written practice at both w
 				window.guideShifts = [];
 				new PerformanceObserver(list => {
 					for (const entry of list.getEntries()) if (!entry.hadRecentInput && entry.sources.some(source =>
-						source.node?.closest?.('.views, .filters, .tools, .shell'))) window.guideShifts.push(entry.value);
+						source.node?.closest?.('.views, details[id^=technique-] > summary, .shell'))) window.guideShifts.push(entry.value);
 				}).observe({ type:'layout-shift', buffered:true });
 			});
-			await visit('/curriculum?topic=integer-rules');
-			await page.getByRole('link', { name:'Past-paper techniques' }).click();
-			const guide = page.getByRole('region', { name:'Round One techniques' });
-			await guide.getByText('Reset filters').click();
-			await guide.getByLabel('Question', { exact:true }).selectOption('3');
-			await guide.getByLabel('Paper year').selectOption('2023');
-			const method = guide.getByRole('button', { name:/Count states after exactly k moves/ });
-			await method.click();
-			await guide.getByText('See the answer', { exact:true }).click();
-			await guide.getByText(/A permanent visited set/).waitFor();
-			const link = guide.getByRole('link', { name:'Shunting rounds' });
-			assert.equal(await link.getAttribute('href'), '/practice/shunting-rounds');
-			assert.ok(await guide.locator('[data-rating]').count() >= 2);
-			assert.ok(await guide.locator('a[href^="/text/2023-q3c"]').isVisible());
-			assert.ok(await guide.locator('a[href^="/text/paper-2023-q3c"]').isVisible());
+			await visit('/curriculum');
+			const find = page.getByRole('navigation', { name:'Explore views' }).getByRole('link', { name:'Find a technique' });
+			await find.click();
+			const search = page.getByRole('region', { name:'Round One techniques' });
+			await search.getByText('242 techniques', { exact:true }).waitFor();
+			const year = search.getByLabel('Paper year');
+			assert.equal(await year.locator('option[value="2021"]').count(), 0, 'do not disclose reserved paper methods');
+			await search.getByLabel('Question', { exact:true }).selectOption('3');
+			await year.selectOption('2023');
+			const match = search.locator('a[href="/curriculum?topic=3.03#technique-3.03a"]');
+			await match.getByText('2023 Q3(c)', { exact:true }).waitFor();
+			await match.click();
+			const method = page.locator('[id="technique-3.03a"]');
+			await method.getByText('See the answer', { exact:true }).click();
+			await method.getByText(/A permanent visited set/).waitFor();
+			const link = method.locator('a[href="/practice/shunting-rounds?topic=3.03"]');
+			await link.waitFor();
+			assert.equal(await method.locator('a[href*="mode=check"]').count(), 0, 'a technique guide is cued practice');
+			assert.ok(await method.locator('[data-rating]').count() >= 2);
+			assert.ok(await method.locator('a[href^="/text/2023-q3c"]').isVisible());
+			assert.ok(await method.locator('a[href^="/text/paper-2023-q3c"]').isVisible());
 			const gate = Promise.withResolvers();
 			await page.route('**/api/progress', async route => {
 				await gate.promise;
 				return route.fulfill({ json:{ progress:{} } });
 			});
+			const ready = page.waitForResponse(response => new URL(response.url()).pathname === '/api/progress');
 			try {
 				await page.reload({ waitUntil:'domcontentloaded' });
 				await link.waitFor();
 				await page.evaluate(() => document.fonts.ready);
 				await page.evaluate(() => { window.guideShifts = []; });
 			} finally { gate.resolve(); }
-			await method.getByText(/^0 \/ \d+ solved$/).waitFor();
+			await ready;
+			await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 			assert.deepEqual(await page.evaluate(() => window.guideShifts), []);
 			for (const colorScheme of ['light', 'dark']) {
 				await page.emulateMedia({colorScheme});
 				assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-				assert.ok(await method.isVisible());
+				assert.ok(await link.isVisible());
 			}
-			await guide.getByText('Reset filters').click();
-			await page.waitForURL(url => !url.searchParams.has('question'));
-			await guide.getByRole('searchbox').fill('1177B');
-			await guide.getByText('1 technique', {exact:true}).waitFor();
-			await guide.getByRole('button').click();
-			await guide.locator('a[href="https://codeforces.com/problemset/problem/1177/B"]').waitFor();
-			assert.equal(await guide.getByRole('button').count(), 1);
+			await find.click();
+			await search.getByRole('searchbox').fill('1177B');
+			await search.getByText('1 technique', {exact:true}).waitFor();
+			await search.locator('a[href*="#technique-"]').click();
+			await page.locator('a[href="https://codeforces.com/problemset/problem/1177/B"]').waitFor();
 		} finally { await context.close(); }
 	}
 });

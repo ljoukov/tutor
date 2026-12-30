@@ -1,5 +1,6 @@
 export const trackOneRatings = {
 	Easy: {
+		'till-readings': [1000, 'One recorded balance fixes the amounts on either side, with limits on every balance.'],
 		'next-ticket': [800, 'One given number determines the very next ticket.'],
 		'display-reading': [800, 'Only the formatting of one integer changes.'],
 		'two-baskets': [800, 'There are two quantities to add and one number to report.'],
@@ -37,6 +38,7 @@ export const trackOneRatings = {
 		'bank-signal-relay': [900, 'There is just one tick, and each lamp uses two neighbours from the starting row.'],
 	},
 	Medium: {
+		'strip-scanner': [1200, 'Several strips can give the same reading and every known digit must agree.'],
 		'bank-shift-audit': [1000, "The balance can stay negative throughout, and the earliest occurrence wins when several entries reach the same maximum."],
 		'adjacent-colours': [1100, 'Neighbouring pairs overlap, and every new row becomes the input to the next round.'],
 		'sequence-digit': [1500, 'Digit positions can be enormous and the numbers change length as the stream grows.'],

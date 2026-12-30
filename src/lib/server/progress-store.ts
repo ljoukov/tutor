@@ -2,6 +2,7 @@ import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.js';
 import { streakCreditDates } from '#lib/progress/activity.js';
 import { getFirestore, learnerDocument } from './firestore.js';
+import { verifyCheck } from './check-evidence.js';
 import { prepareProblemSnapshots } from './problem-snapshots.js';
 import { analysisJobDocument, enqueuePracticeAnalysis, recommendationJobKey } from './recommendation-store.js';
 export { isFirestoreConfigured as isProgressConfigured } from './firestore.js';
@@ -74,7 +75,8 @@ export function writeAttempt(learnerId: string, attempt: PracticeAttempt, source
 		const observed = { id: facts.questionId, pointer, assessment: facts.assessment?.mode };
 		const problemForms = saved.exists ? undefined : await prepareProblemSnapshots(transaction, db, [observed]);
 		const problemSnapshot = problemForms?.pointerFor(observed);
-		const submitted = saved.exists ? saved.data() as PracticeAttempt : { ...facts, ...(problemSnapshot && { problemSnapshot }) };
+		const submitted = saved.exists ? saved.data() as PracticeAttempt :
+			await verifyCheck(transaction, learner, previous, { ...facts, ...(problemSnapshot && { problemSnapshot }) });
 		await enqueuePracticeAnalysis(transaction, learner, learnerId, submitted);
 		if (saved.exists) return previous!;
 		problemForms?.write();

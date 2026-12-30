@@ -1,13 +1,19 @@
-import { eligibleTransfer, skillEvidence } from '#lib/progress/skill-progress.js';
+import { problemFamily, roundProgress } from '#lib/progress/round-one.js';
+import { reservedExercise, reservedYears } from '#lib/papers/reserve.js';
+import { skillEvidence } from '#lib/progress/skill-progress.js';
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.ts';
-import type { NextProblemRecommendation } from '#lib/progress/recommendations.svelte.ts';
+import type { NextProblemRecommendation, RecentDraft } from '#lib/progress/recommendations.svelte.ts';
 import type { TextGrade } from '#lib/progress/text-completion.ts';
 import { bankTopicId } from './bank-topics';
+import { validCheckMode } from './check-mode';
 import { codingDifficulty, codingDifficultyRating, difficulties } from './difficulty';
 import { adaptiveExercise, exercisesForSkill, skillById, skills, type Skill } from './skills';
-import { findQuestion, questionTrack } from './index';
+import { findQuestion, questionTrack, questions } from './index';
 import { steppingStoneLinks } from './stepping-stones';
-import { courseLessons } from './topics';
+import { curriculumTopicHref } from './navigation';
+import { practiceTopicsForQuestion, topicProblemHref } from './topic-practice';
+import { curriculumVersion, isRoundCheck, roundTopics } from './round-one/index';
+import { exampleTopics } from './round-one/examples';
 import type { PracticeQuestion } from './types';
 import { walkthroughs } from './walkthroughs';
 
@@ -15,7 +21,8 @@ export type PracticeChoiceKind = 'check' | 'repair' | 'application' | 'transfer'
 
 export interface PracticeChoice {
 	question: PracticeQuestion;
-	lesson: (typeof courseLessons)[number] | undefined;
+	topic?: { id: string; title: string };
+	priority?: 'review' | 'return';
 	href: string;
 	reason: string;
 	kind: PracticeChoiceKind;
@@ -26,7 +33,7 @@ export interface PracticeChoice {
 	targetRating?: number;
 }
 
-const lessons = new Map(courseLessons.map((lesson) => [lesson.id, lesson]));
+const topicById = new Map(roundTopics.map((topic) => [topic.id, topic]));
 const choiceLimit = 16;
 const reviewIntervalMs = 86_400_000;
 // The other introductory tasks teach a new idea using ordinary Python building blocks.
@@ -35,19 +42,21 @@ const introductoryPrerequisites: Readonly<Record<string, readonly string[]>> = {
 	'bounded-counts': ['digits-and-symbols']
 };
 const reasons: Record<PracticeChoiceKind, string> = {
-	check: 'Try a short problem from a blank editor.',
+	check: 'Try this problem on your own.',
 	repair: 'Try a related problem first.',
-	application: 'Try a new application.',
-	transfer: 'Try a fresh problem and choose your own approach.'
+	application: 'Use what you practised in a new problem.',
+	transfer: 'Solve a new problem without hints to show you can use the same skill again.'
 };
 
 function choice(question: PracticeQuestion, skill: Skill, kind: PracticeChoiceKind): PracticeChoice {
 	const base = '/practice/' + encodeURIComponent(question.id);
-	const topic = 'topic=' + encodeURIComponent(skill.id);
-	const href = kind === 'transfer' ? base + '?mode=transfer' : base + '?' + topic + (kind === 'check' ? '&mode=check' : '');
-	const workedExampleHref = kind === 'repair' && walkthroughs[skill.id]
-		? '/curriculum?' + topic + '#worked-example' : undefined;
-	return { question, href, kind, skillId: skill.id, lesson: lessons.get(skill.id), reason: reasons[kind], workedExampleHref };
+	const blind = kind === 'check' || kind === 'transfer';
+	const topic = blind ? undefined : practiceTopicsForQuestion(question.id)[0];
+	const href = blind ? base + '?mode=' + kind : topic ? topicProblemHref(question.id, topic.id) : base;
+	const workedExampleHref = kind === 'repair' && walkthroughs[skill.id] && exampleTopics[skill.id]
+		? curriculumTopicHref(exampleTopics[skill.id]) + '#worked-example' : undefined;
+	const reason = kind === 'check' && !isRoundCheck(question.id) ? 'Start with a short warm-up.' : reasons[kind];
+	return { question, href, kind, skillId: skill.id, topic, reason, workedExampleHref };
 }
 
 function choices(skill: Skill, kind: PracticeChoiceKind, progress: ProgressMap, exclude?: string) {
@@ -55,27 +64,20 @@ function choices(skill: Skill, kind: PracticeChoiceKind, progress: ProgressMap, 
 	return exercisesForSkill(skill.id, role)
 		.filter(({ id }) => id !== exclude && suitableDifficulty(id, skill.id, progress) &&
 			(kind === 'check' || kind === 'transfer' ? !progress[id] : !progress[id]?.solved) &&
-			(kind !== 'check' || !solvedEquivalentCheck(id, progress)))
+			(kind !== 'check' || !seenVariant(id, progress)))
 		.map((question) => choice(question, skill, kind));
 }
 
-function checkContext(id: string) {
-	const placement = adaptiveExercise(id);
-	return placement?.role === 'check' ? placement.skillId + '/' + placement.context : undefined;
+// Even a failed attempt or a smaller exercise can reveal the method of a
+// sibling problem. Use the same families as the progress replay.
+const exercisesByFamily = new Map<string, string[]>();
+for (const { id } of questions) {
+	const family = problemFamily(id);
+	exercisesByFamily.set(family, [...(exercisesByFamily.get(family) ?? []), id]);
 }
 
-// Several checks only change the names and input encoding of the same task.
-const checksByContext = new Map<string, string[]>();
-for (const skill of skills) {
-	for (const { id } of exercisesForSkill(skill.id, 'check')) {
-		const context = checkContext(id);
-		if (context) checksByContext.set(context, [...(checksByContext.get(context) ?? []), id]);
-	}
-}
-
-function solvedEquivalentCheck(id: string, progress: ProgressMap) {
-	const context = checkContext(id);
-	return context && checksByContext.get(context)?.some((other) => other !== id && progress[other]?.solved);
+function seenVariant(id: string, progress: ProgressMap) {
+	return exercisesByFamily.get(problemFamily(id))?.some(other => other !== id && progress[other]);
 }
 
 function attemptsByRecency(progress: ProgressMap) {
@@ -103,9 +105,10 @@ function repairChoice(skill: Skill, progress: ProgressMap, current: string) {
 	// An authored step may teach the relevant operation in a different topic.
 	// Keep independent checks and transfers in reserve.
 	const linked: PracticeChoice[] = [];
+	const reserved = reservedYears(progress);
 	for (const [id, reason] of steppingStoneLinks.get(current) ?? []) {
 		const role = adaptiveExercise(id)?.role;
-		if (role === 'check' || role === 'transfer' || progress[id]?.solved || !noHarder(id)) continue;
+		if (reservedExercise(id, reserved) || role === 'check' || role === 'transfer' || progress[id]?.solved || !noHarder(id)) continue;
 		const topic = bankTopicId(id);
 		const source = topic && skillById(topic);
 		const question = findQuestion(id);
@@ -116,7 +119,7 @@ function repairChoice(skill: Skill, progress: ProgressMap, current: string) {
 	if (linked.length) return linked.find(({ question }) => question.adaptive?.repairFor?.includes(current)) ?? linked[0];
 	const placement = adaptiveExercise(current);
 	if (!placement || placement.role === 'prerequisite') return;
-	const smaller = choices(skill, 'repair', progress, current).filter(({ question }) => noHarder(question.id))
+	const smaller = choices(skill, 'repair', progress, current).filter(({ question }) => noHarder(question.id) && !reservedExercise(question.id, reserved))
 		.map((candidate) => ({ ...candidate, reason: repairLabel(current, candidate.question.id) + ' first.' }));
 	const easy = smaller.filter(isEasy);
 	const available = easy.length ? easy : smaller;
@@ -165,7 +168,7 @@ function afterSteppingStone(progress: ProgressMap, step: PracticeAttempt | undef
 	if (previous.assessment) return focusedCheckAfterRepair(skill, progress, step.questionId)[0];
 	const question = findQuestion(previous.questionId);
 	if (!question || !suitableDifficulty(question.id, skill.id, progress)) return;
-	return { ...choice(question, skill, 'application'), reason: 'Return to the problem you were working on.' };
+	return { ...choice(question, skill, 'application'), priority: 'return' as const, reason: 'You finished the smaller problem. Continue your draft.' };
 }
 
 function unresolvedDifficulty(skillId: string, progress: ProgressMap) {
@@ -258,7 +261,7 @@ function distinct(options: PracticeChoice[]) {
 	const shortlist: PracticeChoice[] = [];
 	for (const option of options) {
 		if (seen.has(option.question.id)) continue;
-		const key = checkContext(option.question.id);
+		const key = option.kind === 'check' || option.kind === 'transfer' ? problemFamily(option.question.id) : null;
 		if (key) {
 			if (checks.has(key)) continue;
 			checks.add(key);
@@ -313,7 +316,7 @@ function hasIndependentPass(record: QuestionProgress) {
 	return firstPass(record)?.assessment?.assistance === 'none';
 }
 
-function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicAttempts>, prior?: PracticeAttempt, reviews: PracticeChoice[] = []) {
+function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicAttempts>, prior?: PracticeAttempt) {
 	const levels = new Map<string, number>();
 	const independentProblems = new Set<string>();
 	for (const [id, record] of Object.entries(progress)) {
@@ -321,7 +324,7 @@ function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicA
 		const topic = bankTopicId(id);
 		const score = codingDifficultyRating(id)?.score;
 		if (!topic || score === undefined) continue;
-		independentProblems.add(checkContext(id) ?? id);
+		independentProblems.add(problemFamily(id));
 		levels.set(topic, Math.max(levels.get(topic) ?? 0, score));
 	}
 	const [strongest] = [...levels].sort((a, b) => b[1] - a[1]);
@@ -336,19 +339,17 @@ function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicA
 	const focus = prior?.passed && currentScore && currentScore >= baseline - 100 &&
 		prior.assessment?.assistance === 'none' ? current : strongest[0];
 
-	const targets = new Map<string, number>();
 	const perTopic = skills.flatMap((skill) => {
 		if ((!prior?.passed && current === skill.id) || !canIntroduce(skill.id, attempted) ||
 			outstandingCheck(attempted.get(skill.id) ?? [])) return [];
 		const level = levels.get(skill.id);
 		const target = Math.min(2000, Math.max(baseline, (level ?? 0) + 100));
-		targets.set(skill.id, target);
 		const ceiling = Math.min(2000, Math.max(baseline, (level ?? 0) + 200));
 		const options = exercisesForSkill(skill.id).flatMap((question) => {
 			const role = adaptiveExercise(question.id)?.role;
 			const score = codingDifficultyRating(question.id)?.score;
 			if (progress[question.id] || !score || score > ceiling || score < target - 200 ||
-				(role !== 'check' && role !== 'application') || solvedEquivalentCheck(question.id, progress)) return [];
+				(role !== 'check' && role !== 'application') || (role === 'check' && seenVariant(question.id, progress))) return [];
 			if (score < baseline - 100 || (score >= 1500 && (level ?? 0) < score - 200)) return [];
 			return [{ ...choice(question, skill, role), targetRating: target, score,
 				reason: level && score > level ? 'Try a step up in this topic.' : 'Try a problem near your current practice level.' }];
@@ -363,14 +364,6 @@ function ratedOptions(progress: ProgressMap, attempted: ReturnType<typeof topicA
 	// Cover useful alternatives before filling the shortlist with another
 	// problem on the same topic.
 	const ranked: PracticeChoice[] = [...perTopic.map(([first]) => first), ...perTopic.flatMap((options) => options.slice(1, 2))];
-	// A delayed transfer is still due after the learner exhausts ordinary tasks in that topic.
-	const review = reviews.flatMap((option) => {
-		const targetRating = targets.get(option.skillId);
-		const score = codingDifficultyRating(option.question.id)?.score;
-		if (!targetRating || !score || score > targetRating || score < targetRating - 200) return [];
-		return [{ ...option, targetRating, distance: targetRating - score }];
-	}).sort((a, b) => a.distance - b.distance)[0];
-	if (review) ranked.splice(1, 0, review);
 	return ranked;
 }
 
@@ -411,7 +404,8 @@ function introductoryOptions(progress: ProgressMap, attempted: ReturnType<typeof
 	const unvisited = skills.flatMap((skill) => {
 		if (attempted.has(skill.id) || !canIntroduce(skill.id, attempted)) return [];
 		const check = choices(skill, 'check', progress).find(isEasy);
-		if (check) return [{ ...check, reason: 'Try a short check in a new topic.' }];
+		if (check) return [{ ...check, reason: isRoundCheck(check.question.id)
+			? 'Try a new topic on your own.' : check.reason }];
 		// These topics start with a small prerequisite exercise before a harder check.
 		return shortIntroductions(skill, progress).slice(0, 1);
 	});
@@ -460,7 +454,7 @@ function relatedPracticeOptions(progress: ProgressMap, questionIds: readonly str
 	for (const id of questionIds) {
 		if (progress[id]?.solved) continue;
 		const placement = adaptiveExercise(id);
-		if (!placement || solvedEquivalentCheck(id, progress)) continue;
+		if (!placement || (placement.role === 'check' && seenVariant(id, progress))) continue;
 		const skill = skillById(placement.skillId);
 		const question = skill && findQuestion(id);
 		if (!question || !skill || !suitableDifficulty(id, skill.id, progress)) continue;
@@ -471,10 +465,7 @@ function relatedPracticeOptions(progress: ProgressMap, questionIds: readonly str
 	return distinct(options);
 }
 
-export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttempt, now = new Date()): PracticeChoice[] {
-	if (submitted && !progress[submitted.questionId]) {
-		progress = { ...progress, [submitted.questionId]: addAttempt(undefined, submitted) };
-	}
+function pacedOptions(progress: ProgressMap, submitted: PracticeAttempt | undefined, now: Date): PracticeChoice[] {
 	const [latest, before] = attemptsByRecency(progress);
 	const prior = submitted ?? latest;
 	const followup = prior?.attemptId === latest?.attemptId ? afterSteppingStone(progress, prior, before) : undefined;
@@ -501,41 +492,14 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	const nextTrack = track < 3 && (comfortable || passedHard) ? track + 1 : track;
 	const preferredTrack = Math.max(nextTrack, performance.highest);
 	const advancingChecks = interleaved.filter(({ skillId }) => skillById(skillId)?.track === preferredTrack);
-	const transferGroups = [...different, ...(current ? [current] : [])]
-		.map((skill) => {
-			const state = evidence.get(skill.id);
-			const dueAt = state?.dueAt;
-			if (dueAt === undefined || dueAt > now.getTime()) return [];
-			return choices(skill, 'transfer', progress, prior?.questionId)
-				.filter(({ question }) => {
-					const technique = adaptiveExercise(question.id);
-					return technique && eligibleTransfer(state, technique.context, now.getTime());
-				});
-		});
-	const transfers = transferGroups.flatMap((group) => group.slice(0, 3));
-	const transferSkills = new Set(transfers.map(({ skillId }) => skillId));
-	const reviewApplications = different.flatMap((skill) => {
-		const dueAt = evidence.get(skill.id)?.dueAt;
-		if (dueAt === undefined || dueAt > now.getTime() || transferSkills.has(skill.id)) return [];
-		const applications = exercisesForSkill(skill.id, 'application').filter(({ id }) => suitableDifficulty(id, skill.id, progress));
-		const recentPass = applications.some(({ id }) => {
-			const latest = progress[id]?.latest;
-			return latest?.passed && now.getTime() - Date.parse(latest.recordedAt) < reviewIntervalMs;
-		});
-		if (recentPass) return [];
-		const exercise = applications.find(({ id }) => !progress[id]) ?? applications.find(({ id }) => !progress[id]?.solved) ?? applications[0];
-		return exercise ? [{ ...choice(exercise, skill, 'application'), reason: 'Revisit this technique in a practice problem.' }] : [];
-	});
-	const mixedReviews = transfers.filter(({ skillId }) => skillId !== current?.id);
 
 	const easyPass = prior?.passed && codingDifficulty(prior.questionId) === 'Easy';
 	const introductory = introductoryOptions(progress, attempted, easyPass ? current : undefined);
 	const repair = current && prior && !prior.passed ? repairChoice(current, progress, prior.questionId) : undefined;
 	const otherApplications = () => different.flatMap((skill) => choices(skill, 'application', progress).slice(0, 1));
 	const withForwardChoices = (priority: PracticeChoice[]) => withAlternativeChoices(priority, progress,
-		() => [...advancingChecks, ...interleaved, ...mixedReviews, ...otherApplications()]);
-	const rated = ratedOptions(progress, attempted, prior,
-		transferGroups.flat().filter(({ skillId }) => skillId !== current?.id));
+		() => [...advancingChecks, ...interleaved, ...otherApplications()]);
+	const rated = ratedOptions(progress, attempted, prior);
 	const introductoryPhase = introductory.length > 0 || performance.accepted.size < 3;
 	if (followup && (rated.length || !introductoryPhase)) return withForwardChoices([followup, ...rated]);
 	if (rated.length) {
@@ -567,20 +531,17 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 			const followups = easy.length ? easy : checks.length ? checks : shortIntroductions(current, progress);
 			if (followups.length) return withFoundations(introductoryChoices(followups));
 		}
-		// A spaced check can be the second problem in a topic during the introductory pass.
-		const reviews = [...mixedReviews, ...reviewApplications].filter((option) =>
-			isEasy(option) && (attempted.get(option.skillId)?.length ?? 0) < 2);
 		const next = introductoryChoices(foundations);
 		const earlier = prior?.passed ? earlierFoundation(progress, attempted, prior.questionId, now) : undefined;
 		if (earlier && next.length) {
-			return withFoundations([next[0], { ...earlier, introductory: true }, ...reviews.slice(0, 3), ...next.slice(1)]);
+			return withFoundations([next[0], { ...earlier, introductory: true }, ...next.slice(1)]);
 		}
-		return withFoundations([...reviews.slice(0, 3), ...next]);
+		return withFoundations(next);
 	}
 
 	if (current && prior) {
 		if (!prior.passed) {
-			return withForwardChoices([...(repair ? [repair] : []), ...interleaved, ...transfers]);
+			return withForwardChoices([...(repair ? [repair] : []), ...interleaved]);
 		}
 		if (currentExercise?.role === 'check') {
 			const applicationsOnLevel = comfortable ? advancedApplications(current, progress) : [];
@@ -597,8 +558,6 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 		}
 	}
 
-	if (mixedReviews.length) return withForwardChoices(mixedReviews);
-	if (reviewApplications.length) return withForwardChoices(reviewApplications);
 	if (prior?.passed && current && !passedHard && (currentExercise?.role === 'application' || comfortable)) {
 		const applications = advancedApplications(current, progress);
 		if (applications.length) return withForwardChoices([...applications.slice(0, 4), ...(comfortable ? advancingChecks : [])]);
@@ -607,7 +566,7 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	const applications = otherApplications();
 	const onLevel = [...advancingChecks, ...applications.filter(({ skillId }) => skillById(skillId)?.track === preferredTrack)];
 	if (prior?.passed && onLevel.length) return withForwardChoices(onLevel);
-	const ordinary = distinct([...interleaved, ...transfers, ...applications,
+	const ordinary = distinct([...interleaved, ...applications,
 		...(current ? choices(current, 'check', progress, prior?.questionId) : [])]);
 	if (ordinary.length) return ordinary;
 	const review = [...different, ...(current ? [current] : [])].flatMap((skill) =>
@@ -616,11 +575,93 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 	return distinct(review);
 }
 
+// The existing exercise sequence sets a difficulty band and supplies small steps.
+// Only the Round One evidence for the specific technique can schedule a transfer.
+export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttempt, now = new Date()): PracticeChoice[] {
+	if (submitted && !progress[submitted.questionId]) {
+		progress = { ...progress, [submitted.questionId]: addAttempt(undefined, submitted) };
+	}
+	const reserved = reservedYears(progress);
+	const paced = pacedOptions(progress, submitted, now).filter(({ question, kind }) =>
+		!reservedExercise(question.id, reserved) &&
+		(kind !== 'check' || progress[question.id] || !seenVariant(question.id, progress)));
+	if (paced.length < 3) {
+		const attempted = topicAttempts(progress);
+		const extra = skills.flatMap(skill => canIntroduce(skill.id, attempted)
+			? [...choices(skill, 'check', progress), ...choices(skill, 'application', progress)] : [])
+			.filter(option => !reservedExercise(option.question.id, reserved) && (!paced[0]?.introductory || isEasy(option)));
+		paced.push(...distinct(extra).filter(option => paced.every(existing => existing.question.id !== option.question.id))
+			.slice(0, 3 - paced.length));
+	}
+	const prior = submitted ?? latestCodingAttempt(progress);
+	if (!prior?.passed || paced[0]?.priority === 'return' || paced[0]?.kind === 'repair' ||
+		(adaptiveExercise(prior.questionId)?.role === 'prerequisite' && paced[0]?.skillId === bankTopicId(prior.questionId))) return paced;
+
+	const intro = paced[0]?.introductory;
+	const attempted = topicAttempts(progress);
+	const evidence = roundProgress(progress, now);
+	const started = new Set(evidence.topics.filter(topic => topic.practised).map(topic => topic.id));
+	const checks = evidence.topics.flatMap((topic) => {
+		const definition = topicById.get(topic.id);
+		if (!definition || (!started.has(topic.id) && definition.prerequisites.some(id => !started.has(id)))) return [];
+		return topic.techniques.flatMap((technique) => {
+			const id = technique.nextCheck;
+			if (!id || progress[id] || !isRoundCheck(id) || reservedExercise(id, reserved) || seenVariant(id, progress)) return [];
+			const transfer = technique.stage === 'solo' || technique.stage === 'transfer';
+			if (!transfer && (technique.stage !== 'practised' || intro)) return [];
+			const grouping = bankTopicId(id);
+			const skill = grouping && skillById(grouping);
+			const question = findQuestion(id);
+			const rating = codingDifficultyRating(id);
+			if (!skill || !question || !rating || !canIntroduce(skill.id, attempted) || !suitableDifficulty(id, skill.id, progress)) return [];
+			if (intro && rating.difficulty !== 'Easy' && (!transfer || rating.score > 1100)) return [];
+			const recent = attempted.get(skill.id) ?? [];
+			const level = Math.max(800, ...recent.filter(hasIndependentPass).map(record => codingDifficultyRating(record.latest.questionId)?.score ?? 0));
+			const targetRating = Math.min(2000, Math.max(level + 100, paced.find(option => option.skillId === skill.id)?.targetRating ?? 1000));
+			if (rating.score > targetRating + 100 || rating.score < targetRating - 200) return [];
+			const priority = technique.reviewDue ? 0 : transfer ? 1 : 2;
+			const previous = technique.evidence.findLast(item => item.kind === 'check' || item.kind === 'transfer');
+			const days = previous && Math.floor((now.getTime() - Date.parse(previous.at)) / reviewIntervalMs);
+			const option: PracticeChoice = {
+				...choice(question, skill, transfer ? 'transfer' : 'check'), targetRating,
+				...(intro && { introductory: true }),
+				...(transfer && { priority: 'review' }),
+				reason: days && days >= 7 ? `You solved a similar problem on your own ${days} days ago.`
+					: transfer ? reasons.transfer : 'You’ve practised this idea. Try it on your own.'
+			};
+			return [{ option, priority, recent: definition.recent, distance: Math.abs(rating.score - targetRating) }];
+		});
+	}).sort((a, b) => a.priority - b.priority || b.recent - a.recent || a.distance - b.distance);
+	const reviews = checks.filter(({ option }) => option.priority).map(({ option }) => option);
+	const fresh = checks.filter(({ option }) => !option.priority).map(({ option }) => option);
+	// Preserve a natural step up after success. A targeted first check can be
+	// offered alongside it, with a due independent review taking precedence.
+	return distinct([...reviews, ...paced.slice(0, 1), ...fresh.slice(0, 3), ...paced.slice(1)]);
+}
+
+export function resumeDraft(progress: ProgressMap, draft: RecentDraft | null, now: Date, writtenAt?: string) {
+	if (!draft || !Number.isFinite(draft.updatedAt) || now.getTime() - draft.updatedAt > 7 * reviewIntervalMs ||
+		draft.updatedAt > now.getTime() + 60_000 || progress[draft.questionId]?.solved) return;
+	const latest = latestCodingAttempt(progress);
+	if ((latest && Date.parse(latest.recordedAt) + 2000 >= draft.updatedAt) ||
+		(writtenAt && Date.parse(writtenAt) >= draft.updatedAt)) return;
+	const { questionId, assessment } = draft;
+	if (assessment !== null && !validCheckMode(questionId, assessment)) return;
+	const question = findQuestion(questionId);
+	if (!question) return;
+	return {
+		question, kind: assessment ?? 'application' as const,
+		href: '/practice/' + encodeURIComponent(questionId) + (assessment ? '?mode=' + assessment : ''),
+		reason: 'Continue where you left off.'
+	};
+}
+
 export function practiceOptionsForText(progress: ProgressMap, relatedIds: readonly string[], verdict?: TextGrade['verdict'], now = new Date()) {
 	const forward = practiceOptions(progress, undefined, now).filter(({ kind }) => kind !== 'repair');
 	const attempted = topicAttempts(progress);
-	let related = relatedPracticeOptions(progress, relatedIds, verdict).filter(({ skillId }) =>
-		attempted.has(skillId) || canIntroduce(skillId, attempted));
+	const reserved = reservedYears(progress);
+	let related = relatedPracticeOptions(progress, relatedIds, verdict).filter(({ skillId, question }) =>
+		!reservedExercise(question.id, reserved) && (attempted.has(skillId) || canIntroduce(skillId, attempted)));
 	if (forward.some(({ introductory }) => introductory)) {
 		related = introductoryChoices(related.filter(isEasy));
 	}
@@ -633,6 +674,7 @@ export function practiceOptionsForText(progress: ProgressMap, relatedIds: readon
 
 function nextPracticeContext(progress: ProgressMap, recommendation: NextProblemRecommendation | null,
 	submitted: PracticeAttempt | undefined, now: Date) {
+	if (recommendation?.curriculumVersion && recommendation.curriculumVersion !== curriculumVersion) recommendation = null;
 	const prior = submitted ?? latestCodingAttempt(progress);
 	const textDate = recommendation?.basedOnTextAt;
 	const latestText = !submitted && textDate && (!prior || textDate > prior.recordedAt ||
@@ -643,10 +685,11 @@ function nextPracticeContext(progress: ProgressMap, recommendation: NextProblemR
 		? practiceOptionsForText(progress, recommendation.relatedPicks ?? (recommendation.relatedToText === false ? [] : [recommendation.questionId]),
 			recommendation.relatedPicks?.length || recommendation.relatedToText ? recommendation.basedOnTextVerdict : undefined, now)
 		: practiceOptions(progress, submitted, now);
-	const suggested = options.find(({ question }) => question.id === currentRecommendation?.questionId);
+	const suggested = options.find(({ question, priority }) => question.id === currentRecommendation?.questionId &&
+		(!options[0]?.priority || options[0].priority === priority));
 	const resultAccepted = latestText ? !writtenNeedsRepair(currentRecommendation?.basedOnTextVerdict) : prior?.passed;
 	const primary = suggested && currentRecommendation
-		? { ...suggested, reason: suggested.kind === 'transfer' || resultAccepted ? suggested.reason : currentRecommendation.reason }
+		? { ...suggested, reason: suggested.kind === 'transfer' || suggested.kind === 'check' || resultAccepted ? suggested.reason : currentRecommendation.reason }
 		: options[0];
 	return { primary, options, picks: currentRecommendation?.picks ?? [] };
 }

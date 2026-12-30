@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { writtenPractice } from '#lib/progress/written.svelte.js';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Gem from '@lucide/svelte/icons/gem';
@@ -10,6 +11,8 @@
 	import ProgressAchievements from '#lib/components/sections/ProgressAchievements.svelte';
 	import ProgressOverview from '#lib/components/sections/ProgressOverview.svelte';
 	import ProgressTime from '#lib/components/sections/ProgressTime.svelte';
+	import ProgressPapers from '#lib/components/sections/ProgressPapers.svelte';
+	import WrittenProgress from '#lib/components/sections/WrittenProgress.svelte';
 	import ProgressTrack from '#lib/components/sections/ProgressTrack.svelte';
 	import { getPaperLock } from '#lib/papers/lock.svelte.js';
 	import { getProgress } from '#lib/progress/context.svelte.js';
@@ -22,8 +25,17 @@
 	let { data }: PageProps = $props();
 	const practice = getProgress();
 	const paperLock = getPaperLock();
-	const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
-	const overview = $derived(progressOverview(practice.progress, practice.now));
+	let question = $state(1);
+	let expanded = $state<string[]>([]);
+	const results = writtenPractice(() => data.writtenResults, () => data.user?.id);
+	export const snapshot = {
+		capture: () => ({ question, expanded: [...expanded] }),
+		restore: (state: {question: number; expanded: string[]}) => {
+			question = state.question;
+			expanded = state.expanded;
+		}
+	};
+	const overview = $derived(progressOverview(practice.progress, practice.now, paperLock.openedYears, results.rows));
 	const loading = $derived(!practice.progressReady);
 	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && practice.activityStatus === 'unavailable');
 	const showActivity = $derived(practice.syncStatus !== 'locked' && !paperLock.active);
@@ -61,6 +73,26 @@
 	{:else}
 		{#if practice.syncStatus === 'offline'}<p class="pending" role="status">Sync pending</p>{/if}
 		<ProgressOverview {overview} {loading} />
+		<section class="topics" aria-labelledby="topics-title">
+			<div class="section-heading topics-heading">
+				<h2 id="topics-title">By question</h2>
+				<a href={resolve('/curriculum')}>Browse topics <ArrowRight size={15} aria-hidden="true" /></a>
+			</div>
+			<div class="choices" role="group" aria-label="Choose a question">
+				{#each overview.tracks as track (track.number)}
+					<button type="button" aria-pressed={question === track.number} onclick={() => question = track.number} aria-label={'Q' + track.number}>Q{track.number}
+						<span class:loading aria-hidden={loading}>{track.covered}/{track.skills.length} topics</span>
+					</button>
+				{/each}
+			</div>
+			{#key question}
+				<ProgressTrack bind:expanded track={overview.tracks[question - 1]} {loading} />
+			{/key}
+		</section>
+		{#key data.user?.id}
+			<WrittenProgress results={data.writtenResults} />
+			<ProgressPapers results={data.paperResults} />
+		{/key}
 		<div class="activity-grid">
 			<ProgressAchievements achievements={overview.achievements} {loading} />
 			<section class="activity" aria-labelledby="streaks-title">
@@ -77,17 +109,6 @@
 	{/if}
 
 	{#if showActivity && !offlineWithoutResults}
-		<section class="topics" aria-labelledby="topics-title">
-			<div class="section-heading topics-heading">
-				<h2 id="topics-title">By question</h2>
-				<a href={resolve('/curriculum')}>Browse topics <ArrowRight size={15} aria-hidden="true" /></a>
-			</div>
-			<div class="tracks">
-				{#each overview.tracks as track (track.number)}
-					<ProgressTrack {track} {loading} />
-				{/each}
-			</div>
-		</section>
 		<section class="quality-card" id="quality-gems" aria-labelledby="quality-title">
 			<h2 id="quality-title"><Gem size={18} aria-hidden="true" /> Quality Gems</h2>
 			<div class="quality-value">
@@ -119,30 +140,6 @@
 		</section>
 	{/if}
 
-	{#if practice.syncStatus !== 'locked'}
-		<section class="papers" aria-labelledby="paper-results-title">
-			<h2 id="paper-results-title">Timed papers</h2>
-			{#await data.paperResults}
-				<div class="paper-status"><LoadingStatus label="Loading timed papers…" compact /></div>
-			{:then { papers, paperResultsUnavailable }}
-				{#if papers.length}
-					<ul>
-						{#each papers as paper (paper.id)}
-							<li>
-								<a href={paperHref(paper.year, paper.id)}>
-									<span><strong>{paper.year} paper</strong><time datetime={new Date(paper.endedAt).toISOString()}>{dates.format(paper.endedAt)}</time></span>
-									{#if paper.score === null}<span class="marking">Continue marking</span>
-									{:else}<span class="score">{paper.score}<small> / {paper.maximum}</small></span>{/if}
-								</a>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="paper-status">{paperResultsUnavailable ? 'Paper results are temporarily unavailable.' : 'No timed papers yet.'}</p>
-				{/if}
-			{/await}
-		</section>
-	{/if}
 </div>
 
 <style>
@@ -159,7 +156,13 @@
 	.unavailable { display: grid; place-items: center; min-height: 16rem; background: var(--hero); color: var(--muted); border: 1px solid var(--line); border-radius: .9rem; font-size: .88rem; }
 	.topics { margin-top: clamp(1.55rem, 3vw, 2.3rem); }
 	.topics-heading { margin-bottom: .4rem; }
-	.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.6vw, 2rem); align-items: start; }
+	.choices { display:flex; border-bottom:1px solid var(--line); }
+	.choices button { flex:1; min-height:44px; border:0; background:none; color:var(--muted); cursor:pointer; font:600 .96rem/1 var(--mono); border-bottom:3px solid transparent; }
+	.choices span { color:var(--muted); font:500 .86rem/1.4 'Instrument Sans Variable', sans-serif; margin-left:.45rem; }
+	.choices span.loading { visibility:hidden; }
+	@media (max-width:36rem) { .choices span { display:block; margin:.3rem 0 0; font-size:.78rem; } .choices button { padding:.5rem .1rem; } }
+	.choices button:is(:hover,[aria-pressed=true]) { background:var(--hover); color:var(--ink); }
+	.choices button[aria-pressed=true] { border-color:var(--link); }
 	.activity-grid {
 		margin-top: clamp(1.4rem, 4vw, 2.25rem);
 		display: grid;
@@ -169,7 +172,7 @@
 	}
 	.activity { min-width: 0; }
 	.activity h2 { margin-bottom: .55rem; }
-	.papers, .streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
+	.streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
 	.quality-card { max-width: 36rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); scroll-margin-block-start: calc(var(--app-bar-height) + .75rem); }
 	.quality-card h2 { display: flex; align-items: center; gap: .5rem; }
 	.quality-card h2 :global(svg) { color: var(--link); }
@@ -182,19 +185,6 @@
 	.quality-milestones strong { font-size: .83rem; font-weight: 630; }
 	.quality-milestones small { font-size: .73rem; color: var(--muted); }
 	.milestone-state { display: flex; align-items: center; gap: .25rem; min-block-size: 1.3em; font-weight: 630; }
-	.papers { max-width: 34rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); }
-	.papers h2 { margin-bottom: .65rem; }
-	.papers ul { list-style: none; padding: 0; margin: 0; }
-	.papers li { border-top: 1px solid var(--line); }
-	.papers li a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding: .43rem 0; color: inherit; text-decoration: none; }
-	.papers li a:hover strong { text-decoration: underline; text-underline-offset: .18em; }
-	.papers strong { font-size: .9rem; font-weight: 620; }
-	.papers time { display: block; color: var(--muted); font-size: .8rem; }
-	.score { white-space: nowrap; font: 560 1.46rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
-	.score small, .marking, .paper-status { color: var(--muted); line-height: 1.45; }
-	.score small { font-family: inherit; font-size: .82rem; font-weight: 500; }
-	.marking { font-size: .83rem; text-align: end; }
-	.paper-status { min-block-size: 49px; display: flex; align-items: center; border-top: 1px solid var(--line); padding: .43rem 0; font-size: .9rem; }
-	@media (max-width: 46rem) { .activity-grid, .tracks { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 46rem) { .activity-grid { grid-template-columns: minmax(0, 1fr); } }
 	@media (max-width: 26rem) { .quality-milestones { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

@@ -65,8 +65,11 @@ test('practice descriptions expose optional stepping stones without cueing check
       const { context, page, visit } = await app.session(`stepping-stones-${width}`, { width, height: 620 });
       try {
         await page.emulateMedia({ colorScheme });
-        await visit('/practice/hex-edge-rounds');
         const summary = page.getByText('Stepping stones', { exact: true });
+        await visit('/practice/hex-edge-rounds?mode=transfer');
+        await page.getByText('Mixed practice', { exact: true }).waitFor();
+        assert.equal(await summary.count(), 0, 'an independent check omits prerequisite cues');
+        await visit('/practice/hex-edge-rounds');
         await summary.waitFor();
         assert.ok(await contrast(summary) >= 4.5);
         const link = page.getByRole('link', { name: 'Hex gate latches', exact: true });
@@ -91,8 +94,8 @@ test('practice descriptions expose optional stepping stones without cueing check
         await page.getByRole('link', { name: 'Shared hex edges', exact: true }).click();
         await page.getByRole('heading', { name: 'Shared hex edges', exact: true }).waitFor();
         await visit('/practice/hex-edge-rounds?mode=transfer');
-        await page.getByText('Mixed check', { exact: true }).waitFor();
-        assert.equal(await summary.count(), 0, 'an independent check omits prerequisite cues');
+        await page.getByText('Practice attempt', { exact: true }).waitFor();
+        assert.equal(await summary.count(), 0, 'reopening after studying the steps preserves the check draft');
         await visit('/practice/longest-run');
         const followUp = page.getByRole('region', { name: 'Related text problems' })
           .locator('a[href^="/text/foundation-run-trace"]');
@@ -125,12 +128,12 @@ test('the coding workspace keeps the document fixed and supports browser fullscr
         });
         await visit('/practice/longest-run');
         assert.equal(await page.evaluate(() => document.fullscreenElement), null);
-        await page.getByText(/Good (morning|afternoon|evening), Andrew\./).waitFor();
+        assert.equal(await page.getByText(/Good (morning|afternoon|evening), Andrew\./).count(), 0);
         assert.equal(await page.getByRole('navigation', { name: 'Practice problems', includeHidden: true }).count(), 0);
         assert.equal(await page.locator('.app > header').getByRole('link', {
-          name: /^(Read and scan input|Previous problem|Next problem)$/, includeHidden: true
+          name: /^(Runs and subsequences|Previous problem|Next problem)$/, includeHidden: true
         }).count(), 0);
-        await fixedViewport(page, 'initial render with welcome strip');
+        await fixedViewport(page, 'initial render without a delayed greeting strip');
 
         const run = page.getByRole('button', { name: 'Run', exact: true });
         await page.evaluate(() => document.fonts.ready);

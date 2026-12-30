@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentReference } from '@google-cloud/firestore';
+import { curriculumVersion, isRoundCheck } from '#lib/curriculum/round-one/index.js';
 import { adaptiveExercise } from '#lib/curriculum/skills.js';
+import type { RecentDraft } from '#lib/progress/recommendations.svelte.js';
 import type { RecommendationAttempt, TextGrade } from '#lib/progress/text-completion.js';
 import { sessionAnalysisVersion, type SessionAnalysis } from '#lib/progress/session-analysis.js';
 import type { PracticeRecommendation } from '#lib/progress/recommendation.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
 export interface SavedRecommendation extends PracticeRecommendation {
+	curriculumVersion: string;
 	questionId: string | null;
 	reason: string;
 	basedOnAttemptId: string;
@@ -18,6 +21,7 @@ export interface SavedRecommendation extends PracticeRecommendation {
 }
 
 export interface RecommendationState {
+	curriculumVersion?: string;
 	analysisVersion?: number;
 	revision: string;
 	latest: RecommendationAttempt;
@@ -84,7 +88,7 @@ export async function enqueuePracticeAnalysis(
 	createJob(submitted);
 	if (newer || !header) {
 		const anchor = newer ? submitted : latest!;
-		tx.set(current, { revision: anchor.attemptId, latest: anchor, pending: true, analysisVersion: sessionAnalysisVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion'] });
+		tx.set(current, { revision: anchor.attemptId, latest: anchor, pending: true, analysisVersion: sessionAnalysisVersion, curriculumVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion', 'curriculumVersion'] });
 		// Keep the newer legacy work when the first receipt is an older offline submission.
 		if (!newer) createJob(anchor);
 	}
@@ -119,14 +123,17 @@ export async function refreshSessionAnalysis(account: string, manual = false) {
 	const db = getFirestore();
 	const key = recommendationJobKey(account);
 	const ref = recommendationDocument(db, key);
-	if (!manual && (await ref.get()).get('analysisVersion') === sessionAnalysisVersion) return null;
+	if (!manual) {
+		const saved = await ref.get();
+		if (saved.get('analysisVersion') === sessionAnalysisVersion && saved.get('curriculumVersion') === curriculumVersion) return null;
+	}
 	const learner = learnerDocument(db, account);
 	return db.runTransaction(async (tx) => {
 		const state = (await tx.get(ref)).data() as RecommendationState | undefined;
-		if (!manual && state?.analysisVersion === sessionAnalysisVersion) return null;
+		if (!manual && state?.analysisVersion === sessionAnalysisVersion && state.curriculumVersion === curriculumVersion) return null;
 		const latest = await latestSubmission(learner, tx);
 		if (!latest) return null;
-		if (state?.revision && state.analysisVersion === sessionAnalysisVersion &&
+		if (state?.revision && state.analysisVersion === sessionAnalysisVersion && state.curriculumVersion === curriculumVersion &&
 			state.latest?.attemptId === latest.attemptId) {
 			const jobRef = analysisJobDocument(db, key, state.revision);
 			const job = (await tx.get(jobRef)).data() as AnalysisJob | undefined;
@@ -142,7 +149,7 @@ export async function refreshSessionAnalysis(account: string, manual = false) {
 		// A distinct revision fences late results and skips the original submission's quality award.
 		const revision = 'analysis-' + sessionAnalysisVersion + '-' + randomUUID();
 		createAnalysisJob(tx, db, key, account, revision, latest);
-		tx.set(ref, { revision, latest, pending: true, analysisVersion: sessionAnalysisVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion'] });
+		tx.set(ref, { revision, latest, pending: true, analysisVersion: sessionAnalysisVersion, curriculumVersion }, { mergeFields: ['revision', 'latest', 'pending', 'analysisVersion', 'curriculumVersion'] });
 		return revision;
 	});
 }
@@ -156,20 +163,20 @@ export async function readSupervisorReview(account: string) {
 	return db.runTransaction(async (tx) => {
 		const state = (await tx.get(recommendationDocument(db, key))).data() as RecommendationState | undefined;
 		const latest = await latestSubmission(learnerDocument(db, account), tx);
-		const recommendation = state?.recommendation;
+		const recommendation = state?.recommendation?.curriculumVersion === curriculumVersion ? state.recommendation : undefined;
 		const version: number | undefined = recommendation?.analysis?.version;
 		// The recommendation can finish before the parallel quality step.
 		const job = state?.revision
 			? (await tx.get(analysisJobDocument(db, key, state.revision))).data() as AnalysisJob | undefined : undefined;
 		let status: ReviewStatus;
 		if (!latest) status = 'empty';
-		else if (state?.analysisVersion !== sessionAnalysisVersion || state.latest?.attemptId !== latest.attemptId) status = 'outdated';
+		else if (state?.analysisVersion !== sessionAnalysisVersion || state.curriculumVersion !== curriculumVersion || state.latest?.attemptId !== latest.attemptId) status = 'outdated';
 		else if (state.pending) status = jobStatus(job, Date.now());
 		else if (recommendation?.basedOnAttemptId !== latest.attemptId || (version && version !== sessionAnalysisVersion)) {
 			status = 'outdated';
 		} else status = recommendation.analysis ? 'ready' : 'fallback';
 		// Linked evidence has the same shape since version 9. Keep it visible during refresh.
-		const saved = recommendation?.analysis ? recommendation : state?.previousAssessment;
+		const saved = state?.recommendation?.analysis ? state.recommendation : state?.previousAssessment;
 		const savedVersion: number | undefined = saved?.analysis?.version;
 		const assessment = savedVersion !== undefined && savedVersion >= 9 && savedVersion <= sessionAnalysisVersion ? saved?.analysis : undefined;
 		const assessmentAt = assessment && saved ? saved.updatedAt : null;
@@ -182,18 +189,31 @@ export async function readSupervisorReview(account: string) {
 
 export async function readSessionAnalysis(account: string) {
 	const state = (await recommendationDocument(getFirestore(), recommendationJobKey(account)).get()).data() as RecommendationState | undefined;
-	const saved = state?.recommendation;
+	const saved = state?.recommendation?.curriculumVersion === curriculumVersion ? state.recommendation : undefined;
 	const recommendation = saved ? {
 		...saved, analysis: saved.analysis?.version === sessionAnalysisVersion ? saved.analysis : undefined
 	} : null;
 	return { recommendation, pending: state?.pending ?? false };
 }
 
+// Only the pointer crosses the wire. The editor reads the actual draft in its own scope.
+async function newestDraft(account: string): Promise<RecentDraft | null> {
+	const learner = learnerDocument(getFirestore(), account);
+	const { docs: [doc] } = await learner.collection('pythonDrafts').orderBy('updatedAt', 'desc')
+		.select('updatedAt', 'code').limit(1).get();
+	if (!doc || !doc.get('code')?.trim()) return null;
+	const [questionId, scope] = doc.id.split(':');
+	if (scope !== 'practice' && scope !== 'check' && scope !== 'transfer') return null;
+	return { questionId, assessment: scope === 'practice' ? null : scope, updatedAt: doc.get('updatedAt') };
+}
+
 export async function readRecommendationState(account: string) {
-	const { recommendation, pending } = await readSessionAnalysis(account);
-	if (!recommendation?.questionId) return { recommendation: null, pending };
+	const [{ recommendation, pending }, recentDraft] = await Promise.all([
+		readSessionAnalysis(account), newestDraft(account).catch(() => null)
+	]);
+	if (!recommendation?.questionId) return { recommendation: null, pending, recentDraft };
 	const { analysis: _analysis, ...visible } = recommendation;
-	return { recommendation: visible, pending };
+	return { recommendation: visible, pending, recentDraft };
 }
 
 export async function askCoachingContext(account: string, problemId: string) {
@@ -202,7 +222,7 @@ export async function askCoachingContext(account: string, problemId: string) {
 	if (!analysis || Date.now() - Date.parse(analysis.covered.to) > 45 * 86_400_000) return undefined;
 	const role = adaptiveExercise(problemId)?.role;
 	const observation = analysis.observation;
-	const relatedObservation = role !== 'check' && role !== 'transfer' && observation?.evidence.some((source) => source.problemId === problemId)
+	const relatedObservation = !isRoundCheck(problemId) && role !== 'check' && role !== 'transfer' && observation?.evidence.some((source) => source.problemId === problemId)
 		? observation.text : undefined;
 	return { approach: analysis.coaching, ...(relatedObservation && { relatedObservation }) };
 }
@@ -262,7 +282,8 @@ export async function claimRecommendationWork(key: string, revision: string): Pr
 	});
 }
 
-export async function saveRecommendationResult(key: string, revision: string, lease: string, result?: SavedRecommendation) {
+export async function saveRecommendationResult(key: string, revision: string, lease: string, analyzed?: Omit<SavedRecommendation, 'curriculumVersion'>) {
+	const result = analyzed && { ...analyzed, curriculumVersion };
 	const db = getFirestore();
 	const ref = analysisJobDocument(db, key, revision);
 	return db.runTransaction(async (tx) => {

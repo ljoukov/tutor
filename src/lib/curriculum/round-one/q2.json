@@ -1,0 +1,1987 @@
+[
+	{
+		"id": "2.01",
+		"title": "Tracking a game turn by turn",
+		"aim": "Trace one turn at a time. Check that a pause or a change of player leaves the game in the right state.",
+		"recent": 8,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "2.01a",
+				"title": "Keep track of each player or object",
+				"criterion": "Update one record without losing the state of another.",
+				"guide": "q2-item-state",
+				"parts": [
+					"2-2022a",
+					"2-2022b",
+					"2-2021a",
+					"2-2020a",
+					"2-2017a",
+					"2-2013a",
+					"2-2012a",
+					"2-2012b",
+					"2-2009a"
+				],
+				"practice": [
+					"bank-claim-log",
+					"bank-handicap-heats",
+					"rail-switch-log",
+					"bank-quiet-console",
+					"board-claims"
+				],
+				"steps": [
+					"bank-ticket-gate",
+					"bank-storehouse-heater"
+				],
+				"checks": [
+					"bank-claim-log",
+					"bank-handicap-heats"
+				]
+			},
+			{
+				"id": "2.01b",
+				"title": "Restart each strategy from the original position",
+				"criterion": "Compare strategies without carrying over the previous result.",
+				"parts": [
+					"2-2011a"
+				],
+				"practice": [
+					"badge-stacks"
+				],
+				"steps": [],
+				"checks": [
+					"badge-stacks"
+				]
+			},
+			{
+				"id": "2.01c",
+				"title": "Repeat the instructions in order",
+				"criterion": "Trace the last command and the next two moves.",
+				"parts": [
+					"2-2019a",
+					"2-2019b",
+					"2-2019d",
+					"2-2016a",
+					"2-2016c",
+					"2-2013a",
+					"2-2011a",
+					"2-2011b"
+				],
+				"practice": [
+					"sweeper-endpoint",
+					"chalk-walk",
+					"drifting-trail",
+					"tidal-ferry-boarding"
+				],
+				"steps": [
+					"numbered-dial"
+				],
+				"checks": [
+					"sweeper-endpoint"
+				]
+			},
+			{
+				"id": "2.01d",
+				"title": "Use the right values before and after a move",
+				"criterion": "Calculate both new values from the same starting pair.",
+				"parts": [
+					"2-2026a",
+					"2-2026b",
+					"2-2022a",
+					"2-2021a",
+					"2-2021b",
+					"2-2019a",
+					"2-2019b",
+					"2-2012b",
+					"2-2010a",
+					"2-2008b"
+				],
+				"practice": [
+					"paired-dials",
+					"bank-handicap-heats"
+				],
+				"steps": [
+					"bank-storehouse-heater"
+				],
+				"checks": [
+					"paired-dials"
+				]
+			},
+			{
+				"id": "2.01e",
+				"title": "Draw the board after a given move",
+				"criterion": "Show every occupied cell and its label after the requested number of moves.",
+				"parts": [
+					"2-2025b",
+					"2-2022b",
+					"2-2021b",
+					"2-2019b",
+					"2-2017a",
+					"2-2007b"
+				],
+				"practice": [
+					"bank-clay-hoppers",
+					"bank-sorting-tray-tilts",
+					"one-click-fall",
+					"relief-cascade"
+				],
+				"steps": [
+					"drop-a-column"
+				],
+				"checks": [
+					"bank-clay-hoppers",
+					"bank-sorting-tray-tilts"
+				]
+			},
+			{
+				"id": "2.01f",
+				"title": "Pause and resume the same game",
+				"criterion": "Report the state twice without restarting at the first checkpoint.",
+				"parts": [
+					"2-2020a",
+					"2-2013a",
+					"2-2010a",
+					"2-2009a",
+					"2-2007a"
+				],
+				"practice": [
+					"bank-quiet-console",
+					"tree-rotors",
+					"bank-ticket-gate"
+				],
+				"steps": [],
+				"checks": [
+					"bank-quiet-console",
+					"tree-rotors"
+				]
+			},
+			{
+				"id": "2.01g",
+				"title": "Show the intermediate result",
+				"criterion": "Give the first result as well as the final answer.",
+				"parts": [
+					"2-2025b",
+					"2-2020a",
+					"2-2018a"
+				],
+				"practice": [
+					"rotating-alphabet",
+					"bank-handicap-heats",
+					"bank-water-ration",
+					"bank-ticket-gate"
+				],
+				"steps": [],
+				"checks": [
+					"rotating-alphabet"
+				]
+			},
+			{
+				"id": "2.01h",
+				"title": "Stop at the right move",
+				"criterion": "Handle zero moves and stop when no legal move remains.",
+				"parts": [
+					"2-2026a",
+					"2-2022a",
+					"2-2019a",
+					"2-2013a",
+					"2-2010a",
+					"2-2009a",
+					"2-2007a"
+				],
+				"practice": [
+					"ring-exchange",
+					"sweeper-endpoint",
+					"chalk-walk",
+					"bank-mirror-tiles"
+				],
+				"steps": [
+					"shuttle-stations"
+				],
+				"checks": [
+					"ring-exchange"
+				]
+			}
+		]
+	},
+	{
+		"id": "2.02",
+		"title": "Queues, piles and shrinking circles",
+		"aim": "Keep the survivors in order and find where the next count or move starts.",
+		"recent": 4,
+		"prerequisites": [
+			"2.01"
+		],
+		"techniques": [
+			{
+				"id": "2.02a",
+				"title": "Choose the right end of a queue or stack",
+				"criterion": "Check which item comes out first when the order matters.",
+				"guide": "q2-queue-ends",
+				"parts": [
+					"2-2026a",
+					"2-2026b",
+					"2-2011a",
+					"2-2011b",
+					"2-2009a"
+				],
+				"practice": [
+					"counter-queue",
+					"bank-museum-drawer",
+					"bank-return-desk",
+					"bank-sound-takes",
+					"bank-receipt-strip",
+					"bank-margin-editor",
+					"ipsc-last-in-queue"
+				],
+				"steps": [],
+				"checks": [
+					"counter-queue",
+					"bank-museum-drawer",
+					"bank-return-desk",
+					"bank-sound-takes"
+				]
+			},
+			{
+				"id": "2.02b",
+				"title": "Move a pile without changing its order",
+				"criterion": "Keep neighbouring items together when moving a whole block.",
+				"guide": "q2-piles",
+				"parts": [
+					"2-2011a",
+					"2-2011d"
+				],
+				"practice": [
+					"bank-crate-hoist",
+					"badge-stacks"
+				],
+				"steps": [
+					"bank-receipt-strip"
+				],
+				"checks": [
+					"bank-crate-hoist"
+				]
+			},
+			{
+				"id": "2.02c",
+				"title": "Count round a shrinking circle",
+				"criterion": "Remove the last item and restart at its first surviving neighbour.",
+				"guide": "q2-shrinking-ring",
+				"parts": [
+					"2-2025a",
+					"2-2025b",
+					"2-2025c",
+					"2-2018a",
+					"2-2018b",
+					"2-2011a",
+					"2-2011b",
+					"2-2011c"
+				],
+				"practice": [
+					"cut-and-deal",
+					"ring-draft",
+					"bank-peg-loop",
+					"rotating-alphabet",
+					"badge-stacks"
+				],
+				"steps": [
+					"numbered-dial"
+				],
+				"checks": [
+					"cut-and-deal",
+					"ring-draft",
+					"bank-peg-loop"
+				]
+			},
+			{
+				"id": "2.02d",
+				"title": "Handle a compulsory first choice",
+				"criterion": "Make the forced first choice before starting the regular count.",
+				"parts": [
+					"2-2025a",
+					"2-2025b",
+					"2-2025c"
+				],
+				"practice": [],
+				"steps": [
+					"ring-draft",
+					"rotating-alphabet"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.02e",
+				"title": "Jump once, then find a legal starting point",
+				"criterion": "Skip two blocked starts without repeating the jump.",
+				"guide": "q2-dot-search",
+				"parts": [
+					"2-2017a",
+					"2-2017c"
+				],
+				"practice": [],
+				"steps": [
+					"ring-draft",
+					"hex-edge-rounds"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "2.03",
+		"title": "Shuffles, dials and permutations",
+		"aim": "Track the positions being read even when labels repeat or two rows move differently.",
+		"recent": 3,
+		"prerequisites": [
+			"2.02"
+		],
+		"techniques": [
+			{
+				"id": "2.03a",
+				"title": "Interleave, cut and separate duplicate labels",
+				"criterion": "Split identical labels in encounter order after an odd cut.",
+				"guide": "q2-shuffle",
+				"parts": [
+					"2-2026a"
+				],
+				"practice": [
+					"shuffle-and-split"
+				],
+				"steps": [
+					"bank-rotated-serial"
+				],
+				"checks": [
+					"shuffle-and-split"
+				]
+			},
+			{
+				"id": "2.03b",
+				"title": "Read two aligned rows before editing them",
+				"criterion": "Read the same label twice, updating both rows between readings.",
+				"guide": "q2-paired-rows",
+				"parts": [
+					"2-2026a",
+					"2-2026b",
+					"2-2026c",
+					"2-2026d",
+					"2-2018a"
+				],
+				"practice": [
+					"deck-translator",
+					"rotating-alphabet"
+				],
+				"steps": [
+					"bank-rotated-serial"
+				],
+				"checks": [
+					"deck-translator"
+				]
+			},
+			{
+				"id": "2.03c",
+				"title": "Assign a label the first time a slot is read",
+				"criterion": "Explain why the best unused label still works if the slot is revisited.",
+				"guide": "q2-first-use",
+				"parts": [
+					"2-2026c"
+				],
+				"practice": [],
+				"steps": [
+					"deck-translator",
+					"museum-placards"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.03d",
+				"title": "Work out which slots a moving pointer can reach",
+				"criterion": "Combine signed shifts and explain why the pointer misses certain slots.",
+				"guide": "q2-stride",
+				"parts": [
+					"2-2018a",
+					"2-2018c",
+					"2-2008a",
+					"2-2008b"
+				],
+				"practice": [],
+				"steps": [
+					"numbered-dial",
+					"paired-dials",
+					"dial-reunion",
+					"rotating-alphabet"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.03e",
+				"title": "Advance linked dials on wraparound",
+				"criterion": "Trace both counters across the first carry.",
+				"parts": [
+					"2-2008a",
+					"2-2008b",
+					"2-2008c"
+				],
+				"practice": [
+					"rotor-roundtrip"
+				],
+				"steps": [
+					"numbered-dial"
+				],
+				"checks": [
+					"rotor-roundtrip"
+				]
+			},
+			{
+				"id": "2.03f",
+				"title": "Find the longest possible joint period",
+				"criterion": "Compare different ways to divide the same number of slots into cycles.",
+				"guide": "q2-joint-period",
+				"parts": [
+					"2-2018d"
+				],
+				"practice": [],
+				"steps": [
+					"follow-the-notes",
+					"seal-press-timings",
+					"shuffle-and-split"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.03g",
+				"title": "Look up letters in the opposite row",
+				"criterion": "Reverse the lookup while keeping the original edits in message order.",
+				"parts": [
+					"2-2026b"
+				],
+				"practice": [],
+				"steps": [
+					"deck-translator"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.03h",
+				"title": "Bound the time to the first overwrite",
+				"criterion": "Explain why the first overwrite must occur within one joint period.",
+				"parts": [
+					"2-2022c"
+				],
+				"practice": [],
+				"steps": [
+					"seal-press-timings",
+					"hex-edge-rounds"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "2.04",
+		"title": "Coordinates, turns and trails",
+		"aim": "Trace a moving piece while keeping position, heading and changes to the board consistent.",
+		"recent": 4,
+		"prerequisites": [
+			"2.01"
+		],
+		"techniques": [
+			{
+				"id": "2.04a",
+				"title": "Convert between cell numbers and coordinates",
+				"criterion": "Locate the last cell of one row and the first of the next.",
+				"parts": [
+					"2-2025a",
+					"2-2025b",
+					"2-2025c",
+					"2-2022a",
+					"2-2017a",
+					"2-2016a",
+					"2-2016c",
+					"2-2015a"
+				],
+				"practice": [
+					"bank-gallery-tile",
+					"safe-transfer",
+					"tile-address"
+				],
+				"steps": [
+					"courier-returns"
+				],
+				"checks": [
+					"bank-gallery-tile"
+				]
+			},
+			{
+				"id": "2.04b",
+				"title": "Turn from the current heading",
+				"criterion": "Trace two left turns when facing west.",
+				"parts": [
+					"2-2019a",
+					"2-2019b",
+					"2-2019c",
+					"2-2019d",
+					"2-2010a",
+					"2-2010b"
+				],
+				"practice": [
+					"quarter-turn-log",
+					"chalk-walk",
+					"repeating-route",
+					"labelled-cube-walk"
+				],
+				"steps": [
+					"courier-returns"
+				],
+				"checks": [
+					"quarter-turn-log"
+				]
+			},
+			{
+				"id": "2.04c",
+				"title": "Work out when a mark expires",
+				"criterion": "Compare entry on the last blocked move with entry one move later.",
+				"guide": "q2-expiry",
+				"parts": [
+					"2-2019a",
+					"2-2019b",
+					"2-2019d"
+				],
+				"practice": [
+					"chalk-walk",
+					"maintenance-beacons",
+					"drifting-trail",
+					"bank-claim-log"
+				],
+				"steps": [
+					"quarter-turn-log"
+				],
+				"checks": [
+					"chalk-walk",
+					"maintenance-beacons"
+				]
+			},
+			{
+				"id": "2.04d",
+				"title": "Find when a walk first visits every target",
+				"criterion": "Include the starting cell and give the first move that completes the set.",
+				"parts": [
+					"2-2019c"
+				],
+				"practice": [],
+				"steps": [
+					"shuttle-stations"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.04e",
+				"title": "Find every stopping point before an obstacle",
+				"criterion": "Count reachable squares beside a wall and at a corner.",
+				"guide": "q2-scan-line",
+				"parts": [
+					"2-2013a",
+					"2-2013b",
+					"2-2013c"
+				],
+				"practice": [
+					"workshop-exits",
+					"bank-aisle-lamps",
+					"maximum-slides",
+					"bank-sorting-tray-tilts",
+					"bank-roof-views"
+				],
+				"steps": [
+					"open-neighbours",
+					"courier-returns"
+				],
+				"checks": [
+					"workshop-exits",
+					"bank-aisle-lamps"
+				]
+			},
+			{
+				"id": "2.04f",
+				"title": "Track a rolling cube’s faces and direction",
+				"criterion": "Keep the faces fixed during a turn and update them when the cube rolls.",
+				"guide": "q2-cube",
+				"parts": [
+					"2-2010a",
+					"2-2010b",
+					"2-2010c",
+					"2-2010d"
+				],
+				"practice": [
+					"labelled-cube-walk"
+				],
+				"steps": [
+					"cube-trail",
+					"quarter-turn-log"
+				],
+				"checks": [
+					"labelled-cube-walk"
+				]
+			},
+			{
+				"id": "2.04g",
+				"title": "Separate wrapped movement from the printed view",
+				"criterion": "Mark cells outside the board when drawing the view after a wrapped move.",
+				"parts": [
+					"2-2010a"
+				],
+				"practice": [],
+				"steps": [
+					"labelled-cube-walk"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.04h",
+				"title": "Try another direction on the same instruction",
+				"criterion": "Use one command even when the first two directions are blocked.",
+				"parts": [
+					"2-2019a",
+					"2-2019b",
+					"2-2019c",
+					"2-2019d"
+				],
+				"practice": [
+					"chalk-walk",
+					"drifting-trail"
+				],
+				"steps": [
+					"bank-clay-hoppers"
+				],
+				"checks": [
+					"chalk-walk"
+				]
+			}
+		]
+	},
+	{
+		"id": "2.05",
+		"title": "Routes through a network",
+		"aim": "Build the connections and work out how each visit affects the next choice of exit.",
+		"recent": 1,
+		"prerequisites": [
+			"2.01"
+		],
+		"techniques": [
+			{
+				"id": "2.05a",
+				"title": "Rebuild a tree from its smallest available leaves",
+				"criterion": "Handle repeated labels and connect the last two vertices.",
+				"guide": "q2-tree-code",
+				"parts": [
+					"2-2020a",
+					"2-2020b",
+					"2-2020d"
+				],
+				"practice": [
+					"bank-signal-tree",
+					"tree-rotors"
+				],
+				"steps": [],
+				"checks": [
+					"bank-signal-tree",
+					"tree-rotors"
+				]
+			},
+			{
+				"id": "2.05b",
+				"title": "Track the two directions of each link separately",
+				"criterion": "Use separate counts for outward and return journeys.",
+				"parts": [
+					"2-2020a",
+					"2-2020c"
+				],
+				"practice": [
+					"parity-switches",
+					"tree-rotors"
+				],
+				"steps": [
+					"rail-switch-log"
+				],
+				"checks": [
+					"parity-switches"
+				]
+			},
+			{
+				"id": "2.05c",
+				"title": "Choose the next exit without wrapping",
+				"criterion": "Use the final exit when its light is the only one on.",
+				"parts": [
+					"2-2020a"
+				],
+				"practice": [
+					"parity-switches"
+				],
+				"steps": [
+					"tree-rotors"
+				],
+				"checks": [
+					"parity-switches"
+				]
+			},
+			{
+				"id": "2.05d",
+				"title": "Deduce whether the visit number is odd or even",
+				"criterion": "Explain how each move changes the number of odd exit counts.",
+				"guide": "q2-parity",
+				"parts": [
+					"2-2020a",
+					"2-2020c"
+				],
+				"practice": [
+					"parity-switches"
+				],
+				"steps": [
+					"rail-switch-log",
+					"tree-rotors"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.05e",
+				"title": "Set a switch according to the incoming track",
+				"criterion": "Compare arrivals from a branch and from the stem.",
+				"guide": "q2-switches",
+				"parts": [
+					"2-2012a",
+					"2-2012b",
+					"2-2012d"
+				],
+				"practice": [
+					"rail-switch-log"
+				],
+				"steps": [
+					"bank-storehouse-heater",
+					"shuttle-stations"
+				],
+				"checks": [
+					"rail-switch-log"
+				]
+			},
+			{
+				"id": "2.05f",
+				"title": "Follow matching ports around a circuit",
+				"criterion": "Distinguish an open chain from a closed circuit and find its length.",
+				"guide": "q2-ports",
+				"parts": [
+					"2-2014a",
+					"2-2014b",
+					"2-2014c",
+					"2-2014d"
+				],
+				"practice": [
+					"pipe-circuits"
+				],
+				"steps": [
+					"bank-mirror-tiles"
+				],
+				"checks": [
+					"pipe-circuits"
+				]
+			},
+			{
+				"id": "2.05g",
+				"title": "Match the first few links in any order",
+				"criterion": "Accept the same early links in a different order but reject a later replacement.",
+				"parts": [
+					"2-2020d"
+				],
+				"practice": [],
+				"steps": [
+					"bank-signal-tree"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "2.06",
+		"title": "Regions, holes and perimeters",
+		"aim": "Decide what is connected, which empty cells are enclosed and which sides form the outside boundary.",
+		"recent": 4,
+		"prerequisites": [
+			"2.04"
+		],
+		"techniques": [
+			{
+				"id": "2.06a",
+				"title": "Find neighbours on triangular or staggered grids",
+				"criterion": "Identify the neighbours of a triangle whether it points up or down.",
+				"parts": [
+					"2-2022a",
+					"2-2022b",
+					"2-2022c",
+					"2-2021a",
+					"2-2021b",
+					"2-2021c",
+					"2-2021d"
+				],
+				"practice": [
+					"triangular-tile-boundary",
+					"triangle-patrol"
+				],
+				"steps": [
+					"bank-shared-hex-edges"
+				],
+				"checks": [
+					"triangular-tile-boundary"
+				]
+			},
+			{
+				"id": "2.06b",
+				"title": "Decide which cells form a region",
+				"criterion": "Follow only the allowed connections across gaps and colour changes.",
+				"guide": "q2-regions",
+				"parts": [
+					"2-2025a",
+					"2-2025d",
+					"2-2009a"
+				],
+				"practice": [
+					"safe-regions",
+					"lc-733-flood-fill",
+					"river-claims",
+					"safe-transfer",
+					"painted-scraps"
+				],
+				"steps": [
+					"open-neighbours"
+				],
+				"checks": [
+					"safe-regions",
+					"lc-733-flood-fill"
+				]
+			},
+			{
+				"id": "2.06c",
+				"title": "Separate holes from the outside",
+				"criterion": "Keep enclosed sides out of the exterior perimeter, even at a diagonal gap.",
+				"guide": "q2-holes",
+				"parts": [
+					"2-2023d",
+					"2-2021a",
+					"2-2021d"
+				],
+				"practice": [
+					"jetty-repairs",
+					"triangular-tile-boundary",
+					"shape-cavities",
+					"bank-pond-drainage"
+				],
+				"steps": [
+					"lc-733-flood-fill",
+					"bank-glazed-edges"
+				],
+				"checks": [
+					"jetty-repairs",
+					"triangular-tile-boundary"
+				]
+			},
+			{
+				"id": "2.06d",
+				"title": "Follow the boundary through corners",
+				"criterion": "Follow directed edges round a complete lap through a shared corner.",
+				"guide": "q2-perimeter",
+				"parts": [
+					"2-2021a",
+					"2-2021b",
+					"2-2021c",
+					"2-2021d"
+				],
+				"practice": [
+					"triangle-patrol"
+				],
+				"steps": [
+					"bank-glazed-edges",
+					"triangular-tile-boundary"
+				],
+				"checks": [
+					"triangle-patrol"
+				]
+			},
+			{
+				"id": "2.06e",
+				"title": "Move on the old boundary, then update it",
+				"criterion": "Place the new tile at the saved edge and reset both displaced markers.",
+				"guide": "q2-growing-boundary",
+				"parts": [
+					"2-2021a",
+					"2-2021b",
+					"2-2021c",
+					"2-2021d"
+				],
+				"practice": [
+					"triangle-patrol"
+				],
+				"steps": [
+					"triangular-tile-boundary"
+				],
+				"checks": [
+					"triangle-patrol"
+				]
+			},
+			{
+				"id": "2.06f",
+				"title": "Check all scoring patterns at a corner",
+				"criterion": "Count both patterns when the same corner completes two.",
+				"parts": [
+					"2-2021a",
+					"2-2021b",
+					"2-2021c",
+					"2-2021d"
+				],
+				"practice": [
+					"corner-flags"
+				],
+				"steps": [
+					"lc-1275-tic-tac-toe"
+				],
+				"checks": [
+					"corner-flags"
+				]
+			},
+			{
+				"id": "2.06g",
+				"title": "Recount regions when a bridge disappears",
+				"criterion": "Split a region into separate groups when its connecting square disappears.",
+				"parts": [
+					"2-2025a",
+					"2-2025d"
+				],
+				"practice": [
+					"jetty-repairs",
+					"river-claims",
+					"safe-transfer"
+				],
+				"steps": [
+					"safe-regions"
+				],
+				"checks": [
+					"jetty-repairs",
+					"river-claims"
+				]
+			}
+		]
+	},
+	{
+		"id": "2.07",
+		"title": "Shape placement and symmetry",
+		"aim": "Generate every legal placement and count two layouts as the same only under the allowed transformations.",
+		"recent": 1,
+		"prerequisites": [
+			"2.04"
+		],
+		"techniques": [
+			{
+				"id": "2.07a",
+				"title": "Find every shift that makes two shapes touch",
+				"criterion": "Include every legal shift with a shared side and no overlap.",
+				"guide": "q2-join-shapes",
+				"parts": [
+					"2-2023a",
+					"2-2023b",
+					"2-2023c",
+					"2-2023d"
+				],
+				"practice": [
+					"joined-tiles",
+					"three-stamps",
+					"shape-assembly"
+				],
+				"steps": [
+					"bank-glazed-edges"
+				],
+				"checks": [
+					"joined-tiles"
+				]
+			},
+			{
+				"id": "2.07b",
+				"title": "Allow the last piece to bridge a gap",
+				"criterion": "Count prints that can only be made with the last piece joining the others.",
+				"guide": "q2-join-order",
+				"parts": [
+					"2-2023c"
+				],
+				"practice": [
+					"three-stamps"
+				],
+				"steps": [
+					"joined-tiles"
+				],
+				"checks": [
+					"three-stamps"
+				]
+			},
+			{
+				"id": "2.07c",
+				"title": "Count each distinct shape once",
+				"criterion": "Count two designs as one only when the allowed transformations match them.",
+				"guide": "q2-equivalence",
+				"parts": [
+					"2-2023a",
+					"2-2023b",
+					"2-2023c",
+					"2-2015d",
+					"2-2013c",
+					"2-2011c",
+					"2-2007d"
+				],
+				"practice": [
+					"bead-rings",
+					"display-bracelets",
+					"painted-scraps",
+					"shape-assembly",
+					"joined-tiles",
+					"three-stamps"
+				],
+				"steps": [],
+				"checks": [
+					"bead-rings",
+					"display-bracelets",
+					"painted-scraps",
+					"shape-assembly"
+				]
+			},
+			{
+				"id": "2.07d",
+				"title": "Advance the generator even after a rejected move",
+				"criterion": "Trace two rejected proposals before a valid placement.",
+				"guide": "q2-proposals",
+				"parts": [
+					"2-2015a",
+					"2-2015b"
+				],
+				"practice": [
+					"seeded-fleet"
+				],
+				"steps": [],
+				"checks": [
+					"seeded-fleet"
+				]
+			},
+			{
+				"id": "2.07e",
+				"title": "Copy each piece in its given orientation",
+				"criterion": "Keep a mirrored pair distinct when turns and flips are forbidden.",
+				"parts": [
+					"2-2023a",
+					"2-2023b",
+					"2-2023c",
+					"2-2023d"
+				],
+				"practice": [
+					"joined-tiles",
+					"three-stamps"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "2.07f",
+				"title": "Find results shared by different layouts",
+				"criterion": "Find outlines that can be built from either of two piece sets.",
+				"parts": [
+					"2-2023b",
+					"2-2015c"
+				],
+				"practice": [
+					"three-stamps"
+				],
+				"steps": [
+					"joined-tiles"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.07g",
+				"title": "Reject a partial layout as soon as it conflicts",
+				"criterion": "Identify the earlier piece that makes a proposed attachment impossible.",
+				"parts": [
+					"2-2015d",
+					"2-2014c"
+				],
+				"practice": [],
+				"steps": [
+					"three-stamps",
+					"seeded-fleet"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.07h",
+				"title": "Check the whole footprint and the space around it",
+				"criterion": "Reject overlap at the far end of a piece and check diagonal contact separately.",
+				"parts": [
+					"2-2023a",
+					"2-2023b",
+					"2-2023c",
+					"2-2023d",
+					"2-2015a",
+					"2-2015c",
+					"2-2015d"
+				],
+				"practice": [
+					"seeded-fleet",
+					"joined-tiles",
+					"three-stamps",
+					"shape-assembly"
+				],
+				"steps": [],
+				"checks": [
+					"seeded-fleet"
+				]
+			}
+		]
+	},
+	{
+		"id": "2.08",
+		"title": "Legal moves, priorities and replies",
+		"aim": "Find every legal turn, apply the stated strategy and explain which rule decides the choice.",
+		"recent": 3,
+		"prerequisites": [
+			"2.01",
+			"2.06"
+		],
+		"techniques": [
+			{
+				"id": "2.08a",
+				"title": "List every legal turn before applying a strategy",
+				"criterion": "Include all legal turns, even those the strategy would never choose.",
+				"parts": [
+					"2-2017b",
+					"2-2013b",
+					"2-2013c",
+					"2-2010c",
+					"2-2007b"
+				],
+				"practice": [
+					"maximum-slides",
+					"ring-exchange"
+				],
+				"steps": [
+					"workshop-exits"
+				],
+				"checks": [
+					"maximum-slides"
+				]
+			},
+			{
+				"id": "2.08b",
+				"title": "Break ties in the stated order",
+				"criterion": "Use the stated priorities when several choices tie, even when the player changes.",
+				"guide": "q2-ranked-moves",
+				"parts": [
+					"2-2025a",
+					"2-2025d",
+					"2-2022a",
+					"2-2022b",
+					"2-2017a",
+					"2-2013a",
+					"2-2011a",
+					"2-2007a",
+					"2-2007b"
+				],
+				"practice": [
+					"shortest-checkout",
+					"bank-snack-counter",
+					"bank-repair-benches",
+					"bank-water-ration",
+					"river-claims",
+					"bank-handicap-heats",
+					"hex-edge-rounds"
+				],
+				"steps": [
+					"cf-144a-arrival-of-the-general"
+				],
+				"checks": [
+					"shortest-checkout",
+					"bank-snack-counter",
+					"bank-repair-benches",
+					"bank-water-ration",
+					"river-claims"
+				]
+			},
+			{
+				"id": "2.08c",
+				"title": "Compare trial moves from the same board",
+				"criterion": "Try a second move without keeping any changes from the first.",
+				"guide": "q2-trial-move",
+				"parts": [
+					"2-2025d",
+					"2-2022a",
+					"2-2022b",
+					"2-2015c",
+					"2-2014b",
+					"2-2013a",
+					"2-2011a",
+					"2-2007a",
+					"2-2007b"
+				],
+				"practice": [
+					"safe-transfer",
+					"badge-stacks",
+					"ring-exchange"
+				],
+				"steps": [],
+				"checks": [
+					"safe-transfer"
+				]
+			},
+			{
+				"id": "2.08d",
+				"title": "Try a new priority before the usual strategy",
+				"criterion": "Show which move wins when every preferred move fails.",
+				"parts": [
+					"2-2025d",
+					"2-2007a",
+					"2-2007b"
+				],
+				"practice": [
+					"ring-exchange"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "2.08e",
+				"title": "Check for a win or a losing reply",
+				"criterion": "Choose a winning move first and avoid giving the opponent an immediate win.",
+				"guide": "q2-legal-replies",
+				"parts": [
+					"2-2007a",
+					"2-2007b",
+					"2-2007c"
+				],
+				"practice": [
+					"ring-exchange"
+				],
+				"steps": [
+					"lc-1275-tic-tac-toe"
+				],
+				"checks": [
+					"ring-exchange"
+				]
+			},
+			{
+				"id": "2.08f",
+				"title": "Build a turn from complete slides",
+				"criterion": "Stop a slide at the first obstacle and end the turn if that slide wins.",
+				"guide": "q2-slides",
+				"parts": [
+					"2-2013a",
+					"2-2013b",
+					"2-2013c"
+				],
+				"practice": [
+					"maximum-slides"
+				],
+				"steps": [
+					"workshop-exits"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "2.09",
+		"title": "Shared edges and scoring",
+		"aim": "Work out what one claim changes on both sides and use that to justify a final score.",
+		"recent": 2,
+		"prerequisites": [
+			"2.04",
+			"2.08"
+		],
+		"techniques": [
+			{
+				"id": "2.09a",
+				"title": "Recognise the same edge from either side",
+				"criterion": "Match both names for an interior edge and recognise a border edge.",
+				"guide": "q2-edge-names",
+				"parts": [
+					"2-2022a",
+					"2-2022b",
+					"2-2022c",
+					"2-2017a",
+					"2-2017d"
+				],
+				"practice": [
+					"bank-hex-gate-latches",
+					"board-claims",
+					"bank-shared-hex-edges",
+					"hex-edge-rounds",
+					"fence-relay"
+				],
+				"steps": [],
+				"checks": [
+					"bank-hex-gate-latches",
+					"board-claims",
+					"bank-shared-hex-edges"
+				]
+			},
+			{
+				"id": "2.09b",
+				"title": "Stop when a permanent claim rules out the target",
+				"criterion": "Find the first score that makes the target impossible.",
+				"parts": [
+					"2-2017c"
+				],
+				"practice": [],
+				"steps": [
+					"fence-relay"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.09c",
+				"title": "Separate control gained from control lost",
+				"criterion": "Distinguish winning a cell from changing an opponent’s cell to a tie.",
+				"parts": [
+					"2-2022a",
+					"2-2022b"
+				],
+				"practice": [],
+				"steps": [
+					"board-claims",
+					"hex-edge-rounds"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.09d",
+				"title": "Score every cell affected by one edge",
+				"criterion": "Award both boxes when their shared edge closes them.",
+				"guide": "q2-edge-score",
+				"parts": [
+					"2-2022a",
+					"2-2022b",
+					"2-2017a",
+					"2-2017b",
+					"2-2017c",
+					"2-2017d"
+				],
+				"practice": [
+					"fence-relay"
+				],
+				"steps": [
+					"board-claims",
+					"lc-1275-tic-tac-toe"
+				],
+				"checks": [
+					"fence-relay"
+				]
+			},
+			{
+				"id": "2.09e",
+				"title": "Build an unbroken chain of captures",
+				"criterion": "Show a legal scoring sequence that collects every remaining box.",
+				"guide": "q2-capture-chain",
+				"parts": [
+					"2-2017b"
+				],
+				"practice": [],
+				"steps": [
+					"fence-relay"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.09f",
+				"title": "Deduce where the last move was played",
+				"criterion": "Explain how many boxes the final edge must complete.",
+				"guide": "q2-final-move",
+				"parts": [
+					"2-2017d"
+				],
+				"practice": [],
+				"steps": [
+					"fence-relay"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.09g",
+				"title": "Use both names of a shared edge to break a tie",
+				"criterion": "Identify each player’s preferred name for one shared side.",
+				"parts": [
+					"2-2022a",
+					"2-2022b"
+				],
+				"practice": [],
+				"steps": [
+					"bank-shared-hex-edges",
+					"hex-edge-rounds"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.09h",
+				"title": "Decide who plays after a capture",
+				"criterion": "Keep or pass the turn according to the scoring rule.",
+				"parts": [
+					"2-2022a",
+					"2-2022b",
+					"2-2017a",
+					"2-2017b",
+					"2-2017c"
+				],
+				"practice": [
+					"fence-relay",
+					"hex-edge-rounds"
+				],
+				"steps": [
+					"lc-1275-tic-tac-toe"
+				],
+				"checks": [
+					"fence-relay"
+				]
+			}
+		]
+	},
+	{
+		"id": "2.10",
+		"title": "Simultaneous changes and cascades",
+		"aim": "Decide which events share an old board and which must wait for earlier changes to finish.",
+		"recent": 1,
+		"prerequisites": [
+			"2.04",
+			"2.06"
+		],
+		"techniques": [
+			{
+				"id": "2.10a",
+				"title": "Distinguish simultaneous and consecutive moves",
+				"criterion": "Handle a case where changing one cell early changes its neighbour’s result.",
+				"parts": [
+					"2-2022a",
+					"2-2022b",
+					"2-2012d",
+					"2-2009a"
+				],
+				"practice": [
+					"one-ink-tick",
+					"queue-in-ticks",
+					"bank-signal-relay",
+					"reservoir-lamps",
+					"bank-orchard-layers"
+				],
+				"steps": [],
+				"checks": [
+					"one-ink-tick",
+					"queue-in-ticks"
+				]
+			},
+			{
+				"id": "2.10b",
+				"title": "Check for conflicts at junctions and along tracks",
+				"criterion": "Detect opposite journeys on a shared track even when destinations differ.",
+				"parts": [
+					"2-2012d"
+				],
+				"practice": [],
+				"steps": [
+					"rail-switch-log"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.10c",
+				"title": "Remove groups together, then drop and refill",
+				"criterion": "Refill unequal gaps without resetting the supply for either column.",
+				"guide": "q2-refill",
+				"parts": [
+					"2-2009a"
+				],
+				"practice": [
+					"one-click-fall"
+				],
+				"steps": [
+					"drop-a-column",
+					"lc-733-flood-fill",
+					"bank-sorting-tray-tilts"
+				],
+				"checks": [
+					"one-click-fall"
+				]
+			},
+			{
+				"id": "2.10d",
+				"title": "Keep changes beyond the printed window",
+				"criterion": "Track a change outside the window that later affects a visible cell.",
+				"parts": [
+					"2-2016a",
+					"2-2016b",
+					"2-2016c"
+				],
+				"practice": [],
+				"steps": [
+					"chalk-walk"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.10e",
+				"title": "Repeat a cascade until every site is stable",
+				"criterion": "Revisit a site when a returning batch overloads it again.",
+				"guide": "q2-cascade",
+				"parts": [
+					"2-2016a",
+					"2-2016b",
+					"2-2016c"
+				],
+				"practice": [
+					"relief-cascade"
+				],
+				"steps": [
+					"counter-queue",
+					"open-neighbours"
+				],
+				"checks": [
+					"relief-cascade"
+				]
+			},
+			{
+				"id": "2.10f",
+				"title": "Prove a lower bound from the last crossing",
+				"criterion": "Follow the last transfer across each edge and rule out counting a unit twice.",
+				"guide": "q2-cascade-bound",
+				"parts": [
+					"2-2016b"
+				],
+				"practice": [],
+				"steps": [
+					"relief-cascade"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.10g",
+				"title": "Build two starting positions with the same result",
+				"criterion": "Start from two stable boards, add one unit and compare every final cell.",
+				"guide": "q2-undo-cascade",
+				"parts": [
+					"2-2016d"
+				],
+				"practice": [],
+				"steps": [
+					"relief-cascade"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "2.11",
+		"title": "Repeats and long runs",
+		"aim": "Explain when a process must repeat, what it can still reach and how far a repeat lets you predict.",
+		"recent": 2,
+		"prerequisites": [
+			"2.01",
+			"2.04"
+		],
+		"techniques": [
+			{
+				"id": "2.11a",
+				"title": "Identify when the same state returns",
+				"criterion": "Tell apart repeated positions with different directions or next commands.",
+				"guide": "q2-full-cycle",
+				"parts": [
+					"2-2022c",
+					"2-2019d",
+					"2-2015b",
+					"2-2012d",
+					"2-2010d",
+					"2-2007a"
+				],
+				"practice": [
+					"two-step-dial",
+					"bank-mirror-tiles",
+					"tidal-ferry-boarding",
+					"reservoir-lamps",
+					"sweeper-endpoint",
+					"ring-exchange",
+					"paired-dials",
+					"repeating-pairs",
+					"repeating-route"
+				],
+				"steps": [
+					"shuttle-stations",
+					"follow-the-notes"
+				],
+				"checks": [
+					"two-step-dial",
+					"bank-mirror-tiles",
+					"tidal-ferry-boarding",
+					"reservoir-lamps"
+				]
+			},
+			{
+				"id": "2.11b",
+				"title": "Group routes and skip whole periods",
+				"criterion": "Explain why different switch settings lead to the same next zone.",
+				"guide": "q2-route-groups",
+				"parts": [
+					"2-2012c"
+				],
+				"practice": [],
+				"steps": [
+					"rail-switch-log",
+					"repeating-route"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.11c",
+				"title": "Stop at the first event within a round",
+				"criterion": "Count only the whole rounds before the first overwrite.",
+				"parts": [
+					"2-2022c"
+				],
+				"practice": [],
+				"steps": [
+					"hex-edge-rounds"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.11d",
+				"title": "Recognise a trail that repeats in a new place",
+				"criterion": "Match the heading and ages of the marks after allowing for movement.",
+				"guide": "q2-drift",
+				"parts": [
+					"2-2019d"
+				],
+				"practice": [
+					"drifting-trail"
+				],
+				"steps": [
+					"repeating-route",
+					"chalk-walk"
+				],
+				"checks": [
+					"drifting-trail"
+				]
+			},
+			{
+				"id": "2.11e",
+				"title": "Find the longest possible lifetime",
+				"criterion": "Explain why testing one failed lifetime cannot rule out every longer one.",
+				"guide": "q2-trail-limit",
+				"parts": [
+					"2-2019d"
+				],
+				"practice": [],
+				"steps": [
+					"drifting-trail",
+					"chalk-walk"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "2.12",
+		"title": "Nested lists and distant lookups",
+		"aim": "Read a nested rule and answer position or frequency questions without building the whole sequence.",
+		"recent": 1,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "2.12a",
+				"title": "Return to the parent when a group closes",
+				"criterion": "Restore the correct parent after two nested groups close.",
+				"guide": "q2-resume-group",
+				"parts": [
+					"2-2024a"
+				],
+				"practice": [
+					"gallery-labels",
+					"stage-cue-values",
+					"lc-394-decode-string",
+					"repeated-sales",
+					"quoted-delimiters",
+					"service-loads",
+					"swatch-checksum"
+				],
+				"steps": [
+					"deepest-brackets",
+					"bank-receipt-strip",
+					"partner-bracket"
+				],
+				"checks": [
+					"gallery-labels",
+					"stage-cue-values",
+					"lc-394-decode-string",
+					"repeated-sales",
+					"quoted-delimiters"
+				]
+			},
+			{
+				"id": "2.12b",
+				"title": "Combine whole groups in order and look up a position",
+				"criterion": "Trace a lookup where changing the grouping changes the result.",
+				"guide": "q2-grouping",
+				"parts": [
+					"2-2024a",
+					"2-2024c"
+				],
+				"practice": [
+					"bank-list-expression",
+					"nested-lookup",
+					"bank-list-composition"
+				],
+				"steps": [
+					"ipsc-left-to-right-calculator",
+					"partner-bracket",
+					"reel-invoice"
+				],
+				"checks": [
+					"bank-list-expression"
+				]
+			},
+			{
+				"id": "2.12c",
+				"title": "Check whether a sorted list skips the target",
+				"criterion": "Reject a target that lies between two consecutive entries.",
+				"parts": [
+					"2-2024c"
+				],
+				"practice": [
+					"prefix-families"
+				],
+				"steps": [
+					"bank-list-expression"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.12d",
+				"title": "Find a position using the lengths of earlier blocks",
+				"criterion": "Check the last position in one block and the first in the next.",
+				"guide": "q2-index-runs",
+				"parts": [
+					"2-2024a",
+					"2-2024b",
+					"2-2024c"
+				],
+				"practice": [
+					"bank-lazy-flat-blocks",
+					"nested-lookup",
+					"bank-list-expression"
+				],
+				"steps": [
+					"bank-list-composition"
+				],
+				"checks": [
+					"bank-lazy-flat-blocks",
+					"nested-lookup"
+				]
+			},
+			{
+				"id": "2.12e",
+				"title": "Trace a range backwards to count occurrences",
+				"criterion": "Find both endpoints of the range that produces a repeated value.",
+				"parts": [
+					"2-2024b"
+				],
+				"practice": [],
+				"steps": [
+					"bank-list-expression"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.12f",
+				"title": "Generate every grouping of a fixed number of items",
+				"criterion": "Include every grouping of four items, even with repeated labels.",
+				"parts": [
+					"2-2024c"
+				],
+				"practice": [
+					"prefix-families"
+				],
+				"steps": [
+					"bank-list-expression"
+				],
+				"checks": [
+					"prefix-families"
+				]
+			},
+			{
+				"id": "2.12g",
+				"title": "Compare outputs only after building the whole expression",
+				"criterion": "Check whether two recipes with matching prefixes still agree inside a longer expression.",
+				"guide": "q2-output-prefix",
+				"parts": [
+					"2-2024c"
+				],
+				"practice": [
+					"prefix-families"
+				],
+				"steps": [
+					"bank-list-expression"
+				],
+				"checks": [
+					"prefix-families"
+				]
+			}
+		]
+	},
+	{
+		"id": "2.13",
+		"title": "Searching for inputs and proving answers",
+		"aim": "Choose exactly what to count and give evidence that the answer covers all legal cases.",
+		"recent": 7,
+		"prerequisites": [
+			"2.01",
+			"2.08"
+		],
+		"techniques": [
+			{
+				"id": "2.13a",
+				"title": "Try each allowed input from a fresh start",
+				"criterion": "Give a successful starting choice and count all choices that work.",
+				"guide": "q2-parameter-search",
+				"parts": [
+					"2-2025c",
+					"2-2022c",
+					"2-2021c",
+					"2-2020d",
+					"2-2017c",
+					"2-2016c",
+					"2-2012d",
+					"2-2011c",
+					"2-2008c"
+				],
+				"practice": [],
+				"steps": [
+					"ring-draft",
+					"fence-relay",
+					"hex-edge-rounds"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13b",
+				"title": "Count a choice once if any continuation works",
+				"criterion": "Count a start with several successful continuations only once.",
+				"guide": "q2-count-witnesses",
+				"parts": [
+					"2-2026d",
+					"2-2023d",
+					"2-2015c"
+				],
+				"practice": [
+					"tile-frontier"
+				],
+				"steps": [
+					"safe-transfer",
+					"shelf-pairs",
+					"three-stamps"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13c",
+				"title": "Count different moves that reach the same result",
+				"criterion": "Count different histories that end on the same board separately.",
+				"guide": "q2-roll-sequences",
+				"parts": [
+					"2-2013b",
+					"2-2010c"
+				],
+				"practice": [
+					"one-use-trails",
+					"ipsc-counting-shortest-sorts"
+				],
+				"steps": [
+					"cube-trail",
+					"labelled-cube-walk"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13d",
+				"title": "Multiply independent choices along a route",
+				"criterion": "Explain why revisiting a cell can make the choices depend on each other.",
+				"parts": [
+					"2-2010b"
+				],
+				"practice": [],
+				"steps": [
+					"parking-preference-rank"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13e",
+				"title": "Check whether a move can be reversed",
+				"criterion": "Replay a proposed starting position and check the complete result.",
+				"guide": "q2-reversibility",
+				"parts": [
+					"2-2016d",
+					"2-2013c",
+					"2-2008a",
+					"2-2008b",
+					"2-2008d"
+				],
+				"practice": [
+					"rotor-roundtrip"
+				],
+				"steps": [
+					"numbered-dial",
+					"relief-cascade"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13f",
+				"title": "Build a position that reaches a score bound",
+				"criterion": "Draw a legal layout achieving the highest score and explain why it cannot be beaten.",
+				"guide": "q2-score-bound",
+				"parts": [
+					"2-2017b",
+					"2-2009b",
+					"2-2009c"
+				],
+				"practice": [],
+				"steps": [
+					"one-click-fall",
+					"fence-relay"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13g",
+				"title": "Prove a claim by cases or give a counterexample",
+				"criterion": "Draw a configuration that defeats every permitted colouring.",
+				"guide": "q2-local-proof",
+				"parts": [
+					"2-2009d",
+					"2-2007c"
+				],
+				"practice": [],
+				"steps": [
+					"pipe-circuits",
+					"one-click-fall"
+				],
+				"checks": []
+			},
+			{
+				"id": "2.13h",
+				"title": "Prove a parity rule with alternating colours",
+				"criterion": "Use even loop lengths to explain which score sums and differences are possible.",
+				"parts": [
+					"2-2014d"
+				],
+				"practice": [],
+				"steps": [
+					"pipe-circuits"
+				],
+				"checks": []
+			}
+		]
+	}
+]

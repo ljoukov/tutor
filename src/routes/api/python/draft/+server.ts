@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { findQuestion } from '#lib/curriculum/index.js';
-import { adaptiveExercise } from '#lib/curriculum/skills.js';
+import { validCheckMode } from '#lib/curriculum/check-mode.js';
 import { pythonDraftAccountHeader, pythonDraftCodeLimit, pythonDraftHistoryLimit, pythonDraftHistorySteps } from '#lib/python/draft.js';
 import { isFirestoreConfigured } from '#lib/server/firestore.js';
 import { readJson } from '#lib/server/json-body.js';
@@ -28,7 +28,7 @@ function accountFor({ locals, request }: RequestEvent) {
 }
 
 function knownScope({ questionId, assessment }: z.infer<typeof scopeSchema>) {
-	return !!findQuestion(questionId) && (assessment === null || adaptiveExercise(questionId)?.role === assessment);
+	return !!findQuestion(questionId) && (assessment === null || validCheckMode(questionId, assessment));
 }
 
 export const GET: RequestHandler = async (event) => {

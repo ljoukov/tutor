@@ -5,8 +5,11 @@ import type { ActivityDay, ActivityIdentity } from './activity-store.js';
 import { activityModes, activityKinds, type ActivityEvent, type ActivityKind, type ActivityOutcome } from '#lib/activity/types.js';
 import { reportProblem } from './report-problem.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
-import { addAttempt, earliestSolve, type PracticeAttempt } from '#lib/progress/model.js';
+import { roundTopics } from '#lib/curriculum/round-one/index.js';
+import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap } from '#lib/progress/model.js';
 import { calculateStreaks, calculateXp, streakCreditDates } from '#lib/progress/activity.js';
+import type { WrittenResult } from '#lib/progress/text-completion.js';
+import { readWrittenResults } from './written-results.js';
 import { progressOverview } from '#lib/progress/overview.js';
 import { activeSeconds, dayAt, moveDay, type ExerciseActivity, type RosterStudent, type StudentIdentity, type StudentReport, type TimelineEvent, type Totals, type TrendDay } from '#lib/supervisor/report.js';
 
@@ -58,7 +61,7 @@ function timelineSubject(resource?: string): Pick<TimelineEvent, 'subject' | 'pr
     if (!linked) return { subject: problem.title };
     return { subject: problem.title, problemId: key, topic: problem.topic, rating: problem.rating };
   }
-  return { subject: courseLessons.find((lesson) => lesson.id === key)?.title ?? pageNames[key] ?? null };
+  return { subject: roundTopics.find((topic) => topic.id === key)?.title ?? courseLessons.find((lesson) => lesson.id === key)?.title ?? pageNames[key] ?? null };
 }
 
 function timelineEvent(event: ActivityEvent): TimelineEvent {
@@ -87,6 +90,29 @@ function solvesByDate(first: Iterable<PracticeAttempt>) {
   return dates;
 }
 
+// Keep the full task bank, grading cases and answer keys off the report page.
+export function supervisorProgress(records: ProgressMap, opened: readonly number[] = [], writing: readonly WrittenResult[] = []) {
+  const overview = progressOverview(records, new Date(), opened, writing);
+  const problemIds = new Set<string>();
+  for (const track of overview.tracks) {
+    for (const topic of track.skills) {
+      for (const technique of topic.techniques) {
+        if (technique.written) problemIds.add(technique.written.id);
+        if (technique.nextCheck) problemIds.add(technique.nextCheck);
+        for (const item of technique.evidence) problemIds.add(item.id);
+      }
+    }
+  }
+  return {
+    ...overview,
+    problems: Object.fromEntries([...problemIds].map((id) => [id, reportProblem(id)])),
+    criteria: Object.fromEntries(roundTopics.flatMap(({ techniques }) => techniques.map(({ id, criterion, checks }) =>
+      [id, { criterion, hasCheck: checks.length > 0 }] as const)))
+  };
+}
+
+export type SupervisorProgress = ReturnType<typeof supervisorProgress>;
+
 export async function supervisorRoster(now = Date.now()) {
   const db = getFirestore();
   // Earlier versions created practice subcollections before recording a profile in the parent document.
@@ -97,9 +123,10 @@ export async function supervisorRoster(now = Date.now()) {
     const rows = await Promise.all(batch.map(async (doc) => {
       const student = identity(doc.ref, doc.get('identity'));
       if (!student) return null;
-      const [telemetry, accepted, latest] = await Promise.all([
+      const [telemetry, accepted, writing, latest] = await Promise.all([
         doc.ref.collection('activityDays').select('seconds').get(),
         doc.ref.collection('attempts').where('passed', '==', true).select(...attemptFields).get(),
+        readWrittenResults(student.uid),
         student.offset === null ? doc.ref.collection('attempts').orderBy('recordedAt','desc').limit(1).select('utcOffsetMinutes').get() : null
       ]);
       student.offset ??= latest?.docs[0]?.get('utcOffsetMinutes') ?? null;
@@ -107,9 +134,9 @@ export async function supervisorRoster(now = Date.now()) {
       for (const record of telemetry.docs) addMap(totals.seconds, record.get('seconds'));
       const first = firstSolves(accepted.docs.map((entry) => entry.data() as PracticeAttempt));
       const dates = solvesByDate(first.values());
-      // Coverage uses the same BIO skill grouping as the learner's Progress page.
+      // The roster only displays topics practised. The report uses full check and transfer evidence.
       const progress = Object.fromEntries([...first].map(([id, attempt]) => [id, addAttempt(undefined, attempt)]));
-      const { solved, tracks } = progressOverview(progress, new Date(now));
+      const { solved, tracks } = progressOverview(progress, new Date(now), [], writing ?? []);
       const { dailyStreak, weeklyStreak } = calculateStreaks(
         dates, dayAt(now, student.offset ?? 0), streakCreditDates(doc.get('streakCredits'))
       );

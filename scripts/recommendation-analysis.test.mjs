@@ -61,7 +61,7 @@ test('selects only available exercises and sends bounded evidence without accoun
     const input = JSON.parse(request.input);
     assert.equal(input.conversations[0].turns[0].code, evidence.conversations[0].turns[0].code);
     assert.ok(JSON.stringify(input.conversations).length < 15_000);
-    assert.equal(input.skills.length, 15);
+    assert.equal(input.skills.length, 37);
     assert.equal(input.paperEvidence, null);
     assert.ok(input.candidates.length <= 16);
     assert.equal(input.candidates[0].purpose, 'repair');
@@ -183,7 +183,7 @@ test('uses timed paper marks as context without treating them as coding outcomes
     const payload = JSON.parse(input);
     assert.deepEqual(payload.paperEvidence, paperEvidence);
     assert.match(instructions, /Separate timed paper marks from practice results/);
-    assert.equal(payload.skills.find(({ id }) => id === 'shortest-routes').attempted, false);
+    assert.equal(payload.skills.find(({ id }) => id === '3.02').attempted, false);
     return { value: { picks: [payload.candidates[0].id], focus: 'Pair boundaries', rationale: 'Trace neighboring pairs.' } };
   });
 });

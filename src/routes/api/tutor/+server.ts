@@ -31,6 +31,7 @@ const requestSchema = z.object({
 	problemSnapshot: z.string().regex(problemSnapshotPattern).optional(),
 	page: z.enum(sitePages).optional(),
 	topic: z.string().trim().max(100).optional(),
+	technique: z.string().regex(/^[1-3]\.\d{2}[a-z]$/).optional(),
 	year: z.number().int().min(2007).max(2100).optional(),
 	utcOffsetMinutes: z.number().int().min(-840).max(840).optional(),
 	activity: z.object({ todaySolved: count, dailyStreak: count, weeklyStreak: count, points: count, bonusPoints: count }).optional(),

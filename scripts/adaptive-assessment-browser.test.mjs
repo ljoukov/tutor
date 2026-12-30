@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startAskFixture } from './ask-browser-fixture.mjs';
 
-test('an unassisted blank-editor check and a check with help record different evidence', { timeout: 120_000 }, async (t) => {
+// Seven real Python submissions across fresh browser loads, including a failed check and a corrected retry.
+test('an unassisted blank-editor check and a check with help record different evidence', { timeout: 210_000 }, async (t) => {
   const app = await startAskFixture(t);
   const { page, context, visit, reload } = await app.session('adaptive-assessment-browser');
 
-  async function submit(mode, assistance, code, accepted = true) {
+  async function submit(mode, assistance, code, accepted = true, retry = false) {
     const editor = page.getByRole('textbox', { name: 'Python editor' });
-    assert.equal((await editor.innerText()).trim(), '');
+    if (!retry) assert.equal((await editor.innerText()).trim(), '');
     await editor.focus();
+    if (retry) await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.insertText(code);
     const saved = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/progress'
       && response.request().method() === 'POST', { timeout: 60_000 });
@@ -19,24 +21,25 @@ test('an unassisted blank-editor check and a check with help record different ev
     const { progress } = await response.json();
     assert.equal(progress.solved, accepted);
     assert.equal(Boolean(progress.firstIndependent), accepted && !!mode && assistance === 'none');
+    return progress.latest;
   }
 
   try {
     await visit('/');
     await page.getByRole('link', { name: 'Start practice', exact: true }).click();
-    await page.getByText('Quick check', { exact: true }).waitFor();
+    await page.getByText('Warm-up', { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('mode'), 'check');
     assert.equal(await page.getByText('Read one integer and print one integer', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('link', { name: /Try a (smaller|related) problem/ }).count(), 0);
     await submit('check', 'none', 'print(int(input()) + 1)');
-    await visit('/progress');
-    await page.getByRole('heading', { name: 'Progress', exact: true }).waitFor();
-    const shortImplementation = page.getByRole('region', { name: /^Q1\b/ });
-    const inputTopic = shortImplementation.getByRole('link', { name: /Read and scan input/ });
-    await inputTopic.getByText('Solved solo', { exact: true }).waitFor();
-    await page.getByRole('link', { name: /^Q1 .*, 1 of 4 topics covered$/ }).waitFor();
-    assert.equal(await inputTopic.getAttribute('href'), '/curriculum?topic=scan-input');
-
+    const stepReceipt = page.getByRole('dialog').filter({ hasText: 'Stepping stone solved' });
+    await stepReceipt.locator('a[href^="/curriculum?topic="]').waitFor();
+    // A title, an explanation of the rating, or a guide would reveal the method.
+    await visit('/practice/packing-trays?mode=check');
+    const first = await submit('check', 'none', 'print(-1)', false);
+    assert.equal(await page.getByRole('link', { name: 'Read the topic guide' }).count(), 0);
+    const corrected = await submit('check', 'none', 'n, k = map(int, input().split())\nprint((n+k-1)//k)', true, true);
+    assert.ok(first.checkSession && first.checkSession === corrected.checkSession);
     await visit('/practice/vote-cards?mode=check');
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     const ask = page.getByRole('dialog', { name: 'Ask', exact: true });
@@ -52,6 +55,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     assert.ok(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'));
     await submit('check', 'used', 'print(sum(sum(map(int, input().split())) >= 2 for _ in range(int(input()))))');
     const award = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Continue', exact: true }) });
+    await award.getByText('Practised', { exact: true }).waitFor();
     await award.getByRole('button', { name: 'Continue', exact: true }).click();
     const nextSteps = page.getByRole('dialog', { name: 'Up next' });
     await nextSteps.waitFor();
@@ -70,18 +74,18 @@ test('an unassisted blank-editor check and a check with help record different ev
     await visit('/practice/longest-run');
     await submit(null, null, 'print(0)', false);
     const step = page.getByRole('link', { name: 'Next problem · Stones on the Table', exact: true });
-    assert.equal(await step.getAttribute('href'), '/practice/stone-removals?topic=simultaneous-updates');
+    assert.match(await step.getAttribute('href'), /^\/practice\/stone-removals\?topic=\d\.\d\d$/);
     assert.match(await step.innerText(), /Try a smaller problem/);
     assert.equal(await page.getByRole('link', { name: 'Read the topic guide', exact: true }).getAttribute('href'),
-      '/curriculum?topic=simultaneous-updates#worked-example');
+      '/curriculum?topic=1.07#worked-example');
     await step.click();
     await page.getByRole('heading', { name: 'Stones on the Table', exact: true }).waitFor();
     await submit(null, null, 'input()\ns = input()\nprint(sum(a == b for a, b in zip(s, s[1:])))');
     await award.getByRole('button', { name: 'Continue', exact: true }).click();
     const resume = nextSteps.getByRole('link', { name: 'Open problem · Longest run', exact: true });
-    assert.equal(await resume.getAttribute('href'), '/practice/longest-run?topic=scan-input');
+    assert.match(await resume.getAttribute('href'), /^\/practice\/longest-run\?topic=\d\.\d\d$/);
     await resume.click();
-    await page.waitForURL('/practice/longest-run?topic=scan-input');
+    await page.waitForURL('**/practice/longest-run?topic=*');
     const restored = page.getByRole('textbox', { name: 'Python editor' });
     await restored.filter({ hasText: 'print(0)' }).waitFor();
     assert.equal((await restored.innerText()).trim(), 'print(0)');
@@ -92,6 +96,11 @@ test('an unassisted blank-editor check and a check with help record different ev
     await composer.fill('Which reading should I compare to the threshold?');
     await composer.press('Enter');
     await visit('/practice/bank-first-breach?mode=check');
+    await page.getByText('Practice attempt', { exact: true }).waitFor();
+
+    await visit('/practice/bank-shift-audit?topic=1.01&mode=check');
+    await page.getByText('Practice attempt', { exact: true }).waitFor();
+    await visit('/practice/bank-warmest-room?mode=check');
     await page.getByText('Practice attempt', { exact: true }).waitFor();
 
     await visit('/practice/bag-of-letters-route?mode=transfer');

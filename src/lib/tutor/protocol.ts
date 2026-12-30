@@ -8,6 +8,7 @@ export type SitePage = typeof sitePages[number];
 export interface AskMessageContext {
   page?: SitePage;
   topic?: string;
+  technique?: string;
   year?: number;
   writtenAnswer?: string;
   attachedRun?: { label: string; code?: string; output?: string };
@@ -28,6 +29,7 @@ export interface TutorPracticeRequest {
   writtenAnswer?: string;
   page?: SitePage;
   topic?: string;
+  technique?: string;
   year?: number;
   utcOffsetMinutes?: number;
   solved?: string[];

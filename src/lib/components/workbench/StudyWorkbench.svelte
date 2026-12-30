@@ -6,9 +6,10 @@
   import PracticeSession from './PracticeSession.svelte';
   import type { TextProblemLink } from './RelatedText.svelte';
 
-  let { question, assessment = null, relatedText, steppingStones, topics, accountId = null, onAttempt }: {
+  let { question, assessment = null, cued = false, relatedText, steppingStones, topics, accountId = null, onAttempt }: {
     question: PracticeQuestion;
     assessment?: AssessmentMode | null;
+    cued?: boolean;
     relatedText: TextProblemLink[];
     steppingStones: SteppingStone[];
     topics: PracticeTopicLink[];
@@ -22,5 +23,5 @@
 </script>
 
 {#key draftKey}
-  <PracticeSession {question} {assessment} {draftKey} {practiceDraftKey} {accountId} {relatedText} {steppingStones} {topics} {onAttempt} />
+  <PracticeSession {question} {assessment} {cued} {draftKey} {practiceDraftKey} {accountId} {relatedText} {steppingStones} {topics} {onAttempt} />
 {/key}

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { textProblemsForQuestion } from '#lib/curriculum/text-problems.js';
-import { adaptiveExercise } from '#lib/curriculum/skills.js';
+import { validCheckMode } from '#lib/curriculum/check-mode.js';
 import { steppingStonesForQuestion } from '#lib/curriculum/stepping-stones.js';
 import { safeCurriculumBankReturn } from '#lib/curriculum/navigation.js';
 import { practiceTopicsForQuestion } from '#lib/curriculum/topic-practice.js';
@@ -13,7 +13,7 @@ export const load: PageServerLoad = ({ params, url, locals }) => {
   const question = findQuestion(params.id);
   if (!question) error(404, 'Practice problem not found');
   const mode = url.searchParams.get('mode');
-  const assessment: AssessmentMode | null = (mode === 'check' || mode === 'transfer') && adaptiveExercise(question.id)?.role === mode ? mode : null;
+  const assessment: AssessmentMode | null = validCheckMode(question.id, mode) ? mode : null;
   const problemSnapshot = locals.user ? captureProblemScreen({ id: question.id, assessment }) : undefined;
   const query = new URLSearchParams({ from: 'practice', exercise: question.id });
   const requestedTopic = url.searchParams.get('topic');
@@ -29,7 +29,9 @@ export const load: PageServerLoad = ({ params, url, locals }) => {
   if (assessment) {
     // Technique names, worked solutions and adjacent questions are cues during a check.
     const { adaptive: _adaptive, ...checkQuestion } = visibleQuestion;
-    return { assessment, question: { ...checkQuestion, skill: '', hints: [], rubric: [], sourceRefs: [],
+    // An old topic link may still include a mode. Preserve its draft, but it was cued.
+    const cued = url.searchParams.has('topic') || url.searchParams.has('fromBank');
+    return { assessment, cued, question: { ...checkQuestion, skill: '', hints: [], rubric: [], sourceRefs: [],
       examples: question.examples.map(({ input, output }) => ({ input, output })) },
       relatedText: [], steppingStones: [], topics: [], bankReturn: null, problemSnapshot };
   }

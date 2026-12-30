@@ -4,6 +4,7 @@ import type { Learner } from '#lib/auth/types.js';
 import { activityKinds, activityModes, activityOutcomes, screenInterruptions, type ActivityBatch, type ActivityEvent, type ActivityMode } from '#lib/activity/types.js';
 import { editSnapshotLimit } from '#lib/activity/work-snapshot.js';
 import { findQuestion, papers } from '#lib/curriculum/index.js';
+import { roundTopics } from '#lib/curriculum/round-one/index.js';
 import { courseLessons } from '#lib/curriculum/topics.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { getFirestore, isFirestoreConfigured, learnerDocument } from './firestore.js';
@@ -21,17 +22,20 @@ const modeByRank = Object.fromEntries(Object.entries(modePriority).map(([mode, r
 const allowedPages = new Set(['home', 'practice', 'curriculum', 'papers', 'progress']);
 const yearIds = new Set(papers.map((paper) => String(paper.year)));
 
+// Offline queues can still contain topic codes from before the Round One split.
+const topicIds = new Set([...roundTopics, ...courseLessons].map(topic => topic.id));
+
 function knownResource(value: string) {
 	const [prefix, id, extra] = value.split(':');
 	if (extra !== undefined) return false;
 	if (id !== undefined) {
 		if (prefix === 'practice') return Boolean(findQuestion(id));
 		if (prefix === 'written') return Boolean(findWrittenSubject(id));
-		if (prefix === 'topic') return courseLessons.some((lesson) => lesson.id === id);
+		if (prefix === 'topic') return topicIds.has(id);
 		return prefix === 'paper' && yearIds.has(id);
 	}
 	return allowedPages.has(value) || Boolean(findQuestion(value)) || Boolean(findWrittenSubject(value))
-		|| courseLessons.some((lesson) => lesson.id === value) || (value.startsWith('paper-') && yearIds.has(value.slice(6)));
+		|| topicIds.has(value) || (value.startsWith('paper-') && yearIds.has(value.slice(6)));
 }
 
 const resource = z.string().max(100).refine(knownResource).optional();

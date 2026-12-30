@@ -1,3 +1,4 @@
+import { curriculumVersion } from '#lib/curriculum/round-one/index.js';
 import { submissionSnapshotLimit, workSnapshot, type WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { createRecommendations } from './recommendations.svelte.ts';
 import { resolve } from '$app/paths';
@@ -282,7 +283,7 @@ export function createProgress() {
 		now = new Date();
 		mergeQueue(browserQueue(scope.queuePrefix));
 		const attempt = {
-			...result, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
+			...result, curriculum: curriculumVersion, questionId, attemptId: crypto.randomUUID(), recordedAt: now.toISOString(),
 			utcOffsetMinutes: -now.getTimezoneOffset(), ...(problemSnapshot && { problemSnapshot })
 		};
 		lastSubmission = attempt;
@@ -302,6 +303,7 @@ export function createProgress() {
 		},
 		get activity() { return activity; },
 		get recommendation() { return recommendations.current; },
+		get recentDraft() { return recommendations.recentDraft; },
 		refreshRecommendation: recommendations.refresh,
 		refreshProgress: sync,
 		get lastSubmission() { return lastSubmission; },

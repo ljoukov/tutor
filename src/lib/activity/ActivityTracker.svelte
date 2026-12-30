@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { untrack } from 'svelte';
   import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
+  import { roundSelection } from '#lib/curriculum/round-one/selection.js';
   import { startActivity } from './tracker';
 
   let { account }: { account: string | null } = $props();
@@ -12,7 +13,10 @@
     if (data.writtenSubject) return 'written:' + data.writtenSubject.id;
     if (data.year) return 'paper-' + data.year;
     switch (page.route.id) {
-      case '/curriculum': return 'curriculum';
+      case '/curriculum': {
+        const { topic } = roundSelection(page.shallow?.url ?? page.url);
+        return topic ? 'topic:' + topic.id : 'curriculum';
+      }
       case '/curriculum/papers': return 'papers';
       case '/progress': return 'progress';
       default: return 'home';

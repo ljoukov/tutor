@@ -6,6 +6,9 @@
   import ProblemProse from '#lib/components/ProblemProse.svelte';
   import { protectStatementClipboard } from '#lib/components/protect-statement-clipboard.js';
   import { writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
+  import { getPaperLock } from '#lib/papers/lock.svelte.js';
+  import { reservedExercise, reservedYears } from '#lib/papers/reserve.js';
+  import { getProgress } from '#lib/progress/context.svelte.js';
   import type { PageData } from '../../../routes/text/[id]/$types';
   import PartContext from './PartContext.svelte';
   import QuestionRules from './QuestionRules.svelte';
@@ -15,7 +18,11 @@
   const context = $derived(data.textContext);
   const official = $derived(question.kind === 'paper');
   const coding = $derived(context?.coding);
-  const codingUrl = $derived(coding ? '/practice/' + coding.id : question.source?.startsWith('/practice/') ? question.source : null);
+  const practice = getProgress();
+  const lock = getPaperLock();
+  const reserved = $derived(reservedYears(practice.progressReady ? practice.progress : undefined, lock.openedYears));
+  const codingId = $derived(coding?.id ?? (question.source?.startsWith('/practice/') ? question.source.slice('/practice/'.length) : null));
+  const codingUrl = $derived(codingId && !reservedExercise(codingId, reserved) ? '/practice/' + codingId : null);
 </script>
 
 <article data-protected-statement {@attach protectStatementClipboard}>

@@ -6,7 +6,7 @@ export const queueSignal = 'bio:problem-queue';
 const excluded = new Set(['home','progress','papers','practice','curriculum']);
 const engagedModes = new Set<ActivityMode>(['reading','editing','thinking','ask']);
 export function countsPresence(mode: ActivityMode) { return engagedModes.has(mode) || mode === 'idle'; }
-export function isProblemResource(id?: string): id is string { return !!id && !excluded.has(id) && !/^paper-\d{4}$/.test(id); }
+export function isProblemResource(id?: string): id is string { return !!id && !excluded.has(id) && !id.startsWith('topic:') && !/^paper-\d{4}$/.test(id); }
 const tag = (account: string | null) => account ? 'user:' + encodeURIComponent(account) : 'guest';
 export const localProblemPrefix = (account: string | null, id: string) => 'bio:problem:v1:' + tag(account) + ':' + encodeURIComponent(id) + ':';
 export const queuePrefix = (account: string) => 'bio:activity:v1:' + encodeURIComponent(account) + ':';

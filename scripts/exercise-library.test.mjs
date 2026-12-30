@@ -16,20 +16,23 @@ test('all bank rows have a question type and topic, and coding results have runn
 	const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	t.after(() => vite.close());
 	const { codingLibrary, searchLibrary } = await vite.ssrLoadModule('/src/lib/curriculum/exercise-library.ts');
-	const { skills } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts');
+	const { roundTopics } = await vite.ssrLoadModule('/src/lib/curriculum/round-one/index.ts');
 	const { curriculumText } = await vite.ssrLoadModule('/src/lib/curriculum/text-index.ts');
 	const { paperCoverage } = await vite.ssrLoadModule('/src/lib/curriculum/coverage/index.ts');
 	const paperParts = new Set(paperCoverage.flatMap(({ year, track, parts }) =>
 		parts.map(({ part }) => `${year} Q${track}(${part})`)));
 	const { practiceSequence } = await vite.ssrLoadModule('/src/lib/curriculum/sequence.ts');
 	const playable = new Set(practiceSequence.map(({ question }) => question.id));
-	const topics = new Set(skills.map(({ id }) => id));
-	for (const { question, track, skillId } of codingLibrary) {
+	const topics = new Set(roundTopics.map(({ id }) => id));
+	assert.equal(topics.size, 37);
+	for (const { question, track, skillId, skillIds } of codingLibrary) {
 		assert.ok(playable.has(question.id), question.title);
 		assert.ok(question.examples.length && question.tests.length, question.title);
 		assert.ok(question.tests.some((item) => !question.examples.some((example) => item.input === example.input)), question.title);
 		assert.ok([1, 2, 3].includes(track), question.title);
-		assert.ok(topics.has(skillId), question.title);
+		assert.equal(skillId, skillIds[0]);
+		assert.ok(skillIds.length && skillIds.every(id => topics.has(id)), question.title);
+		assert.equal(new Set(skillIds).size, skillIds.length, question.title + ' appears once per topic');
 		for (const ref of question.sourceRefs.filter(({ year }) => year)) {
 			assert.ok(paperParts.has(`${ref.year} ${ref.question}`), `Unknown paper reference for ${question.id}`);
 		}
@@ -215,39 +218,48 @@ test('the bank combines question, topic and difficulty filters for coding and te
 		await search.fill('Tray Transfers');
 		const tray = codingLink(library, 'tray-transfers');
 		await tray.getByText('Tray Transfers', { exact: true }).waitFor();
-		await topic.selectOption('scan-input');
+		assert.equal(await topic.locator('option').count(), 38, 'all 37 topics and the unfiltered option');
+		await topic.selectOption('1.01');
 		await library.getByText('No problems match your filters.').waitFor();
-		await topic.selectOption('shortest-routes');
-		await tray.waitFor();
+		await topic.selectOption('3.04');
+		await tray.getByText('Counting arrangements and groups', { exact: true }).waitFor();
+		await topic.selectOption('3.01');
+		await tray.getByText('States and legal moves', { exact: true }).waitFor();
 		await track.selectOption('3');
-		await page.waitForURL((url) => url.searchParams.get('track') === '3' && url.searchParams.get('skill') === 'shortest-routes');
+		await page.waitForURL((url) => url.searchParams.get('track') === '3' && url.searchParams.get('skill') === '3.01');
 		await tray.waitFor();
 		await track.selectOption('1');
 		await page.waitForURL((url) => url.searchParams.get('track') === '1');
 		await tray.waitFor({ state: 'hidden' });
 		assert.equal(await topic.inputValue(), '', 'a question change clears an incompatible topic');
-		assert.equal(await topic.locator('option[value="shortest-routes"]').count(), 0, 'topics reflect the selected question');
+		assert.equal(await topic.locator('option[value="3.01"]').count(), 0, 'topics reflect the selected question');
 		await page.goBack();
 		await page.waitForURL((url) => url.searchParams.get('track') === '3');
 		await tray.waitFor();
-		assert.equal(await topic.inputValue(), 'shortest-routes');
+		assert.equal(await topic.inputValue(), '3.01');
 		await page.goForward();
 		await page.waitForURL((url) => url.searchParams.get('track') === '1');
 		await track.selectOption('');
 		await page.waitForURL((url) => !url.searchParams.has('track'));
-		await topic.selectOption('shortest-routes');
-		await page.waitForURL((url) => url.searchParams.get('skill') === 'shortest-routes' && !url.searchParams.has('track'));
+		await topic.selectOption('3.01');
+		await page.waitForURL((url) => url.searchParams.get('skill') === '3.01' && !url.searchParams.has('track'));
 		await tray.waitFor();
 
 		await track.selectOption('1');
 		await page.waitForURL((url) => url.searchParams.get('track') === '1');
-		await topic.selectOption('scan-input');
+		assert.equal(await topic.locator('option').count(), 13, 'only the 12 Q1 topics and the unfiltered option');
+		await topic.selectOption('1.09');
+		await search.fill('LC90');
+		const subsets = codingLink(library, 'lc-90-subsets-ii');
+		await subsets.getByText('Choosing groups without double counting', { exact: true }).waitFor();
+		await subsets.getByText('Q1', { exact: true }).waitFor();
+		await topic.selectOption('1.02');
 		await library.getByRole('button', { name: 'Text problems', exact: true }).click();
 		await search.fill('Trace the current and best run');
 		const written = library.locator('a[href^="/text/foundation-run-trace"]');
 		await written.getByText('Easy', { exact: true }).waitFor();
 		assert.equal(await written.locator('[data-rating]').innerText(), '800');
-		assert.equal(await topic.inputValue(), 'scan-input');
+		assert.equal(await topic.inputValue(), '1.02');
 		assert.equal(await track.inputValue(), '1');
 		assert.equal(await library.getByRole('combobox', { name: 'Status' }).count(), 0);
 		await difficulty.selectOption({ label: 'Hard' });

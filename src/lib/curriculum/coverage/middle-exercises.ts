@@ -104,6 +104,10 @@ const meshAndCascadeExercises: PracticeQuestion[] = [
 				"output": "0 2 2"
 			},
 			{
+				"input": "2 1 8\n0 0 0 1\n0 0 1 0\n1 0 2 0\n2 0 2 1\n2 1 1 1\n1 1 0 1\n1 1 1 0\n1 0 1 1",
+				"output": "2 0 1"
+			},
+			{
 				"input": "2 2 10\n0 0 0 1\n0 0 1 0\n1 0 1 1\n0 1 1 1\n1 0 2 0\n2 0 2 1\n1 1 2 1\n1 1 1 2\n2 1 2 2\n1 2 2 2",
 				"output": "0 3 2"
 			}

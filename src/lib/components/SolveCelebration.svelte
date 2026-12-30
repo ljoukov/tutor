@@ -11,6 +11,9 @@
   import { questionTrack } from '#lib/curriculum/index.js';
   import { chooseNextExercise, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { roundProgress } from '#lib/progress/round-one.js';
+  import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
+  import { blindTitle, checkLabel } from '#lib/curriculum/check-mode.js';
   import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.ts';
   import type { QualityStatus } from '#lib/progress/quality.ts';
   import AwardMedal from '#lib/components/AwardMedal.svelte';
@@ -49,10 +52,29 @@
   const quality = $derived<QualityStatus>(receipt && receipt.key === receiptKey ? receipt.result : { status: 'pending' });
   const xp = $derived(practice.lastSubmission?.attemptId === attempt?.attemptId ? practice.lastSubmissionXp : null);
   const reward = $derived(screen === 'receipt' && xp?.status === 'earned' ? xp.reward : null);
+  // Show the strongest evidence earned by this submission, not the topic's historical high.
+  const credit = $derived.by(() => {
+    if (!reward || !attempt) return;
+    const id = attempt.attemptId;
+    const { topics } = roundProgress(practice.progress, practice.now);
+    const matches = topics.flatMap(topic => topic.techniques.flatMap(technique => {
+      const item = technique.evidence.find(entry => entry.attemptId === id);
+      if (!item || item.kind === 'attempt') return [];
+      const label = { transfer: 'Used again', check: 'On my own', practice: 'Practised', step: 'Stepping stone solved' }[item.kind];
+      return [{ label, kind: item.kind, title: item.kind === 'step' ? topic.title : technique.title,
+        href: curriculumTopicHref(topic.id) + '#technique-' + technique.id }];
+    }));
+    const order = ['transfer', 'check', 'practice', 'step'];
+    return matches.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
+  });
   const title = $derived(screen === 'next' ? 'Up next' : reward?.milestone === 'bonus' ? 'Daily bonus earned'
     : reward?.milestone === 'streak' ? `${reward.dailyStreak}-day streak!`
     : reward ? 'Problem solved!' : 'Submission accepted');
-  const labels = { repair: 'Revisit an earlier topic', transfer: 'Start mixed check', check: 'Start quick check', application: 'Open problem' };
+  function nextLabel(choice: PracticeChoice) {
+    if (choice.kind === 'repair') return 'Revisit an earlier topic';
+    if (choice.kind === 'application') return 'Open problem';
+    return 'Start ' + checkLabel(choice.question.id, choice.kind).toLowerCase();
+  }
 
   const confetti = Array.from({ length: 66 }, (_, index) => {
     const side = index % 2 ? -1 : 1;
@@ -177,7 +199,11 @@
       <div class="xp-receipt" role="status">
         {#if reward}
           <p class="earned">{reward.milestone === 'bonus' ? '+2 XP' : '+1 XP'}</p>
-          <p>{reward.milestone === 'bonus' ? 'First solve and daily bonus.' : 'First accepted submission for this problem.'}</p>
+          {#if credit}
+            <p class="credit"><strong>{credit.label}</strong> · <a href={credit.href}>{credit.title}</a></p>
+          {:else}
+            <p>{reward.milestone === 'bonus' ? 'Daily bonus included.' : 'First solve'}</p>
+          {/if}
         {:else if xp?.status === 'repeat'}
           <p class="earned repeat">0 new XP</p>
           <p>You already earned XP for this problem.</p>
@@ -212,16 +238,18 @@
       <button type="button" class="button primary continue" onclick={() => { if (attempt) show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
     {:else}
       {#if nextStep}
+        {@const blind = nextStep.kind === 'check' || nextStep.kind === 'transfer'}
+        {@const heading = blind ? blindTitle(nextStep.question) : nextStep.question.title}
         <div class="recommendation">
-          <h3>{nextStep.question.title}</h3>
+          <h3>{heading}</h3>
           <div class="problem-meta">
             {#if nextStep.kind === 'application'}<span>Q{questionTrack(nextStep.question)}</span>{/if}
             <span><DifficultyLabel rating={codingDifficultyRating(nextStep.question.id)} /></span>
           </div>
-          <a class="button primary" href={nextStep.href} aria-label={labels[nextStep.kind] + ' · ' + nextStep.question.title}>
-            {labels[nextStep.kind]} <ArrowRight size={16} aria-hidden="true" />
+          <a class="button primary" href={nextStep.href} aria-label={nextLabel(nextStep) + ' · ' + heading}>
+            {nextLabel(nextStep)} <ArrowRight size={16} aria-hidden="true" />
           </a>
-          {#if nextStep.workedExampleHref}<a class="worked" href={nextStep.workedExampleHref}>Read the topic guide</a>{/if}
+          {#if !blind && nextStep.workedExampleHref}<a class="worked" href={nextStep.workedExampleHref}>Read the topic guide</a>{/if}
         </div>
       {:else}
         <a class="button primary" href={resolve('/curriculum')}>Browse curriculum <ArrowRight size={16} aria-hidden="true" /></a>
@@ -246,7 +274,9 @@
   .award h2 { display: grid; align-items: center; min-block-size: 2.2em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
   .award h2, .xp-receipt, .quality-slot { justify-self: stretch; }
   .receipt-medal { display: grid; place-items: center; width: 8.625rem; height: 8.625rem; color: var(--sage); }
-  .xp-receipt { display: grid; min-block-size: 3.75rem; justify-items: center; align-content: center; margin-top: .18rem; }
+  .credit strong { color: var(--ink); }
+  .credit a { color: var(--link); text-underline-offset: .16em; }
+  .xp-receipt { display: grid; min-block-size: 4.8rem; justify-items: center; align-content: center; margin-top: .18rem; }
   .xp-receipt p:not(.earned) { color: var(--muted); font-size: .82rem; line-height: 1.35; }
   .earned { margin-top: .2rem; color: var(--sage); font-size: 1.05rem; font-weight: 650; }
   .earned.repeat { color: var(--ink); }

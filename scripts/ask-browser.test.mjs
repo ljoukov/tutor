@@ -31,7 +31,7 @@ function ask(page) {
 test('saved Ask conversations', async (t) => {
   const app = await startAskFixture(t);
 
-  await t.test('quality reviews preserve independent work and the award separates draft feedback from the saved review', async () => {
+  await t.test('pre-solve review counts as help and the award separates draft feedback from the saved review', async () => {
     const { page, context, visit, reload } = await app.session('ask-quality', { width: 390, height: 844 });
     const chat = ask(page);
     const prompt = 'How can I improve my solution quality?';
@@ -112,7 +112,7 @@ test('saved Ask conversations', async (t) => {
       assert.match(await askDraft.innerText(), /2 \/ 3 Quality Gems/);
       assert.equal(await award.getByRole('link', { name: 'View code review' }).getAttribute('href'),
         '/practice/next-ticket/review?attempt=' + saved.attemptId);
-      assert.deepEqual(saved.assessment, { mode: 'check', assistance: 'none' });
+      assert.deepEqual(saved.assessment, { mode: 'check', assistance: 'used' }, 'a code review requested before the solve is guidance');
       assert.ok(polls.length >= 2);
       for (const request of polls) {
         assert.equal(request.headers()['x-bio-progress-account'], 'ask-quality');
@@ -356,12 +356,13 @@ test('saved Ask conversations', async (t) => {
     assert.equal(app.posts.at(-1).page, 'progress');
     assert.equal(app.posts.at(-1).threadId, firstId);
     await chat.close();
-    await visit('/curriculum?topic=shortest-routes');
+    await visit('/curriculum?topic=3.02#technique-3.02a');
     await chat.open();
     await chat.reply(first).waitFor();
     await chat.send('And for this topic?');
     await chat.reply('And for this topic?').waitFor();
-    assert.equal(app.posts.at(-1).topic, 'shortest-routes');
+    assert.equal(app.posts.at(-1).topic, '3.02');
+    assert.equal(app.posts.at(-1).technique, '3.02a');
     assert.equal(app.posts.at(-1).threadId, firstId);
   });
 

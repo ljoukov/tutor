@@ -95,10 +95,10 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       await page.getByRole('link', { name: 'Continue practice' }).waitFor();
       const during = await box(page, 'Browse topics');
       releaseRecommendation.resolve();
-      await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).waitFor();
-      const title = await page.getByRole('heading', { name: 'Running Sum of 1d Array', exact: true }).boundingBox();
+      await page.getByRole('heading', { name: /Running Sum of 1d Array/ }).waitFor();
+      const reason = await page.locator('#next-reason').boundingBox();
       const action = await page.getByText('Continue practice', { exact: true }).boundingBox();
-      assert.ok(Math.abs(action.y - title.y - title.height - 8) <= 1, 'the action follows the title by one spacing step');
+      assert.ok(action.y >= reason.y + reason.height, 'the action follows the short reason');
       const after = await box(page, 'Browse topics');
       const observed = await shifts(page);
       stable(before, during, 'y', 'Browse topics during progress loading', observed);
@@ -134,9 +134,11 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
         await page.evaluate(() => document.fonts.ready);
         const before = await box(page, 'Browse topics');
         release.resolve();
-        await page.locator(slot).getByRole('heading', { name: 'Check If Digits Are Equal in String After Operations I' }).waitFor();
+        await page.locator('.continue[href]').waitFor();
         const observed = await shifts(page);
         stable(before, await box(page, 'Browse topics'), 'y', 'Browse topics at ' + width + 'px', observed);
+        if (slot === '.more-choices') await page.getByText('Other problems', { exact: true }).click();
+        await page.locator(slot).getByText(/Check If Digits Are Equal in String After Operations I/).first().waitFor();
         assert.ok(observed.reduce((sum, shift) => sum + shift.value, 0) < 0.01, JSON.stringify(observed));
       } finally {
         release.resolve();
@@ -186,30 +188,29 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
         const pending = await readPositions();
         assert.equal(await links.count(), 0, 'unresolved choice slots are not interactive');
         releaseProgress.resolve();
-        await page.getByRole('heading', { name: 'The counter queue', exact: true }).waitFor();
-        await links.nth(1).waitFor();
+        await page.locator('.continue[href="/practice/counter-queue?mode=check"]').waitFor();
         const fallback = await readPositions();
         releaseRecommendation.resolve();
-        await page.getByRole('heading', { name: 'Open neighbours', exact: true }).waitFor();
+        await page.locator('.continue[href="/practice/open-neighbours?mode=check"]').waitFor();
+        const finished = await readPositions();
+        assert.equal(await main.getAttribute('href'), '/practice/open-neighbours?mode=check');
+        assert.equal(await mainCard.getByText('Grid updates and regions', { exact: true }).count(), 0);
+        assert.doesNotMatch(await mainCard.textContent(), /fresh grid/i);
+        assert.match(await mainCard.textContent(), /warm-up/);
+        assert.equal(await mainCard.locator('[data-difficulty="Easy"]').textContent(), 'Easy');
+        assert.equal(await mainCard.locator('[data-rating]').innerText(), '900');
+        assert.equal(await links.count(), 0, 'a single action is offered by default');
+        await page.getByText('Other problems', { exact: true }).click();
         await links.nth(1).waitFor();
         assert.equal(await links.count(), 2);
-        assert.equal(await main.getAttribute('href'), '/practice/open-neighbours?topic=grid-rules&mode=check');
-        assert.equal(await mainCard.getByText('Grid updates and regions', { exact: true }).count(), 1);
-        assert.equal(await mainCard.locator('[data-difficulty="Easy"]').textContent(), 'E');
-        assert.equal(await mainCard.locator('[data-rating]').innerText(), '900');
-        for (const [index, id, topic, title] of [
-          [0, 'partner-bracket', ['nested-input', 'Parsing nested input'], 'Find the partner'],
-          [1, 'two-step-dial', ['repeat-state', 'Cycles and repeated state'], 'Two-step dial']
-        ]) {
+        for (const [index, id] of ['partner-bracket', 'two-step-dial'].entries()) {
           const card = links.nth(index);
-          assert.equal(await card.getAttribute('href'), `/practice/${id}?topic=${topic[0]}&mode=check`);
-          assert.ok(await card.getByText(topic[1], { exact: true }).isVisible());
-          assert.ok(await card.getByText(title, { exact: true }).isVisible());
-          assert.equal(await card.locator('[data-difficulty="Easy"]').textContent(), 'E');
+          assert.equal(await card.getAttribute('href'), `/practice/${id}?mode=check`);
+          assert.doesNotMatch(await card.textContent(), /dial|parsing|cycle/i);
+          assert.equal(await card.locator('[data-difficulty="Easy"]').textContent(), 'Easy');
         }
         assert.equal(await alternatives.getByRole('link', { name: /\bEasy\b/ }).count(), 2);
         const [firstRow, secondRow] = [await links.first().boundingBox(), await links.last().boundingBox()];
-        const finished = await readPositions();
         assert.ok(firstRow.y >= finished.recommendation.y + finished.recommendation.height - 1);
         assert.ok(secondRow.y >= firstRow.y + firstRow.height - 1);
         assert.equal(firstRow.x, finished.recommendation.x);
@@ -233,7 +234,7 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
           for (const rating of [mainCard.locator('[data-rating]'), ...await links.locator('[data-rating]').all()]) {
             assert.ok(await textContrast(rating) >= 4.5, `rating contrast in ${colorScheme} mode`);
           }
-          assert.ok(await textContrast(links.first().getByText('Parsing nested input', { exact: true })) >= 4.5);
+          assert.ok(await textContrast(mainCard.locator('#next-reason')) >= 4.5);
         }
       } finally {
         releaseProgress.resolve();
@@ -242,6 +243,31 @@ test('Home stays in place during a signed-in refresh', { timeout: 90_000 }, asyn
       }
     });
   }
+
+  await t.test('an uncued check yields to a recent draft without losing the edit mode', async () => {
+    const account = 'resume-draft';
+    const { page, context, visit } = await app.session(account, { width: 390, height: 844 });
+    try {
+      const earlier = { ...attempt('repayment-rounding'), recordedAt: new Date(Date.now() - 180000).toISOString() };
+      const progress = { [earlier.questionId]: addAttempt(undefined, earlier) };
+      await context.route('**/api/progress', route => route.fulfill({ json: { progress } }));
+      await context.route('**/api/recommendations', route => route.fulfill({ json: { pending: false, recommendation: null } }));
+      await visit('/');
+      const check = page.getByRole('link', { name: 'Start mixed check', exact: true });
+      await check.waitFor();
+      assert.equal(await check.getAttribute('href'), '/practice/counter-queue?mode=check');
+      assert.doesNotMatch(await check.textContent(), /queue|circular/i);
+      await page.evaluate(id => localStorage.setItem('bio:recent-draft:' + id,
+        JSON.stringify({ questionId: 'gaps-between-readings', assessment: 'check', updatedAt: Date.now() })), account);
+      await page.reload();
+      const draft = page.getByRole('link', { name: 'Resume draft', exact: true });
+      await draft.waitFor();
+      assert.equal(await draft.getAttribute('href'), '/practice/gaps-between-readings?mode=check');
+      assert.equal(await check.count(), 0);
+    } finally {
+      await context.close();
+    }
+  });
 
   await t.test('restoring Ask and the streak leaves the desktop content and header in place', async () => {
     const account = 'refresh-desktop';

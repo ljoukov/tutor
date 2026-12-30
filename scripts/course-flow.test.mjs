@@ -7,11 +7,14 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   t.after(() => vite.close());
   const load = (file) => vite.ssrLoadModule('/src/lib/' + file + '.ts');
   const [{ courseLessons }, { questions, findQuestion, questionTrack }, { practiceSequence }, { siteContext, sitePracticeProgress },
-    { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, { bankTopicId }, { adaptiveExercise, skillById }, ...modules] = await Promise.all([
+    { paperQuestions }, { findWrittenSubject }, { platformStepIds, platformSteps }, { bankTopicId }, { skillById }, ...modules] = await Promise.all([
     load('curriculum/topics'), load('curriculum/index'), load('curriculum/sequence'), load('server/ask-site'),
     load('server/paper-questions'), load('curriculum/written'), load('curriculum/platform-steps'), load('curriculum/bank-topics'),
     load('curriculum/skills'), ...['foundation','simulation','search','counting'].map((name) => load('curriculum/' + name + '-steps'))
   ]);
+  const { roundTopics, isRoundCheck } = await load('curriculum/round-one/index');
+  const { blindTitle } = await load('curriculum/check-mode');
+  const { exampleTopics } = await load('curriculum/round-one/examples');
   const ids = questions.map(({ id }) => id);
   assert.equal(new Set(ids).size, ids.length, 'exercise IDs must be unique');
   assert.equal(practiceSequence.length, ids.length);
@@ -30,9 +33,11 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
       const index = practiceSequence.findIndex(({ question }) => question.id === first[0]);
       assert.notEqual(index, -1);
       const solved = practiceSequence.slice(0,index).map(({ question }) => question.id);
-      assert.equal(sitePracticeProgress({page:'practice', solved}).nextExercise.title,findQuestion(first[0]).title);
-      assert.deepEqual(siteContext({page:'curriculum',topic}).selectedTopic.exercises.slice(0,first.length),
-        first.map((id) => findQuestion(id).title));
+      const exercise = sitePracticeProgress({ page:'practice', solved, nextQuestionId:first[0] }).nextExercise;
+      const question = findQuestion(first[0]);
+      assert.equal(exercise.title, isRoundCheck(question.id) ? blindTitle(question) : question.title);
+      if (isRoundCheck(question.id)) assert.equal(exercise.id, undefined, 'do not give Ask the ID of an unseen check');
+      assert.ok(roundTopics.some(row => row.id === exampleTopics[topic]), topic + ' has a worked example in Round One');
     }
   }
   assert.deepEqual(new Set(platformSteps.map(({ id }) => id)), new Set(Object.values(platformStepIds).flat()));
@@ -53,22 +58,31 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   }
   const platformIds = new Set(byUrl.values());
   const { walkthroughs } = await load('curriculum/walkthroughs');
-  const { addAttempt } = await load('progress/model');
-  const { chooseUnsolvedExerciseForSkill, codingForTopic, practiceTopicsForQuestion } = await load('curriculum/topic-practice');
-  for (const { id } of questions) assert.ok(practiceTopicsForQuestion(id).length, id + ' links to a topic');
+  const { practiceTopicsForQuestion } = await load('curriculum/topic-practice');
+  const { tracks } = siteContext({ page: 'curriculum' });
+  assert.deepEqual(tracks.flatMap(track => track.topics), roundTopics.map(topic => topic.title));
+  assert.equal(sitePracticeProgress({ page: 'practice', solved: [] }).skills, roundTopics.length);
+  for (const topic of roundTopics) {
+    const { selectedTopic } = siteContext({ page: 'curriculum', topic: topic.id });
+    assert.equal(selectedTopic.title, topic.title);
+    assert.deepEqual(selectedTopic.techniques, topic.techniques.map(action => action.title));
+    const direct = new Set(topic.techniques.flatMap(action => action.practice).map(id => findQuestion(id)?.title));
+    assert.ok(selectedTopic.exercises.every(title => direct.has(title)), topic.id);
+  }
+  for (const { id } of questions) {
+    const topics = practiceTopicsForQuestion(id);
+    assert.ok(topics.length, id + ' links to a topic');
+    const direct = roundTopics.filter(topic => topic.techniques.some(action => action.practice.includes(id)));
+    assert.deepEqual(new Set(topics.slice(0, direct.length).map(item => item.id)), new Set(direct.map(item => item.id)),
+      id + ' links to direct practice before related steps');
+    for (const link of topics) assert.equal(link.href, '/curriculum?topic=' + link.id);
+  }
   for (const { id } of courseLessons) {
     const guide = walkthroughs[id];
     assert.ok(guide?.idea.trim() && guide.rule.trim(), id + ' explains the topic');
     assert.ok(guide.frames.length >= 2 && guide.frames.every((frame) => frame.every((part) => part.trim())), id + ' traces a worked example');
     assert.ok(guide.check.length === 2 && guide.check.every((part) => part.trim()), id + ' has a practice prompt and answer');
-    if (!skillById(id)) continue;
-    const exercises = codingForTopic(id);
-    assert.ok(exercises.length > 1, id + ' has separate bank problems');
-    const omitted = exercises.find(({ id }) => adaptiveExercise(id)?.role === 'transfer').id;
-    const solved = Object.fromEntries(exercises.filter(({ id }) => id !== omitted).map(({ id }) => [id, addAttempt(undefined, {
-      questionId: id, attemptId: id, recordedAt: '2026-12-01T10:00:00.000Z', passed: true, passedCases: 5, totalCases: 5
-    })]));
-    assert.equal(chooseUnsolvedExerciseForSkill(id, solved, new Date('2026-12-10')).question.id, omitted, id + ' can recommend its last unsolved problem');
+    assert.ok(roundTopics.some(topic => topic.id === exampleTopics[id]), id + ' is reachable');
   }
   for (const lesson of courseLessons.filter(({ stage }) => stage !== 'exam')) {
     assert.ok(lesson.steps.some((id) => platformIds.has(id)), 'runnable platform practice in ' + lesson.id);
@@ -98,13 +112,17 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
   assert.equal(firstPractice(2025, 3), 'duet-scheduler');
   const { textProblemsForQuestion, textProblemContext } = await load('curriculum/text-problems');
   const { load: textPage } = await vite.ssrLoadModule('/src/routes/text/[id]/+page.server.ts');
-  const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
+  // Check all follow-up links with every source family deliberately opened for practice.
+  const openedYears = Array.from({ length: 20 }, (_, index) => index + 2007);
+  const parent = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false, openedYears } });
   const locals = { user: null };
   const { load: practicePage } = await vite.ssrLoadModule('/src/routes/practice/[id]/+page.server.ts');
   const loadPractice = (id, query = '') => practicePage({ params: { id }, url: new URL('/practice/' + id + query, 'http://localhost'), locals });
-  assert.deepEqual(loadPractice('sequence-digit', '?topic=shortest-routes').topics.map(({ id }) => id), ['digits-and-symbols', 'mixed-one']);
-  assert.deepEqual(loadPractice('rotating-alphabet').topics.map(({ id }) => id), ['ordered-state']);
-  assert.deepEqual(loadPractice('counter-queue', '?mode=check').topics, []);
+  const digit = await loadPractice('sequence-digit', '?topic=3.02');
+  assert.equal(digit.topics[0].id, '1.03');
+  assert.ok(digit.relatedText.every(item => !item.href.includes('topic=3.02')), 'ignore unrelated topic in a deep link');
+  assert.ok((await loadPractice('rotating-alphabet')).topics.some(topic => topic.id === '2.03'));
+  assert.deepEqual((await loadPractice('counter-queue', '?mode=check')).topics, []);
   for (const question of questions) {
     const followups = textProblemsForQuestion(question.id);
     for (const [index, followup] of followups.entries()) {
@@ -116,6 +134,15 @@ test('runnable steps, the next recommendation and the 20 timed papers agree with
       assert.equal(navigation.next?.href, followups[index + 1] && '/text/' + followups[index + 1].id + url.search);
     }
   }
+  const withoutOpenedPapers = async () => ({ paperStatus: { activePaper: null, paperStatusUnavailable: false } });
+  const rounding = await textPage({
+    params: { id: 'foundation-rounding-trace' },
+    url: new URL('http://localhost/text/foundation-rounding-trace?from=practice&exercise=repayment-rounding'),
+    parent: withoutOpenedPapers, locals
+  });
+  const roundingLinks = await rounding.textNavigation;
+  assert.equal(roundingLinks.previous, null);
+  assert.match(roundingLinks.next?.href ?? '', /^\/text\/reason-stalled-balance\?/, 'only the original written exercise follows this foundation while official variants are reserved');
   const mixedGroup = textProblemsForQuestion('sequence-digit');
   const publicText = mixedGroup.find(({ id }) => id === 'foundation-digit-trace');
   const guardedText = mixedGroup.find(({ id }) => /\d{4}-q/.test(id));

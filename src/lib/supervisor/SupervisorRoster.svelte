@@ -40,11 +40,12 @@
       <strong>{#if student.activeSeconds === null}<span aria-label="No active time recorded">—</span>{:else}{duration(student.activeSeconds)}{/if}</strong>
     {:else}<span class="placeholder figure"></span>{/if}
   </span>
-  <span class="tracks" role="group" aria-label="BIO skills covered">
+  <span class="tracks" role="group" aria-label="Topics practised">
+    <small class="track-heading" aria-hidden="true">Topics practised</small>
     {#each [1, 2, 3] as number, index (number)}
       {@const track = student?.tracks[index]}
       <span class="track" data-track={number} style:--coverage={track && track.total ? (100 * track.covered / track.total) + '%' : '0%'}>
-        <span class="track-label">Q{number}{#if track}<strong title={track.covered + ' of ' + track.total + ' skills covered'}>{track.covered}/{track.total}</strong>{/if}</span>
+        <span class="track-label">Q{number}{#if track}<strong title={track.covered + ' of ' + track.total + ' topics practised'}>{track.covered}/{track.total}</strong>{/if}</span>
         <span class="bar" aria-hidden="true"></span>
       </span>
     {/each}
@@ -55,7 +56,7 @@
 <svelte:head><title>Students · BIO Supervisor</title></svelte:head>
 <section class="page overview">
   <h1>Students</h1>
-  <div class="columns" aria-hidden="true"><span>Student</span><span>Streak</span><span>Solved</span><span>XP</span><span>Active time</span><span>BIO skills covered</span><span></span></div>
+  <div class="columns" aria-hidden="true"><span>Student</span><span>Streak</span><span>Solved</span><span>XP</span><span>Active time</span><span>Topics practised</span><span></span></div>
   {#await students}
     <div class="roster-pending">
       <div class="roster" aria-hidden="true">
@@ -82,7 +83,7 @@
   .overview { max-width: 1100px; }
   h1 { font-size: clamp(2.2rem, 1.78rem + 1.9vw, 3.25rem); margin: 0 0 1.25rem; }
   .row, .columns {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.2rem, .32fr) minmax(3rem, .2fr) minmax(3rem, .2fr) minmax(5rem, .32fr) minmax(11rem, .85fr) 1.25rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.2rem, .32fr) minmax(3rem, .2fr) minmax(3rem, .2fr) minmax(5rem, .32fr) minmax(13.4rem, .85fr) 1.25rem;
     align-items: center; gap: clamp(.45rem, 1.6vw, 1.05rem); padding-inline: .55rem;
   }
   .columns { padding-block: .6rem; color: var(--muted); font-size: .82rem; }
@@ -98,6 +99,7 @@
   .streak { display: inline-flex; gap: .28rem; align-items: center; }
   .streak :global(svg) { color: var(--amber); flex: none; }
   .weekly { color: var(--muted); font-size: .85em; font-weight: 500; white-space: nowrap; }
+  .track-heading { display: none; }
   .tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
   .track { --tone: var(--blue); display: grid; gap: .32rem; align-content: center; min-width: 0; }
   .track[data-track='2'] { --tone: var(--sage); }
@@ -123,6 +125,7 @@
     .go { grid-area: 1 / 5; }
     .measure { grid-row: 2; }
     .streak { flex-wrap: wrap; }
+    .track-heading { display: block; color: var(--muted); grid-column: 1 / -1; font-size: .8rem; }
     .tracks { grid-row: 3; grid-column: 1 / -1; }
     .avatar { width: 1.9rem; height: 1.9rem; }
   }

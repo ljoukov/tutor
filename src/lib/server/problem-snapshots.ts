@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Firestore, Transaction } from '@google-cloud/firestore';
 import { waitUntil } from '@vercel/functions';
-import { adaptiveExercise } from '#lib/curriculum/skills.js';
+import { validCheckMode } from '#lib/curriculum/check-mode.js';
 import type { AssessmentMode } from '#lib/progress/model.js';
 import { publicProblem } from './ask-catalog.js';
 import { getFirestore, isFirestoreConfigured } from './firestore.js';
@@ -34,6 +34,11 @@ function parseArchive(formulation: unknown, pointer: string): PublicProblem | un
 	if (typeof formulation !== 'string' || digest(formulation) !== pointer) return;
 	try { return JSON.parse(formulation) as PublicProblem; }
 	catch { return; }
+}
+
+export function checkSnapshotMatches(id: string, pointer: string | undefined) {
+	const formulation = screenFormulation({ id, assessment: 'check' });
+	return !!formulation && digest(formulation) === pointer;
 }
 
 /** Schedule a public screen version for archival without delaying the learner's page. */
@@ -73,8 +78,9 @@ export async function prepareProblemSnapshots(tx: Transaction, db: Firestore, ob
 		let formulation = screenFormulation(observation);
 		if (formulation && digest(formulation) !== pointer && !observation.assessment) {
 			// Activity and Ask can arrive before the assessment screen's background snapshot write.
-			const assessment = adaptiveExercise(id)?.role;
-			if (assessment === 'check' || assessment === 'transfer') formulation = screenFormulation({ id, assessment });
+			if (validCheckMode(id, 'check') || validCheckMode(id, 'transfer')) {
+				formulation = screenFormulation({ id, assessment: 'check' });
+			}
 		}
 		if (formulation && digest(formulation) === pointer) {
 			pointers.set(observationKey, pointer);

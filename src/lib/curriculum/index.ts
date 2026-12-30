@@ -22,6 +22,7 @@ import { ratedPractice } from './bank/rated-practice';
 import { techniqueSteps } from './techniques/steps';
 import { practice1 } from './techniques/practice1';
 import { practice2 } from './techniques/practice2';
+import { pilots } from './round-one/pilots';
 import { practice3 } from './techniques/practice3';
 import { units } from './units';
 import type { PaperReference, PracticeQuestion, Track } from './types';
@@ -62,7 +63,8 @@ export const questions = [
 	...practice1,
 	...practice2,
 	...practice3,
-	...techniqueSteps
+	...techniqueSteps,
+	...pilots
 ].map((question) => {
 	const tests = supplementalTests[question.id];
 	if (!tests) return question;

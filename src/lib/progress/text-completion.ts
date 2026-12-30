@@ -21,3 +21,13 @@ export interface TextCompletion {
 }
 
 export type RecommendationAttempt = PracticeAttempt | TextCompletion;
+
+/** Just enough for Progress. Never include a learner's answer, feedback or the mark scheme. */
+export interface WrittenResult {
+	id: string;
+	title: string;
+	at: string;
+	verdict: TextGrade['verdict'] | 'unmarked';
+	techniques: string[];
+	ids: string[];
+}

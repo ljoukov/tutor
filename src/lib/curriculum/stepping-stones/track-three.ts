@@ -1,4 +1,11 @@
 export const trackThreeSteppingStones = {
+	'orbital-console': [
+		['festival-passes', 'Track the first time each location can be reached.'],
+		['bank-shortest-corridor-counts', 'Count different routes that reach the same room at the same time.']
+	],
+	'festival-passes': [
+		['next-room-layer', 'Find the rooms that can be reached in one more move.']
+	],
 	'booked-slots': [
 		['vote-cards', 'Count each row once when its total meets or exceeds a threshold.']
 	],

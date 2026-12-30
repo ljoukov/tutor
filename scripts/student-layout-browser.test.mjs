@@ -49,7 +49,7 @@ test('student entry, practice navigation and text workspace across viewport size
           assert.equal(await page.getByRole('link',{name:/with Google/i}).count(),0);
           const destinations = page.getByRole('navigation', {name:'Practice destinations'});
           assert.deepEqual(await destinations.getByRole('link').evaluateAll((links) => links.map((link) => link.pathname + link.search)),
-            ['/curriculum', '/curriculum?view=bank', '/curriculum/papers']);
+            [...(viewport.width <= 1000 ? ['/progress'] : []), '/curriculum', '/curriculum?view=bank', '/curriculum/papers']);
           const firstCheck = page.getByRole('link', { name: 'Start practice', exact: true });
           assert.equal(new URL(await firstCheck.getAttribute('href'), app.origin).searchParams.get('mode'), 'check');
           assert.equal(await page.getByRole('figure').count(), 0);
@@ -64,7 +64,7 @@ test('student entry, practice navigation and text workspace across viewport size
           const menu = page.getByLabel('BIO navigation', { exact:true });
           if (await menu.isVisible()) await menu.click();
           await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Progress'}).click();
-          await page.getByRole('region',{name:'By question'}).getByRole('link',{name:/Read and scan input/}).waitFor();
+          await page.getByRole('region',{name:'By question'}).getByText('Scanning, counting and sets', { exact:true }).waitFor();
           await layout('progress');
 
           await visit('/text/paper-2022-q1b');

@@ -5,12 +5,13 @@ import { buildAskHistory } from '../src/lib/tutor/history.ts';
 test('keeps the topic and year attached to their own messages across page navigation', () => {
   const turns = [
     { request: { action: 'ask', page: 'papers', year: 2017, text: 'What is Q2?' }, reply: 'Dots and Boxes.' },
-    { request: { action: 'ask', page: 'curriculum', topic: 'ordered-state', text: 'Which exercise helps with that?' }, reply: 'Try a simulation.' }
+    { request: { action: 'ask', page: 'curriculum', topic: '2.02', technique: '2.02a', text: 'Which exercise helps with that?' }, reply: 'Try a simulation.' }
   ];
   const { history } = buildAskHistory(turns);
   assert.equal(history[0].context.page, 'papers');
   assert.equal(history[0].context.year, 2017);
-  assert.equal(history[2].context.topic, 'ordered-state');
+  assert.equal(history[2].context.topic, '2.02');
+  assert.equal(history[2].context.technique, '2.02a');
   assert.equal(history[0].text, 'What is Q2?');
 });
 
@@ -39,4 +40,39 @@ test('preserves the written answer that accompanied an explicit scratch attachme
     attachedRun:{ label:'Scratch run', code:'print(2 + 2)', output:'4' }, writtenAnswer:'I get three.'
   });
   assert.deepEqual(history[2].context, { writtenAnswer:'I counted four.' });
+});
+
+test('Ask follows the selected technique, keeps independent checks uncued and protects fresh papers', async (t) => {
+  const { createServer } = await import('vite');
+  const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
+  t.after(() => vite.close());
+  const load = file => vite.ssrLoadModule('/src/lib/' + file + '.ts');
+  const { roundSelection } = await load('curriculum/round-one/selection');
+  const { isProblemResource } = await load('activity/problem-local');
+  const { siteContext, sitePracticeProgress } = await load('server/ask-site');
+  const { askTools } = await load('server/ask-tools');
+  const url = path => new URL('/curriculum' + path, 'https://bio.example.test');
+  const { topic, technique } = roundSelection(url('?topic=3.02#technique-3.02a'));
+  assert.equal(roundSelection(url('?topic=1.01#technique-3.02a')).technique, undefined);
+  assert.equal(roundSelection(url('?view=bank&skill=3.02')).topic, topic);
+  assert.equal(roundSelection(url('?view=techniques&focus=3.02')).topic, topic);
+  assert.equal(roundSelection(url('?topic=unknown')).topic, undefined);
+  assert.equal(isProblemResource('topic:3.02'), false);
+  const request = { action: 'ask', page: 'curriculum', topic: topic.id, technique: technique.id };
+  const { selectedTopic } = siteContext(request);
+  assert.equal(selectedTopic.selectedTechnique.title, technique.title);
+  assert.equal(selectedTopic.selectedTechnique.goal, technique.criterion);
+  assert.ok(selectedTopic.exercises.length);
+  assert.equal(siteContext({ page: 'curriculum' }).selectedTopic, undefined);
+  const next = sitePracticeProgress({ solved: [], nextQuestionId: technique.checks[0] }).nextExercise;
+  assert.deepEqual(next, { title: 'Question 3', url: '/' });
+  const { reserveFromIds } = await load('papers/reserve');
+  const [year] = reserveFromIds([]);
+  const paper = { page: 'papers', year };
+  assert.deepEqual(siteContext(paper).selectedPaper, { year, reserved: true });
+  assert.equal(siteContext(paper, new Set()).selectedPaper.questions.length, 3);
+  const tools = askTools(request, AbortSignal.timeout(3000));
+  const id = 'paper-' + year + '-q3b';
+  assert.deepEqual(await tools.read_problems.execute({ ids: [id] }), [{ status: 'reserved-paper' }]);
+  assert.equal((await tools.list_problems.execute({ query: id, kind: 'written', offset: 0 })).total, 0);
 });

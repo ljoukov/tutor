@@ -16,9 +16,12 @@ async function saveResults(page, account, attempts) {
   assert.ok(saved.every(Boolean));
 }
 
-function qSummary(page, track, covered, total) {
-  return page.getByRole('region', { name: 'Core topics covered' })
-    .getByRole('link', { name: new RegExp(`^Q${track} .*, ${covered} of ${total} topics covered$`) });
+async function showQuestion(page, number, count) {
+  const tab = page.getByRole('button', { name: 'Q' + number, exact:true });
+  await tab.click();
+  const track = page.locator('#progress-track-' + number);
+  await track.getByText(count + ' of ' + [0, 12, 13, 12][number] + ' topics practised').waitFor();
+  return track;
 }
 
 test('Quality Gems show distinct earned and locked milestones without moving the shelf after sync', { timeout: 60_000 }, async (t) => {
@@ -154,7 +157,7 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
       await topics.waitFor();
       await page.evaluate(() => document.fonts.ready);
       const dashboardPositions = () => page.evaluate(() => {
-        const headings = new Set(['Progress', 'Core topics covered', 'Achievements', 'Streaks and XP', 'By question']);
+        const headings = new Set(['Progress', 'Round One practice', 'Achievements', 'Streaks and XP', 'By question']);
         return Object.fromEntries([...document.querySelectorAll('h1, h2')].filter((heading) => headings.has(heading.textContent.trim()))
           .map((heading) => [heading.textContent.trim(), heading.getBoundingClientRect().top + window.scrollY]));
       });
@@ -177,24 +180,21 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
       await context.route('**/api/progress', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
       await visit('/progress');
       await page.getByText('Progress is temporarily unavailable.', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('region', { name: 'Core topics covered' }).count(), 0);
+      assert.equal(await page.getByRole('region', { name: 'Round One practice' }).count(), 0);
     } finally {
       await context.close();
     }
   });
 
-  await t.test('ordinary solves move the map and solo evidence lights a separate milestone', async () => {
+  await t.test('steps preserve solve credit, and an independent check links to the exact technique', async () => {
     const account = 'skill-progress-desktop';
     const { page, context, visit, reload } = await app.session(account, { width: 1440, height: 960 });
     try {
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
       await visit('/progress');
-      for (const [index, count] of [4, 5, 6].entries()) {
-        await qSummary(page, index + 1, 0, count).waitFor();
-      }
+      for (const n of [1,2,3]) await showQuestion(page, n, 0);
       const awards = page.getByRole('region', { name: 'Achievements' });
       await awards.getByRole('button', { name: 'First solve, locked' }).waitFor();
-
       await saveResults(page, account, [
         { questionId: 'display-reading' },
         { questionId: 'longest-run' },
@@ -202,92 +202,65 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
         { questionId: 'numbered-dial', passed: false, passedCases: 2 }
       ]);
       await reload();
-      await qSummary(page, 1, 2, 4).waitFor();
-      await qSummary(page, 2, 0, 5).waitFor();
       await page.getByText('3 coding problems solved', { exact: true }).waitFor();
+      await showQuestion(page, 1, 0);
+      await page.getByText('Includes 3 stepping stones').waitFor();
       await awards.getByRole('button', { name: 'First solve, earned' }).waitFor();
       assert.equal(await awards.getByRole('button', { name: 'Solo solve, locked' }).count(), 1);
-
+      const { findQuestion } = await app.loadModule('/src/lib/curriculum/index.ts');
+      const { submissionCases } = await app.loadModule('/src/lib/python/submission-cases.ts');
+      const totalCases = submissionCases(findQuestion('gaps-between-readings')).length;
       await saveResults(page, account, [{
-        questionId: 'next-ticket', assessment: { mode: 'check', assistance: 'none' }
+        questionId: 'gaps-between-readings', passedCases: totalCases, totalCases,
+        assessment: { mode: 'check', assistance: 'none' }
       }]);
       await reload();
       await page.getByText('4 coding problems solved', { exact: true }).waitFor();
-      await qSummary(page, 1, 2, 4).waitFor();
-      const achieved = awards.getByRole('button', { name: 'Solo solve, earned' });
-      await achieved.focus();
-      await page.keyboard.press('Enter');
+      const track = await showQuestion(page, 1, 1);
+      await awards.getByRole('button', { name: 'Solo solve, earned' }).click();
       await awards.getByText('Passed a quick check without help.', { exact: true }).waitFor();
-      const track = page.getByRole('region', { name: /^Q1 Short implementation/ });
-      const topic = track.getByRole('link', { name: /Read and scan input/ });
-      await topic.getByText('Solved solo', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('link', { name: 'Paper archive' }).count(), 0);
-      if (process.env.BIO_PROGRESS_DESKTOP_SCREENSHOT) {
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: process.env.BIO_PROGRESS_DESKTOP_SCREENSHOT });
-      }
-      await topic.click();
-      await page.waitForURL((url) => url.pathname === '/curriculum' && url.searchParams.get('topic') === 'scan-input');
-      await page.getByRole('region', { name: 'Read and scan input' }).getByRole('link', { name: /More problems/ }).click();
-      await page.waitForURL((url) => url.searchParams.get('skill') === 'scan-input' && url.searchParams.get('status') === 'unsolved');
-      const bank = page.getByRole('region', { name: 'Problem bank' });
-      await bank.getByRole('combobox', { name: 'Status' }).waitFor();
-      for (const id of ['next-ticket', 'display-reading', 'longest-run']) {
-        assert.equal(await bank.locator(`a[href^="/practice/${id}?"]`).count(), 0);
-      }
-      await bank.getByRole('combobox', { name: 'Status' }).selectOption('solved');
-      await page.waitForURL((url) => url.searchParams.get('status') === 'solved');
-      for (const id of ['next-ticket', 'display-reading', 'longest-run']) {
-        await bank.locator(`a[href^="/practice/${id}?"]`).getByText('Solved', { exact: true }).waitFor();
-      }
+      const topic = track.locator('details').filter({hasText: 'Updating rows and lists'});
+      await topic.locator('summary').click();
+      await topic.getByText('On my own', { exact: true }).waitFor();
+      await topic.locator('a[href="/practice/gaps-between-readings"]').waitFor();
+      assert.equal(await topic.locator('[data-rating="900"]').count(), 1);
+      await topic.locator('a[href$="#technique-1.07b"]').click();
+      await page.locator('[id="technique-1.07b"][open]').waitFor();
+      await page.goBack();
+      await topic.locator('a[href="/practice/gaps-between-readings"]').waitFor();
     } finally {
       await context.close();
     }
   });
 
-  await t.test('phone sees all three tracks, opens a topic, and returns to the same bank view', async () => {
+  await t.test('phone switches question, opens a technique and returns to the filtered bank', async () => {
     const account = 'skill-progress-phone';
     const { page, context, visit, reload } = await app.session(account, { width: 390, height: 844 });
     try {
       await visit('/progress');
       await saveResults(page, account, [{ questionId: 'packing-trays' }, { questionId: 'display-reading' }]);
       await reload();
-      await qSummary(page, 1, 2, 4).waitFor();
-      await qSummary(page, 2, 0, 5).waitFor();
-      const third = qSummary(page, 3, 0, 6);
-      await third.waitFor();
+      await showQuestion(page, 1, 0);
+      await showQuestion(page, 2, 0);
+      const third = await showQuestion(page, 3, 0);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      if (process.env.BIO_PROGRESS_SCREENSHOT) {
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: process.env.BIO_PROGRESS_SCREENSHOT, fullPage: true });
-      }
       await page.setViewportSize({ width: 320, height: 720 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await third.click();
-      await page.waitForURL((url) => url.hash === '#progress-track-3');
-      const track = page.getByRole('region', { name: /^Q3 Algorithmic/ });
-      const enumeration = track.getByRole('link', { name: /Enumeration and symmetry/ });
-      await enumeration.click();
-      const topic = page.getByRole('region', { name: 'Enumeration and symmetry' });
-      await topic.getByRole('link', { name: /More problems/ }).click();
-      await page.waitForURL((url) => url.searchParams.get('skill') === 'enumerate');
-      const filters = new URL(page.url());
-      assert.equal(filters.searchParams.get('track'), null);
+      const row = third.locator('details').filter({hasText:'Counting positions and routes'});
+      await row.locator('summary').click();
+      await row.getByRole('link',{name:'Practise this topic'}).click();
+      await page.waitForURL(url => url.searchParams.get('topic') === '3.03');
+      await page.getByRole('region',{name:'Counting positions and routes'}).getByRole('link',{name:'Problem bank',exact:true}).click();
+      await page.waitForURL(url => url.searchParams.get('skill') === '3.03');
+      const filters = page.url();
       const bank = page.getByRole('region', { name: 'Problem bank' });
-      const prerequisite = bank.locator('a[href^="/practice/two-stamps?"]');
-      await prerequisite.getByText('Two stamps', { exact: true }).waitFor();
-      await prerequisite.getByText('Q1', { exact: true }).waitFor();
-      await prerequisite.click();
-      await page.getByRole('heading', { name: 'Two stamps', exact: true }).waitFor();
-      await page.getByLabel('BIO navigation', { exact: true }).click();
-      await page.getByRole('link', { name: 'Problem bank', exact: true }).click();
-      await page.waitForURL(filters.href);
-      await prerequisite.waitFor();
-      if (process.env.BIO_EXPLORE_SCREENSHOT) {
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: process.env.BIO_EXPLORE_SCREENSHOT });
-      }
-
+      const problem = bank.locator('a[href^="/practice/"]').first();
+      await problem.click();
+      await page.waitForURL(url => url.pathname.startsWith('/practice/'));
+      await page.getByLabel('BIO navigation', { exact:true }).click();
+      await page.getByRole('link', { name: 'Problem bank', exact:true }).click();
+      await page.waitForURL(filters);
+      await problem.waitFor();
       await visit('/progress');
       await page.getByRole('link', { name: 'Exercise history', exact: true }).click();
       await page.getByRole('heading', { name: 'Exercise history', exact: true }).waitFor();
@@ -307,7 +280,7 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
       const resume = page.getByRole('link', { name: 'Resume sitting', exact: true });
       await resume.waitFor();
       assert.equal(await resume.getAttribute('href'), '/curriculum/papers/sit/2024?attempt=progress-paper');
-      assert.equal(await page.getByRole('region', { name: 'Core topics covered' }).count(), 0);
+      assert.equal(await page.getByRole('region', { name: 'Round One practice' }).count(), 0);
     } finally {
       await context.close();
     }

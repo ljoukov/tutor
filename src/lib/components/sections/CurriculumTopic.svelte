@@ -1,193 +1,278 @@
 <script lang="ts">
-  import { invalidate } from '$app/navigation';
+  import { goto, invalidate } from '$app/navigation';
+  import { page } from '$app/state';
+  import { tick } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import { codingDifficulty, codingDifficultyRating } from '#lib/curriculum/difficulty.js';
-  import { questionTrack } from '#lib/curriculum/index.js';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
+  import { findQuestion } from '#lib/curriculum/index.js';
   import { curriculumBankHref, curriculumTopicHref } from '#lib/curriculum/navigation.js';
-  import { skillById } from '#lib/curriculum/skills.js';
-  import { chooseUnsolvedExerciseForSkill, codingForTopic, topicProblemHref } from '#lib/curriculum/topic-practice.js';
-  import { techniques } from '#lib/curriculum/techniques/index.js';
-  import { courseLessons, type Lesson } from '#lib/curriculum/topics.js';
+  import { roundTopics, type RoundTopic } from '#lib/curriculum/round-one/index.js';
+  import { exampleTopics } from '#lib/curriculum/round-one/examples.js';
+  import { topicProblemHref } from '#lib/curriculum/topic-practice.js';
   import { bioTracks } from '#lib/curriculum/units.js';
   import { walkthroughs } from '#lib/curriculum/walkthroughs.js';
+  import type { TextIndexRow } from '#lib/curriculum/text-index.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.js';
+  import { paperPartHref } from '#lib/papers/navigation.js';
   import { getProgress } from '#lib/progress/context.svelte.js';
-  import type { Difficulty } from '#lib/curriculum/difficulty.js';
-  import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
-  import LoadingStatus from '#lib/components/LoadingStatus.svelte';
-  import ProblemRow from '#lib/components/ProblemRow.svelte';
+  import { roundProgress } from '#lib/progress/round-one.js';
+  import { writtenLocation } from '#lib/tutor/written-location.js';
+  import DifficultyLabel from '../DifficultyLabel.svelte';
+  import LoadingStatus from '../LoadingStatus.svelte';
   import CourseWrittenExercises from './CourseWrittenExercises.svelte';
   import WorkedExample from './WorkedExample.svelte';
+  import { materialFor } from '#lib/curriculum/round-one/material.js';
 
-  let { lesson, text, textUnavailable = false, hasMoreText }: {
-    lesson: Lesson;
-    text?: { id: string; title: string; detail?: string; difficulty?: Difficulty }[];
+  import type { WrittenResult } from '#lib/progress/text-completion.js';
+  import { reasoningIds } from '#lib/curriculum/round-one/reasoning.js';
+  let { writing, topic, ready, reserved, text, textUnavailable = false }: {
+    writing: WrittenResult[];
+    topic: RoundTopic;
+    ready: boolean;
+    reserved: Set<number>;
+    text?: TextIndexRow[];
     textUnavailable?: boolean;
-    hasMoreText: boolean;
   } = $props();
   const practice = getProgress();
+  const unavailable = $derived(practice.activityStatus === 'unavailable');
+  const known = $derived(practice.progressReady && !unavailable);
   const paper = getPaperLock();
-  const skill = $derived(skillById(lesson.id));
-  const track = $derived(bioTracks.find(({ number }) => number === skill?.track));
-  const group = $derived(courseLessons.filter(({ id, stage }) => track ? skillById(id)?.track === track.number : stage === 'exam'));
-  const index = $derived(group.indexOf(lesson));
-  const previous = $derived(group[index - 1]);
-  const following = $derived(group[index + 1]);
-  const example = $derived(walkthroughs[lesson.id]);
-  const problems = $derived(codingForTopic(lesson.id));
-  const verified = $derived(practice.activityStatus === 'ready');
-  const unsolved = $derived(problems.filter(({ id }) => !solved(id)));
-  const next = $derived(!verified || !paper.allowsAssistance ? undefined : skill
-    ? chooseUnsolvedExerciseForSkill(skill.id, practice.progress, practice.now)
-    : unsolved[0] && { question: unsolved[0], href: topicProblemHref(unsolved[0].id, lesson.id) });
-  const alternatives = $derived([...unsolved, ...problems.filter(({ id }) => solved(id))]
-    .filter(({ id }) => id !== next?.question.id).slice(0, 2));
-  const allSolved = $derived(verified && problems.length > 0 && !unsolved.length);
-  const checking = $derived(practice.activityStatus === 'loading' || paper.status === 'loading');
-  const bankStatus = $derived(allSolved ? 'solved' : verified ? 'unsolved' : undefined);
-  const bankHref = $derived(skill && curriculumBankHref({ skill: skill.id, status: bankStatus }));
+  const url = $derived(page.shallow?.url ?? page.url);
+  const track = $derived(bioTracks.find(({ number }) => number === topic.track));
+  const siblings = $derived(roundTopics.filter(t => t.track === topic.track));
+  const previous = $derived(siblings[siblings.indexOf(topic) - 1]);
+  const next = $derived(siblings[siblings.indexOf(topic) + 1]);
+  const prerequisites = $derived(roundTopics.filter(t => topic.prerequisites.includes(t.id)));
+  const exampleId = $derived(Object.keys(exampleTopics).find(key => exampleTopics[key] === topic.id));
+  const example = $derived(exampleId ? walkthroughs[exampleId] : undefined);
+  const progress = $derived(roundProgress(practice.progress, practice.now, paper.openedYears, writing).topics.find(t => t.id === topic.id));
+  const items = $derived(topic.techniques.map(item => ({ item, ...materialFor(item, reserved) })));
+  const exercises = $derived([...new Set(items.flatMap(item => item.practice))]);
+  const smaller = $derived([...new Set(items.flatMap(item => item.steps))].filter(id => !exercises.includes(id)));
+  const choices = $derived([...exercises, ...smaller]);
+  const labels = { unstarted: '', practised: 'Practised', solo: 'On my own', transfer: 'Used again' };
 
-  function solved(id: string) {
-    return verified && Boolean(practice.progress[id]?.solved);
-  }
+  // Keep the active technique in the URL for reload, back navigation and progress links.
+  const anchor = $derived(url.hash);
+  $effect(() => {
+    if (!paper.allowsAssistance || !anchor) return;
+    const id = anchor.slice(1);
+    let current = true;
+    void tick().then(() => {
+      if (current) document.getElementById(id)?.scrollIntoView({ block: 'start' });
+    });
+    return () => { current = false; };
+  });
 
-  function topicTitle(entry: Lesson) {
-    return skillById(entry.id)?.title ?? entry.title.replace(/^Mixed practice · /, '');
+  function toggle(event: MouseEvent, id: string) {
+    event.preventDefault();
+    const hash = '#' + id;
+    void goto(url.pathname + url.search + (anchor === hash ? '' : hash), { shallow: true, replace: true, reset: false });
   }
 </script>
 
-<section class="lesson" aria-labelledby="lesson-heading">
-  <header class="topic-intro">
-    <a class="group-link" href={track ? '/curriculum#topics-q' + track.number : '/curriculum#mixed-topic-heading'}>
-      <ArrowLeft size={14} aria-hidden="true" />
-      {track ? 'Q' + track.number + ' · ' + track.title : 'Mixed practice'}
-    </a>
-    <h2 id="lesson-heading">{topicTitle(lesson)}</h2>
-    <p class="description">{lesson.focus}</p>
-    {#if techniques.some(item => item.skill === lesson.id)}
-      <a class="group-link" href={'/curriculum?view=techniques&focus=' + lesson.id}>
-        Past-paper techniques <ArrowRight size={14} aria-hidden="true" />
-      </a>
-    {/if}
-  </header>
-
-  {#if example}<WorkedExample {example} />{/if}
-
-  <section class="topic-practice" aria-labelledby="topic-practice-title">
-    <h3 id="topic-practice-title">Practice this topic</h3>
-    {#if problems.length && !paper.active}
-      <div class="topic-action">
-        <div>
-          <p>Suggested problem</p>
-          {#if next}
-            <div class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel difficulty={codingDifficulty(next.question.id)} rating={codingDifficultyRating(next.question.id)} /></div>
-          {:else if checking}
-            <LoadingStatus label="Finding your next problem…" compact />
-          {:else if allSolved}
-            <p class="suggestion-note">You’ve solved every coding problem in this topic.</p>
-          {:else if paper.status === 'unavailable'}
-            <p class="suggestion-note">Paper status is unavailable.</p>
-          {:else}
-            <p class="suggestion-note">Your current progress is unavailable.</p>
-          {/if}
-        </div>
-        {#if next}
-          <a class="button primary" href={next.href}>Open problem <ArrowRight size={16} aria-hidden="true" /></a>
-        {:else if checking}
-          <span class="button-placeholder" aria-hidden="true"></span>
-        {:else if bankHref}
-          <a class="button" href={bankHref}>{allSolved ? 'Review solved problems' : 'Browse problems'} <ArrowRight size={16} aria-hidden="true" /></a>
-        {/if}
+{#snippet coding(ids: string[])}
+  {#each ids as id (id)}
+    {@const exercise = findQuestion(id)}
+    {#if exercise}
+      <div class="problem">
+        <a href={topicProblemHref(id, topic.id)}>{exercise.title}</a>
+        <DifficultyLabel rating={codingDifficultyRating(id)} compact />
+        {#if known && practice.progress[id]?.solved}<span class="solved">Solved</span>{/if}
       </div>
     {/if}
+  {/each}
+{/snippet}
 
-    <div class="practice-columns" class:single-column={!problems.length}>
-      {#if problems.length}
-        <section aria-labelledby="topic-coding-title">
-          <h4 id="topic-coding-title">Coding problems</h4>
-          <div class="problem-list">
-            {#each alternatives as question (question.id)}
-              <ProblemRow title={question.title} description={question.skill} track={questionTrack(question)} difficulty={codingDifficulty(question.id)} rating={codingDifficultyRating(question.id)}
-                solved={solved(question.id)} href={topicProblemHref(question.id, lesson.id)} />
-            {/each}
+<section class="lesson" aria-labelledby="lesson-heading">
+  <header>
+    <a class="back" href={'/curriculum#topics-q' + topic.track}>
+      <ArrowLeft size={15} aria-hidden="true" /> Q{topic.track} · {track?.title}
+    </a>
+    <h2 id="lesson-heading">{topic.title}</h2>
+    <p>{topic.aim}</p>
+  </header>
+
+  {#if paper.active}
+    <p role="status">Technique guides reopen after your timed paper.</p>
+  {:else if paper.status === 'unavailable'}
+    <p role="status">Couldn’t check your paper status. <button onclick={() => invalidate('bio:paper-status')}>Retry</button></p>
+  {:else if !paper.allowsAssistance}
+    <LoadingStatus label="Checking practice availability" compact />
+  {:else}
+    {#if example}
+      <details class="walkthrough" open={anchor === '#worked-example'}>
+        <summary inert={!ready}>Worked example · {example.title}</summary>
+        <WorkedExample {example} />
+      </details>
+    {/if}
+
+    <div class="section-title">
+      <h3>Techniques</h3>
+      <span role="status">{#if known}{progress?.practised ?? 0} of {topic.techniques.length} practised{:else}{unavailable ? 'Progress unavailable' : 'Loading progress…'}{/if}</span>
+    </div>
+
+    {#each items as { item, practice: direct, steps, parts, guide, contests } (item.id)}
+      {@const evidence = progress?.techniques.find(t => t.id === item.id)}
+      {@const id = 'technique-' + item.id}
+      {@const expanded = anchor === '#' + id}
+      <details class="technique" {id} open={expanded}>
+        <summary inert={!ready} onclick={event => toggle(event, id)}>
+          <strong>{item.title}</strong>
+          <span class="status">
+            {#if known && evidence}
+              {labels[evidence.stage] || (evidence.evidence.some(row => row.kind === 'step') ? 'Step solved' : evidence.attempted ? 'In progress' : '')}{#if evidence.reviewDue && evidence.nextCheck} · Review due{/if}
+            {/if}
+          </span>
+          <ChevronDown size={17} aria-hidden="true" />
+        </summary>
+        <div class="body">
+          <div class="explanation">
+            <p class="criterion">{item.criterion}</p>
+            {#if guide}
+              <p>{guide.recognise}</p>
+              <p>{guide.method}</p>
+              <div class="example"><h4>Worked example</h4><p>{guide.example}</p></div>
+              <h4>Check yourself</h4>
+              <p>{guide.check}</p>
+              <details class="answer"><summary>See the answer</summary><p>{guide.answer}</p></details>
+            {/if}
           </div>
-          {#if bankHref && (next || checking || paper.active)}
-            <a class="quiet-link" href={bankHref}>More problems <ArrowRight size={15} aria-hidden="true" /></a>
-          {/if}
-        </section>
-      {/if}
-      <section aria-labelledby="topic-text-title">
-        <h4 id="topic-text-title">Text problems</h4>
-        <div class="text-content">
-          {#if !text}
-            <div class="text-placeholder">
-              <LoadingStatus label="Loading text problems…" compact />
-              <div class="placeholder-line" aria-hidden="true"></div>
-              <div class="placeholder-line" aria-hidden="true"></div>
-            </div>
-          {:else}
-            {#if textUnavailable}
-              <p class="text-notice">Some text problems are temporarily unavailable.
-                <button type="button" class="quiet-link" onclick={() => invalidate('bio:paper-status')}>Retry</button>
-              </p>
-            {:else if !text.length}
-              <p class="text-notice">No text problems are available for this topic.</p>
+          <div class="links">
+            {#each (text ?? []).filter(row => reasoningIds[row.id] === item.id) as exercise}
+              <h4>Written practice</h4>
+              <div class="problem">
+                <a href={'/text/' + exercise.id}>{exercise.title}</a>
+                <DifficultyLabel rating={writtenDifficultyRating(exercise.id)} compact />
+                {#if evidence?.written?.verdict === 'correct'}<span class="solved">Correct</span>{/if}
+              </div>
+            {/each}
+            {#if !parts.length && !steps.length && !direct.length && !contests.length && !Object.values(reasoningIds).includes(item.id)}
+              <p class="saved">These questions are reserved for timed practice. <a href="/curriculum/papers">View papers</a></p>
             {/if}
-            <CourseWrittenExercises exercises={text} />
-            {#if skill && hasMoreText}
-              <a class="quiet-link" href={curriculumBankHref({ skill: skill.id, kind: 'written' })}>
-                More text problems <ArrowRight size={15} aria-hidden="true" />
-              </a>
+            {#if steps.length}<h4>Stepping stones</h4>{@render coding(steps)}{/if}
+            {#if direct.length}<h4>Practise in Python</h4>{@render coding(direct)}{/if}
+            {#each contests as contest (contest.id)}
+              <div class="problem">
+                <a href={contest.url} target="_blank" rel="noreferrer">Codeforces {contest.id} · {contest.title} <ArrowUpRight size={13} /></a>
+                <DifficultyLabel rating={contest.rating} compact />
+              </div>
+            {/each}
+            {#if parts.length}
+              <h4>Past papers</h4>
+              {#each parts as part (part.id)}
+                <div class="problem written">
+                  {#if part.part === 'a'}
+                    <a href={paperPartHref(part.year, part.track)}>{part.label}</a>
+                  {:else}
+                    <span>
+                      <a href={writtenLocation(url, 'paper-' + part.id)}>{part.label}</a>
+                      <DifficultyLabel rating={writtenDifficultyRating('paper-' + part.id)} compact />
+                    </span>
+                    <span>
+                      <a href={writtenLocation(url, part.id)} aria-label={'Practice variant of ' + part.label}>Practice variant</a>
+                      <DifficultyLabel rating={writtenDifficultyRating(part.id)} compact />
+                    </span>
+                  {/if}
+                </div>
+              {/each}
             {/if}
-          {/if}
+          </div>
         </div>
+      </details>
+    {/each}
+
+    <div class="section-title">
+      <h3>Practice</h3>
+      <a href={curriculumBankHref({ skill: topic.id })}>Problem bank <ArrowRight size={15} aria-hidden="true" /></a>
+    </div>
+    <div class="practice">
+      <section>
+        <h4>Coding problems</h4>
+        {#if choices.length}
+          {@render coding(choices.slice(0, 4))}
+          {#if choices.length > 4}<a class="more" href={curriculumBankHref({ skill: topic.id })}>All coding problems <ArrowRight size={15} /></a>{/if}
+        {:else}<p>Use the written questions for this topic.</p>{/if}
+      </section>
+      <section>
+        <h4>Text problems</h4>
+        {#if !text}<LoadingStatus label="Loading text problems" compact />
+        {:else}
+          {#if textUnavailable}
+            <p role="status">Some text problems are unavailable. <button onclick={() => invalidate('bio:paper-status')}>Retry</button></p>
+          {:else if !text.length}<p>No separate text problems for this topic.</p>{/if}
+          <CourseWrittenExercises exercises={text.slice(0, 3)} />
+          {#if text.length > 3}<a class="more" href={curriculumBankHref({ skill: topic.id, kind: 'written' })}>All text problems <ArrowRight size={15} /></a>{/if}
+        {/if}
       </section>
     </div>
-  </section>
-
-  {#if previous || following}
-    <nav class="adjacent" aria-label="Adjacent topics">
-      {#if previous}<a href={curriculumTopicHref(previous.id)}><ArrowLeft size={15} aria-hidden="true" /> {topicTitle(previous)}</a>{/if}
-      {#if following}<a class="next" href={curriculumTopicHref(following.id)}>{topicTitle(following)} <ArrowRight size={15} aria-hidden="true" /></a>{/if}
-    </nav>
+    {#if prerequisites.length}
+      <p class="related">Earlier topics
+        {#each prerequisites as related (related.id)}
+          <a href={curriculumTopicHref(related.id)}>{related.title}</a>
+        {/each}
+      </p>
+    {/if}
   {/if}
+  <nav aria-label="Adjacent topics">
+    {#if previous}<a href={curriculumTopicHref(previous.id)}><ArrowLeft size={15} /> {previous.title}</a>{/if}
+    {#if next}<a class="next" href={curriculumTopicHref(next.id)}>{next.title} <ArrowRight size={15} /></a>{/if}
+  </nav>
 </section>
 
 <style>
-  .lesson { min-width: 0; }
-  .topic-intro { margin-bottom: 1rem; }
-  .group-link { display: inline-flex; align-items: center; gap: .42rem; min-height: 44px; margin-top: -.65rem; margin-bottom: .2rem; color: var(--link); font-size: .85rem; font-weight: 620; text-decoration: none; }
-  .group-link:hover { text-decoration: underline; text-underline-offset: .2em; }
-  .topic-intro h2 { max-width: 29ch; text-wrap: balance; }
-  .description { max-width: 68ch; margin-top: .55rem; color: var(--muted); line-height: 1.55; }
-  .topic-practice { margin-top: clamp(1.3rem, 3vw, 2rem); }
-  .topic-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-items: start; align-items: center; gap: .65rem 1.25rem; background: var(--hero); border: 1px solid var(--hero-line); border-radius: .55rem; margin: .85rem 0 1rem; padding: .8rem clamp(.85rem, 2.4vw, 1.3rem); }
-  .topic-action > div { min-block-size: 3.1rem; }
-  .topic-action p { margin-bottom: .15rem; color: var(--hero-muted); font-size: .85rem; }
-  .rated-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .65rem; }
-  .rated-title strong { font: 520 1.46rem/1.2 var(--display); }
-  .button-placeholder { inline-size: 9.5rem; block-size: 44px; border-radius: .45rem; background: var(--hero-line); }
-  .practice-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem clamp(1.2rem, 4vw, 3.2rem); }
-  .practice-columns > section { min-width: 0; }
-  .practice-columns.single-column { grid-template-columns: minmax(0, 45rem); }
-  .problem-list { border-top: 1px solid var(--line); }
-  .text-content { min-height: 9.75rem; }
-  .text-placeholder { display: grid; gap: .9rem; align-content: start; border-top: 1px solid var(--line); padding: .8rem .45rem; }
-  .placeholder-line { width: min(65%, 15rem); height: .65rem; border-radius: .25rem; background: var(--hover); }
-  .text-notice { color: var(--muted); font-size: .9rem; line-height: 1.4; }
-  button.quiet-link { background: none; border: 0; cursor: pointer; margin-inline-start: .35rem; }
-  h3 { margin-bottom: .6rem; font: 520 clamp(1.32rem, 1.12rem + .8vw, 1.7rem)/1.15 var(--display); }
-  h4 { margin: 0 0 .6rem; font-size: 1rem; font-weight: 650; }
-  .topic-action .suggestion-note { color: var(--ink); line-height: 1.4; }
-  .quiet-link, .adjacent a { display: inline-flex; align-items: center; gap: .42rem; min-height: 44px; color: var(--link); text-decoration: none; font-size: .9rem; font-weight: 620; }
-  .quiet-link:hover, .adjacent a:hover { text-decoration: underline; text-underline-offset: .2em; }
-  .quiet-link { margin-top: .2rem; }
-  .adjacent { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .65rem; margin-top: .95rem; padding-top: .35rem; border-top: 1px solid var(--line); }
-  .adjacent a :global(svg) { flex: none; }
-  .next { margin-left: auto; }
-  @media (max-width: 740px) {
-    .practice-columns { grid-template-columns: minmax(0, 1fr); }
-    .topic-action { grid-template-columns: minmax(0, 1fr); }
+  .lesson { line-height:1.5; }
+  header { margin-bottom:1rem; }
+  h2 { text-wrap:balance; }
+  header p { margin-top:.5rem; max-width:70ch; color:var(--muted); }
+  a, button, summary { color:var(--link); text-underline-offset:.18em; cursor:pointer; }
+  button { background:none; border:0; text-decoration:underline; }
+  .back, .more, nav a, .section-title a { display:inline-flex; gap:.42rem; min-height:44px; align-items:center; font-size:.9rem; font-weight:600; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .back { margin-top:-.7rem; }
+  h3 { font:530 var(--section-title)/1.15 var(--display); }
+  h4 { margin:0; font-size:1rem; }
+  .section-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem 1rem; margin:1.6rem 0 .65rem; }
+  .section-title span, .related { font-size:.9rem; color:var(--muted); }
+  .section-title a { margin-left:auto; }
+  .walkthrough > summary, .answer summary { padding-block:.6rem; font-weight:570; font-size:.93rem; }
+  .technique { border-top:1px solid var(--line); scroll-margin-top:7rem; }
+  .technique:has(+ .section-title) { border-bottom:1px solid var(--line); }
+  .technique > summary { display:grid; grid-template-columns:minmax(0,1fr) 10.5rem auto; align-items:center; padding:.85rem .5rem; gap:.7rem; color:var(--ink); }
+  .technique > summary::-webkit-details-marker { display:none; }
+  .technique > summary:hover { background:var(--hover); }
+  summary strong { font-weight:600; line-height:1.35; }
+  summary :global(svg) { color:var(--link); }
+  /* The server cannot see URL fragments. Paint the deep-linked body from the first frame. */
+  .technique:target::details-content { content-visibility:visible; }
+  .technique[open], .technique:target { background:var(--panel); }
+  .technique[open] > summary :global(svg) { transform:rotate(180deg); }
+  .status, .solved { color:var(--sage); text-align:end; font-weight:600; font-size:.86rem; }
+  .body { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:clamp(1rem,4vw,3rem); padding:.25rem 1.2rem 1.4rem; overflow-wrap:anywhere; }
+  .explanation p { max-width:68ch; margin:.2rem 0 .9rem; }
+  .criterion { font-weight:570; }
+  .example { background:var(--hero); padding:.95rem 1.1rem; margin-block:1rem; border-radius:.36rem; }
+  .example p, .answer p { margin-bottom:0; }
+  .saved { margin:0; color:var(--muted); font-size:.94rem; }
+  .links h4:not(:first-child) { margin-top:1.1rem; }
+  .problem { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .5rem; min-height:44px; padding-block:.4rem; border-bottom:1px solid var(--line); font-size:.94rem; }
+  .written { justify-content:space-between; }
+  .written span { display:inline-flex; align-items:center; gap:.3rem; flex-wrap:wrap; }
+  .practice { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5rem 3rem; }
+  .practice section { min-height:12rem; }
+  .practice h4 { margin-bottom:.6rem; }
+  .related, nav { display:flex; flex-wrap:wrap; align-items:center; gap:.15rem 1rem; margin-top:1.4rem; }
+  nav { padding-top:.35rem; border-top:1px solid var(--line); }
+  nav a :global(svg) { flex:none; }
+  .next { margin-left:auto; }
+  @media(max-width:760px) {
+    .technique > summary { grid-template-columns:minmax(0,1fr) auto; gap:.12rem .6rem; padding:.7rem .3rem; }
+    .status { grid-column:1; text-align:start; min-height:1.28rem; font-size:.8rem; }
+    summary :global(svg) { grid-column:2; grid-row:1/3; }
+    .body, .practice { grid-template-columns:minmax(0,1fr); }
+    .body { padding:.25rem .7rem 1rem; }
   }
 </style>

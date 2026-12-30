@@ -1,3 +1,4 @@
+import { readWrittenResults } from './written-results.js';
 import type { ActivityEvent } from '#lib/activity/types.js';
 import { findQuestion } from '#lib/curriculum/index.js';
 import type { WorkSnapshot } from '#lib/activity/work-snapshot.js';
@@ -21,7 +22,7 @@ export async function processRecommendationJob(key: string, revision: string, an
 	const trace = revision.slice(0, 8);
 	try {
 		const learner = learnerDocument(getFirestore(), state.account);
-		const [progress, recent, recentText, conversations, current, activity, legacyText, events, paperResults] = await Promise.all([
+		const [progress, recent, recentText, conversations, current, activity, legacyText, events, paperResults, writtenResults] = await Promise.all([
 			readProgress(state.account),
 			learner.collection('attempts').orderBy('recordedAt', 'desc').limit(43).get(),
 			learner.collection('textAttempts').orderBy('recordedAt', 'desc').limit(16).get(),
@@ -31,7 +32,7 @@ export async function processRecommendationJob(key: string, revision: string, an
 			learner.collection('textCompletions').orderBy('recordedAt', 'desc').limit(16).get(),
 			learner.collection('activityEvents').orderBy('at', 'desc').limit(220)
 				.select('id','at','kind','resource','outcome','cases','failedCases').get(),
-			readPaperResults(state.account)
+			readPaperResults(state.account), readWrittenResults(state.account)
 		]);
 		const ids = new Set(recent.docs.slice(0, 16).map((doc) => doc.id));
 		if (!('kind' in state.attempt)) ids.add(state.attempt.attemptId);
@@ -43,8 +44,9 @@ export async function processRecommendationJob(key: string, revision: string, an
 		const evidence: RecommendationEvidence = {
 			attempt: state.attempt, progress, recentAttempts: recent.docs.map((d) => d.data() as PracticeAttempt),
 			recentText: [...texts.values()].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 16),
-			paperEvidence: paperResults?.map(({ year, endedAt, score, maximum, questions }) =>
-				({ year, endedAt, score, maximum, questions })) ?? null,
+			writtenResults: writtenResults ?? [],
+			paperEvidence: paperResults?.map(({ year, endedAt, score, maximum, questions, exposure, paused }) =>
+				({ year, endedAt, score, maximum, exposure, paused, questions })) ?? null,
 			submittedCode: new Map(snapshots.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data() as WorkSnapshot])),
 			conversations, activity, recentEvaluations: events.docs.flatMap((doc) => {
 				const { id, at, kind, resource, outcome, cases, failedCases } = doc.data() as ActivityEvent;

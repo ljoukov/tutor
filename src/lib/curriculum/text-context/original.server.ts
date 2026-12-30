@@ -1,4 +1,7 @@
+import { reasoning } from '../round-one/reasoning.server.js';
+
 export const originalFollowups = [
+  ...reasoning,
   {
     id: 'reason-flood-fill-bridge', questionIds: ['lc-733-flood-fill'], title: 'Joining four regions',
     prompt: 'A picture has white pixels (`W`) and black pixels (`B`). Pixels of the same colour belong to one region if they connect through shared sides. Corners alone do not make a connection.\n\n```text\nWBW\nBWB\nWBW\n```\n\nHow many regions are there altogether before and after painting the centre pixel black? Explain why the count changes.',

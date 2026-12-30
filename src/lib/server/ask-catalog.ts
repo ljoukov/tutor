@@ -1,3 +1,4 @@
+import { reservedExercise } from '#lib/papers/reserve.js';
 import { codingDifficulty, writtenDifficulty } from '#lib/curriculum/difficulty.js';
 import { findQuestion, questions } from '#lib/curriculum/index.js';
 import { textProblemContext } from '#lib/curriculum/text-problems.js';
@@ -28,10 +29,10 @@ const catalog = [
 
 const normalized = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-export function listProblems(query: string, kind: 'all' | 'python' | 'written', offset: number) {
+export function listProblems(query: string, kind: 'all' | 'python' | 'written', offset: number, reserved: ReadonlySet<number> = new Set()) {
 	const term = normalized(query);
 	const words = term.split(' ').filter(Boolean);
-	const matches = catalog.filter((item) => kind === 'all' || kind === item.kind)
+	const matches = catalog.filter((item) => (kind === 'all' || kind === item.kind) && !reservedExercise(item.id, reserved))
 		.map((item) => {
 			const title = normalized(item.title);
 			const slug = normalized(item.id);

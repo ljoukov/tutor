@@ -4,6 +4,26 @@ import test from 'node:test';
 import { configureChatGptCodexProxy } from '@ljoukov/llm';
 import { createServer } from 'vite';
 
+// Vite caches the private environment from the first server created in this process.
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+if (emulator) {
+  assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
+  const settings = {
+    DAYTONA_API_KEY: 'test-python-runner-configured',
+    GCP_PROJECT_ID: 'demo-bio-threads',
+    FIRESTORE_DATABASE_ID: 'tutor',
+    FIRESTORE_SERVICE_ACCOUNT_JSON: '',
+    GCP_WORKLOAD_IDENTITY_POOL_ID: ''
+  };
+  const saved = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, settings);
+  test.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+}
+
 const proxy = 'https://ask-model.example.test/responses';
 const frame = (event) => `data: ${JSON.stringify(event)}\n\n`;
 const complete = { type: 'response.completed', response: { status: 'completed', model: 'gpt-6.2-sol', output: [] } };
@@ -317,27 +337,13 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   assert.deepEqual(events, [{ type: 'thinking' }, { type: 'answer', delta: 'A partial answer' }]);
 });
 
-const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 test('Ask tools read the signed-in learner’s records and never expose another learner’s attempt', {
   skip: !emulator && 'Set FIRESTORE_EMULATOR_HOST to a loopback emulator.',
   timeout: 20_000
 }, async (t) => {
-  assert.match(emulator, /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/);
-  const settings = {
-    DAYTONA_API_KEY: 'test-python-runner-configured',
-    GCP_PROJECT_ID: 'demo-bio-threads',
-    FIRESTORE_DATABASE_ID: 'tutor',
-    FIRESTORE_SERVICE_ACCOUNT_JSON: '',
-    GCP_WORKLOAD_IDENTITY_POOL_ID: ''
-  };
-  const saved = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
-  Object.assign(process.env, settings);
   const vite = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
   t.after(async () => {
     await vite.close();
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name]; else process.env[name] = value;
-    }
   });
   const { getFirestore, learnerDocument } = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
   const { askTools } = await vite.ssrLoadModule('/src/lib/server/ask-tools.ts');
@@ -380,6 +386,9 @@ test('Ask tools read the signed-in learner’s records and never expose another 
   assert.equal(progress.status, 'ok');
   assert.equal(progress.solved, 1);
   assert.equal(progress.problems[0].attempts, 17);
+  assert.ok(progress.topics.some(topic => topic.question === 1));
+  assert.ok(progress.topics.every(topic => !topic.onMyOwn && !topic.usedAgain),
+    'Ask never infers independent work from ordinary solves');
   assert.notEqual(progress.activity.points, 888);
   assert.equal(firstPage.status, 'ok');
   assert.equal(firstPage.attempts.length, 15);

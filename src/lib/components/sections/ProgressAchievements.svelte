@@ -12,9 +12,9 @@
   const awards = {
     'first-solve': { title: 'First solve', criterion: 'Submit your first correct program.', completed: 'Submitted your first correct program.', icon: CodeXml },
     solo: { title: 'Solo solve', criterion: 'Pass a quick check without help.', completed: 'Passed a quick check without help.', icon: Check },
-    transfer: { title: 'New context', criterion: 'After a solo check, solve a problem in a new context on a later day, without help.', completed: 'Solved a later mixed check without help.', icon: ChevronsRight },
-    'full-track': { title: 'Full track', criterion: 'Solve a problem in every core topic of Q1, Q2 or Q3.', completed: 'Covered every topic in one question type.', icon: Flag },
-    'all-topics': { title: 'All core topics', criterion: 'Solve a problem in every core topic.', completed: 'Covered every core topic.', icon: Award }
+    transfer: { title: 'New context', criterion: 'After a solo check, solve a problem in a new context at least 24 hours later, without help.', completed: 'Solved a later mixed check without help.', icon: ChevronsRight },
+    'full-track': { title: 'Full track', criterion: 'Solve a problem in every topic of Q1, Q2 or Q3.', completed: 'Practised every topic in one question type.', icon: Flag },
+    'all-topics': { title: 'All topics', criterion: 'Solve a problem in every topic.', completed: 'Practised every topic.', icon: Award }
   } satisfies Record<AchievementId, { title: string; criterion: string; completed: string; icon: typeof Award }>;
   const earned = $derived(achievements.filter((achievement) => achievement.earned).length);
   let selectedId = $state<AchievementId>();
@@ -50,7 +50,7 @@
       {#if selected}
         {#if selected.earned}<Check size={15} aria-hidden="true" />
         {:else}<LockKeyhole size={14} aria-hidden="true" />{/if}
-        {selected.earned ? awards[selected.id].completed : awards[selected.id].criterion}
+        {selected.previous ? 'Earned on the previous course.' : selected.earned ? awards[selected.id].completed : awards[selected.id].criterion}
       {:else}<span class="skeleton" aria-hidden="true"></span>{/if}
     </p>
   </div>

@@ -26,7 +26,7 @@ const scenarios = [
     name: 'Selected topic in Curriculum',
     goal: 'Explain which states to mark in a shortest-route search.',
     sources: ['model', 'reference'],
-    request: () => ({ page: 'curriculum', topic: 'shortest-routes', action: 'ask', text: 'What should I remember about visiting states for this topic?' }),
+    request: () => ({ page: 'curriculum', topic: '3.02', action: 'ask', text: 'What should I remember about visiting states for this topic?' }),
     verify: (reply) => assert.match(reply, /visite?d?|enqueu|queue/i)
   },
   {

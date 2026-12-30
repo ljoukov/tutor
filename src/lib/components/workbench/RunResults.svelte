@@ -9,6 +9,7 @@
   import RunTiming from './RunTiming.svelte';
   import NextExercise from './NextExercise.svelte';
   interface Props {
+    blind: boolean;
     results: PythonCaseResult[];
     timing?: PythonRunTiming;
     progress: PythonProgress | null;
@@ -22,7 +23,7 @@
     onReceipt?: () => void;
     onAsk: (index: number, label: string) => void;
   }
-  let { results, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, receiptButton = $bindable(), onReceipt, onAsk }: Props = $props();
+  let { blind, results, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, receiptButton = $bindable(), onReceipt, onAsk }: Props = $props();
   const paperLock = getPaperLock();
   const checkingPaper = $derived(paperLock.status === 'loading' && !paperLock.active);
   const showAsk = $derived(paperLock.allowsAssistance || checkingPaper);
@@ -100,7 +101,7 @@
           disabled={!onReceipt} title={checkingPaper ? 'Checking paper status' : undefined} onclick={onReceipt}>Submission details</button>
       {/if}
     </div>
-    {#if submittedAttempt && !submittedAttempt.passed && !stale && paperLock.allowsAssistance}
+    {#if !blind && submittedAttempt && !submittedAttempt.passed && !stale && paperLock.allowsAssistance}
       <div class="continue"><NextExercise attempt={submittedAttempt} /></div>
     {/if}
     {#if results.length > 6}

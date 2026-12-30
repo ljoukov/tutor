@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { blindTitle } from '#lib/curriculum/check-mode.js';
   import StudyWorkbench from '#lib/components/workbench/StudyWorkbench.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import type { PageProps } from './$types';
@@ -8,10 +9,10 @@
   const practice = getProgress();
 </script>
 
-<svelte:head><title>{data.question.title} · BIO</title></svelte:head>
+<svelte:head><title>{data.assessment ? blindTitle(data.question) : data.question.title} · BIO</title></svelte:head>
 
 <div class="practice-frame">
-  <StudyWorkbench question={data.question} assessment={data.assessment} relatedText={data.relatedText} accountId={page.data.user?.id ?? null}
+  <StudyWorkbench question={data.question} assessment={data.assessment} cued={data.cued} relatedText={data.relatedText} accountId={page.data.user?.id ?? null}
     steppingStones={data.steppingStones} topics={data.topics}
     onAttempt={(result, code) => practice.recordAttempt(data.question.id, result, code, data.problemSnapshot)} />
 </div>

@@ -10,27 +10,23 @@
   import { difficulties, writtenDifficultyRating, type Difficulty } from '#lib/curriculum/difficulty.js';
   import { codingLibrary, matchesSearch, searchLibrary, searchTerms } from '#lib/curriculum/exercise-library.js';
   import { curriculumBankHref, curriculumBankReturn } from '#lib/curriculum/navigation.js';
-  import { skills } from '#lib/curriculum/skills.js';
+  import { roundTopics as skills } from '#lib/curriculum/round-one/index.js';
+  import { reservedExercise } from '#lib/papers/reserve.js';
+  import type { TextIndexRow } from '#lib/curriculum/text-index.js';
   import type { Track } from '#lib/curriculum/types.js';
   import { bioTracks } from '#lib/curriculum/units.js';
   import { getProgress } from '#lib/progress/context.svelte.js';
   import { paperSourceLinks } from '#lib/papers/navigation.js';
 
-  interface TextRow {
-    id: string;
-    title: string;
-    prompt: string;
-    detail?: string;
-    difficulty?: Difficulty;
-    track?: Track;
-    skillIds: string[];
-  }
-
-  let { textRows, textUnavailable = false }: { textRows?: TextRow[]; textUnavailable?: boolean } = $props();
+  let { reserved, textRows, textUnavailable = false }: { reserved: Set<number>; textRows?: TextIndexRow[]; textUnavailable?: boolean } = $props();
   const practice = getProgress();
   const pageSize = 12;
   const kinds = [['', 'Coding problems'], ['written', 'Text problems']] as const;
   const skillNames = new Map(skills.map((skill) => [skill.id, skill.title]));
+  const tracks = new Map(skills.map(skill => [skill.id, skill.track]));
+  function inTrack(ids: string[], fallback?: Track) {
+    return !activeTrack || (ids.length ? ids.some(id => tracks.get(id) === activeTrack) : activeTrack === fallback);
+  }
   const currentUrl = $derived(page.shallow?.url ?? page.url);
   const activeKind = $derived(currentUrl.searchParams.get('kind') === 'written' ? 'written' : '');
   const activeTrack = $derived<Track | ''>(bioTracks.find(({ number }) => String(number) === currentUrl.searchParams.get('track'))?.number ?? '');
@@ -58,28 +54,30 @@
   const bankLocation = $derived(new URL(curriculumBankHref(filters), currentUrl.origin));
   const bankReturn = $derived(curriculumBankReturn(bankLocation));
   const baseCoding = $derived(searchLibrary(
-    codingLibrary.filter(({ track, skillId, difficulty }) =>
-      (!activeTrack || activeTrack === track) &&
-      (!activeSkill || skillId === activeSkill) &&
+    codingLibrary.filter(({ track, skillIds, difficulty, question }) =>
+      !reservedExercise(question.id, reserved) &&
+      inTrack(skillIds, track) &&
+      (!activeSkill || skillIds.includes(activeSkill)) &&
       (!activeDifficulty || activeDifficulty === difficulty)
-    ), query
+    ), query, reserved
   ));
   const codings = $derived(activeStatus ? baseCoding.filter(({ question }) =>
     Boolean(practice.progress[question.id]?.solved) === (activeStatus === 'solved')
   ) : baseCoding);
   const terms = $derived(searchTerms(query));
   const written = $derived((textRows ?? []).filter(({ id, title, prompt, detail, difficulty, track, skillIds }) =>
-    (!activeTrack || activeTrack === track) &&
+    inTrack(skillIds, track) &&
     (!activeSkill || skillIds.includes(activeSkill)) &&
     (!activeDifficulty || activeDifficulty === difficulty) &&
     (!terms.length || matchesSearch([title, prompt, detail, difficulty, writtenDifficultyRating(id)?.score, ...skillIds.map((id) => skillNames.get(id))].join(' '), terms))
   ));
   const count = $derived(activeKind === 'written' ? written.length : codings.length);
   const loadingText = $derived(activeKind === 'written' && !textRows);
-  const loadingStatus = $derived(Boolean(activeStatus) && !practice.progressReady);
+  const loadingStatus = $derived(!practice.progressReady && practice.activityStatus === 'loading');
+  const statusUnavailable = $derived(Boolean(activeStatus) && practice.activityStatus === 'unavailable');
   const allSolved = $derived(!count && activeStatus === 'unsolved' && baseCoding.length > 0);
   const topicChoices = $derived(activeTrack
-    ? skills.filter(({ id }) => id === activeSkill || scopeExists(activeKind, activeTrack, id))
+    ? skills.filter(({ track }) => track === activeTrack)
     : skills);
 
   function resetTransient() {
@@ -104,18 +102,12 @@
     if (!shallow) clearTimeout(queryTimer);
   });
 
-  function scopeExists(kind: string, track: Track, skill: string) {
-    return kind === 'written'
-      ? !textRows || textRows.some((row) => row.track === track && row.skillIds.includes(skill))
-      : codingLibrary.some((row) => row.track === track && row.skillId === skill);
-  }
-
   async function applyFilters(overrides: Partial<typeof filters>, replace = false) {
     clearTimeout(queryTimer);
     const previousSearch = searchDraft;
     const next = { ...filters, pages: '', ...overrides };
     if (next.kind === 'written') next.status = '';
-    if (overrides.track && next.skill && !scopeExists(next.kind, overrides.track, next.skill)) next.skill = '';
+    if (overrides.track && next.skill && tracks.get(next.skill) !== overrides.track) next.skill = '';
     const href = curriculumBankHref(next);
     if (href !== currentUrl.pathname + currentUrl.search) await goto(href, { shallow: true, replace, reset: false });
     if (previousSearch === searchDraft) searchDraft = null;
@@ -190,6 +182,8 @@
   <div class="results-summary">
     {#if loadingText || loadingStatus}
       <LoadingStatus label={loadingText ? 'Loading text problems…' : 'Loading progress…'} compact />
+    {:else if statusUnavailable}
+      <span role="status">Couldn’t check which problems you’ve solved.</span>
     {:else}
       <span aria-live="polite">{count} {count === 1 ? 'problem' : 'problems'}</span>
     {/if}
@@ -211,6 +205,8 @@
           <div class="placeholder-row"><span></span></div>
         {/each}
       </div>
+    {:else if statusUnavailable}
+      <button class="button" type="button" onclick={() => applyFilters({ status: '' })}>Show all statuses</button>
     {:else if !count}
       <div class="empty">
         <p>{allSolved ? 'You’ve solved the matching problems.' : 'No problems match your filters.'}</p>
@@ -222,11 +218,12 @@
       <CourseWrittenExercises exercises={written.slice(0, pageLimit)} location={bankLocation} showTrack />
     {:else}
       <div class="problem-list">
-        {#each codings.slice(0, pageLimit) as { question, source, skillId, difficulty, rating, track } (question.id)}
-          {@const references = question.sourceRefs.flatMap(paperSourceLinks)}
+        {#each codings.slice(0, pageLimit) as { question, source, skillId, skillIds, difficulty, rating, track } (question.id)}
+          {@const selected = activeSkill || skillIds.find(id => tracks.get(id) === activeTrack) || skillId}
+          {@const references = question.sourceRefs.filter(ref => !ref.year || !reserved.has(ref.year)).flatMap(paperSourceLinks)}
           <div class="library-result">
-            <ProblemRow title={question.title} description={activeSkill ? question.skill : skillNames.get(skillId ?? '') ?? question.skill}
-              {difficulty} {rating} {track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
+            <ProblemRow title={question.title} description={skillNames.get(selected) ?? question.skill}
+              {difficulty} {rating} track={tracks.get(selected) ?? track} href={codingHref(question.id)} solved={practice.progress[question.id]?.solved} />
             {#if source || references.length}
               <div class="sources">
                 {#if source}
@@ -244,7 +241,7 @@
         {/each}
       </div>
     {/if}
-    {#if !loadingText && !loadingStatus && count > pageLimit}
+    {#if !loadingText && !loadingStatus && !statusUnavailable && count > pageLimit}
       <button class="button more" type="button" onclick={() => applyFilters({ pages: pageLimit / pageSize + 1 }, true)}>Show more</button>
     {/if}
   </div>
@@ -255,6 +252,7 @@
   .search { position: relative; width: min(100%, 20rem); display: block; }
   .search :global(svg) { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   input, select, .library-types button { min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); color: var(--ink); }
+  input::placeholder { color:var(--muted); opacity:1; }
   input { width: 100%; padding: .45rem .65rem .45rem 2.1rem; }
   select { min-width: 0; width: 100%; padding: .4rem .6rem; font-size: .9rem; text-overflow: ellipsis; }
   .bank-controls { display: grid; gap: .7rem; margin-bottom: .35rem; }

@@ -150,7 +150,7 @@ test('recommendation agent opens session evidence on demand and keeps real sourc
         assert.ok(prompt);
         const { candidates, skills, paperEvidence: papers } = JSON.parse(prompt);
         assert.deepEqual(papers, paperEvidence);
-        assert.ok(skills.some(({ id, attempted }) => id === 'shortest-routes' && !attempted));
+        assert.ok(skills.some(({ id, attempted }) => id === '3.02' && !attempted));
         assert.ok(submit.parameters.properties.assessment.properties.nextCheck);
         assert.ok(submit.parameters.properties.assessment.properties.observation);
         recommendedId = candidates[0].id;

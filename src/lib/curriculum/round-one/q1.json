@@ -1,0 +1,1379 @@
+[
+	{
+		"id": "1.01",
+		"title": "Scanning, counting and sets",
+		"aim": "Decide what counts as one result before you start scanning.",
+		"recent": 4,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "1.01a",
+				"title": "Count matches or choose the first or best one",
+				"criterion": "Count each match once. When choosing a winner, keep the first one in a tie.",
+				"guide": "q1-scan-candidates",
+				"parts": [
+					"1-2025a",
+					"1-2018c",
+					"1-2012c",
+					"1-2008a"
+				],
+				"practice": [
+					"vote-cards",
+					"bank-first-breach",
+					"bank-warmest-room",
+					"bank-shift-audit",
+					"bank-balanced-load",
+					"bank-wind-window",
+					"bank-market-day",
+					"bank-visitor-badges"
+				],
+				"steps": [
+					"two-baskets",
+					"score-after-each-round"
+				],
+				"checks": [
+					"vote-cards",
+					"bank-first-breach",
+					"bank-warmest-room",
+					"bank-shift-audit",
+					"bank-balanced-load",
+					"bank-wind-window"
+				]
+			},
+			{
+				"id": "1.01b",
+				"title": "Stop counting partway through a number",
+				"criterion": "Stop at the last digit in the prefix, even if the number continues.",
+				"parts": [
+					"1-2024b"
+				],
+				"practice": [],
+				"steps": [
+					"stream-fragment",
+					"sequence-digit"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.01c",
+				"title": "Compare the number of copies of each digit",
+				"criterion": "Reject two labels that contain the same digits but different numbers of zeroes.",
+				"guide": "q1-digit-counts",
+				"parts": [
+					"1-2010a",
+					"1-2010b",
+					"1-2010c"
+				],
+				"practice": [
+					"bank-reordered-labels",
+					"base-multiplier-catalogue"
+				],
+				"steps": [],
+				"checks": [
+					"bank-reordered-labels",
+					"base-multiplier-catalogue"
+				]
+			},
+			{
+				"id": "1.01d",
+				"title": "Find shared symbols in different positions",
+				"criterion": "Spot a letter that occurs at different depths in two labels.",
+				"parts": [
+					"1-2026c"
+				],
+				"practice": [
+					"tile-frontier"
+				],
+				"steps": [],
+				"checks": [
+					"tile-frontier"
+				]
+			},
+			{
+				"id": "1.01e",
+				"title": "Count each object once even if it has several matches",
+				"criterion": "Count a corner cell with two qualifying neighbours once.",
+				"parts": [
+					"1-2026c",
+					"1-2010c"
+				],
+				"practice": [
+					"tile-frontier",
+					"bank-visitor-badges"
+				],
+				"steps": [],
+				"checks": [
+					"tile-frontier",
+					"bank-visitor-badges"
+				]
+			},
+			{
+				"id": "1.01f",
+				"title": "Find the most frequent result",
+				"criterion": "Report both the result that occurs most often and its count.",
+				"parts": [
+					"1-2012c"
+				],
+				"practice": [],
+				"steps": [],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.02",
+		"title": "Runs and subsequences",
+		"aim": "Recognise when letters must touch, when gaps are allowed and when several choices spell the same word.",
+		"recent": 1,
+		"prerequisites": [
+			"1.01"
+		],
+		"techniques": [
+			{
+				"id": "1.02a",
+				"title": "Rewrite whole runs before starting the next round",
+				"criterion": "Include the final run. Merge touching runs when reading the next row.",
+				"guide": "q1-runs",
+				"parts": [
+					"1-2020a",
+					"1-2020b",
+					"1-2020c"
+				],
+				"practice": [
+					"look-and-say",
+					"roman-run-counts"
+				],
+				"steps": [
+					"stone-removals",
+					"longest-run"
+				],
+				"checks": [
+					"look-and-say",
+					"roman-run-counts"
+				]
+			},
+			{
+				"id": "1.02b",
+				"title": "Recognise standard Roman numerals",
+				"criterion": "Reject a rewrite made of legal symbols in the wrong order.",
+				"guide": "q1-canonical",
+				"parts": [
+					"1-2020a",
+					"1-2020b",
+					"1-2020c"
+				],
+				"practice": [
+					"bank-roman-label",
+					"roman-run-counts"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "1.02c",
+				"title": "Group inputs that produce the same description",
+				"criterion": "Find two different starting words with identical descriptions.",
+				"parts": [
+					"1-2020c"
+				],
+				"practice": [],
+				"steps": [
+					"roman-run-counts"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.02d",
+				"title": "Find a subsequence by taking the earliest matching letters",
+				"criterion": "Allow gaps and reject the right letters in the wrong order.",
+				"guide": "q1-subsequence",
+				"parts": [
+					"1-2009a"
+				],
+				"practice": [
+					"pattern-in-trail"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "1.02e",
+				"title": "Count ways to spell a word using different positions",
+				"criterion": "Count each different choice of two positions in AAAA that spells AA.",
+				"parts": [
+					"1-2009b"
+				],
+				"practice": [
+					"pattern-in-trail"
+				],
+				"steps": [],
+				"checks": [
+					"pattern-in-trail"
+				]
+			},
+			{
+				"id": "1.02f",
+				"title": "Bound the length of a word containing several subsequences",
+				"criterion": "Use the largest required count of each letter to give a lower bound.",
+				"parts": [
+					"1-2009c"
+				],
+				"practice": [],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "1.02g",
+				"title": "Build the shortest word containing several subsequences",
+				"criterion": "Advance all matching targets together and rule out shorter lengths.",
+				"guide": "q1-common-word",
+				"parts": [
+					"1-2009c"
+				],
+				"practice": [],
+				"steps": [
+					"pattern-in-trail"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.03",
+		"title": "Place value, addresses and long digit strings",
+		"aim": "Use place value to find a position in a huge grid or string without building the whole thing.",
+		"recent": 3,
+		"prerequisites": [
+			"1.01"
+		],
+		"techniques": [
+			{
+				"id": "1.03a",
+				"title": "Read characters by position, keeping leading zeroes",
+				"criterion": "Count from the specified end. Keep each zero in its original position.",
+				"guide": "q1-symbol-positions",
+				"parts": [
+					"1-2026b",
+					"1-2024a",
+					"1-2024b",
+					"1-2019a"
+				],
+				"practice": [
+					"read-the-label",
+					"bank-split-nameplate",
+					"bank-entry-seal",
+					"bank-corrected-stamp",
+					"bank-rotated-serial",
+					"shortened-labels"
+				],
+				"steps": [
+					"display-reading",
+					"bank-bookends"
+				],
+				"checks": [
+					"read-the-label",
+					"bank-split-nameplate",
+					"bank-entry-seal",
+					"bank-corrected-stamp"
+				]
+			},
+			{
+				"id": "1.03b",
+				"title": "Convert between nested grid addresses and coordinates",
+				"criterion": "Recover a corner address including leading zeroes. Check the origin and both axis directions.",
+				"guide": "q1-grid-digits",
+				"parts": [
+					"1-2026a",
+					"1-2026b",
+					"1-2026c"
+				],
+				"practice": [
+					"tile-address"
+				],
+				"steps": [
+					"bank-gallery-tile",
+					"bank-display-total"
+				],
+				"checks": [
+					"tile-address"
+				]
+			},
+			{
+				"id": "1.03c",
+				"title": "Find where the first address symbol changes",
+				"criterion": "Explain why neighbours in the same large block always share a letter.",
+				"guide": "q1-grid-borders",
+				"parts": [
+					"1-2026c"
+				],
+				"practice": [
+					"tile-frontier"
+				],
+				"steps": [
+					"tile-address"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.03d",
+				"title": "Skip blocks of equal width to locate a digit",
+				"criterion": "Find the digits on both sides of a change from two digits to three.",
+				"guide": "q1-stream-offset",
+				"parts": [
+					"1-2024a",
+					"1-2024c"
+				],
+				"practice": [
+					"sequence-digit"
+				],
+				"steps": [
+					"next-ticket",
+					"read-the-label"
+				],
+				"checks": [
+					"sequence-digit"
+				]
+			},
+			{
+				"id": "1.03e",
+				"title": "Reconstruct consecutive numbers from fragments",
+				"criterion": "Recover a match spanning parts of three consecutive numbers.",
+				"guide": "q1-stream-match",
+				"parts": [
+					"1-2024c"
+				],
+				"practice": [
+					"first-stream-match"
+				],
+				"steps": [
+					"stream-fragment"
+				],
+				"checks": [
+					"first-stream-match"
+				]
+			},
+			{
+				"id": "1.03f",
+				"title": "Narrow the possible starts using a prefix and a suffix",
+				"criterion": "Use the prefix to set a range and the suffix to set a remainder. Reject incompatible digits.",
+				"parts": [
+					"1-2024c"
+				],
+				"practice": [
+					"first-stream-match"
+				],
+				"steps": [
+					"stream-fragment"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.03g",
+				"title": "Find the earliest match across a change of width",
+				"criterion": "Check each possible alignment across a power of ten. Find the start and end of the earliest match.",
+				"parts": [
+					"1-2024c"
+				],
+				"practice": [
+					"first-stream-match"
+				],
+				"steps": [
+					"stream-fragment"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.04",
+		"title": "Fractions, percentages and rounding",
+		"aim": "Keep calculations exact when each step changes the amount used in the next one.",
+		"recent": 1,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "1.04a",
+				"title": "Round a percentage up to a whole penny",
+				"criterion": "Round fractional pennies up and leave exact pennies unchanged.",
+				"parts": [
+					"1-2018a",
+					"1-2018b",
+					"1-2018c"
+				],
+				"practice": [
+					"repayment-rounding"
+				],
+				"steps": [
+					"packing-trays",
+					"square-flooring",
+					"bank-service-charge",
+					"bank-club-budget"
+				],
+				"checks": [
+					"repayment-rounding"
+				]
+			},
+			{
+				"id": "1.04b",
+				"title": "Apply interest, repayment and the final cap in order",
+				"criterion": "Calculate the payment after adding interest. Track the number of payments and total paid.",
+				"guide": "q1-payment-order",
+				"parts": [
+					"1-2018a",
+					"1-2018b",
+					"1-2018c"
+				],
+				"practice": [
+					"repayment-rounding"
+				],
+				"steps": [
+					"bank-delivery-brackets",
+					"bank-exchange-vouchers"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.04c",
+				"title": "Compare completed repayments for every pair of rates",
+				"criterion": "Ignore runs that never finish and report both winning rates.",
+				"parts": [
+					"1-2018c"
+				],
+				"practice": [],
+				"steps": [
+					"repayment-rounding"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.04d",
+				"title": "Move one fraction bound at a time",
+				"criterion": "Form the mediant from the two bounds. Replace the correct bound on each turn.",
+				"guide": "q1-mediants",
+				"parts": [
+					"1-2016a",
+					"1-2016b"
+				],
+				"practice": [
+					"fraction-walk"
+				],
+				"steps": [],
+				"checks": [
+					"fraction-walk"
+				]
+			},
+			{
+				"id": "1.04e",
+				"title": "Add fractions exactly and recover the path",
+				"criterion": "Turn the ordinary sum of two fractions back into a path by comparing cross products.",
+				"parts": [
+					"1-2016b"
+				],
+				"practice": [],
+				"steps": [
+					"fraction-walk"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.04f",
+				"title": "Find a formula for repeated moves between fractions",
+				"criterion": "Give the numerator and denominator after a million identical moves. Check what each direction preserves.",
+				"guide": "q1-path-runs",
+				"parts": [
+					"1-2016c",
+					"1-2016d"
+				],
+				"practice": [],
+				"steps": [
+					"fraction-walk"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.05",
+		"title": "Primes and divisibility",
+		"aim": "Choose a method for a single number, a whole range or a list of possible factors.",
+		"recent": 0,
+		"prerequisites": [
+			"1.01"
+		],
+		"techniques": [
+			{
+				"id": "1.05a",
+				"title": "Work backwards from a product using exact divisors",
+				"criterion": "Discard nonintegral quotients before testing the original digits.",
+				"parts": [
+					"1-2010b"
+				],
+				"practice": [],
+				"steps": [
+					"base-multiplier-catalogue",
+					"bank-ribbon-cuts"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.05b",
+				"title": "Count each prime factor once",
+				"criterion": "Remove repeated factors and include any final prime left over.",
+				"guide": "q1-factor-set",
+				"parts": [
+					"1-2012a",
+					"1-2012b"
+				],
+				"practice": [
+					"distinct-factor-summary"
+				],
+				"steps": [
+					"bank-prime-window-count"
+				],
+				"checks": [
+					"distinct-factor-summary"
+				]
+			},
+			{
+				"id": "1.05c",
+				"title": "Generate products with an exact set of prime factors",
+				"criterion": "List the ten smallest products containing all the required primes and no others.",
+				"parts": [
+					"1-2012b"
+				],
+				"practice": [],
+				"steps": [
+					"distinct-factor-summary"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.05d",
+				"title": "Find primes or distinct prime products across a range",
+				"criterion": "Include both endpoints and exclude prime squares. For products of distinct factors, include five in the product for ten.",
+				"guide": "q1-prime-sieve",
+				"parts": [
+					"1-2012c",
+					"1-2008a",
+					"1-2008b"
+				],
+				"practice": [
+					"bank-prime-window-count",
+					"prime-gap-pairs"
+				],
+				"steps": [
+					"distinct-factor-summary"
+				],
+				"checks": [
+					"bank-prime-window-count"
+				]
+			},
+			{
+				"id": "1.05e",
+				"title": "Count unordered prime pairs with a given sum",
+				"criterion": "Include an equal pair once and count valid pairs for odd totals.",
+				"guide": "q1-prime-pairs",
+				"parts": [
+					"1-2008a",
+					"1-2008b",
+					"1-2008c"
+				],
+				"practice": [
+					"prime-gap-pairs"
+				],
+				"steps": [
+					"two-even-piles",
+					"bank-prime-window-count"
+				],
+				"checks": [
+					"prime-gap-pairs"
+				]
+			}
+		]
+	},
+	{
+		"id": "1.06",
+		"title": "Modular arithmetic and cycles",
+		"aim": "Recognise when a complete state has returned and use that fact to answer a much later query.",
+		"recent": 1,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "1.06a",
+				"title": "Wrap additions and subtractions around a dial",
+				"criterion": "Cross the boundary in both directions. Convert the remainder back to the correct label.",
+				"guide": "q1-modular-updates",
+				"parts": [
+					"1-2022a",
+					"1-2011a",
+					"1-2011b"
+				],
+				"practice": [
+					"bank-rotating-drawer",
+					"letter-recurrence"
+				],
+				"steps": [
+					"score-after-each-round"
+				],
+				"checks": [
+					"bank-rotating-drawer",
+					"letter-recurrence"
+				]
+			},
+			{
+				"id": "1.06b",
+				"title": "Find the first meeting using the difference in speeds",
+				"criterion": "Find the first positive meeting time, including equal speeds and speeds that share a factor with the dial size.",
+				"guide": "q1-dial",
+				"parts": [
+					"1-2013a",
+					"1-2013b",
+					"1-2013c"
+				],
+				"practice": [
+					"dial-reunion"
+				],
+				"steps": [
+					"bank-ribbon-cuts",
+					"bank-two-departures"
+				],
+				"checks": [
+					"dial-reunion"
+				]
+			},
+			{
+				"id": "1.06c",
+				"title": "Find the clock reading at a meeting",
+				"criterion": "Include the motion shared by both hands and pad both time fields with zeroes.",
+				"parts": [
+					"1-2013a",
+					"1-2013b"
+				],
+				"practice": [
+					"dial-reunion"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "1.06d",
+				"title": "Use the previous two terms to spot a repeat",
+				"criterion": "Distinguish a repeated term from a repeated pair before skipping whole periods.",
+				"guide": "q1-pair-state",
+				"parts": [
+					"1-2011a",
+					"1-2011c"
+				],
+				"practice": [
+					"repeating-pairs"
+				],
+				"steps": [
+					"two-step-dial"
+				],
+				"checks": [
+					"repeating-pairs"
+				]
+			},
+			{
+				"id": "1.06e",
+				"title": "Find a state that stays fixed after one update",
+				"criterion": "Give a starting state and show that every position keeps its value.",
+				"parts": [
+					"1-2022b"
+				],
+				"practice": [],
+				"steps": [
+					"letter-recurrence"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.06f",
+				"title": "Count states that return after a given number of steps",
+				"criterion": "Add the lengths of cycles that divide the step count. Exclude paths leading into cycles.",
+				"guide": "q1-returns",
+				"parts": [
+					"1-2022b",
+					"1-2022c",
+					"1-2022d"
+				],
+				"practice": [],
+				"steps": [
+					"repeating-pairs",
+					"shuffle-and-split"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.07",
+		"title": "Updating rows and lists",
+		"aim": "Trace exactly which entries a rule reads, then run it forwards or reconstruct a previous row.",
+		"recent": 3,
+		"prerequisites": [],
+		"techniques": [
+			{
+				"id": "1.07a",
+				"title": "Use the original row for simultaneous changes",
+				"criterion": "When several entries change at once, read all their neighbours from the starting row.",
+				"guide": "q1-round-inputs",
+				"parts": [
+					"1-2022a",
+					"1-2020a",
+					"1-2017a",
+					"1-2014a"
+				],
+				"practice": [
+					"bank-signal-relay",
+					"bank-retired-colours",
+					"bank-ink-proof",
+					"bank-differential-scores",
+					"bank-thaw-line",
+					"bank-badge-packets"
+				],
+				"steps": [
+					"bank-hilltop-readings"
+				],
+				"checks": [
+					"bank-signal-relay",
+					"bank-retired-colours",
+					"bank-ink-proof",
+					"bank-differential-scores",
+					"bank-thaw-line",
+					"bank-badge-packets"
+				]
+			},
+			{
+				"id": "1.07b",
+				"title": "Combine overlapping pairs in a row",
+				"criterion": "Use each interior entry twice, once in each adjacent pair. Handle the shortest legal row.",
+				"guide": "q1-adjacent",
+				"parts": [
+					"1-2017a"
+				],
+				"practice": [
+					"gaps-between-readings",
+					"adjacent-colours",
+					"last-two-digits"
+				],
+				"steps": [],
+				"checks": [
+					"gaps-between-readings",
+					"adjacent-colours",
+					"last-two-digits"
+				]
+			},
+			{
+				"id": "1.07c",
+				"title": "Reconstruct a row from neighbouring pairs",
+				"criterion": "Recover each missing entry from its neighbours. Find all possible starting rows if more than one works.",
+				"guide": "q1-rebuild-row",
+				"parts": [
+					"1-2017b",
+					"1-2017c"
+				],
+				"practice": [
+					"till-readings",
+					"strip-scanner"
+				],
+				"steps": [
+					"adjacent-colours",
+					"ring-lights"
+				],
+				"checks": [
+					"till-readings",
+					"strip-scanner"
+				]
+			},
+			{
+				"id": "1.07d",
+				"title": "Delete by position in the current list",
+				"criterion": "Renumber after each round of removals. Keep the order of the surviving entries.",
+				"guide": "q1-sieve",
+				"parts": [
+					"1-2014a",
+					"1-2014b"
+				],
+				"practice": [
+					"position-sieve"
+				],
+				"steps": [
+					"bank-split-nameplate",
+					"bank-retired-colours"
+				],
+				"checks": [
+					"position-sieve"
+				]
+			},
+			{
+				"id": "1.07e",
+				"title": "Count neighbour pairs inside gaps and at surviving entries",
+				"criterion": "Count the gaps separately and include the neighbour beyond the last query.",
+				"guide": "q1-neighbours",
+				"parts": [
+					"1-2014c"
+				],
+				"practice": [],
+				"steps": [
+					"position-sieve"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.08",
+		"title": "Palindromes and shortest sums",
+		"aim": "Generate only valid palindromes, then decide whether you need one best sum, all shortest sums or a count of targets.",
+		"recent": 2,
+		"prerequisites": [
+			"1.01",
+			"1.03"
+		],
+		"techniques": [
+			{
+				"id": "1.08a",
+				"title": "Build the next palindrome from its left half",
+				"criterion": "Carry through the prefix when needed. Handle an existing palindrome and a number made entirely of nines.",
+				"guide": "q1-mirror-step",
+				"parts": [
+					"1-2019a"
+				],
+				"practice": [
+					"next-mirror"
+				],
+				"steps": [
+					"counter-wheels",
+					"mirror-prefix"
+				],
+				"checks": [
+					"next-mirror"
+				]
+			},
+			{
+				"id": "1.08b",
+				"title": "Generate odd and even palindromes from prefixes",
+				"criterion": "Keep each palindrome once and use the middle digit only once for odd lengths.",
+				"parts": [
+					"1-2025a",
+					"1-2025b",
+					"1-2025c",
+					"1-2019c"
+				],
+				"practice": [
+					"mirror-prefix"
+				],
+				"steps": [
+					"mirror-change"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.08c",
+				"title": "Bound the largest gap between consecutive palindromes",
+				"criterion": "Compare ordinary increments, carries and changes of digit length.",
+				"guide": "q1-mirror-gap",
+				"parts": [
+					"1-2019b"
+				],
+				"practice": [],
+				"steps": [
+					"counter-wheels",
+					"next-mirror"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.08d",
+				"title": "Find the last term from the remaining sum",
+				"criterion": "Allow repeated values when checking whether the remainder is a legal term.",
+				"parts": [
+					"1-2025a",
+					"1-2025b",
+					"1-2008a",
+					"1-2008b"
+				],
+				"practice": [
+					"prime-gap-pairs",
+					"mirror-change"
+				],
+				"steps": [
+					"two-stamps"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.08e",
+				"title": "Find a shortest sum and break ties in order",
+				"criterion": "Choose a shortest sum with the smallest possible first term. If still tied, take the largest last term.",
+				"guide": "q1-sum-order",
+				"parts": [
+					"1-2025a",
+					"1-2025b"
+				],
+				"practice": [
+					"mirror-change"
+				],
+				"steps": [
+					"two-stamps",
+					"fewest-coins"
+				],
+				"checks": [
+					"mirror-change"
+				]
+			},
+			{
+				"id": "1.08f",
+				"title": "Count reachable totals once each",
+				"criterion": "Classify a range of targets and check whether zero or a single term is allowed.",
+				"guide": "q1-reachable-sums",
+				"parts": [
+					"1-2025c",
+					"1-2019c"
+				],
+				"practice": [],
+				"steps": [
+					"stamp-value-pairs",
+					"fewest-coins",
+					"mirror-change"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.09",
+		"title": "Choosing groups without double counting",
+		"aim": "Work out whether swapping equal items or changing the order makes a new answer.",
+		"recent": 2,
+		"prerequisites": [
+			"1.01"
+		],
+		"techniques": [
+			{
+				"id": "1.09a",
+				"title": "Count pairs of equal values",
+				"criterion": "Count unordered pairs among four identical items. For f copies, check that you get f × (f − 1) / 2 pairs.",
+				"parts": [
+					"1-2007a"
+				],
+				"practice": [
+					"tagged-chip-score",
+					"bank-reordered-labels"
+				],
+				"steps": [
+					"two-stamps"
+				],
+				"checks": [
+					"tagged-chip-score",
+					"bank-reordered-labels"
+				]
+			},
+			{
+				"id": "1.09b",
+				"title": "Choose labelled positions even when values repeat",
+				"criterion": "Count selections of different positions separately for each allowed group size.",
+				"guide": "q1-indexed-subsets",
+				"parts": [
+					"1-2007a",
+					"1-2007b"
+				],
+				"practice": [
+					"two-stamps",
+					"tagged-chip-score"
+				],
+				"steps": [],
+				"checks": [
+					"two-stamps",
+					"tagged-chip-score"
+				]
+			},
+			{
+				"id": "1.09c",
+				"title": "Build an example that scores zero",
+				"criterion": "Construct a hand with neither equal pairs nor subsets that score.",
+				"parts": [
+					"1-2007b"
+				],
+				"practice": [],
+				"steps": [
+					"tagged-chip-score"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.09d",
+				"title": "List distinct groups subject to copy limits",
+				"criterion": "Keep each collection once and respect the number of available copies.",
+				"guide": "q1-multisets",
+				"parts": [
+					"1-2025a",
+					"1-2025b",
+					"1-2007c"
+				],
+				"practice": [
+					"stamp-value-pairs",
+					"lc-90-subsets-ii"
+				],
+				"steps": [
+					"equal-weight-kits"
+				],
+				"checks": [
+					"stamp-value-pairs",
+					"lc-90-subsets-ii"
+				]
+			},
+			{
+				"id": "1.09e",
+				"title": "Generate distinct digits without a leading zero",
+				"criterion": "List six-digit numbers with no repeated digit, allowing zero only after the first digit.",
+				"parts": [
+					"1-2010c"
+				],
+				"practice": [],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "1.09f",
+				"title": "Count separated choices by removing compulsory gaps",
+				"criterion": "Count selections with a required gap and show how to put the gaps back uniquely.",
+				"guide": "q1-spaced-picks",
+				"parts": [
+					"1-2023c"
+				],
+				"practice": [
+					"separated-picks"
+				],
+				"steps": [
+					"fibonacci-budgets"
+				],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.10",
+		"title": "Splitting and reversing words",
+		"aim": "Tell what gets reversed at a cut and count valid words without counting any twice.",
+		"recent": 1,
+		"prerequisites": [
+			"1.02",
+			"1.09"
+		],
+		"techniques": [
+			{
+				"id": "1.10a",
+				"title": "Reverse the order of blocks while keeping each block intact",
+				"criterion": "Choose cuts between letters. Keep the letters inside each block in their original order.",
+				"guide": "q1-blocks",
+				"parts": [
+					"1-2015a",
+					"1-2015b",
+					"1-2015c"
+				],
+				"practice": [
+					"symmetric-fragments"
+				],
+				"steps": [],
+				"checks": [
+					"symmetric-fragments"
+				]
+			},
+			{
+				"id": "1.10b",
+				"title": "Test every cut and check both reversed halves",
+				"criterion": "Reject a cut when a reversed half fails a later check.",
+				"guide": "q1-reversed-splits",
+				"parts": [
+					"1-2021a",
+					"1-2021b"
+				],
+				"practice": [
+					"mirror-split-count"
+				],
+				"steps": [],
+				"checks": [
+					"mirror-split-count"
+				]
+			},
+			{
+				"id": "1.10c",
+				"title": "List every small permutation that passes the rules",
+				"criterion": "List the valid four-letter permutations without omissions or duplicates.",
+				"parts": [
+					"1-2021b"
+				],
+				"practice": [],
+				"steps": [
+					"mirror-split-count"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.10d",
+				"title": "Find the ranks forced by a separating cut",
+				"criterion": "Identify which ranks belong on each side of a given cut.",
+				"parts": [
+					"1-2021a",
+					"1-2021b",
+					"1-2021c"
+				],
+				"practice": [
+					"prefix-parades"
+				],
+				"steps": [
+					"mirror-split-count"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.10e",
+				"title": "Track a required end rank through a reversal",
+				"criterion": "Move a required first rank to the opposite end and renumber it within the new block.",
+				"guide": "q1-end-ranks",
+				"parts": [
+					"1-2021c"
+				],
+				"practice": [
+					"prefix-parades"
+				],
+				"steps": [
+					"mirror-split-count"
+				],
+				"checks": [
+					"prefix-parades"
+				]
+			},
+			{
+				"id": "1.10f",
+				"title": "Prove that at most one cut can work",
+				"criterion": "Explain why two separating cuts cannot both yield valid words before adding counts.",
+				"parts": [
+					"1-2021c"
+				],
+				"practice": [],
+				"steps": [
+					"mirror-split-count"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.10g",
+				"title": "Combine independent counts for the two halves",
+				"criterion": "Count large arrangements with a prescribed final rank. Reuse counts for repeated sizes and end ranks.",
+				"parts": [
+					"1-2021c"
+				],
+				"practice": [
+					"prefix-parades"
+				],
+				"steps": [],
+				"checks": []
+			}
+		]
+	},
+	{
+		"id": "1.11",
+		"title": "Greedy choices and bounded counts",
+		"aim": "Use the structure of a sequence to construct one representation or count millions of them at once.",
+		"recent": 1,
+		"prerequisites": [
+			"1.09"
+		],
+		"techniques": [
+			{
+				"id": "1.11a",
+				"title": "Generate a sequence from its first terms",
+				"criterion": "Check the first two terms and whether the stopping value itself is allowed.",
+				"parts": [
+					"1-2023a",
+					"1-2023b",
+					"1-2023c",
+					"1-2011a"
+				],
+				"practice": [
+					"fibonacci-sum"
+				],
+				"steps": [],
+				"checks": []
+			},
+			{
+				"id": "1.11b",
+				"title": "Choose the largest term that fits the remaining sum",
+				"criterion": "After each subtraction, leave too little for the preceding term.",
+				"guide": "q1-greedy-terms",
+				"parts": [
+					"1-2023a",
+					"1-2023b"
+				],
+				"practice": [
+					"fibonacci-sum"
+				],
+				"steps": [],
+				"checks": [
+					"fibonacci-sum"
+				]
+			},
+			{
+				"id": "1.11c",
+				"title": "Prove a bound on sums of nonadjacent terms",
+				"criterion": "Use induction and consider taking or skipping the largest available term.",
+				"parts": [
+					"1-2023c",
+					"1-2023d"
+				],
+				"practice": [],
+				"steps": [
+					"fibonacci-sum"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.11d",
+				"title": "Compare two sums at the largest term where they differ",
+				"criterion": "Explain why smaller terms cannot outweigh the first difference.",
+				"parts": [
+					"1-2023d"
+				],
+				"practice": [],
+				"steps": [
+					"fibonacci-budgets"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.11e",
+				"title": "Count choices under a bound with forbidden positions",
+				"criterion": "Respect the limit, previous choice and forbidden positions when counting allowed representations.",
+				"guide": "q1-bounded-picks",
+				"parts": [
+					"1-2023d"
+				],
+				"practice": [
+					"fibonacci-budgets"
+				],
+				"steps": [
+					"fibonacci-sum",
+					"separated-picks"
+				],
+				"checks": [
+					"fibonacci-budgets"
+				]
+			},
+			{
+				"id": "1.11f",
+				"title": "Count an inclusive range using two prefix counts",
+				"criterion": "Subtract the count through L − 1 from the count through R. Include both endpoints when valid.",
+				"parts": [
+					"1-2023d"
+				],
+				"practice": [
+					"fibonacci-budgets"
+				],
+				"steps": [],
+				"checks": [
+					"fibonacci-budgets"
+				]
+			}
+		]
+	},
+	{
+		"id": "1.12",
+		"title": "Proofs and bounds",
+		"aim": "Choose between giving one example, proving a bound and showing that every legal sequence has a property.",
+		"recent": 3,
+		"prerequisites": [
+			"1.06",
+			"1.07"
+		],
+		"techniques": [
+			{
+				"id": "1.12a",
+				"title": "Prove a property survives every allowed move",
+				"criterion": "Check the starting values and show why neither direction can introduce a negative component.",
+				"parts": [
+					"1-2016d"
+				],
+				"practice": [],
+				"steps": [
+					"fraction-walk"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.12b",
+				"title": "Prove a reconstruction is unique",
+				"criterion": "Start with the shortest row and show how one clue per row forces every entry.",
+				"parts": [
+					"1-2017c"
+				],
+				"practice": [],
+				"steps": [
+					"adjacent-colours"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.12c",
+				"title": "Use matching blocks to prove parity and uniqueness",
+				"criterion": "Pair matching blocks to explain parity. Then merge inner blocks to rule out extra groupings.",
+				"parts": [
+					"1-2015c"
+				],
+				"practice": [],
+				"steps": [
+					"symmetric-fragments"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.12d",
+				"title": "Prove when a balance can never clear",
+				"criterion": "Explain why a stalled or growing balance cannot start falling in a later round.",
+				"guide": "q1-payoff",
+				"parts": [
+					"1-2018c"
+				],
+				"practice": [],
+				"steps": [
+					"repayment-rounding"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.12e",
+				"title": "Prove a bound and give a case that attains it",
+				"criterion": "Bound the waiting time and give speeds that cause exactly that wait.",
+				"parts": [
+					"1-2019b",
+					"1-2013c"
+				],
+				"practice": [],
+				"steps": [
+					"dial-reunion"
+				],
+				"checks": []
+			},
+			{
+				"id": "1.12f",
+				"title": "Work backwards to find which entries can change the result",
+				"criterion": "Count the positions that can affect the final value, including rows where all interior effects cancel.",
+				"guide": "q1-influence",
+				"parts": [
+					"1-2017d"
+				],
+				"practice": [
+					"apex-switches"
+				],
+				"steps": [
+					"adjacent-colours"
+				],
+				"checks": [
+					"apex-switches"
+				]
+			}
+		]
+	}
+]

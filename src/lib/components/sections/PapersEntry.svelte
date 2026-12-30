@@ -7,7 +7,16 @@
 	import { paperPartHref, type PaperQuestionLinks } from '#lib/papers/navigation.js';
 	import PaperParts from './PaperParts.svelte';
 
-	let { paper, questions }: { paper: OfficialPaper; questions: PaperQuestionLinks[] } = $props();
+	let { paper, questions, reserved, pending }: {
+		paper: OfficialPaper; questions: PaperQuestionLinks[]; reserved: boolean; pending: boolean;
+	} = $props();
+	let releasing = $state(false);
+	let failed = $state(false);
+	async function reveal() {
+		releasing = true;
+		failed = !await lock.release(paper.year);
+		releasing = false;
+	}
 	const lock = getPaperLock();
 	const statusReady = $derived(lock.status === 'ready');
 	const sitting = $derived(lock.active?.year === paper.year);
@@ -25,33 +34,54 @@
 		</div>
 	</div>
 
-	<ol aria-label={`${paper.year} questions`} role="list">
-		{#each paper.questions as question (question.number)}
-			{@const links = questions[question.number - 1]}
-			{@const exercise = links.practice[0]}
-			{@const title = question.showTitle === false ? question.skill : question.title}
-			<li data-track={question.number}>
-				<a class="question" href={lock.active ? `/curriculum/papers/sit/${lock.active.year}` : paperPartHref(paper.year, question.number)}
-					aria-label={`Q${question.number} ${title}, ${paper.year}`}>
-					<span class="question-number">Q{question.number}</span>
-					<span>{title}</span>
-				</a>
-				{#if question.showTitle !== false}<p>{question.skill}</p>{/if}
-				<div class="links" class:pending={!lock.allowsAssistance} inert={!lock.allowsAssistance}>
-					<PaperParts year={paper.year} question={links} archive />
-					{#if exercise}
-						<div class="practice">
-							<a href={`/practice/${exercise.id}`}>Practice · {exercise.title}</a>
-							<DifficultyLabel rating={codingDifficultyRating(exercise.id)} compact />
-						</div>
-					{/if}
-				</div>
-			</li>
-		{/each}
-	</ol>
+	{#if reserved && !pending}
+		<div class="reserved">
+			<h3>Reserved for a timed paper</h3>
+			<p>Questions and related exercises are hidden so you can try this paper without hints.</p>
+			{#if lock.allowsAssistance}
+				<button type="button" disabled={releasing} onclick={reveal} aria-label={'Reveal ' + paper.year + ' for practice'}>
+					{releasing ? 'Opening…' : 'Reveal for practice'}
+				</button>
+				{#if failed}<span role="status">Could not open this paper. Try again.</span>{/if}
+			{/if}
+		</div>
+	{:else}
+		<ol aria-label={`${paper.year} questions`} role="list" class:waiting={pending} inert={pending} aria-busy={pending}>
+			{#each paper.questions as question (question.number)}
+				{@const links = questions[question.number - 1]}
+				{@const exercise = links.practice[0]}
+				{@const title = question.showTitle === false ? question.skill : question.title}
+				<li data-track={question.number}>
+					<a class="question" href={lock.active ? `/curriculum/papers/sit/${lock.active.year}` : paperPartHref(paper.year, question.number)}
+						aria-label={`Q${question.number} ${title}, ${paper.year}`}>
+						<span class="question-number">Q{question.number}</span>
+						<span>{title}</span>
+					</a>
+					{#if question.showTitle !== false}<p>{question.skill}</p>{/if}
+					<div class="links" class:pending={!lock.allowsAssistance} inert={!lock.allowsAssistance}>
+						<PaperParts year={paper.year} question={links} archive />
+						{#if exercise}
+							<div class="practice">
+								<a href={`/practice/${exercise.id}`}>Practice · {exercise.title}</a>
+								<DifficultyLabel rating={codingDifficultyRating(exercise.id)} compact />
+							</div>
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ol>
+	{/if}
 </article>
 
 <style>
+	/* The real terms and part links determine the height, including at large text sizes. */
+	.waiting li > * { visibility: hidden; }
+	.waiting li { background: var(--line); opacity: .45; }
+	.reserved { align-self: center; padding: .5rem 0; }
+	.reserved h3 { font-size: 1.03rem; font-weight: 640; }
+	.reserved p, .reserved span { color: var(--muted); font-size: .92rem; margin-top: .45rem; }
+	.reserved button { min-height: 44px; padding: 0; background: none; border: none; color: var(--link); font-size: .9rem; font-weight: 590; text-decoration: underline; text-underline-offset: .2rem; }
+	.reserved button:disabled { opacity: .65; }
 	article {
 		scroll-margin-top: 5.5rem;
 		display: grid;
@@ -102,7 +132,15 @@
 		li p { margin: 0; }
 	}
 	@media (max-width: 940px) {
-		article { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+		/* The real terms and part links determine the height, including at large text sizes. */
+	.waiting li > * { visibility: hidden; }
+	.waiting li { background: var(--line); opacity: .45; }
+	.reserved { align-self: center; padding: .5rem 0; }
+	.reserved h3 { font-size: 1.03rem; font-weight: 640; }
+	.reserved p, .reserved span { color: var(--muted); font-size: .92rem; margin-top: .45rem; }
+	.reserved button { min-height: 44px; padding: 0; background: none; border: none; color: var(--link); font-size: .9rem; font-weight: 590; text-decoration: underline; text-underline-offset: .2rem; }
+	.reserved button:disabled { opacity: .65; }
+	article { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 		.paper-year { display: flex; align-items: center; justify-content: space-between; gap: .15rem 1rem; }
 	}
 	@media (max-width: 700px) {

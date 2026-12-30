@@ -6,14 +6,14 @@ test('an accepted coding submission opens next steps after the award', { timeout
   const app = await startAskFixture(t);
   const { page, visit, context } = await app.session('coding-follow-up');
   try {
-    await visit('/practice/longest-run?topic=scan-input');
+    await visit('/practice/longest-run?topic=1.02');
     const description = page.getByRole('region', { name: 'Related text problems' });
     const relatedHref = await description.getByRole('link').first().getAttribute('href');
     assert.match(relatedHref, /^\/text\//);
     const target = new URL(relatedHref, app.origin);
     assert.equal(target.searchParams.get('from'), 'practice');
     assert.equal(target.searchParams.get('exercise'), 'longest-run');
-    assert.equal(target.searchParams.get('topic'), 'scan-input');
+    assert.equal(target.searchParams.get('topic'), '1.02');
 
     const editor = page.getByRole('textbox', { name: 'Python editor' });
     const results = page.getByRole('region', { name: 'Test cases and results' });
@@ -71,7 +71,7 @@ test('an accepted coding submission opens next steps after the award', { timeout
     await award.getByRole('button', { name: 'Continue' }).click();
     await followUp.click();
     await page.waitForURL(target.href);
-    const back = page.locator('a[href="/practice/longest-run?topic=scan-input"]').first();
+    const back = page.locator('a[href="/practice/longest-run?topic=1.02"]').first();
     await back.click();
     await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('groupby(input())'));
 

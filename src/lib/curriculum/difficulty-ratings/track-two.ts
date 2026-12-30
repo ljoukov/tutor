@@ -40,6 +40,7 @@ export const trackTwoRatings = {
 		'paired-dials': [1000, 'The display has at most 14,400 possible pairs and the same update rule applies at every tick.']
 	},
 	Medium: {
+		'corner-flags': [1100, 'One flag can complete several patterns at different corners.'],
 		'parity-switches': [1400, 'A station’s next exit depends on all its lights, and a return trip can change a different set of lights.'],
 		'bank-quiet-console': [1100, "A new message can replace an old one, zero still counts as a pending message, and the total can change independently of the count."],
 		'repeating-route': [1300, 'The tape repeats forever, so the question depends on what happens across repetitions as well as within one.'],
@@ -88,6 +89,7 @@ export const trackTwoRatings = {
 		'sweeper-endpoint': [1600, 'The position alone does not tell you what a repeating tape will do next, and up to 10¹⁸ commands are possible.']
 	},
 	Hard: {
+		'jetty-repairs': [1500, 'Each change can split the jetty or cut off water from the sea.'],
 		'drifting-trail': [1700, 'A walk can repeat in a different place, but every mark’s age, the heading and the tape position must still agree.'],
 		'triangle-patrol': [1900, 'Filling across a flag’s starting edge can change both flags’ positions and cut a whole section off the outer perimeter.'],
 		'three-stamps': [1700, 'Different placements can leave exactly the same print while disagreeing about which two stamps touch.'],
