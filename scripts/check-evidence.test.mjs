@@ -79,6 +79,43 @@ test('written credit survives a revision and reports only the result and techniq
   assert.deepEqual(await readWrittenResults(randomUUID()), []);
 });
 
+test('written trophies keep the first correct date through rewrites, legacy grades and out-of-order sync', local, async t => {
+  const { load, db, learnerDocument } = await fixture(t);
+  const { saveTextCompletion, readTextCompletion } = await load('server/text-completions');
+  const { readWrittenResults } = await load('server/written-results');
+  const uid = randomUUID();
+  const learner = learnerDocument(db, uid);
+  const questionId = 'reason-route-log';
+  const at = day => '2026-01-0' + day + 'T09:00:00.000Z';
+  const receipt = (day, verdict) => ({ kind:'text', questionId, attemptId:randomUUID(),
+    answer:'private revision ' + day, recordedAt:at(day), grade:{ verdict, feedback:'private feedback' } });
+  const first = receipt(3, 'correct'), latest = receipt(4, 'correct');
+  for (const draft of [latest, receipt(1, 'partial'), first]) {
+    await learner.collection('textAttempts').doc(draft.attemptId).set(draft);
+  }
+  await learner.collection('textCompletions').doc(questionId).set(latest);
+  const index = learner.collection('textGradingStatus').doc('firstCorrect');
+  const check = async (day, draft) => {
+    const rows = await readWrittenResults(uid);
+    assert.deepEqual(rows.map(({ id, verdict, at }) => [id, verdict, at]), [[questionId, 'correct', at(day)]]);
+    assert.doesNotMatch(JSON.stringify(rows), /private/);
+    assert.deepEqual(await readTextCompletion(uid, questionId), draft);
+  };
+  await check(3, latest);
+  assert.equal((await index.get()).exists, false, 'reading legacy progress has no write side effects');
+  const submit = (day, verdict) => {
+    const { grade, ...input } = receipt(day, verdict);
+    return saveTextCompletion(uid, input, async () => grade);
+  };
+  await check(3, await submit(5, 'correct'));
+  const edited = await submit(6, 'incorrect');
+  await check(3, edited);
+  await submit(2, 'correct');
+  await check(2, edited);
+  await check(2, await submit(7, 'correct'));
+  assert.deepEqual((await index.get()).data(), { [questionId]: at(2) });
+});
+
 test('the server distinguishes blind submissions, prior guided practice and post-solve Ask', local, async t => {
   const { load, db, learnerDocument } = await fixture(t);
   const { learnerAskScope } = await load('server/ask-evidence');

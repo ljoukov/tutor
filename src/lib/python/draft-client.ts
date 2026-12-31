@@ -1,4 +1,5 @@
 import { resolve } from '$app/paths';
+import { noteSavedWork } from '#lib/release.js';
 import {
   pythonDraftAccountHeader, pythonDraftCodeLimit,
   type PythonDraft, type PythonDraftHistory, type PythonDraftResponse, type PythonDraftScope, type PythonDraftWrite
@@ -137,6 +138,8 @@ export class PythonDraftClient {
     }
     const { draft } = response;
     const revision = draft?.revision ?? null;
+    // Typing can advance the pending revision while the last save is in flight.
+    if (revision && this.saved.sent.includes(revision)) noteSavedWork('draft');
     if (!this.saved.pending) {
       if (revision !== this.saved.base) this.adopt(draft, response.assisted);
       else this.callbacks.status(draft ? 'saved' : 'idle');

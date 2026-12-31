@@ -3,15 +3,19 @@ import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
 let app, addAttempt, findQuestion, submissionCases, roundTopics, progressOverview, roundProgress, mixedCheck, reasoning, written;
+let trophyCase, questions, curriculumVersion, isRoundCheck, practiceActions, reservedYears, reservedExercise;
 const day = 86_400_000;
 const start = Date.parse('2027-01-02T23:59:00Z');
 before(async () => {
 	app = await createServer({mode:'test',logLevel:'error',server:{middlewareMode:true,ws:false}});
 	const load = name => app.ssrLoadModule('/src/lib/' + name + '.ts');
 	({addAttempt} = await load('progress/model'));
-	({findQuestion} = await load('curriculum/index'));
+	({findQuestion, questions} = await load('curriculum/index'));
 	({submissionCases} = await load('python/submission-cases'));
-	({roundTopics} = await load('curriculum/round-one/index'));
+	({roundTopics, curriculumVersion, isRoundCheck} = await load('curriculum/round-one/index'));
+	({practiceActions} = await load('curriculum/round-one/written-practice'));
+	({reservedYears, reservedExercise} = await load('papers/reserve'));
+	({trophyCase} = await load('progress/trophies'));
 	({progressOverview} = await load('progress/overview'));
 	({roundProgress,mixedCheck} = await load('progress/round-one'));
 	({reasoning} = await load('curriculum/round-one/reasoning.server'));
@@ -32,6 +36,10 @@ function replay(...items) {
 function action(id, results, now = start + 2 * day) {
 	return roundProgress(results, new Date(now)).topics.flatMap(t => t.techniques).find(item => item.id === id);
 }
+function cabinet(progress, writing = [], now = new Date(start + (questions.length + 1) * day)) {
+	const overview = progressOverview(progress, now, [], writing);
+	return Object.fromEntries(trophyCase(progress, overview, writing).map(item => [item.id, item]));
+}
 
 test('every technique has direct practice or a dedicated written task, including each of the 155 written parts', () => {
 	const methods = roundTopics.flatMap(t => t.techniques);
@@ -45,7 +53,7 @@ test('every technique has direct practice or a dedicated written task, including
 });
 
 test('standalone writing is indexed and credited for the work in its own prompt', async () => {
-	const { practiceActions, writtenActions } = await app.ssrLoadModule('/src/lib/curriculum/round-one/written-practice.ts');
+	const { writtenActions } = await app.ssrLoadModule('/src/lib/curriculum/round-one/written-practice.ts');
 	const { curriculumText } = await app.ssrLoadModule('/src/lib/curriculum/text-index.ts');
 	const { textRows } = curriculumText(null, { activePaper: null, paperStatusUnavailable:false });
 	const methods = new Set(roundTopics.flatMap(topic => topic.techniques.map(item => item.id)));
@@ -139,21 +147,42 @@ test('an old award for crossing midnight stays earned without giving a modern tr
 	const result=progressOverview(old,new Date(start));
 	assert.equal(result.achievements.find(a=>a.id==='transfer').earned,true);
 	assert.equal(result.transfer,0);
+	const trophies = cabinet(old);
+	assert.ok(trophies.transfer.earned && trophies.transfer.previous);
+	assert.equal(trophies.transfer.receipt, undefined);
+	assert.equal(trophies['transfer-2'].current, 0);
+	assert.ok(!trophies['transfer-2'].earned && !trophies.again3.earned);
 });
 
-test('trophy receipts use first solves, local days and earlier written credit without replaying awards', async () => {
-	const { trophyCase } = await app.ssrLoadModule('/src/lib/progress/trophies.ts');
-	const { practiceActions } = await app.ssrLoadModule('/src/lib/curriculum/round-one/written-practice.ts');
-	const { questions } = await app.ssrLoadModule('/src/lib/curriculum/index.ts');
-	const { curriculumVersion } = await app.ssrLoadModule('/src/lib/curriculum/round-one/index.ts');
-	const now = new Date(start + (questions.length + 1) * day);
-	const cabinet = (progress, writing = []) => Object.fromEntries(
-		trophyCase(progress, progressOverview(progress, now, [], writing)).map(item => [item.id, item]));
-	const empty = Object.values(cabinet({}));
-	assert.equal(empty.length, 12);
+test('trophy collections retain all original links and order the new levels within each collection', () => {
+	const empty = trophyCase({}, progressOverview({}, new Date(start)));
+	assert.equal(empty.length, 75);
+	assert.equal(new Set(empty.map(item => item.id)).size, empty.length);
+	assert.equal(new Set(empty.map(item => item.title)).size, empty.length);
 	assert.ok(empty.every(item => !item.earned && !item.receipt && !item.current));
+	const collections = Map.groupBy(empty, item => item.art);
+	assert.equal(collections.size, 20);
+	assert.deepEqual([...collections.values()].flat(), empty);
+	for (const [art, items] of collections) {
+		for (const [i, item] of items.entries()) {
+			assert.equal(item.level, i + 1);
+			assert.equal(item.id, i ? art + '-' + (i + 1) : art);
+			assert.ok(item.target > (items[i-1]?.target ?? 0));
+			assert.ok(item.title && !item.title.includes('undefined') && item.description);
+		}
+	}
+	assert.deepEqual(empty.filter(t => t.level === 1).slice(0,12).map(t => [t.id, t.title, t.target]), [
+		['first-solve', 'First solve', 1], ['hat-trick', 'Hat trick', 3], ['solo', 'Solo solve', 1],
+		['transfer', 'New context', 1], ['summit', 'Summit', 1], ['trio', 'All-rounder', 3],
+		['q1', 'Q1 explorer', 4], ['q2', 'Q2 explorer', 4], ['q3', 'Q3 explorer', 4],
+		['full-track', 'Full track', 1], ['decathlon', 'Decathlon', 10], ['all-topics', 'Round One', 37]
+	]);
+});
 
-	const answers = Object.entries(practiceActions).map(([id, ids], index) => ({
+test('all tiers are attainable from the bank with both timed papers still reserved', () => {
+	const reserved = reservedYears({});
+	assert.equal(reserved.size, 2);
+	const answers = Object.entries(practiceActions).filter(([id]) => !reservedExercise(id, reserved)).map(([id, ids], index) => ({
 		id, ids, verdict: 'correct', at: new Date(start - day + index).toISOString()
 	}));
 	const three = answers.filter(row => ['foundation-group-trace', 'foundation-digit-trace', 'foundation-rounding-trace'].includes(row.id));
@@ -162,10 +191,13 @@ test('trophy receipts use first solves, local days and earlier written credit wi
 	assert.equal(cabinet(replay(fourth), three).q1.receipt?.attemptId, fourth.attemptId);
 	assert.equal(cabinet({}, answers).solo.earned, false);
 
-	const attempts = questions.map(({ id }, i) => solve(id, start + i * (i < 3 ? 60000 : day), {
-		curriculum: curriculumVersion, utcOffsetMinutes: -60
+	const attempts = questions.filter(({ id }) => !reservedExercise(id, reserved)).map(({ id }, i) => solve(id, start + i * (i < 3 ? 60000 : day), {
+		curriculum: curriculumVersion, utcOffsetMinutes: -60,
+		...(!isRoundCheck(id) && { assessment: undefined, checkSession: undefined })
 	}));
-	const all = cabinet(replay(...attempts), answers);
+	const progress = replay(...attempts);
+	assert.deepEqual(reservedYears(progress), reserved);
+	const all = cabinet(progress, answers);
 	assert.equal(all['first-solve'].receipt.attemptId, attempts[0].attemptId);
 	assert.equal(all['hat-trick'].receipt.attemptId, attempts[2].attemptId);
 	assert.equal(all['hat-trick'].receipt.day, '2027-01-02');
@@ -174,6 +206,71 @@ test('trophy receipts use first solves, local days and earlier written credit wi
 	for (const item of Object.values(all)) {
 		assert.ok(item.earned && item.receipt, item.title + ' needs an attainable, dated goal');
 		assert.equal(item.current, item.target);
+		if (item.level > 1) {
+			const prev = all[item.level === 2 ? item.art : item.art + '-' + (item.level - 1)];
+			assert.ok(prev.receipt.at <= item.receipt.at, item.title);
+		}
 	}
-	assert.deepEqual(cabinet(replay(...attempts.toReversed(), solve(attempts[0].questionId, now.getTime())), answers), all);
+	const retry = solve(attempts[0].questionId, start + questions.length * day);
+	assert.deepEqual(cabinet(replay(...attempts.toReversed(), retry), answers.toReversed()), all);
+});
+
+test('writing rewards unique directly assessed exercises, while the atlas counts techniques once', () => {
+	const ids = ['reason-target-zeroes', 'reason-stair-closed-third', 'reason-hex-edge-aliases',
+		'foundation-pair-trace', '2024-q1b'];
+	const rows = ids.map((id, i) => ({ id, ids: practiceActions[id], verdict: 'correct', at: new Date(start + i).toISOString() }));
+	const four = cabinet({}, rows.slice(0, 4));
+	assert.equal(four['atlas-2'].current, 4, 'one repeated technique and one exercise covering two techniques');
+	assert.equal(four.atlas.receipt.id, 'foundation-pair-trace');
+	assert.equal(four['quill-2'].receipt.id, 'foundation-pair-trace');
+	const results = cabinet({}, [
+		...rows.toReversed(), rows[0], { ...rows[0], at: new Date(start + day).toISOString() },
+		{ ...rows[0], id: 'foundation-run-trace', ids: [] },
+		{ ...rows[0], id: 'paper-2024-q1b', ids: ['1.01b'] },
+		{ ...rows[0], id: 'reason-route-log', ids: ['3.02b'], verdict: 'partial' },
+		{ ...rows[0], id: 'reason-flat-block-boundary', ids: ['2.12d'], at: new Date(start + 3 * day).toISOString() }
+	], new Date(start + 2 * day));
+	assert.equal(results.quill.receipt.id, rows[0].id);
+	assert.equal(results.quill.receipt.at, rows[0].at);
+	assert.equal(results['quill-3'].current, 5);
+	assert.equal(results['atlas-2'].current, 5);
+	assert.equal(results['first-solve'].earned, false);
+	assert.equal(results.solo.earned, false);
+});
+
+test('a single check can show two techniques but only fills one All-rounder slot', () => {
+	const attempts = ['tile-frontier', 'ring-exchange', 'balanced-mirrors'].map((id, i) => solve(id, start + i * day));
+	const results = cabinet(replay(...attempts));
+	assert.equal(results.decathlon.current, 6);
+	assert.equal(results.solo1.current, 1, 'the two tile techniques belong to the same topic');
+	assert.equal(results.atlas.receipt.attemptId, attempts[0].attemptId, 'tile-frontier also practises a third technique');
+	assert.equal(results.solo2.current, 2, 'the ring check covers two topics');
+	assert.equal(results.trio.receipt.attemptId, attempts[2].attemptId);
+	assert.equal(results['trio-2'].current, 3);
+	const more = ['gaps-between-readings', 'vote-cards', 'tree-rotors'].map((id, i) => solve(id, start + (i + 3) * day));
+	const next = cabinet(replay(...attempts, ...more))['trio-2'];
+	assert.equal(next.current, 5, 'surplus Q1 checks cannot replace Q3');
+	assert.match(next.description, /You need 1 more in Q3\./);
+	const last = solve('orbital-console', start + 6 * day);
+	const earned = cabinet(replay(...attempts, ...more, last))['trio-2'];
+	assert.equal(earned.receipt.attemptId, last.attemptId);
+	assert.doesNotMatch(earned.description, /You need/);
+});
+
+test('encores count different techniques used again after a day, even within a single topic', () => {
+	const earlier = [solve('gaps-between-readings'), solve('till-readings', start + 1)];
+	assert.equal(cabinet(replay(...earlier)).atlas.current, 2);
+	assert.equal(cabinet(replay(...earlier)).atlas.target, 3);
+	const next = solve('last-two-digits', start + day);
+	const last = solve('strip-scanner', start + day + 1);
+	for (const retry of [solve('strip-scanner', start + day), { ...last, assessment: { mode: 'check', assistance: 'used' } }]) {
+		const partial = cabinet(replay(...earlier, next, retry));
+		assert.equal(partial.again1.current, 1);
+		assert.equal(partial.transfer.receipt.attemptId, next.attemptId);
+	}
+	const results = cabinet(replay(last, ...earlier, next, next));
+	assert.equal(results.again1.receipt.attemptId, last.attemptId);
+	assert.equal(results['transfer-2'].current, 2);
+	assert.equal(results.solo1.current, 1);
+	assert.equal(results.again2.current, 0);
 });

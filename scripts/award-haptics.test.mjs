@@ -23,7 +23,7 @@ test('award feedback is optional, motion-aware and limited to its own buttons', 
 				return route.fulfill({ json: { runtime: 'browser', daytonaAvailable: true } });
 			});
 			await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: phone === 'iphone' ? 'dark' : 'light' });
-			await visit('/progress');
+			await visit('/progress#trophies');
 			if (phone === 'iphone') {
 				const trophy = page.getByRole('button', { name: 'Solo solve, locked' });
 				await trophy.scrollIntoViewIfNeeded();

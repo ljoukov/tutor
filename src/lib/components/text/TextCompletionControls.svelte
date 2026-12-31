@@ -4,6 +4,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import { resolve } from '$app/paths';
+  import { noteSavedWork } from '#lib/release.js';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -128,6 +129,7 @@
         practice.refreshRecommendation(saved.attemptId);
       }
       retain(null);
+      noteSavedWork('submission');
     } catch {
       if (!controller.signal.aborted) message = 'Couldn’t check this answer. Try again.';
     } finally { checking = false; }

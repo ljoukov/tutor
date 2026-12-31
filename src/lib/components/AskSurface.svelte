@@ -68,6 +68,12 @@
   });
   const suggestedAction = $derived<TutorAction>(questionId && canReviewQuality && solved && exercise?.result !== 'failed' ? 'quality' : 'ask');
   const chat = $derived(new SubjectChat(account, scope, contextForTurn));
+  $effect(() => {
+    // Closing Ask stops its reader. A saved reply can still be pending until
+    // the student next opens the thread, even after generation has finished.
+    ask.unfinished = chat.writing || chat.switching || !!chat.thread.draft || chat.thread.turns.some(turn => turn.unsaved);
+    return () => { ask.unfinished = false; };
+  });
   const panelKey = $derived('bio:ask:open:' + encodeURIComponent(account ?? 'guest'));
 
   function contextForTurn(request: TutorPracticeRequest) {

@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { afterNavigate } from '$app/navigation';
-  import { page } from '$app/state';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+  import { navigating } from '$app/state';
+  import { onMount } from 'svelte';
+  import { watchRelease } from '#lib/release.js';
+  import Refresh from '@lucide/svelte/icons/refresh-cw';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -10,12 +13,63 @@
   import ThemeControl from './ThemeControl.svelte';
   import PythonSettingsDialog from './PythonSettingsDialog.svelte';
 
-  let { user, children, learnerSettings = false }: {
+  let { user, children, learnerSettings = false, canUpdate = true }: {
     user: Learner;
+    canUpdate?: boolean;
     children?: Snippet<[closeAndFocus: () => void]>;
     learnerSettings?: boolean;
   } = $props();
-  const build = $derived(page.data.build);
+  // The server can change during a navigation. Compare against the JS we are actually running.
+  const build = __BIO_BUILD__;
+  let watcher: ReturnType<typeof watchRelease>;
+  let candidate = $state<string | null>(null);
+  const available = $derived(canUpdate && candidate);
+  let checking = $state(false);
+  let intent = 0;
+  const lastAttempt = 'bio:release-navigation:' + build.version;
+  onMount(() => {
+    watcher = watchRelease(build.version, version => { candidate = version; });
+    return () => { intent++; watcher.destroy(); };
+  });
+
+  // A rollout can serve another old document. Never force a reload on page load,
+  // and leave subsequent clicks alone for a while if that happened.
+  function recentlyTried() {
+    try { return Date.now() - Number(sessionStorage.getItem(lastAttempt)) < 15 * 60_000; }
+    catch { return true; }
+  }
+  async function applyUpdate(destination?: URL) {
+    const request = ++intent;
+    const expected = candidate;
+    const owner = user.id;
+    const source = location.href;
+    checking = true;
+    // An unreachable release marker must not hold ordinary navigation hostage.
+    let timeout: number | undefined;
+    const version = await Promise.race([
+      watcher.check(),
+      new Promise<null>(resolve => { timeout = window.setTimeout(() => resolve(null), destination ? 1200 : 8000); })
+    ]);
+    window.clearTimeout(timeout);
+    if (request !== intent) return;
+    checking = false;
+    if (location.href !== source || owner !== user.id || navigating.to || document.hidden) return;
+    if (version && version === expected && available === version && navigator.onLine && !document.querySelector('dialog[open]')) {
+      try { sessionStorage.setItem(lastAttempt, String(Date.now())); } catch { /* manual updates still work */ }
+      if (destination) location.assign(destination.href);
+      else if (menu.open) location.reload();
+    } else if (destination) {
+      await goto(destination);
+    }
+  }
+  beforeNavigate(nav => {
+    intent++;
+    checking = false;
+    if (!available || nav.type !== 'link' || nav.willUnload || nav.shallow || !nav.to ||
+        !(nav.event.target instanceof Element) || !nav.event.target.closest('a[data-release-link]') || recentlyTried()) return;
+    nav.cancel();
+    void applyUpdate(nav.to.url);
+  });
   const formatBuildDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const titleId = $props.id();
   const initials = $derived(user.name.trim().split(/\s+/u)
@@ -80,8 +134,9 @@
 }} onfocusout={(event) => {
   if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) closeMenu();
 }}>
-  <summary bind:this={trigger} aria-label={'Account for ' + user.name} title="Account">
+  <summary bind:this={trigger} aria-label={'Account for ' + user.name} title={available ? 'Update available' : 'Account'}>
     <span class="avatar" aria-hidden="true">{initials}</span>
+    {#if available}<span class="update-dot" aria-hidden="true"></span>{/if}
   </summary>
   <div class="drop">
     <div class="account-details">
@@ -95,6 +150,11 @@
       </span>
     </div>
     <div class="extras">
+      {#if available}
+        <button type="button" class="settings update" aria-busy={checking} onclick={() => { if (!checking) void applyUpdate(); }}>
+          <Refresh size={16} aria-hidden="true" />{checking ? 'Checking…' : 'Update BIO to v' + available}
+        </button>
+      {/if}
       {#if learnerSettings}<button type="button" class="settings" onclick={openSettings}><Settings size={16} aria-hidden="true" />Settings</button>{/if}
       <ThemeControl bind:this={appearance} />
       {@render children?.(closeAndFocus)}
@@ -136,6 +196,8 @@
   button { cursor: pointer; font: inherit; }
   .settings { display: flex; align-items: center; gap: .48rem; width: 100%; min-height: 40px; padding: .42rem .5rem; border: 0; border-radius: .3rem; text-align: start; background: transparent; color: inherit; font-size: .88rem; }
   .settings:hover { background: var(--hover); }
+  .settings.update { color:var(--link); font-weight:650; }
+  .update-dot { position:absolute; top:2px; right:2px; width:12px; height:12px; background:var(--sage); border:2px solid var(--panel); border-radius:50%; }
   .logout { width: 100%; display: flex; align-items: center; gap: .5rem; margin-top: .18rem; padding: .5rem .6rem; min-height: 38px; color: var(--editor-error); background: transparent; border: 0; border-radius: .3rem; text-align: start; font-size: .9rem; font-weight: 620; }
   .logout:hover { background: var(--editor-error-bg); }
   .build { border-block-start: 1px solid var(--line); padding: .5rem .6rem .25rem; color: var(--muted); font-size: .72rem; }

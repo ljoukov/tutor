@@ -68,7 +68,7 @@
   const writing = writtenPractice(() => page.data.writtenResults, () => account);
   const overview = $derived(reward && practice.progressReady
     ? progressOverview(practice.progress, practice.now, [], writing.rows) : undefined);
-  const trophies = $derived(overview && attempt ? trophyCase(practice.progress, overview)
+  const trophies = $derived(overview && attempt ? trophyCase(practice.progress, overview, writing.rows)
     .filter(trophy => trophy.receipt?.attemptId === attempt?.attemptId).reverse() : []);
   // Show the strongest evidence earned by this submission, not the topic's historical high.
   const credit = $derived.by(() => {
@@ -206,26 +206,28 @@
     <button type="button" class="close" aria-label={reward ? 'Dismiss award' : screen === 'receipt' ? 'Close submission details' : 'Close next steps'}
       onclick={() => dialog.close()}><X size={19} aria-hidden="true" /></button>
     {#if screen === 'receipt'}
-      <div class="receipt-medal" class:multiple={trophies.length > 0 && unlocked.length > 0}>
+      <div class="receipt-medal" class:collection={(trophies.length || unlocked.length) > 1}>
         {#if trophies.length}
-          <a class="badges" href={resolve('/progress') + '?trophy=' + trophies[0].id + '#trophies'}>
-            <span class="pins">
-              {#each trophies as trophy (trophy.id)}
-                <Trophy id={trophy.id} size={Math.min(unlocked.length ? 107 : 112, 212 / trophies.length)} animate />
-              {/each}
-            </span>
-            <span>{trophies.map(trophy => trophy.title).join(' · ')}</span>
-          </a>
+          <div class="pins" style:--columns={trophies.length === 4 ? 2 : Math.min(3, trophies.length)}>
+            {#each trophies as trophy, i (trophy.id)}
+              <a href={resolve('/progress') + '?trophy=' + trophy.id + '#trophies'}>
+                <Trophy id={trophy.art} size={trophies.length > 3 ? 58 : trophies.length === 3 ? 74 : 112}
+                  animate={visibleScreen === 'receipt' && i < 2} reveal />
+                <span>{trophy.title}</span>
+              </a>
+            {/each}
+          </div>
         {/if}
         {#if unlocked.length}
-          <a class="badges" href={resolve('/progress') + '?badge=' + unlocked[0].kind + '#solve-badges'}>
-            <span class="pins">
-              {#each unlocked as badge (badge.kind)}
-                <SolveBadge kind={badge.kind} tier={badge.tier} earned size={trophies.length ? 28 : unlocked.length === 1 ? 99 : Math.min(80, 230 / unlocked.length)} />
-              {/each}
-            </span>
-            <span>{unlocked.map(badge => badge.title).join(' · ')}</span>
-          </a>
+          <div class="pins" class:compact={!!trophies.length} class:inline={trophies.length > 0 && unlocked.length <= 2}
+            style:--columns={unlocked.length === 4 ? 2 : Math.min(3, unlocked.length)}>
+            {#each unlocked as badge (badge.kind)}
+              <a href={resolve('/progress') + '?badge=' + badge.kind + '&tier=' + badge.tier + '#solve-badges'}>
+                <SolveBadge kind={badge.kind} tier={badge.tier} earned size={trophies.length ? 30 : unlocked.length === 1 ? 99 : 76} />
+                <span>{badge.title}</span>
+              </a>
+            {/each}
+          </div>
         {:else if !trophies.length && reward}<AwardMedal milestone={reward.milestone} size={138} />
         {:else if !trophies.length}<CircleCheck size={54} strokeWidth={1.6} aria-hidden="true" />{/if}
       </div>
@@ -304,20 +306,22 @@
   dialog[data-milestone='streak'] { --aura: var(--sage); }
   dialog[data-milestone='bonus'] { --aura: var(--accent); }
   .card { position: relative; width: min(100%, 25rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--panel); box-shadow: var(--shadow); }
-  .card.award { display: grid; justify-items: center; width: min(100%, 20rem); text-align: center; border-color: color-mix(in srgb, var(--aura) 52%, var(--line)); background: radial-gradient(ellipse at 50% 29%, color-mix(in srgb, var(--aura) 22%, var(--panel)), var(--panel) 77%); box-shadow: 0 0 5rem color-mix(in srgb, var(--aura) 25%, transparent), var(--shadow); }
+  .card.award { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: min(100%, 20rem); text-align: center; border-color: color-mix(in srgb, var(--aura) 52%, var(--line)); background: radial-gradient(ellipse at 50% 29%, color-mix(in srgb, var(--aura) 22%, var(--panel)), var(--panel) 77%); box-shadow: 0 0 5rem color-mix(in srgb, var(--aura) 25%, transparent), var(--shadow); }
   .card.trophy { --aura: var(--amber); }
-  .card.trophy .receipt-medal { padding-inline: .5rem; }
   h2 { max-width: calc(100% - 1.8rem); font-size: clamp(1.6rem, 6vw, 2rem); }
   h2:focus { outline: none; }
-  .award h2 { display: grid; align-items: center; min-block-size: 1.45em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
+  .award h2 { display: grid; align-items: center; min-block-size: 1.45em; margin-top: .25rem; max-inline-size: 100%; font-size: min(7vw, 1.7rem); line-height: 1.1; }
   .award h2, .xp-receipt, .quality-slot { justify-self: stretch; }
-  .receipt-medal { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; place-items: center; width: 100%; height: 8.625rem; color: var(--sage); }
-  .badges { display: grid; min-width: 0; max-width: 100%; overflow-wrap: anywhere; justify-items: center; gap: .3rem; color: var(--link); font-size: .86rem; font-weight: 650; line-height: 1.25; text-underline-offset: .16em; }
-  .pins { display: flex; align-items: center; justify-content: center; }
-  .receipt-medal.multiple { height: auto; min-height: 8.625rem; gap: .1rem; }
-  .multiple .badges + .badges { display:flex; align-items:center; gap:.3rem; min-height:2.5rem; font-size:.8rem; }
-  .multiple .badges + .badges .pins { flex:none; }
-  .multiple .badges + .badges .pins :global(svg + svg) { margin-left:-.48rem; }
+  .receipt-medal { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; place-items: center; min-height: 8.625rem; color: var(--sage); gap: .45rem; }
+  .collection { padding-top: 1.65rem; }
+  .pins { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: .5rem .25rem; width: 100%; }
+  .pins a { flex: 0 1 calc((100% - .5rem) / var(--columns)); display: flex; flex-direction: column; align-items: center; min-height: 44px; min-width: 0; gap: .25rem; color: var(--link); font-size: .85rem; font-weight: 650; line-height: 1.25; text-underline-offset: .16em; text-wrap: balance; overflow-wrap: anywhere; }
+  .pins a:only-child { flex-basis: auto; }
+  .pins a :global(svg) { max-width: 100%; height: auto; }
+  .pins.compact { align-items: center; }
+  .compact a { font-size: .8rem; }
+  .pins.inline a { flex-direction: row; justify-content: center; }
+  .compact a :global(svg) { flex: none; }
   @media (prefers-reduced-motion: no-preference) {
     .pins { animation: pin-in .44s cubic-bezier(.18,.96,.43,1.4) both; }
     @keyframes pin-in { from { opacity: 0; transform: scale(.63) rotate(-8deg); } }
@@ -330,6 +334,12 @@
   .earned.repeat { color: var(--ink); }
   .continue { margin-top: .9rem; }
   .quality-slot { display: grid; place-items: center; min-block-size: 4.2rem; margin-top: .45rem; }
+  @media (max-height: 38rem) {
+    .card.award { padding-block-end: .8rem; }
+    .xp-receipt { min-block-size: 4rem; }
+    .continue { margin-top: .45rem; }
+    .quality-slot { margin-top: .15rem; }
+  }
   .quality { display: inline-flex; align-items: center; gap: .45rem; padding: .25rem .65rem .25rem .35rem; min-height: 44px; border: 1px solid var(--line); border-radius: .4rem; color: var(--link); background: var(--panel); text-align: start; text-decoration: none; }
   .quality:hover { background: var(--hover); }
   .quality span { display: grid; gap: .08rem; }

@@ -40,6 +40,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       sveltekit({
         ...(localSupervisor && { outDir: '.svelte-kit-supervisor' }),
+        version: { name: appPackage.version, pollInterval: 0 },
         preprocess: vitePreprocess(),
         adapter: adapter({ runtime: 'nodejs24.x', regions: ['pdx1'], maxDuration: 240 })
       }),

@@ -1,4 +1,5 @@
 import { reportFailure } from '#lib/diagnostics.js';
+import { noteSavedWork } from '#lib/release.js';
 import { curriculumVersion } from '#lib/curriculum/round-one/index.js';
 import { submissionSnapshotLimit, workSnapshot, type WorkSnapshot } from '#lib/activity/work-snapshot.js';
 import { createRecommendations } from './recommendations.svelte.ts';
@@ -140,6 +141,7 @@ export function createProgress() {
 			if (signal.aborted) return;
 			if (questionId && detail?.error === 'analysis_pending' && detail.progress) {
 				updateCache({ ...remote, [questionId]: detail.progress });
+				noteSavedWork('submission');
 			}
 			syncStatus = response.status === 401 || response.status === 409
 				? 'locked'
@@ -193,6 +195,7 @@ export function createProgress() {
 				updateCache({ ...remote, [attempt.questionId]: saved });
 				clearAttempt(attempt.attemptId);
 				recommendations.refresh(attempt.attemptId);
+				noteSavedWork('submission');
 			}
 			syncStatus = 'synced';
 		} catch {
@@ -301,6 +304,7 @@ export function createProgress() {
 		get now() { return now; },
 		get progress() { return progress; },
 		get progressReady() { return progressReady; },
+		get hasPendingAttempts() { return pending.length > 0; },
 		get activityStatus() {
 			if (!initialSyncFinished) return 'loading';
 			return hasProgressSnapshot && syncStatus !== 'locked' ? 'ready' : 'unavailable';

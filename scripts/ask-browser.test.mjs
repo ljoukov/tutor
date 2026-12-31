@@ -135,16 +135,23 @@ test('saved Ask conversations', async (t) => {
       assert.equal(reviews.length, 2);
       assert.equal(reviews[1].reviewContext, undefined);
       assert.notEqual(reviews[0].threadId, reviews[1].threadId);
-      await visit('/progress');
+      await visit('/progress#quality-gems');
       const gems = page.getByRole('region', { name: 'Quality Gems', exact: true });
+      const milestones = gems.getByRole('list', { name: 'Quality Gem milestones' });
       await gems.getByText(/2 from 1 solution/).waitFor();
-      await gems.getByText('First Quality Gem', { exact: true }).waitFor();
+      await milestones.getByRole('button', { name: 'First Quality Gem, earned' }).waitFor();
       await page.setViewportSize({ width: 1440, height: 850 });
       await page.emulateMedia({ colorScheme: 'light' });
       await reload();
       await gems.getByText(/2 from 1 solution/).waitFor();
-      assert.equal(await gems.locator('img').count(), qualityMilestones.length);
-      assert.equal(await gems.getByText('Earned', { exact: true }).count(), 1);
+      assert.equal(await milestones.locator('img').count(), qualityMilestones.length);
+      assert.equal(await gems.locator('img').count(), qualityMilestones.length + 1, 'the selected gem also has a large preview');
+      assert.equal(await milestones.getByRole('button', { name: /, earned$/ }).count(), 1);
+      await gems.locator('summary').click();
+      const ratedReview = gems.getByRole('link', { name: 'View code review' });
+      await ratedReview.waitFor();
+      assert.equal(await ratedReview.getAttribute('href'), '/practice/next-ticket/review?attempt=' + saved.attemptId);
+      assert.equal(await gems.locator('[data-rating]').count(), 1);
     } finally { await context.close(); }
   });
 

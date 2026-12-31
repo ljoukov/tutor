@@ -13,6 +13,7 @@
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Minimize from '@lucide/svelte/icons/minimize';
   import AccountMenu from '#lib/components/AccountMenu.svelte';
+  import NewYear from '#lib/components/NewYear.svelte';
   import HeaderProgress from '#lib/components/HeaderProgress.svelte';
   import ProblemTime from '#lib/components/ProblemTime.svelte';
   import FocusMenu from '#lib/components/focus/FocusMenu.svelte';
@@ -37,6 +38,9 @@
   const inSitting = $derived(page.route.id === '/curriculum/papers/sit/[year]');
   const textBack = $derived(page.url.pathname.startsWith('/text/') ? page.data.textBack : undefined);
   const workspace = $derived(!!practiceId || page.url.pathname.startsWith('/text/'));
+  const browsing = $derived(['/', '/progress', '/progress/history', '/curriculum', '/curriculum/papers'].includes(page.url.pathname));
+  const canUpdate = $derived(browsing && paperLock.allowsAssistance && !ask.open && !ask.unfinished &&
+    practice.syncStatus === 'synced' && !practice.hasPendingAttempts);
   const evaluation = $derived(practiceId ? commands.current : undefined);
   const evaluating = $derived(Boolean(evaluation?.busy && evaluation.questionId === practiceId));
   const finishedAt = $derived.by(() => {
@@ -75,12 +79,12 @@
   <div class="bar">
     <details class="site-menu" bind:this={navMenu}>
       <summary aria-label="BIO navigation">
-        <span class="logo" aria-hidden="true"><CodeXml size={19} strokeWidth={2.1} /></span><span class="bio-label">BIO</span><ChevronDown size={13} aria-hidden="true" />
+        <span class="logo" aria-hidden="true"><CodeXml size={19} strokeWidth={2.1} />{#if !inSitting && !workspace}<NewYear />{/if}</span><span class="bio-label">BIO</span><ChevronDown size={13} aria-hidden="true" />
       </summary>
       <div class="dropdown">
         <nav aria-label="Main navigation">
           {#each links as { href, text, Icon } (href)}
-            <a {href} aria-current={active(href) ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{text}</a>
+            <a {href} data-release-link aria-current={active(href) ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{text}</a>
           {/each}
           {#if practiceId && page.data.bankReturn}
             <a href={page.data.bankReturn}><List size={16} aria-hidden="true" />Problem bank</a>
@@ -93,13 +97,13 @@
       {#if practiceId && screen.allowed && !onBreak}<div class="header-tools"><PracticeToolbar questionId={practiceId} /></div>
       {:else if textBack}<a class="text-back" href={textBack.href} title={'Back to ' + textBack.label}><ArrowLeft size={16} aria-hidden="true" /><span>{textBack.label}</span></a>{/if}
     {:else}
-      <a class="wordmark" href="/" aria-label="BIO home">
-        <span class="logo" aria-hidden="true"><CodeXml size={20} strokeWidth={2.1} /></span>BIO
+      <a class="wordmark" href="/" aria-label="BIO home" data-release-link>
+        <span class="logo" aria-hidden="true"><CodeXml size={20} strokeWidth={2.1} />{#if !inSitting}<NewYear />{/if}</span>BIO
       </a>
       {#if inSitting}<span class="exam-label">Paper practice</span>{:else}
       <nav class="primary" aria-label="Main navigation">
         {#each links as { href, text, Icon } (href)}
-          <a {href} aria-current={active(href) ? 'page' : undefined}><Icon size={16} strokeWidth={1.7} aria-hidden="true" /><span>{text}</span></a>
+          <a {href} data-release-link aria-current={active(href) ? 'page' : undefined}><Icon size={16} strokeWidth={1.7} aria-hidden="true" /><span>{text}</span></a>
         {/each}
       </nav>
       {/if}
@@ -134,7 +138,7 @@
           </button>
         {/if}
       </div>
-      {#key screen.allowed}<AccountMenu {user} learnerSettings>
+      {#key screen.allowed}<AccountMenu {user} learnerSettings {canUpdate}>
         {#snippet children()}
           {#if !workspace && paperLock.allowsAssistance && screen.allowed}<FocusMenu />{/if}
         {/snippet}
@@ -155,7 +159,7 @@
   .text-back :global(svg) { flex:none; }
   .text-back span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .wordmark, .site-menu > summary { display: inline-flex; align-items: center; gap: .6rem; color: inherit; text-decoration: none; font-size: 1.17rem; font-weight: 750; letter-spacing: -.035em; white-space: nowrap; min-height: 44px; }
-  .logo { display: grid; place-items: center; width: 30px; height: 30px; color: var(--on-accent); background: var(--accent); border-radius: .4rem; }
+  .logo { position: relative; display: grid; place-items: center; width: 30px; height: 30px; color: var(--on-accent); background: var(--accent); border-radius: .4rem; }
   .primary { display: flex; align-self: stretch; gap: .45rem; margin-inline: auto; }
   .primary a { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .94rem; font-weight: 620; text-decoration: none; padding: 0 .7rem; border-block: 2px solid transparent; }
   .primary a:hover { color: var(--ink); background: var(--hover); }

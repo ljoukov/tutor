@@ -38,6 +38,7 @@ export interface Turn {
   status: 'pending' | 'failed' | 'answered';
   phase?: 'connecting' | 'thinking' | 'reasoning' | 'streaming';
   interrupted?: boolean;
+  unsaved?: boolean;
   error: string;
   caseLabel?: string;
   contextLabel?: string;
@@ -52,6 +53,7 @@ export class Conversation {
 
 class AskState {
   open = $state(false);
+  unfinished = $state(false);
   exercise = $state<ReadExerciseContext | null>(null);
   written = $state<(() => WrittenContext) | null>(null);
   run = $state.raw<RunContext | null>(null);

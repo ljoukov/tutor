@@ -8,6 +8,7 @@ import { getFirestore, learnerDocument } from './firestore.js';
 import { prepareProblemSnapshots } from './problem-snapshots.js';
 import { enqueuePracticeAnalysis } from './recommendation-store.js';
 import { gradeTextAnswer } from './text-grader.js';
+import { prepareWrittenCredit } from './written-results.js';
 
 export class TextCompletionError extends Error {
 	constructor(readonly status: number, readonly code: string, readonly retryAfter?: number) { super(code); }
@@ -54,12 +55,15 @@ export async function saveTextCompletion(account: string, input: Submission, gra
 	const quota = learner.collection('textGradingStatus').doc('usage');
 	async function recordGrade(tx: Transaction, completion: TextCompletion, previous?: TextCompletion) {
 		const observed = { id: completion.questionId, pointer: input.problemSnapshot };
-		const problemForms = await prepareProblemSnapshots(tx, db, [observed]);
+		const [problemForms, saveCredit] = await Promise.all([
+			prepareProblemSnapshots(tx, db, [observed]), prepareWrittenCredit(tx, learner, completion, previous)
+		]);
 		const problemSnapshot = problemForms.pointerFor(observed);
 		const { problemSnapshot: _previousVersion, ...facts } = completion;
 		const recorded = { ...facts, ...(problemSnapshot && { problemSnapshot }) };
 		await enqueuePracticeAnalysis(tx, learner, account, recorded);
 		problemForms.write();
+		saveCredit();
 		tx.create(attempts.doc(recorded.attemptId), recorded);
 		if (!previous || recorded.recordedAt > previous.recordedAt ||
 			(recorded.recordedAt === previous.recordedAt && recorded.attemptId >= previous.attemptId)) tx.set(latest, recorded);

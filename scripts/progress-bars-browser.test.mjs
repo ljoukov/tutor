@@ -82,24 +82,44 @@ test('Question bars show topics practised and keep the controls in place through
         assert.equal(await button.getAttribute('aria-pressed'), 'true');
         await page.locator('#progress-track-' + question).getByText(label, { exact: true }).waitFor();
       }
+      await page.getByRole('button', { name: 'Badges', exact: true }).click();
       const badges = page.getByRole('region', { name: 'Solve badges' });
+      await badges.getByRole('button', { name: 'Problems solved', exact: true }).click();
+      await badges.getByRole('button', { name: 'Next level' }).click();
       await badges.getByText('15 / 25', { exact: true }).waitFor();
-      await badges.locator('summary').click();
-      assert.equal(await badges.locator('li.earned').count(), 4);
-      assert.equal(await badges.locator('li.earned a[href^="/practice/"]').count(), 4);
-      assert.equal(await badges.locator('li.earned [data-rating]').count(), 4);
+      const receipts = new Set();
+      for (const goal of [12, 10, 5, 2]) {
+        await badges.getByRole('button', { name: 'Previous level' }).click();
+        await badges.getByRole('heading', { name: goal + ' solves', exact: true }).waitFor();
+        assert.equal(await badges.locator('time').innerText(), '1 Dec 2026');
+        assert.equal(await badges.locator('[data-rating]').count(), 1);
+        receipts.add(await badges.locator('a[href^="/practice/"]').getAttribute('href'));
+      }
+      assert.equal(receipts.size, 4);
+      assert.ok(await badges.getByRole('button', { name: 'Previous level' }).isDisabled());
       for (const label of ['Debugging', 'Rated 1100+', 'Practice days', 'All three questions']) {
         const button = badges.getByRole('button', { name: label, exact: true });
         await button.click();
         assert.equal(await button.getAttribute('aria-pressed'), 'true');
-        await badges.getByRole('list', { name: label }).waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
       await visit('/progress?badge=debug#solve-badges');
-      await badges.getByRole('list', { name: 'Debugging' }).waitFor();
+      await badges.getByRole('heading', { name: 'First fix' }).waitFor();
       assert.equal(await badges.getByRole('button', { name: 'Debugging' }).getAttribute('aria-pressed'), 'true');
       await badges.getByRole('button', { name: 'Practice days' }).click();
-      await badges.getByRole('list', { name: 'Practice days' }).waitFor();
+      await badges.getByRole('heading', { name: '2 practice days' }).waitFor();
+      await visit('/progress?badge=solves&tier=2#solve-badges');
+      await badges.getByRole('heading', { name: '5 solves', exact: true }).waitFor();
+      await visit('/progress?trophy=q1-2#trophies');
+      const trophies = page.getByRole('region', { name: 'Achievements' });
+      await trophies.getByRole('heading', { name: 'Q1 explorer II' }).waitFor();
+      const animation = trophies.locator('canvas');
+      if (reducedMotion === 'reduce') assert.equal(await animation.evaluate(node => getComputedStyle(node).opacity), '0');
+      else await trophies.locator('span[data-playing] canvas').waitFor();
+      await trophies.getByRole('button', { name: 'Next level' }).click();
+      await trophies.getByText('7 / 10', { exact: true }).waitFor();
+      await trophies.getByRole('button', { name: 'Previous level' }).click();
+      await trophies.getByText('Level 2 of 3', { exact: true }).waitFor();
     } finally {
       sync.resolve();
       await context.close();

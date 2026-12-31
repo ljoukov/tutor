@@ -22,7 +22,9 @@ Ask saves conversations to the signed-in account. Each exercise and written ques
 
 The first accepted submission for each exercise earns 1 XP. One first solve on a local date earns a streak day. The daily streak counts consecutive streak days, including any restored days. A Monday–Sunday week qualifies when it contains at least one streak day. The third first solve of a day earns 1 bonus XP.
 
-**Progress** shows the three question bars, 12 trophies and 36 solve badges. Select a trophy to see its goal or the work that earned it. Problem ratings follow first solves in order, with a five-solve average and a comparison with the previous five. Use the Q1, Q2 and Q3 filters to compare similar exercises. Published Codeforces ratings and BIO estimates describe problem difficulty.
+**Progress** starts with the daily streak, this week’s solves and XP. Open Trophies, Badges or Gems to see the next goal and browse earlier awards. The 20 trophy collections have 75 levels, including written answers, independent checks and using a technique again on a different problem at least a day later. The 36 solve badges track first solves, harder problems, debugging, practice days and range across Q1–Q3. The nine gem milestones use the best code review for each solved problem. Reviewed solutions links to those exact submissions.
+
+The three question bars count topics practised. Problem ratings follow first solves in order, with a five-solve average and a comparison with the previous five. Use the Q1, Q2 and Q3 filters to compare similar exercises. Published Codeforces ratings and BIO estimates describe problem difficulty.
 
 New awards can trigger a short animation and touch feedback. **Award haptics** in Settings applies to this device. Reduced Motion disables both effects. On iPhones, feedback may require tapping a trophy or the Continue button.
 
@@ -99,6 +101,8 @@ External problems provide calibration points. Codeforces rates contest difficult
 Every practice problem shows a numeric rating next to its difficulty. Matching Codeforces problems use the published rating. BIO coding ratings estimate the difficulty of the easiest reliable full solution, given its implementation demands and the published limits. Written ratings estimate the reasoning needed to complete a text problem. The coding recommendations use the coding ratings and independent passes to choose the next challenge in each topic. The problem bank distinguishes direct sources, adaptations and related problems. Each Medium or Hard coding problem has a lower-rated stepping stone. A failed check can lead to a related exercise and a fresh check. Repeating an assisted solve independently does not raise the recommended difficulty.
 
 ## Deploy
+
+Both builds publish the package version in `/_app/version.json`. A visible tab checks on return, after saved work and every five minutes. Only a higher numeric release is offered. A safe visit through the main navigation or an explicit account-menu update rechecks before loading a new document. If a rolling deployment returns another old document, automatic attempts pause for 15 minutes. Editors, papers, open Ask sessions and unsynced work suppress the update. Keep the APIs compatible with open tabs through each rollout.
 
 The two sites deploy from this repository to separate Vercel projects using Node.js 24. Both use server-side Firebase Authentication REST calls. `/auth/start` redirects to Google and `/auth/continue` completes sign-in. Each hostname must be authorized in Firebase and configured for the Google OAuth callback. Cookies are host-only.
 

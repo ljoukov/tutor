@@ -194,7 +194,10 @@ export class SubjectChat {
     const active = this.cursor?.threadId === thread.id ? previous.get(this.cursor.turnId) : undefined;
     const received = view.turns.map((item) => {
       const shown = previous.get(item.id);
-      if (item.status === 'pending' && shown && shown === active && shown.status === 'pending') return shown;
+      if (item.status === 'pending' && shown && shown === active && shown.status === 'pending') {
+        shown.unsaved = false;
+        return shown;
+      }
       const local = this.localTurn(item);
       if (item.status === 'failed' && shown?.status === 'failed') {
         // The completed failure record has no partial reply. Keep what this reader already received.
@@ -206,11 +209,13 @@ export class SubjectChat {
     });
     const receivedIds = new Set(received.map((item) => item.id));
     // Preserve previously loaded pages. A local request can temporarily precede its Firestore write.
-    const local = this.outbox(thread.id);
-    const localIds = new Set(local.map((item) => item.id));
+    const local = new Map(this.outbox(thread.id).map((turn) => [turn.id, turn]));
+    // Storage can be unavailable. Keep unsent questions in memory across a refresh.
+    for (const turn of thread.turns) if (turn.unsaved) local.set(turn.id, turn);
     const overlaps = thread.turns.some((t) => receivedIds.has(t.id));
-    const earlier = replace || !overlaps ? [] : thread.turns.filter((t) => !receivedIds.has(t.id) && !localIds.has(t.id));
-    const unsaved = thread.closed ? [] : local.filter((t) => !receivedIds.has(t.id));
+    const earlier = replace || !overlaps ? [] : thread.turns.filter((t) => !receivedIds.has(t.id) && !local.has(t.id));
+    const unsaved = thread.closed ? [] : [...local.values()].filter((t) => !receivedIds.has(t.id));
+    for (const turn of unsaved) turn.unsaved = true;
     this.saveOutbox(thread.id, unsaved);
     thread.turns = [...earlier, ...received, ...unsaved.map((turn) => turn.id === active?.id ? active : turn)];
     if (replace || !earlier.length) this.beforeTurn = view.beforeTurn;
@@ -396,6 +401,7 @@ export class SubjectChat {
       // The POST may have reached the server before the connection closed.
       // Check the saved turn before offering a retry with the same ID.
     } finally {
+      turn.unsaved = !admitted;
       this.writing = false;
       const remaining = this.outbox(thread.id).filter((item) => item.id !== id);
       if (!admitted) remaining.push(turn);
@@ -478,6 +484,7 @@ export class SubjectChat {
             await readReply(response, (event) => {
               const turn = current();
               if (!turn) return false;
+              turn.unsaved = false;
               cursor.index++;
               misses = 0;
               this.error = '';

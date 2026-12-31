@@ -46,10 +46,13 @@ test('Quality Gems show distinct earned and locked milestones without moving the
       await page.goto('/progress#quality-gems', { waitUntil: 'domcontentloaded' });
       const shelf = page.getByRole('region', { name: 'Quality Gems', exact: true });
       const milestones = shelf.getByRole('list', { name: 'Quality Gem milestones' });
+      const earned = milestones.getByRole('button', { name: /, earned$/ });
+      const locked = milestones.getByRole('button', { name: /, locked$/ });
       await shelf.getByText('Loading Quality Gems…', { exact: true }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const pendingHeight = (await shelf.boundingBox()).height;
-      assert.equal(await milestones.getByText('Locked', { exact: true }).count(), 0);
+      assert.equal(await locked.count(), 0);
+      assert.equal(await earned.count(), 0);
       sync.resolve();
 
       await shelf.getByText('3 from 1 solution', { exact: true }).waitFor();
@@ -57,19 +60,19 @@ test('Quality Gems show distinct earned and locked milestones without moving the
       const header = await page.getByRole('banner').boundingBox();
       assert.ok((await shelf.boundingBox()).y >= header.y + header.height, 'the linked shelf is visible below the sticky header');
       assert.equal(await milestones.getByRole('listitem').count(), 9);
-      assert.equal(await milestones.getByText('Earned', { exact: true }).count(), 2);
-      assert.equal(await milestones.getByText('Locked', { exact: true }).count(), 7);
+      assert.equal(await earned.count(), 2);
+      assert.equal(await locked.count(), 7);
       await milestones.getByRole('listitem').last().scrollIntoViewIfNeeded();
       await milestones.locator('img').evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
-      const stateOf = (title) => milestones.getByRole('listitem').filter({ hasText: title });
+      const milestone = name => milestones.getByRole('button', { name, exact: true });
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
-        const artworkStyle = (title) => stateOf(title).locator('img').evaluate((image) => {
+        const artworkStyle = name => milestone(name).locator('img').evaluate((image) => {
           const { filter, opacity } = getComputedStyle(image);
           return { filter, opacity };
         });
-        assert.deepEqual(await artworkStyle('Perfect Cut'), { filter: 'none', opacity: '1' });
-        assert.deepEqual(await artworkStyle('Gem Collection'), { filter: 'grayscale(1)', opacity: '0.28' });
+        assert.deepEqual(await artworkStyle('Perfect Cut, earned'), { filter: 'none', opacity: '1' });
+        assert.deepEqual(await artworkStyle('Gem Collection, locked'), { filter: 'grayscale(1)', opacity: '0.45' });
         assert.ok(await shelf.evaluate((element) => element.scrollWidth <= element.clientWidth));
         if (process.env.BIO_QUALITY_SCREENSHOTS) {
           await shelf.screenshot({ path: join(process.env.BIO_QUALITY_SCREENSHOTS, `${width}-${colorScheme}.png`) });
@@ -79,9 +82,18 @@ test('Quality Gems show distinct earned and locked milestones without moving the
       currentProgress = progress;
       await reload();
       await shelf.getByText('15 from 5 solutions', { exact: true }).waitFor();
-      await stateOf('Star Cut').getByText('Earned', { exact: true }).waitFor();
-      await stateOf('Sapphire Shield').getByText('Locked', { exact: true }).waitFor();
-      await stateOf('Sunstone Crown').getByText('Earn 200 gems', { exact: true }).waitFor();
+      await milestone('Star Cut, earned').waitFor();
+      await milestone('Sapphire Shield, locked').waitFor();
+      const crown = milestone('Sunstone Crown, locked');
+      await crown.click();
+      await shelf.getByRole('heading', { name: 'Sunstone Crown', exact: true }).waitFor();
+      await shelf.getByText('Earn 200 gems', { exact: true }).waitFor();
+      const preview = shelf.locator('[aria-live="polite"] img');
+      assert.equal(await preview.getAttribute('src'), await crown.locator('img').getAttribute('src'));
+      const imageWidth = locator => locator.evaluate(image => image.clientWidth);
+      const spotlightSize = await imageWidth(preview);
+      const thumbnailSize = await imageWidth(crown.locator('img'));
+      assert.ok(spotlightSize > thumbnailSize, `expected a larger preview at ${width}px, got ${spotlightSize}px vs ${thumbnailSize}px`);
     } finally {
       sync.resolve();
       await context.close();
@@ -110,6 +122,15 @@ test('a confirmed streak credit preserves the day without changing solves or XP'
     await credited.waitFor();
     assert.match(await credited.getAttribute('title'), /Saturday,? 5 December/);
     assert.match(await credited.getAttribute('class'), /qualified/);
+    const streaks = page.getByRole('region', { name: 'Streaks and XP' });
+    assert.equal(await streaks.locator('dt').filter({ hasText: 'Day streak' }).locator('+ dd').innerText(), '1');
+    assert.equal(await streaks.locator('dt').filter({ hasText: 'Total XP' }).locator('+ dd').innerText(), '0');
+    assert.equal(await calendar.locator('[aria-current="date"]').count(), 1);
+    const explanation = streaks.getByRole('button', { name: 'How XP and streaks work' });
+    await explanation.click();
+    await streaks.getByText(/A shield marks a restored day/).waitFor();
+    await explanation.click();
+    assert.equal(await explanation.getAttribute('aria-expanded'), 'false');
     await page.getByText('0 coding problems solved', { exact: true }).waitFor();
 
     offline = true;
@@ -136,17 +157,21 @@ test('a confirmed streak credit preserves the day without changing solves or XP'
 test('Progress rewards topic coverage and Explore carries the selected topic', { timeout: 90_000 }, async (t) => {
   const app = await startAskFixture(t);
 
-  await t.test('a slow first sync leaves the mobile dashboard and its links in place', async () => {
-    const { page, context } = await app.session('skill-progress-loading', { width: 320, height: 720 });
+  for (const width of [320, 1280]) await t.test(`awards share one collapsible panel and keep controls in place at ${width}px`, async () => {
+    const { page, context, visit } = await app.session('skill-progress-loading-' + width, { width, height: 840 });
     const sync = Promise.withResolvers();
     try {
+      await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light', reducedMotion: 'reduce' });
+      await context.route('**/api/activity/summary', route => route.fulfill({ json: { days: [] } }));
+      await visit('/progress');
+      await page.addInitScript(() => localStorage.clear());
       await context.route('**/api/progress', async (route) => {
         await sync.promise;
         await route.fulfill({ json: { progress: {} } });
       });
       await Promise.all([
         page.waitForRequest((request) => new URL(request.url()).pathname === '/api/progress'),
-        page.goto('/progress', { waitUntil: 'domcontentloaded' })
+        page.reload({ waitUntil: 'domcontentloaded' })
       ]);
       const loading = page.getByRole('status').getByText('Loading progress…', { exact: true });
       const topics = page.getByRole('heading', { name: 'By question', exact: true });
@@ -155,19 +180,44 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
       const count = page.getByText('0 coding problems solved', { exact: true });
       assert.equal(await count.count(), 0);
       await topics.waitFor();
-      await page.evaluate(() => document.fonts.ready);
-      const dashboardPositions = () => page.evaluate(() => {
-        const headings = new Set(['Progress', 'Round One practice', 'Achievements', 'Streaks and XP', 'By question']);
-        return Object.fromEntries([...document.querySelectorAll('h1, h2')].filter((heading) => headings.has(heading.textContent.trim()))
-          .map((heading) => [heading.textContent.trim(), heading.getBoundingClientRect().top + window.scrollY]));
+      const galleries = [['Trophies', 'Achievements'], ['Badges', 'Solve badges'], ['Gems', 'Quality Gems']];
+      const toggle = name => page.getByRole('button', { name, exact: true });
+      const region = name => page.getByRole('region', { name, exact: true });
+      for (const [name, label] of galleries) {
+        assert.equal(await toggle(name).getAttribute('aria-expanded'), 'false');
+        assert.equal(await region(label).isVisible(), false);
+      }
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        window.awardShifts = [];
+        new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.awardShifts.push(entry.value);
+        }).observe({ type: 'layout-shift' });
       });
+      const dashboardPositions = () => Promise.all([
+        page.getByRole('banner'), page.getByRole('link', { name: 'Exercise history', exact: true }),
+        region('Streaks and XP'), ...galleries.map(([name]) => toggle(name)), topics
+      ].map(locator => locator.boundingBox()));
       const initialPosition = await dashboardPositions();
+      assert.ok(initialPosition[2].y < initialPosition[3].y, 'day streak appears above the awards');
       sync.resolve();
       await count.waitFor();
       await loading.waitFor({ state: 'hidden' });
-      const finalPosition = await dashboardPositions();
-      assert.ok(Math.abs(initialPosition['By question'] - finalPosition['By question']) <= 2,
-        `Progress should stay in place after loading: ${JSON.stringify({ initialPosition, finalPosition })}`);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.deepEqual(await dashboardPositions(), initialPosition);
+      assert.ok(await page.evaluate(() => window.awardShifts.reduce((sum, value) => sum + value, 0)) < .01);
+      for (const [name, label] of galleries) {
+        await toggle(name).click();
+        await region(label).waitFor();
+        for (const [other, heading] of galleries) {
+          assert.equal(await toggle(other).getAttribute('aria-expanded'), String(other === name));
+          assert.equal(await region(heading).isVisible(), other === name);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+      await toggle('Gems').click();
+      assert.equal(await region('Quality Gems').isVisible(), false);
+      assert.equal(await toggle('Gems').getAttribute('aria-expanded'), 'false');
     } finally {
       sync.resolve();
       await context.close();
@@ -191,7 +241,7 @@ test('Progress rewards topic coverage and Explore carries the selected topic', {
     const { page, context, visit, reload } = await app.session(account, { width: 1440, height: 960 });
     try {
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-      await visit('/progress');
+      await visit('/progress#trophies');
       for (const n of [1,2,3]) await showQuestion(page, n, 0);
       const awards = page.getByRole('region', { name: 'Achievements' });
       await awards.getByRole('button', { name: 'First solve, locked' }).waitFor();
