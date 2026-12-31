@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StreakFlame from './StreakFlame.svelte';
   import Check from '@lucide/svelte/icons/check';
   import Info from '@lucide/svelte/icons/info';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -29,47 +30,7 @@
 
 <section class="activity" aria-label="Streaks and XP" aria-busy={loading}>
   <div class="daily">
-    <svg class="fire" viewBox="0 0 102 118" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={id + '-ember'} x1="32%" y1="0" x2="67%" y2="100%">
-          <stop stop-color="#ffb336"/><stop offset=".45" stop-color="#ff6524"/><stop offset="1" stop-color="#ce2419"/>
-        </linearGradient>
-        <linearGradient id={id + '-core'} x1="50%" y1="0" x2="44%" y2="100%">
-          <stop stop-color="#fff188"/><stop offset=".6" stop-color="#ffb013"/><stop offset="1" stop-color="#ff6813"/>
-        </linearGradient>
-      </defs>
-      <ellipse cx="51" cy="108" rx="29" ry="3" fill="#b74611" opacity=".22" style="filter:blur(2px)"/>
-      <path fill="#ffab23" d="m16 25 5-12 3 8-6 8Zm66-9 2 5 6 2-6 2-2 5-2-5-5-2 5-2ZM3 55l4-8 1 6-3 6Z"/>
-      <path fill="#fa5b23" d="m69 6 5 5-1 6-5-6Zm24 41 3-8 3 5-2 8Z"/>
-      <path fill={'url(#' + id + '-ember)'} d="M42 3 60 16 71 34 72 50 80 34 89 53 93 69 86 88 70 101 51 106 32 103 17 92 9 75 11 57 26 33 25 48 29 55 36 38 45 23Z"/>
-      <path fill="#ffcb58" d="M42 3 60 16 55 26Z"/>
-      <path fill="#ff7920" d="M42 3 55 26 45 23Z"/>
-      <path fill="#ffac19" d="M45 23 55 26 36 38Z"/>
-      <path fill="#ff4e17" d="M55 26 71 34 72 50Z"/>
-      <path fill="#e93713" d="M55 26 72 50 62 69Z"/>
-      <path fill="#ff922d" d="M36 38 55 26 29 55Z"/>
-      <path fill="#ff9e31" d="M11 57 26 33 25 48Z"/>
-      <path fill="#fa4b19" d="M25 48 29 55 20 67Z"/>
-      <path fill="#ff7e12" d="M11 57 20 67 9 75Z"/>
-      <path fill="#f03c0b" d="M9 75 20 67 32 103 17 92Z"/>
-      <path fill="#c32316" d="M17 92 27 89 32 103Z"/>
-      <path fill="#ffab32" d="M80 34 89 53 72 50Z"/>
-      <path fill="#f9420b" d="M72 50 89 53 82 70Z"/>
-      <path fill="#e63513" d="M82 70 93 69 86 88Z"/>
-      <path fill="#b51f1a" d="M82 70 86 88 70 101 51 106Z"/>
-      <path fill="#ed3c0d" d="M72 50 82 70 70 94 62 69Z"/>
-      <path fill={'url(#' + id + '-core)'} d="M54 30 61 49 60 60 66 67 72 54 79 72 73 89 63 99 51 106 35 98 24 85 20 67 29 55 29 69 44 47Z"/>
-      <path fill="#ffcb2e" d="M54 30 44 47 50 62Z"/>
-      <path fill="#ff8a05" d="M61 49 60 60 66 67 62 80 50 62Z"/>
-      <path fill="#ffdf50" d="M20 67 29 55 29 69 35 87Z"/>
-      <path fill="#ff9006" d="M20 67 35 87 35 98 24 85Z"/>
-      <path fill="#ff9c06" d="M72 54 79 72 65 86Z"/>
-      <path fill="#ffce1e" d="M79 72 73 89 63 99 65 86Z"/>
-      <path fill="#fff27e" d="M51 106 38 96 33 82 45 68 49 56 57 71 58 81 65 74 67 88 62 98Z"/>
-      <path fill="#fffce1" d="M51 106 42 94 45 85 53 76 58 90 56 100Z"/>
-      <path fill="#ffcf30" d="M49 56 45 68 33 82 45 78Z"/>
-      <path fill="#ffe04e" d="M58 81 65 74 67 88 56 100Z"/>
-    </svg>
+    <StreakFlame lit={!loading && active.dailyStreak > 0} />
     <dl><dt>Day streak</dt>{@render count(active.dailyStreak)}</dl>
   </div>
   <div class="calendar">
@@ -132,7 +93,6 @@
     font-variant-numeric: tabular-nums;
   }
   .daily { display: flex; align-items: center; gap: clamp(.45rem, 1.6vw, 1.15rem); color: var(--warm); }
-  .fire { width: clamp(4.9rem, 8.8vw, 6.1rem); height: 7rem; flex: none; }
   dl, dd { margin: 0; }
   .daily dl, .stats div { display: flex; flex-direction: column-reverse; align-items: center; }
   dt { font-weight: 590; font-size: clamp(.84rem, 1.4vw, .985rem); white-space: nowrap; color: var(--muted); line-height: 1.25; }
@@ -172,14 +132,12 @@
     .daily { justify-content: center; gap: .7rem; }
     .daily dd { font-size: 3rem; }
     .daily dt { font-size: .94rem; }
-    .fire { height: 4.5rem; width: 4rem; }
     .week li { font-size: .78rem; gap: .4rem; }
     .goal { font-size: .86rem; margin-top: .48rem; }
   }
   @media (max-width: 29rem) {
     .activity { --stamp: 1.72rem; grid-template-columns: 48% 52%; }
     .daily { gap: .25rem; justify-content: start; }
-    .fire { width: clamp(3.15rem,16vw,4rem); height: 4.3rem; }
     .stats { grid-template-columns: 1.3fr 1fr; }
     .stats div { padding-inline: .25rem; }
     .daily dd { font-size: 2.35rem; }

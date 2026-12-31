@@ -9,7 +9,9 @@ const progress = Object.fromEntries([
   'repayment-rounding', 'prime-gap-pairs', 'mirror-split-count', 'counter-queue', 'quarter-turn-log',
   'parity-switches', 'two-step-dial', 'night-bus', 'nearest-marked-station', 'museum-placards'
 ].map(questionId => {
-  const attempt = { questionId, attemptId: 'bars-' + questionId, recordedAt: '2026-12-01T10:00:00Z',
+  // The last solve extends the streak without changing the earlier badge receipts.
+  const recordedAt = questionId === 'museum-placards' ? '2026-12-02T01:00:00Z' : '2026-12-01T10:00:00Z';
+  const attempt = { questionId, attemptId: 'bars-' + questionId, recordedAt, utcOffsetMinutes: 0,
     passed: true, passedCases: 4, totalCases: 4 };
   return [questionId, { attempts: 1, solved: true, best: attempt, latest: attempt, firstSolved: attempt }];
 }));
@@ -21,11 +23,16 @@ test('Question bars show topics practised and keep the controls in place through
     const sync = Promise.withResolvers();
     try {
       const reducedMotion = width === 390 ? 'reduce' : 'no-preference';
+      await page.clock.setFixedTime(new Date(2026, 11, 2, 18));
       await page.emulateMedia({ reducedMotion });
       await context.route('**/api/activity/summary', route => route.fulfill({ json: { days: [] } }));
       await visit('/progress');
       const choices = page.getByRole('group', { name: 'Choose a question' });
+      const streaks = page.getByRole('region', { name: 'Streaks and XP' });
+      const flame = streaks.locator('.daily svg');
+      const flickering = () => flame.evaluate(svg => svg.getAnimations({ subtree: true }).length > 0);
       await page.getByText('0 coding problems solved', { exact: true }).waitFor();
+      assert.equal(await flickering(), false, 'no streak yet');
       assert.equal(await choices.locator('.filled').count(), 0);
       // Reload without the empty account snapshot so that progress stays pending.
       await page.addInitScript(() => localStorage.clear());
@@ -53,14 +60,19 @@ test('Question bars show topics practised and keep the controls in place through
           return [x, y, width, height].map(Math.round);
         }));
       const pending = await positions();
+      const flameBounds = await flame.boundingBox();
+      assert.equal(await flickering(), false, 'streak is still loading');
       sync.resolve();
       await page.getByText(`${Object.keys(progress).length} coding problems solved`, { exact: true }).waitFor();
       assert.equal(await choices.getAttribute('aria-busy'), 'false');
       const animated = await choices.locator('.filled').first().evaluate(node => getComputedStyle(node).animationName !== 'none');
       assert.equal(animated, reducedMotion === 'no-preference');
+      assert.equal(await streaks.locator('.daily dd').innerText(), '2');
+      assert.equal(await flickering(), reducedMotion === 'no-preference');
       await choices.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(a => a.finished)));
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.deepEqual(await positions(), pending, `controls moved at ${width}px`);
+      assert.deepEqual(await flame.boundingBox(), flameBounds, `flame moved at ${width}px`);
       assert.ok(await page.evaluate(() => window.barShifts.reduce((a, b) => a + b, 0)) < .01, `layout shift at ${width}px`);
 
       for (const colorScheme of ['light', 'dark']) {

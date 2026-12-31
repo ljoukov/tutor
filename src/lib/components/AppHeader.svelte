@@ -112,7 +112,7 @@
       {#if practiceId}
         <ProblemTime account={user.id} resource={practiceId} paused={!screen.allowed || onBreak} {evaluating} {finishedAt} />
       {/if}
-      <HeaderProgress />
+      <HeaderProgress studying={workspace || inSitting || !!paperLock.active} />
       <button class="fullscreen" class:apple={screen.mode.appleMobile} type="button" disabled={!fullscreenAvailable}
         aria-label={fullscreenLabel} title={fullscreenAvailable ? fullscreenLabel : 'Fullscreen is unavailable'} onclick={screen.toggle}>
         {#if fullscreenActive}<Minimize size={17} aria-hidden="true" />{:else}<Maximize size={17} aria-hidden="true" />{/if}

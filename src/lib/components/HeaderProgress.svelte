@@ -1,7 +1,8 @@
 <script lang="ts">
-  import Flame from '@lucide/svelte/icons/flame';
+  import StreakFlame from './StreakFlame.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
 
+  let { studying }: { studying: boolean } = $props();
   const progress = getProgress();
   const status = $derived(progress.activityStatus);
   const activity = $derived(status === 'ready' ? progress.activity : null);
@@ -15,7 +16,7 @@
 <a class="header-progress" class:loading={status === 'loading'} href="/progress" aria-label={label} title={label}>
   <span><span class="count xp">{activity?.points ?? missing}</span><small>XP</small></span>
   <span class="streak">
-    <Flame size={16} aria-hidden="true" />
+    <StreakFlame compact lit={!studying && !!activity?.dailyStreak} />
     <span class="streak-label">{streakLabel}</span>
     <span class="streak-compact count">{activity?.dailyStreak ?? missing}</span>
   </span>
@@ -29,7 +30,6 @@
   .count { min-inline-size: 1.65rem; text-align: end; }
   small { color: var(--muted); font-size: .75rem; letter-spacing: .025em; }
   .streak { gap: .2rem; color: var(--muted); font-weight: 545; }
-  .streak :global(svg) { color: var(--link); }
   .streak .count { text-align: start; }
   .streak-label { min-inline-size: 3.75rem; }
   .streak-compact { display: none; }
@@ -43,7 +43,7 @@
   }
   @media (max-width: 540px) {
     a { gap: .22rem; font-size: .78rem; } small { font-size: .64rem; }
-    a > span { gap: .11rem; } .streak :global(svg) { width: 12px; }
+    a > span { gap: .11rem; }
     .count { min-inline-size: 0; inline-size: 3ch; }
   }
 </style>
