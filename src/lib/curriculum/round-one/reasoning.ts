@@ -10,5 +10,22 @@ export const reasoningIds: Record<string, string> = {
 	'reason-camera-view': '2.04g',
 	'reason-tile-swing': '2.09c',
 	'reason-window-echo': '2.10d',
-	'reason-route-log': '3.02b'
+	'reason-route-log': '3.02b',
+	'reason-loan-plans': '1.04c',
+	'reason-six-digit-cards': '1.09e',
+	'reason-luggage-tags': '3.01g',
+	'reason-display-log': '3.02c',
+	'reason-longest-crossing': '3.02f',
+	'reason-stamp-drawers': '3.04c',
+	'reason-balanced-crates': '3.05i',
+	'reason-opening-seat': '2.02d',
+	'reason-garden-tour': '2.04d',
+	'reason-first-cables': '2.05g',
+	'reason-box-target': '2.09b',
+	'reason-last-dividers': '2.09e',
+	'reason-gate-vote': '2.09g',
+	'reason-night-shuttle': '2.11b',
+	'reason-cooling-stones': '2.11e',
+	'reason-index-cards': '2.12e',
+	'reason-colour-permits': '2.13d'
 };

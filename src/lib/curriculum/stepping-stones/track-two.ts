@@ -1,6 +1,6 @@
 export const trackTwoSteppingStones = {
 	'jetty-repairs': [
-		['shape-cavities', 'Distinguish enclosed water from water that reaches the edge.'],
+		['bank-pond-drainage', 'Separate enclosed pools from water connected to the edge before handling repairs.'],
 		['safe-regions', 'Find a connected area and check what touches its boundary.']
 	],
 	'corner-flags': [
@@ -8,7 +8,8 @@ export const trackTwoSteppingStones = {
 	],
 	// Ordered state
 	'parity-switches': [
-		['rail-switch-log', 'Track each switch independently so that visiting one leaves the others unchanged.']
+		['rail-switch-log', 'Track each switch independently so that visiting one leaves the others unchanged.'],
+		['bank-handicap-heats', 'Read the current counters for a pair of teams before updating just those teams.']
 	],
 	'counter-queue': [
 		['bank-receipt-strip', 'Process additions and removals on one pile, including a removal when it is empty.']
@@ -32,7 +33,8 @@ export const trackTwoSteppingStones = {
 		['bank-storehouse-heater', 'Follow one two-state device through events that can change its setting or leave it alone.']
 	],
 	'cut-and-deal': [
-		['bank-rotated-serial', 'Move items from the front to the back while keeping their order.']
+		['bank-rotated-serial', 'Move items from the front to the back while keeping their order.'],
+		['bank-rotating-drawer', 'Find where a large move ends before changing the size of the circle.']
 	],
 	'bank-museum-drawer': [
 		['counter-queue', 'Add and remove items in order, including a removal when there is nothing left.']
@@ -48,7 +50,8 @@ export const trackTwoSteppingStones = {
 		['bank-crate-hoist', 'Move a full stack without reversing the items in it.']
 	],
 	'rotating-alphabet': [
-		['cut-and-deal', 'Build an output order by drawing repeatedly from a shrinking ring.']
+		['cut-and-deal', 'Build an output order by drawing repeatedly from a shrinking ring.'],
+		['bank-rotating-drawer', 'Count round a fixed circle and check where a large move ends.']
 	],
 	'tree-rotors': [
 		['bank-signal-tree', 'Reconstruct the tree from its leaf code before tracing any moves.'],
@@ -87,7 +90,8 @@ export const trackTwoSteppingStones = {
 		['bank-warmest-room', 'Keep the first candidate in a specified order when the best values tie.']
 	],
 	'bank-handicap-heats': [
-		['shortest-checkout', 'Break a tie using a fixed order, then update the winner before the next decision.']
+		['shortest-checkout', 'Break a tie using a fixed order, then update the winner before the next decision.'],
+		['bank-warmest-room', 'Compare records with one score and keep the earliest when scores tie.']
 	],
 	'cf-144a-arrival-of-the-general': [
 		['bank-warmest-room', 'Find the first occurrence of a maximum when several entries share it.']
@@ -98,7 +102,7 @@ export const trackTwoSteppingStones = {
 	],
 	'ring-exchange': [
 		['maximum-slides', 'Check the available second moves on a board already changed by the first move.'],
-		['two-step-dial', 'Check that both the position and the next turn match before declaring a repeat.']
+		['tray-neighbours', 'List all legal slides into one empty space, keeping track of the new vacancy.']
 	],
 	'labelled-cube-walk': [
 		['quarter-turn-log', 'Track the current heading through a sequence of relative turns.'],
@@ -159,7 +163,8 @@ export const trackTwoSteppingStones = {
 		['open-neighbours', 'Use a tile’s coordinates to decide whether a side has a neighbour.']
 	],
 	'bank-hex-gate-latches': [
-		['bank-shared-hex-edges', 'Recognise both names for the same hex edge and tell shared edges from borders.']
+		['bank-shared-hex-edges', 'Recognise both names for the same hex edge and tell shared edges from borders.'],
+		['bank-glazed-edges', 'Distinguish exposed edges from sides shared with neighbours on a square grid.']
 	],
 	'one-ink-tick': [
 		['open-neighbours', 'Check which cells share an edge with a given tile.'],
@@ -248,7 +253,8 @@ export const trackTwoSteppingStones = {
 		['lc-394-decode-string', 'Separate nested repetitions from the text immediately around them.']
 	],
 	'quoted-delimiters': [
-		['partner-bracket', 'Match a closing bracket to the innermost open group.']
+		['partner-bracket', 'Match a closing bracket to the innermost open group.'],
+		['bank-receipt-strip', 'Inspect and remove the most recent item, including when a removal is attempted on an empty pile.']
 	],
 	'repeated-sales': [
 		['lc-394-decode-string', 'Trace how a repeat inside another repeat contributes to the expanded result.'],
@@ -259,7 +265,8 @@ export const trackTwoSteppingStones = {
 		['sequence-digit', 'Find a position in a long message by accounting for the blocks that precede it.']
 	],
 	'gallery-labels': [
-		['partner-bracket', 'Identify the innermost open group as the input changes.']
+		['partner-bracket', 'Identify the innermost open group as the input changes.'],
+		['bank-receipt-strip', 'Find the top item after a sequence of additions and removals.']
 	],
 	'swatch-checksum': [
 		['repeated-sales', 'Combine the contribution of a nested block across many repeated copies.'],
@@ -280,7 +287,8 @@ export const trackTwoSteppingStones = {
 		['two-step-dial', 'Check the phase of a repeating instruction as well as the current position.']
 	],
 	'shuttle-stations': [
-		['bank-list-composition', 'Use the value at one position as the position for the next lookup.']
+		['bank-list-composition', 'Use the value at one position as the position for the next lookup.'],
+		['read-the-label', 'Look up one digit at a given position, counting from one.']
 	],
 	'follow-the-notes': [
 		['shuttle-stations', 'Follow a sequence of signs for a fixed number of moves and record the places visited.']
@@ -314,7 +322,7 @@ export const trackTwoSteppingStones = {
 	],
 	'sweeper-endpoint': [
 		['two-step-dial', 'Recognise when both a position and the next instruction have repeated.'],
-		['repeating-pairs', 'Find a distant term by tracking where a pair of values repeats.']
+		['follow-the-notes', 'Follow a fixed rule from one location to the next until a location repeats.']
 	],
 	'maintenance-beacons': [
 		['bank-claim-log', 'Revise expiry times and check availability at the exact boundary.'],

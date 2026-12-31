@@ -1,9 +1,6 @@
 import { foundationChecks, writtenBank, type CourseWrittenExercise } from './course.server';
 import { writtenDifficulty, type Difficulty } from './difficulty';
-import { findQuestion, questionTrack } from './index';
-import { reasoningIds } from './round-one/reasoning.js';
-import { roundTopics } from './round-one/index';
-import { practiceTopicsForQuestion } from './topic-practice';
+import { writtenActions } from './round-one/written-practice.js';
 import type { Track } from './types';
 import { originalFollowups } from './text-context/original.server';
 import { writtenPaperYear } from '../tutor/written-location';
@@ -16,35 +13,34 @@ export interface TextIndexRow {
 	difficulty?: Difficulty;
 	track?: Track;
 	skillIds: string[];
+	techniqueIds: string[];
 }
 
-const foundations: Record<string, string> = {
+// Warm-ups remain discoverable without implying practice of the full technique.
+const warmups: Record<string, string> = {
 	'foundation-run-trace': '1.02',
-	'foundation-group-trace': '1.02',
-	'foundation-rounding-trace': '1.04',
-	'foundation-digit-trace': '1.03',
-	'foundation-pair-trace': '1.07'
+	'2019-q2c': '2.04',
+	'2022-q3b': '3.06'
 };
 
-// Use the precise part. A follow-up can require a different technique from the program.
+function methods(id: string) {
+	const techniqueIds = writtenActions(id);
+	const skillIds = [...new Set(techniqueIds.map(key => key.slice(0, -1)))];
+	if (warmups[id]) skillIds.push(warmups[id]);
+	return { techniqueIds, skillIds, track: skillIds.length ? Number(skillIds[0][0]) as Track : undefined };
+}
+
 function indexRow(exercise: CourseWrittenExercise): TextIndexRow {
-	const source = /^(\d{4})-q([123])([b-f])$/.exec(exercise.id);
-	const key = source ? source[2] + '-' + source[1] + source[3] : '';
-	const skillIds = source
-		? roundTopics.filter(topic => topic.techniques.some(item => item.parts.includes(key))).map(topic => topic.id)
-		: [foundations[exercise.id]];
 	return {
 		id: exercise.id, title: exercise.skill.replace(/\.$/, ''), prompt: exercise.prompt,
 		detail: exercise.paperPart, difficulty: writtenDifficulty(exercise.id),
-		track: source ? Number(source[2]) as Track : 1, skillIds
+		...methods(exercise.id)
 	};
 }
 
-const originals = originalFollowups.map(({ id, title, prompt, questionIds }) => {
-	const question = findQuestion(questionIds[0]);
-	const skillIds = reasoningIds[id] ? [reasoningIds[id].slice(0, -1)] : [...new Set(questionIds.flatMap(practiceTopicsForQuestion).map(topic => topic.id))];
-	return { id, title, prompt, difficulty: writtenDifficulty(id), track: question && questionTrack(question), skillIds };
-});
+const originals = originalFollowups.map(({ id, title, prompt }) => ({
+	id, title, prompt, difficulty: writtenDifficulty(id), ...methods(id)
+}));
 const allText: TextIndexRow[] = [
 	...Object.values(foundationChecks).flat().map(indexRow),
 	...originals,

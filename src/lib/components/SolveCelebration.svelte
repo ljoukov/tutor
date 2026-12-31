@@ -11,7 +11,13 @@
   import { questionTrack } from '#lib/curriculum/index.js';
   import { chooseNextExercise, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
-  import { roundProgress } from '#lib/progress/round-one.js';
+  import { progressOverview } from '#lib/progress/overview.js';
+  import { writtenPractice } from '#lib/progress/written.svelte.js';
+  import { trophyCase } from '#lib/progress/trophies.js';
+  import { celebrateTouch, hapticTap } from '#lib/progress/award-haptics.js';
+  import Trophy from './Trophy.svelte';
+  import MilestoneBurst from './MilestoneBurst.svelte';
+  import type { MilestoneKind } from './milestone-effects.js';
   import { curriculumTopicHref } from '#lib/curriculum/navigation.js';
   import { blindTitle, checkLabel } from '#lib/curriculum/check-mode.js';
   import { progressAccountHeader, type PracticeAttempt } from '#lib/progress/model.ts';
@@ -42,6 +48,7 @@
   let qualitySlot = $state<HTMLDivElement>();
   let lastOpened: string | undefined;
   let lastXpAward: string | undefined;
+  let burst = $state<{ id: string; kind: MilestoneKind }>();
   let lastGemAward: string | undefined;
   let screen = $state<'receipt' | 'next'>('receipt');
   let nextStep = $state.raw<PracticeChoice>();
@@ -58,11 +65,16 @@
     ? solveMilestones(practice.progress).flatMap(group => group.badges
       .filter(badge => badge.attemptId === attempt?.attemptId)
       .map(badge => ({ ...badge, kind: group.kind }))) : []);
+  const writing = writtenPractice(() => page.data.writtenResults, () => account);
+  const overview = $derived(reward && practice.progressReady
+    ? progressOverview(practice.progress, practice.now, [], writing.rows) : undefined);
+  const trophies = $derived(overview && attempt ? trophyCase(practice.progress, overview)
+    .filter(trophy => trophy.receipt?.attemptId === attempt?.attemptId).reverse() : []);
   // Show the strongest evidence earned by this submission, not the topic's historical high.
   const credit = $derived.by(() => {
-    if (!reward || !attempt) return;
+    if (!reward || !attempt || !overview) return;
     const id = attempt.attemptId;
-    const { topics } = roundProgress(practice.progress, practice.now);
+    const topics = overview.tracks.flatMap(track => track.skills);
     const matches = topics.flatMap(topic => topic.techniques.flatMap(technique => {
       const item = technique.evidence.find(entry => entry.attemptId === id);
       if (!item || item.kind === 'attempt') return [];
@@ -81,13 +93,6 @@
     if (choice.kind === 'application') return 'Open problem';
     return 'Start ' + checkLabel(choice.question.id, choice.kind).toLowerCase();
   }
-
-  const confetti = Array.from({ length: 66 }, (_, index) => {
-    const side = index % 2 ? -1 : 1;
-    const reach = side * (17 + (index * 31) % 69);
-    const top = 53 + (index * 19) % 39;
-    return `--x:${side > 0 ? '-1vw' : '101vw'};--y:${top}dvh;--peak-x:${reach * .6}vw;--peak-y:-${24 + (index * 7) % 53}dvh;--end-x:${reach}vw;--end-y:${109 - top}dvh;--spin:${side * (100 + (index * 79) % 410)}deg;--delay:${(index * 29) % 285}ms;--time:${1450 + (index * 47) % 750}ms`;
-  });
 
   function selectNextStep(submitted: PracticeAttempt) {
     nextStep = chooseNextExercise(practice.progress, practice.recommendation, submitted, practice.now);
@@ -159,8 +164,15 @@
   });
 
   $effect(() => {
-    if (!visibleScreen || !reward || lastXpAward === reward.id) return;
+    if (visibleScreen !== 'receipt' || !reward) {
+      burst = undefined;
+      return;
+    }
+    if (lastXpAward === reward.id || !practice.progressReady) return;
     lastXpAward = reward.id;
+    const kind = trophies.length ? 'trophy' : unlocked.at(0)?.kind ?? reward.milestone;
+    burst = { id: reward.id, kind };
+    celebrateTouch(trophies.length ? 'trophy' : kind === 'solve' ? 'solve' : 'badge');
     playAwardSound('xp');
   });
 
@@ -170,6 +182,7 @@
     lastGemAward = receiptKey;
     const slot = qualitySlot.getBoundingClientRect();
     gemBurst = { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2, gems: quality.gems };
+    celebrateTouch('gem');
     playAwardSound('gem');
   });
 
@@ -186,27 +199,35 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby={titleId} data-milestone={reward?.milestone} onclose={closed}>
-  {#if reward && reward.milestone !== 'solve'}
-    <div class="confetti" aria-hidden="true">
-      {#each confetti as style, index (index)}<i {style}></i>{/each}
-    </div>
+  {#if burst && visibleScreen === 'receipt'}
+    {#key burst.id}<MilestoneBurst kind={burst.kind} seed={burst.id} />{/key}
   {/if}
-  <div class="card" class:award={screen === 'receipt'}>
+  <div class="card" class:award={screen === 'receipt'} class:trophy={!!trophies.length}>
     <button type="button" class="close" aria-label={reward ? 'Dismiss award' : screen === 'receipt' ? 'Close submission details' : 'Close next steps'}
       onclick={() => dialog.close()}><X size={19} aria-hidden="true" /></button>
     {#if screen === 'receipt'}
-      <div class="receipt-medal">
+      <div class="receipt-medal" class:multiple={trophies.length > 0 && unlocked.length > 0}>
+        {#if trophies.length}
+          <a class="badges" href={resolve('/progress') + '?trophy=' + trophies[0].id + '#trophies'}>
+            <span class="pins">
+              {#each trophies as trophy (trophy.id)}
+                <Trophy id={trophy.id} size={Math.min(unlocked.length ? 107 : 112, 212 / trophies.length)} animate />
+              {/each}
+            </span>
+            <span>{trophies.map(trophy => trophy.title).join(' · ')}</span>
+          </a>
+        {/if}
         {#if unlocked.length}
           <a class="badges" href={resolve('/progress') + '?badge=' + unlocked[0].kind + '#solve-badges'}>
             <span class="pins">
               {#each unlocked as badge (badge.kind)}
-                <SolveBadge kind={badge.kind} tier={badge.tier} earned size={unlocked.length === 1 ? 99 : Math.min(80, 230 / unlocked.length)} />
+                <SolveBadge kind={badge.kind} tier={badge.tier} earned size={trophies.length ? 28 : unlocked.length === 1 ? 99 : Math.min(80, 230 / unlocked.length)} />
               {/each}
             </span>
             <span>{unlocked.map(badge => badge.title).join(' · ')}</span>
           </a>
-        {:else if reward}<AwardMedal milestone={reward.milestone} size={138} />
-        {:else}<CircleCheck size={54} strokeWidth={1.6} aria-hidden="true" />{/if}
+        {:else if !trophies.length && reward}<AwardMedal milestone={reward.milestone} size={138} />
+        {:else if !trophies.length}<CircleCheck size={54} strokeWidth={1.6} aria-hidden="true" />{/if}
       </div>
     {/if}
     <h2 id={titleId} tabindex="-1" bind:this={titleElement}>{title}</h2>
@@ -250,7 +271,7 @@
       <LearnerReviewLink questionId={attempt.questionId} attemptId={attempt.attemptId} />
     {/if}
     {#if screen === 'receipt'}
-      <button type="button" class="button primary continue" onclick={() => { if (attempt) show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
+      <button type="button" class="button primary continue" use:hapticTap onclick={() => { if (attempt) show(attempt, 'next'); }}>Continue <ArrowRight size={16} aria-hidden="true" /></button>
     {:else}
       {#if nextStep}
         {@const blind = nextStep.kind === 'check' || nextStep.kind === 'transfer'}
@@ -284,13 +305,19 @@
   dialog[data-milestone='bonus'] { --aura: var(--accent); }
   .card { position: relative; width: min(100%, 25rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--panel); box-shadow: var(--shadow); }
   .card.award { display: grid; justify-items: center; width: min(100%, 20rem); text-align: center; border-color: color-mix(in srgb, var(--aura) 52%, var(--line)); background: radial-gradient(ellipse at 50% 29%, color-mix(in srgb, var(--aura) 22%, var(--panel)), var(--panel) 77%); box-shadow: 0 0 5rem color-mix(in srgb, var(--aura) 25%, transparent), var(--shadow); }
+  .card.trophy { --aura: var(--amber); }
+  .card.trophy .receipt-medal { padding-inline: .5rem; }
   h2 { max-width: calc(100% - 1.8rem); font-size: clamp(1.6rem, 6vw, 2rem); }
   h2:focus { outline: none; }
-  .award h2 { display: grid; align-items: center; min-block-size: 2.2em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
+  .award h2 { display: grid; align-items: center; min-block-size: 1.45em; margin-top: .25rem; max-inline-size: 100%; line-height: 1.1; }
   .award h2, .xp-receipt, .quality-slot { justify-self: stretch; }
-  .receipt-medal { display: grid; place-items: center; width: 100%; height: 8.625rem; color: var(--sage); }
-  .badges { display: grid; justify-items: center; gap: .3rem; color: var(--link); font-size: .86rem; font-weight: 650; line-height: 1.25; text-underline-offset: .16em; }
+  .receipt-medal { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; place-items: center; width: 100%; height: 8.625rem; color: var(--sage); }
+  .badges { display: grid; min-width: 0; max-width: 100%; overflow-wrap: anywhere; justify-items: center; gap: .3rem; color: var(--link); font-size: .86rem; font-weight: 650; line-height: 1.25; text-underline-offset: .16em; }
   .pins { display: flex; align-items: center; justify-content: center; }
+  .receipt-medal.multiple { height: auto; min-height: 8.625rem; gap: .1rem; }
+  .multiple .badges + .badges { display:flex; align-items:center; gap:.3rem; min-height:2.5rem; font-size:.8rem; }
+  .multiple .badges + .badges .pins { flex:none; }
+  .multiple .badges + .badges .pins :global(svg + svg) { margin-left:-.48rem; }
   @media (prefers-reduced-motion: no-preference) {
     .pins { animation: pin-in .44s cubic-bezier(.18,.96,.43,1.4) both; }
     @keyframes pin-in { from { opacity: 0; transform: scale(.63) rotate(-8deg); } }
@@ -308,7 +335,7 @@
   .quality span { display: grid; gap: .08rem; }
   .quality strong, .quality small, .quality-unavailable { font-size: .82rem; }
   .quality small, .quality-unavailable { color: var(--muted); }
-  .close { position: absolute; inset-inline-end: .35rem; inset-block-start: .35rem; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: transparent; }
+  .close { position: absolute; z-index: 2; inset-inline-end: .35rem; inset-block-start: .35rem; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: transparent; }
   .close:hover, .review:hover { color: var(--ink); background: var(--hover); }
   .recommendation { margin-block: .6rem 1rem; }
   h3 { font-size: 1.12rem; font-weight: 675; overflow-wrap: anywhere; }
@@ -317,20 +344,8 @@
   .worked, .review { display: inline-flex; align-items: center; min-height: 44px; padding: .25rem .55rem; font-size: .9rem; }
   .worked { color: var(--link); text-underline-offset: .2em; }
   .review { margin-block-start: .35rem; margin-inline-start: -.55rem; border: 0; border-radius: .35rem; color: var(--muted); background: transparent; }
-  .confetti { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     .award { animation: arrive .28s cubic-bezier(.22,.7,.3,1) both; }
-    .confetti { display: block; position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
-    .confetti i { position: absolute; left: var(--x); top: var(--y); width: .35rem; height: .65rem; border-radius: 1px; background: var(--accent); animation: burst var(--time) var(--delay) both; }
-    .confetti i:nth-child(3n) { background: var(--sage); }
-    .confetti i:nth-child(3n + 1) { background: var(--blue); }
-    .confetti i:nth-child(2n) { height: .35rem; border-radius: 50%; }
     @keyframes arrive { from { opacity: 0; transform: translateY(.6rem) scale(.96); } to { opacity: 1; transform: none; } }
-    @keyframes burst {
-      0% { opacity: 0; transform: translate(0, 0) rotate(0deg); animation-timing-function: ease-out; }
-      5% { opacity: .88; }
-      48% { opacity: .94; transform: translate(var(--peak-x), var(--peak-y)) rotate(var(--spin)); animation-timing-function: ease-in; }
-      100% { opacity: 0; transform: translate(var(--end-x), var(--end-y)) rotate(calc(var(--spin) * 1.8)); }
-    }
   }
 </style>

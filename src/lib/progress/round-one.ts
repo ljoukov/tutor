@@ -1,4 +1,4 @@
-import { roundTopics, type RoundTechnique } from '#lib/curriculum/round-one/index.js';
+import { isRoundCheck, roundTopics, type RoundTechnique } from '#lib/curriculum/round-one/index.js';
 import { adaptiveExercise } from '#lib/curriculum/skills.js';
 import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
 import { questions, type Track } from '#lib/curriculum/index.js';
@@ -67,8 +67,35 @@ function valid(attempt: PracticeAttempt, id: string, at: number) {
 	return attempt.questionId === id && Date.parse(attempt.recordedAt) <= at;
 }
 
+// Use the same evidence for topic credit and for raising the recommendation level.
+// Older summaries can establish a single visit, but several visits without a
+// first receipt cannot establish that help or a previous attempt came later.
+export function checkHistory(progress: ProgressMap, now: Date) {
+	const seen = new Map<string, number>();
+	const independent = new Set<string>();
+	const at = now.getTime();
+	for (const [id, record] of Object.entries(progress)) {
+		const first = record.firstAttempt ?? record.firstSolved ?? record.best;
+		if (!valid(first, id, at)) continue;
+		const family = problemFamily(id);
+		seen.set(family, Math.min(seen.get(family) ?? Infinity, Date.parse(first.recordedAt)));
+	}
+	for (const [id, record] of Object.entries(progress)) {
+		const first = record.firstSolved;
+		if (!record.solved || !isRoundCheck(id) || !first?.passed || !valid(first, id, at) ||
+			first.assessment?.assistance !== 'none' || first.passedCases !== first.totalCases ||
+			cases.get(id) !== first.totalCases) continue;
+		const origin = record.firstAttempt ?? (record.attempts === 1 ? first : undefined);
+		if (!origin || !valid(origin, id, at) || origin.assessment?.assistance !== 'none' ||
+			seen.get(problemFamily(id)) !== Date.parse(origin.recordedAt)) continue;
+		if (origin.attemptId !== first.attemptId && (!first.checkSession || origin.checkSession !== first.checkSession)) continue;
+		independent.add(id);
+	}
+	return { seen, independent };
+}
+
 function evidenceFor(technique: RoundTechnique, progress: ProgressMap, at: number,
-	seen: Map<string, number>, reserved: ReadonlySet<number>, written?: WrittenResult): TechniqueProgress {
+	{ seen, independent }: ReturnType<typeof checkHistory>, reserved: ReadonlySet<number>, written?: WrittenResult): TechniqueProgress {
 	const evidence: RoundEvidence[] = [];
 	let failedAt = 0;
 	for (const id of [...technique.practice, ...technique.steps]) {
@@ -79,15 +106,10 @@ function evidenceFor(technique: RoundTechnique, progress: ProgressMap, at: numbe
 		if (!valid(attempt, id, at)) continue;
 		const assistance = attempt.assessment?.assistance;
 		const passed = record.solved && attempt.passed;
-		const check = technique.checks.includes(id) && assistance === 'none';
 		const origin = record.firstAttempt;
-		// A later perfect replay cannot replace a first solve with help or unknown provenance.
-		// Do not infer a check from a legacy best score or a superseded test suite.
 		const started = Date.parse((origin ?? attempt).recordedAt);
 		const fresh = seen.get(problemFamily(id)) === started;
-		const independent = check && fresh && first && attempt.passedCases === attempt.totalCases &&
-			cases.get(id) === attempt.totalCases && (!origin || (origin.assessment?.assistance === 'none' &&
-				origin.checkSession === attempt.checkSession));
+		const checked = technique.checks.includes(id) && independent.has(id);
 		const failed = record.lastFailedCheck ?? record.latest;
 		if (technique.checks.includes(id) && fresh && !failed.passed && valid(failed, id, at) &&
 			failed.assessment?.assistance === 'none' && (!passed || failed.recordedAt < attempt.recordedAt)) {
@@ -95,7 +117,7 @@ function evidenceFor(technique: RoundTechnique, progress: ProgressMap, at: numbe
 		}
 		evidence.push({
 			id, attemptId: attempt.attemptId, at: attempt.recordedAt,
-			kind: !passed ? 'attempt' : technique.steps.includes(id) ? 'step' : independent ? 'check' : 'practice',
+			kind: !passed ? 'attempt' : technique.steps.includes(id) ? 'step' : checked ? 'check' : 'practice',
 			...(assistance && { assistance })
 		});
 	}
@@ -119,13 +141,7 @@ function evidenceFor(technique: RoundTechnique, progress: ProgressMap, at: numbe
 
 export function roundProgress(progress: ProgressMap, now: Date, opened: readonly number[] = [],
 	writing: readonly WrittenResult[] = []) {
-	const seen = new Map<string, number>();
-	for (const [id, record] of Object.entries(progress)) {
-		const first = record.firstAttempt ?? record.firstSolved ?? record.best;
-		if (!valid(first, id, now.getTime())) continue;
-		const family = problemFamily(id);
-		seen.set(family, Math.min(seen.get(family) ?? Infinity, Date.parse(first.recordedAt)));
-	}
+	const history = checkHistory(progress, now);
 	const writtenByTechnique = new Map<string, WrittenResult>();
 	for (const answer of writing) {
 		if (!(Date.parse(answer.at) <= now.getTime())) continue;
@@ -137,7 +153,7 @@ export function roundProgress(progress: ProgressMap, now: Date, opened: readonly
 	}
 	const reserved = reservedYears(progress, opened);
 	const topics: TopicProgress[] = roundTopics.map(({ id, title, track, techniques: definitions }) => {
-		const techniques = definitions.map(item => evidenceFor(item, progress, now.getTime(), seen, reserved, writtenByTechnique.get(item.id)));
+		const techniques = definitions.map(item => evidenceFor(item, progress, now.getTime(), history, reserved, writtenByTechnique.get(item.id)));
 		return {
 			id, title, track, techniques,
 			attempted: techniques.some(item => item.attempted),
@@ -152,16 +168,20 @@ export function roundProgress(progress: ProgressMap, now: Date, opened: readonly
 // This route is deliberately independent of the short list shown on Home.
 // Even a technique with only one suitable problem can be tested before guided practice.
 export function mixedCheck(topics: TopicProgress[], progress: ProgressMap) {
-	const solved = Object.entries(progress).filter(([, record]) => record.solved);
-	const ratings = solved.map(([id]) => codingDifficultyRating(id)?.score ?? 800).sort((a,b) => b - a);
-	const target = Math.min(2000, (ratings[2] ?? ratings[0] ?? 800) + 100);
+	// A strong check can raise the starting point elsewhere. Keep the largest
+	// jumps inside the topic where the learner demonstrated that level.
+	const levels = topics.map(topic => Math.max(0, ...topic.techniques.flatMap(item => item.evidence
+		.filter(entry => entry.kind === 'check' || entry.kind === 'transfer')
+		.map(entry => codingDifficultyRating(entry.id)?.score ?? 0))));
+	const baseline = Math.max(900, Math.min(1300, Math.max(...levels) - 200));
 	const started = new Set(topics.filter(topic => topic.practised).map(topic => topic.id));
-	const candidates = topics.flatMap(topic => {
+	const candidates = topics.flatMap((topic, index) => {
 		const definition = roundTopics.find(entry => entry.id === topic.id);
 		if (!definition) return [];
+		const target = Math.min(2000, Math.max(baseline, levels[index] + 100));
 		return topic.techniques.flatMap(item => {
 			const id = item.nextCheck;
-			if (!id) return [];
+			if (!id || progress[id]) return [];
 			const score = codingDifficultyRating(id)?.score;
 			if (!score || score > target + 100) return [];
 			const prior = item.stage === 'solo' || item.stage === 'transfer';

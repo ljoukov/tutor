@@ -55,7 +55,11 @@
 								{@const answer = technique.written}
 								<div class="problem">
 									<time datetime={answer.at}>{dates.format(Date.parse(answer.at))}</time>
-									<a href={'/text/' + answer.id}>{answer.title}</a>
+									{#if answer.id.startsWith('paper-')}
+										<span>{answer.title}</span>
+									{:else}
+										<a href={'/text/' + answer.id}>{answer.title}</a>
+									{/if}
 									<DifficultyLabel rating={writtenDifficultyRating(answer.id)} compact />
 									<span>Written · {answer.verdict}</span>
 								</div>

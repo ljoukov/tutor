@@ -17,6 +17,10 @@ test('stepping stones cover all Medium and Hard problems and connect beginner pr
 	const targetCount = [trackOneSteppingStones, trackTwoSteppingStones, trackThreeSteppingStones]
 		.reduce((sum, track) => sum + Object.keys(track).length, 0);
 	assert.equal(steppingStoneLinks.size, targetCount, 'a target appears in more than one track');
+	const { exerciseYears, practiceLinks, reservedYears } = await vite.ssrLoadModule('/src/lib/papers/reserve.ts');
+	const allYears = [...reservedYears(undefined)];
+	assert.deepEqual(practiceLinks(steppingStonesForQuestion('symmetric-fragments'), reservedYears({})).map(step => step.id),
+		['bank-balanced-load'], 'a new learner needs an alternative while the 2021 paper is protected');
 
 	function hasStep(target, source) {
 		assert.ok(steppingStonesForQuestion(target).some(({ id }) => id === source), `${target} needs a link to ${source}`);
@@ -40,7 +44,12 @@ test('stepping stones cover all Medium and Hard problems and connect beginner pr
 		assert.equal(related.length, links.length, `all links for ${target} should resolve`);
 		const targetScore = codingDifficultyRating(target).score;
 		if (codingDifficulty(target) !== 'Easy') {
-			assert.ok(related.some(({ id }) => codingDifficultyRating(id).score < targetScore), `${target} needs a lower-rated option`);
+			// The two protected years change with each learner's history. Withhold every
+			// other paper at once to test even the most restrictive set for this target.
+			const targetYears = exerciseYears(target);
+			const reserved = new Set(allYears.filter(year => !targetYears.includes(year)));
+			assert.ok(practiceLinks(related, reserved).some(({ id }) => codingDifficultyRating(id).score < targetScore),
+				`${target} needs a lower-rated option whenever the target is available`);
 		}
 		for (const { id, title, href, reason } of related) {
 			assert.notEqual(id, target, `self-link for ${target}`);

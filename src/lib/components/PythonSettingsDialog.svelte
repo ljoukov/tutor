@@ -1,6 +1,8 @@
 <script lang="ts">
   import Cloud from '@lucide/svelte/icons/cloud';
   import Laptop from '@lucide/svelte/icons/laptop';
+  import Vibrate from '@lucide/svelte/icons/vibrate';
+  import { awardHapticsEnabled, setAwardHaptics, supportsAwardHaptics } from '#lib/progress/award-haptics.js';
   import { getPythonSettings } from '#lib/python/settings.svelte.js';
   import type { PythonRuntime } from '#lib/python/preferences.js';
   import PythonRuntimeDownload from './PythonRuntimeDownload.svelte';
@@ -14,6 +16,9 @@
   let choice = $state<PythonRuntime>('browser');
   let changed = $state(false);
   let failed = $state(false);
+  let showHaptics = $state(false);
+  let haptics = $state(true);
+  let initialHaptics = $state(true);
 
   $effect(() => { if (!changed) choice = settings.runtime; });
 
@@ -21,6 +26,8 @@
     changed = false;
     failed = false;
     choice = settings.runtime;
+    showHaptics = supportsAwardHaptics();
+    haptics = initialHaptics = awardHapticsEnabled();
     open = true;
     dialog.showModal();
     heading.focus();
@@ -34,8 +41,12 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (await settings.save(choice)) dialog.close();
-    else failed = true;
+    if (choice !== settings.runtime && !await settings.save(choice)) {
+      failed = true;
+      return;
+    }
+    if (haptics !== initialHaptics) setAwardHaptics(haptics);
+    dialog.close();
   }
 
   function close() {
@@ -61,10 +72,17 @@
       </label>
       {#if open && choice === 'browser' && !settings.loading}<PythonRuntimeDownload />{/if}
     </fieldset>
+    {#if showHaptics}
+      <label class="feedback">
+        <Vibrate size={20} aria-hidden="true" />
+        <span class="option"><strong>Award haptics</strong><small>On this device, unless Reduce Motion is on</small></span>
+        <input type="checkbox" aria-label="Award haptics" bind:checked={haptics} disabled={settings.saving} />
+      </label>
+    {/if}
     <p class="status" class:failed role="status">{#if settings.loading}Loading settings…{:else if failed}Couldn’t save the setting. Try again.{/if}</p>
     <div class="actions">
       <button type="button" class="cancel" onclick={() => dialog.close()}>Cancel</button>
-      <button type="submit" class="save" disabled={settings.loading || settings.saving || choice === settings.runtime || (choice === 'daytona' && !settings.daytonaAvailable)}>{settings.saving ? 'Saving…' : 'Save'}</button>
+      <button type="submit" class="save" disabled={settings.loading || settings.saving || (choice === settings.runtime && haptics === initialHaptics) || (choice === 'daytona' && !settings.daytonaAvailable)}>{settings.saving ? 'Saving…' : 'Save'}</button>
     </div>
   </form>
 </dialog>
@@ -78,6 +96,7 @@
   legend { padding: 0; margin: 0 0 .4rem; color: var(--muted); font-size: .88rem; font-weight: 620; }
   label { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: .65rem; align-items: center; min-height: 54px; padding: .6rem .68rem; color: var(--ink); border: 1px solid var(--line); border-radius: .44rem; cursor: pointer; }
   label.selected { border-color: var(--sage); background: var(--sage-soft); }
+  .feedback { margin-top: .85rem; }
   label:hover, label:focus-within { border-color: var(--link); }
   label:has(input:disabled) { opacity: .62; cursor: default; }
   label :global(svg) { color: var(--muted); }

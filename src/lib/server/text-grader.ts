@@ -27,7 +27,24 @@ const focusById: Record<string, string> = {
   'reason-flips-once': 'On a small board, what changes after you press the same cell twice?',
   'reason-queue-last-bell': 'Where is the last green ticket after each of the first few bells?',
   'reason-subsets-by-length': 'Which two selections would be identical by the rule in the question?',
-  'reason-stair-closed-third': 'Can you draw the legal jumps on either side of the closed landing?'
+  'reason-stair-closed-third': 'Can you draw the legal jumps on either side of the closed landing?',
+  'reason-loan-plans': 'For each plan, how does the balance after one payment compare with the starting balance?',
+  'reason-six-digit-cards': 'Which unused digits can appear at the start of a six-digit number?',
+  'reason-luggage-tags': 'Which edits in your example change the number of letters on the tag?',
+  'reason-display-log': 'Which button and previous value could have produced each number in your log?',
+  'reason-longest-crossing': 'If two routes visit different rooms on the way, do they always give different ordered pairs?',
+  'reason-stamp-drawers': 'What would the record look like if the two middle drawers were both empty?',
+  'reason-balanced-crates': 'For one possible total weight, which fillings of each crate have you listed?',
+  'reason-opening-seat': 'Which player starts the first count after the captain leaves?',
+  'reason-garden-tour': 'When you revisit a bed, which move comes next in the sequence?',
+  'reason-first-cables': 'Which stations still appear in the unread code just before you fit the next cable?',
+  'reason-box-target': 'How many boxes could Red still claim immediately before the bell you chose?',
+  'reason-last-dividers': 'How many sides does each box have just before you draw the next divider?',
+  'reason-gate-vote': 'Which names can each voter use for the same gate?',
+  'reason-night-shuttle': 'From all the possible stations after one trip, which stations can the next trip reach?',
+  'reason-cooling-stones': 'If a stone is left on a particular jump, which is the first jump that can land there again?',
+  'reason-index-cards': 'Which positions in file B does file C read?',
+  'reason-colour-permits': 'Which settings at A would pass both of its checks?'
 };
 
 function focusQuestion(subject: WrittenSubject) {

@@ -168,3 +168,35 @@ test('Explore connects methods, examples, ratings and written practice at both w
 		} finally { await context.close(); }
 	}
 });
+
+test('Explore shows the right written exercise and credits only the exact answer', {
+	skip: !process.env.FIRESTORE_EMULATOR_HOST && 'Start a loopback Firestore emulator.'
+}, async t => {
+	const app = await startAskFixture(t, {localFirestore:true});
+	const {getFirestore, learnerDocument} = await app.loadModule('/src/lib/server/firestore.ts');
+	const uid = crypto.randomUUID();
+	const completed = learnerDocument(getFirestore(), uid).collection('textCompletions');
+	await Promise.all(['paper-2020-q1b', '2025-q2b'].map(questionId => completed.doc(questionId).set({
+		questionId, recordedAt:'2026-01-01T10:00:00.000Z', grade:{ verdict:'correct' }
+	})));
+	for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']]) {
+		const { page, context, visit } = await app.session(uid, { width, height:920 });
+		try {
+			page.setDefaultTimeout(10_000);
+			await page.emulateMedia({colorScheme});
+			await visit('/curriculum?topic=2.02#technique-2.02c');
+			const circle = page.locator('[id="technique-2.02c"]');
+			await circle.getByRole('link', {name:'Written practice for 2025 Q2(b)'}).waitFor();
+			await circle.getByText('Correct', {exact:true}).waitFor();
+			const forced = page.locator('[id="technique-2.02d"]');
+			assert.equal(await forced.locator('a[href^="/text/2025-q2b"]').count(), 0);
+			assert.equal(await forced.locator('a[href^="/text/reason-opening-seat"]').count(), 1);
+			assert.equal(await page.locator('main a[href*="2018-q"]').count(), 0);
+			await visit('/curriculum?topic=1.02#technique-1.02b');
+			const roman = page.locator('[id="technique-1.02b"]');
+			await roman.locator('summary').getByText('Practised', {exact:true}).waitFor();
+			await roman.getByRole('link', {name:'Written practice for 2020 Q1(b)'}).waitFor();
+			assert.equal(await roman.getByText('Correct', {exact:true}).count(), 0);
+		} finally { await context.close(); }
+	}
+});

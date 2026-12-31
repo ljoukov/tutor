@@ -1,6 +1,5 @@
 import { logFailure } from './failure-log.js';
-import { reasoningIds } from '#lib/curriculum/round-one/reasoning.js';
-import written from '#lib/curriculum/round-one/written.json';
+import { writtenActions } from '#lib/curriculum/round-one/written-practice.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { roundTopics } from '#lib/curriculum/round-one/index.js';
 import type { WrittenResult } from '#lib/progress/text-completion.js';
@@ -16,9 +15,7 @@ export async function readWrittenResults(uid: string): Promise<WrittenResult[] |
 		for (const doc of docs.docs) {
 			const subject = findWrittenSubject(doc.id);
 			if (!subject) continue;
-			const match = /^paper-(\d{4})-q([123])([b-f])$/.exec(doc.id);
-			const part = match ? match[2] + '-' + match[1] + match[3] : '';
-			const ids = reasoningIds[doc.id] ? [reasoningIds[doc.id]] : written[part as keyof typeof written] ?? [];
+			const ids = writtenActions(doc.id);
 			const techniques = roundTopics.flatMap(t => t.techniques.filter(item => ids.includes(item.id)).map(item => item.title));
 			results.push({ id: doc.id, title: subject.title, at: doc.get('recordedAt'),
 				ids, verdict: doc.get('grade.verdict') ?? 'unmarked', techniques });

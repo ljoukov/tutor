@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
 let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, codingDifficultyRating, skills;
-let roundTopics, submissionCases, roundProgress, progressOverview, smallerExercise, repairLabel, bankTopicId, difficulties;
+let roundTopics, submissionCases, roundProgress, mixedCheck, progressOverview, smallerExercise, repairLabel, bankTopicId, difficulties;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
 const secondDay = '2026-12-04T09:00:00.000Z';
@@ -19,7 +19,7 @@ before(async () => {
 	({ questions } = await server.ssrLoadModule('/src/lib/curriculum/index.ts'));
 	({ roundTopics } = await server.ssrLoadModule('/src/lib/curriculum/round-one/index.ts'));
 	({ submissionCases } = await server.ssrLoadModule('/src/lib/python/submission-cases.ts'));
-	({ roundProgress } = await server.ssrLoadModule('/src/lib/progress/round-one.ts'));
+	({ roundProgress, mixedCheck } = await server.ssrLoadModule('/src/lib/progress/round-one.ts'));
 	({ codingDifficulty, codingDifficultyRating, difficulties } = await server.ssrLoadModule('/src/lib/curriculum/difficulty.ts'));
 	({ bankTopicId } = await server.ssrLoadModule('/src/lib/curriculum/bank-topics.ts'));
 });
@@ -157,6 +157,7 @@ test('a step does not revive a solved problem, an interrupted attempt or an old 
 test('repairs reserve assessments and never raise the difficulty tier or numeric rating', () => {
 	for (const { id } of questions) {
 		const repair = smallerExercise(id, {});
+		if (codingDifficulty(id) !== 'Easy') assert.ok(repair, id + ' needs an available repair');
 		if (!repair) continue;
 		const score = codingDifficultyRating(id).score;
 		const repairScore = codingDifficultyRating(repair.id).score;
@@ -168,6 +169,19 @@ test('repairs reserve assessments and never raise the difficulty tier or numeric
 	assert.equal(smallerExercise('bank-rank-cupboard-position', {}), undefined);
 	const failed = attempt('bank-rank-cupboard-position', { mode: 'check', passed: false });
 	assert.equal(chooseExerciseForSkill('rank', records(failed), now).question.id, 'bank-rank-three-drawers');
+});
+
+test('a failed Medium problem can resume after its suggested prerequisite even when the direct link was a check', () => {
+	for (const { id } of questions.filter(question => codingDifficulty(question.id) === 'Medium')) {
+		const failed = attempt(id, { passed: false });
+		const next = chooseNextExercise(records(failed), null, failed, now);
+		assert.equal(next.kind, 'repair', id);
+		assert.equal(next.question.id, smallerExercise(id, records(failed)).id);
+		const step = attempt(next.question.id, { recordedAt: secondDay });
+		const resumed = chooseNextExercise(records(failed, step), null, step, now);
+		assert.equal(resumed.priority, 'return', id);
+		assert.equal(resumed.question.id, id);
+	}
 });
 
 test('successful attempts record confidence only after independent checks and a later transfer', () => {
@@ -313,7 +327,8 @@ test('the clean path samples all three tracks and escalates without finishing ev
 		const choice = chooseNextExercise(progress, null, latest, inSession);
 		if (!choice.introductory) break;
 		const mode = choice.kind === 'check' ? 'check' : undefined;
-		latest = attempt(choice.question.id, { mode, recordedAt: new Date(Date.parse('2026-12-03T10:00:00Z') + minute * 60_000).toISOString() });
+		const recordedAt = new Date(Date.parse('2026-12-03T10:00:00Z') + minute * 60_000).toISOString();
+		latest = mode ? checked(choice.question.id, recordedAt) : attempt(choice.question.id, { recordedAt });
 		progress[latest.questionId] = addAttempt(progress[latest.questionId], latest);
 		assert.equal(codingDifficulty(choice.question.id), 'Easy');
 		selected.push(choice.skillId);
@@ -421,7 +436,7 @@ test('a first Medium counting solve rotates to an unseen topic during breadth', 
 });
 
 test('a strong independent counting solve opens a harder check and varied choices without waiting for full breadth', () => {
-	const counting = attempt('separated-picks', { mode: 'transfer' });
+	const counting = checked('pattern-in-trail');
 	const later = attempt('rail-switch-log', { recordedAt: secondDay });
 	const progress = records(attempt('next-ticket', { mode: 'check' }), counting, later);
 	const options = practiceOptions(progress, later, now);
@@ -439,11 +454,43 @@ test('a strong independent counting solve opens a harder check and varied choice
 	assert.ok(practiceOptions(records(assisted, later), later, now).every(({ introductory }) => introductory));
 });
 
+test('a guided, stale or unverifiable high rated solve cannot raise either Home or mixed checks', () => {
+	const id = 'lc-902-digit-set';
+	const accepted = checked(id);
+	const assisted = { ...checked('one-rise-numbers'), assessment: { mode: 'transfer', assistance: 'used' } };
+	const failed = attempt(id, { mode: 'check', passed: false, recordedAt: '2026-12-02T09:00:00.000Z' });
+	const partial = records(failed, accepted);
+	delete partial[id].firstAttempt;
+	for (const progress of [
+		records(assisted),
+		records({ ...accepted, totalCases: accepted.totalCases - 1, passedCases: accepted.totalCases - 1 }),
+		records(checked('separated-picks')), // A former transfer is now guided practice only.
+		records(failed, accepted), partial
+	]) {
+		const { topics } = roundProgress(progress, now);
+		assert.ok(topics.every(topic => topic.solo === 0));
+		assert.ok(codingDifficultyRating(mixedCheck(topics, progress).id).score <= 1000);
+		assert.ok(practiceOptions(progress, undefined, now).every(option => option.introductory));
+	}
+	const session = 'one-visit';
+	const retried = records({ ...failed, checkSession: session }, { ...accepted, checkSession: session });
+	const legacy = records(accepted);
+	delete legacy[id].firstAttempt;
+	for (const progress of [retried, legacy]) {
+		const { topics } = roundProgress(progress, now);
+		assert.ok(topics.some(topic => topic.solo > 0));
+		assert.ok(practiceOptions(progress, undefined, now)[0].targetRating >= 1500);
+		const proposed = mixedCheck(topics, progress).id;
+		assert.ok(codingDifficultyRating(proposed).score < 1500 ||
+			topics.some(topic => topic.solo && topic.techniques.some(item => item.nextCheck === proposed)));
+	}
+});
+
 test('a replay after an assisted solve does not unlock a jump or an equivalent check', () => {
 	const assisted = attempt('roll-call-cards', { mode: 'check', assistance: 'used' });
 	const replay = attempt('roll-call-cards', { mode: 'check', recordedAt: secondDay });
 	assert.ok(practiceOptions(records(replay, assisted), replay, now).every(({ introductory }) => introductory));
-	const strong = attempt('separated-picks', { mode: 'transfer' });
+	const strong = checked('pattern-in-trail');
 	const equivalents = new Set(['roll-call-cards', 'bank-signal-patterns']);
 	const checks = (progress) => practiceOptions(progress, undefined, now).filter(({ question }) => equivalents.has(question.id));
 	assert.equal(checks(records(strong)).length, 1);

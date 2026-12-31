@@ -65,6 +65,17 @@ test('written credit survives a revision and reports only the result and techniq
   assert.equal(rows[1].at, first);
   assert.doesNotMatch(JSON.stringify(rows), /private/);
   assert.deepEqual(progressOverview({}, new Date(), [], rows).techniques, { practised: 2, solo: 0, transfer: 0 });
+  await submit('2025-q2b', 'correct', '2026-01-04T09:00:00.000Z');
+  await submit('2025-q2b', 'partial', '2026-01-05T09:00:00.000Z');
+  await submit('paper-2025-q2b', 'partial', '2026-01-06T09:00:00.000Z');
+  await submit('2024-q1b', 'correct', '2026-01-07T09:00:00.000Z');
+  await submit('paper-2024-q1b', 'correct', '2026-01-08T09:00:00.000Z');
+  const both = await readWrittenResults(uid);
+  assert.deepEqual(both.slice(0,4).map(row => [row.id, row.verdict, row.ids]), [
+    ['paper-2024-q1b', 'correct', ['1.01b']], ['2024-q1b', 'correct', ['1.01b']],
+    ['paper-2025-q2b', 'partial', ['2.02d']], ['2025-q2b', 'correct', ['2.02c']]
+  ]);
+  assert.deepEqual(progressOverview({}, new Date(), [], both).techniques, { practised: 4, solo: 0, transfer: 0 });
   assert.deepEqual(await readWrittenResults(randomUUID()), []);
 });
 

@@ -97,7 +97,14 @@ test('practice welcome, reminders, return, break and resumed session', async (t)
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
       const receipt = page.getByRole('dialog').filter({ has: page.getByText('+1 XP', { exact: true }) });
       await receipt.getByRole('link', { name: 'First fix' }).waitFor({ timeout: 45_000 });
-      if (screenshots) await receipt.locator('.card').screenshot({path:join(screenshots, 'badge-' + device + '.png')});
+      const trophy = receipt.getByRole('link', { name: 'First solve', exact: true });
+      assert.equal(await trophy.getAttribute('href'), '/progress?trophy=first-solve#trophies');
+      assert.ok(await receipt.locator('.card').evaluate(node => node.scrollWidth <= node.clientWidth));
+      if (screenshots) {
+        await page.clock.runFor(540);
+        await shot('trophy');
+        await receipt.locator('.card').screenshot({path:join(screenshots, 'badge-' + device + '.png'), animations: 'disabled'});
+      }
       await receipt.getByRole('button', { name: 'Dismiss award' }).click({ timeout: 45_000 });
       await returnAfterSubmission();
       await context.close();

@@ -60,7 +60,7 @@
     if (sitePage === 'curriculum' && !selection?.topic) return 'Which topic should I try next?';
     if (selection?.technique) return 'Can you show me another example?';
     if (!questionId) return written ? 'How should I approach this question?' : choices[sitePage];
-    if (reviewContext) return 'Explain this change';
+    if (exercise?.reviewSuggestion) return exercise.reviewSuggestion;
     if (!hasCode) return solved ? 'How could I revisit this problem?' : 'Where should I start?';
     if (exercise?.result === 'failed') return 'Help me debug this result';
     if (solved) return 'Review code quality';

@@ -26,7 +26,6 @@
   import { materialFor } from '#lib/curriculum/round-one/material.js';
 
   import type { WrittenResult } from '#lib/progress/text-completion.js';
-  import { reasoningIds } from '#lib/curriculum/round-one/reasoning.js';
   let { writing, topic, ready, reserved, text, textUnavailable = false }: {
     writing: WrittenResult[];
     topic: RoundTopic;
@@ -52,6 +51,7 @@
   const exercises = $derived([...new Set(items.flatMap(item => item.practice))]);
   const smaller = $derived([...new Set(items.flatMap(item => item.steps))].filter(id => !exercises.includes(id)));
   const choices = $derived([...exercises, ...smaller]);
+  const correct = $derived(new Set(writing.filter(row => row.verdict === 'correct').map(row => row.id)));
   const labels = { unstarted: '', practised: 'Practised', solo: 'On my own', transfer: 'Used again' };
 
   // Keep the active technique in the URL for reload, back navigation and progress links.
@@ -116,6 +116,8 @@
 
     {#each items as { item, practice: direct, steps, parts, guide, contests } (item.id)}
       {@const evidence = progress?.techniques.find(t => t.id === item.id)}
+      {@const tasks = text?.filter(row => row.techniqueIds.includes(item.id))}
+      {@const standalone = tasks?.filter(row => !parts.some(part => part.id === row.id))}
       {@const id = 'technique-' + item.id}
       {@const expanded = anchor === '#' + id}
       <details class="technique" {id} open={expanded}>
@@ -141,15 +143,15 @@
             {/if}
           </div>
           <div class="links">
-            {#each (text ?? []).filter(row => reasoningIds[row.id] === item.id) as exercise}
-              <h4>Written practice</h4>
+            {#if standalone?.length}<h4>Written practice</h4>{/if}
+            {#each standalone ?? [] as exercise}
               <div class="problem">
                 <a href={writtenLocation(url, exercise.id)}>{exercise.title}</a>
                 <DifficultyLabel rating={writtenDifficultyRating(exercise.id)} compact />
-                {#if evidence?.written?.verdict === 'correct'}<span class="solved">Correct</span>{/if}
+                {#if correct.has(exercise.id)}<span class="solved">Correct</span>{/if}
               </div>
             {/each}
-            {#if !parts.length && !steps.length && !direct.length && !contests.length && !Object.values(reasoningIds).includes(item.id)}
+            {#if !parts.length && !steps.length && !direct.length && !contests.length && tasks && !tasks.length && !textUnavailable}
               <p class="saved">These questions are reserved for timed practice.</p>
             {/if}
             {#if steps.length}<h4>Stepping stones</h4>{@render coding(steps)}{/if}
@@ -166,10 +168,11 @@
                 {#each parts as part (part.id)}
                   <li>
                     <span>{part.label}</span>
-                    {#if part.part !== 'a'}
+                    {#if tasks?.some(row => row.id === part.id)}
                       <a href={writtenLocation(url, part.id)} aria-label={'Written practice for ' + part.label}>
                         <span>Written practice</span> <DifficultyLabel rating={writtenDifficultyRating(part.id)} compact />
                       </a>
+                      {#if correct.has(part.id)}<span class="solved">Correct</span>{/if}
                     {/if}
                   </li>
                 {/each}
@@ -255,7 +258,9 @@
   .links h4:not(:first-child) { margin-top:1.1rem; }
   .problem { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .5rem; min-height:44px; padding-block:.4rem; border-bottom:1px solid var(--line); font-size:.94rem; }
   .references { list-style:none; padding:0; margin:.4rem 0 0; color:var(--muted); font-size:.9rem; }
-  .references li { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:0 .75rem; min-height:1.8rem; }
+  .references li { display:flex; align-items:center; flex-wrap:wrap; gap:0 .75rem; min-height:1.8rem; }
+  .references li > span:first-child { min-width:5.5rem; }
+  .references .solved { margin-inline-start:auto; }
   .references a { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; text-decoration:none; }
   .references a > span { text-decoration:underline; text-underline-offset:.18em; }
   .practice { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5rem 3rem; }

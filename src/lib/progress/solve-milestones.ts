@@ -27,12 +27,16 @@ const problems = (n: number) => n === 1 ? 'one problem' : n + ' problems';
 
 // Derive the award and its date from the same receipt. Reloads, late sync and
 // opening a past result must never grant additional XP or duplicate an award.
-export function solveMilestones(progress: ProgressMap): SolveGroup[] {
-	const solves = Object.entries(progress).flatMap(([id, record]) => {
+export function firstSolves(progress: ProgressMap) {
+	return Object.entries(progress).flatMap(([id, record]) => {
 		if (!record.solved || !tracks.has(id)) return [];
 		const first = record.firstSolved ?? earliestSolve(record.best, record.latest);
-		return first && first.questionId === id && Number.isFinite(Date.parse(first.recordedAt)) ? [first] : [];
+		return first?.passed && first.questionId === id && Number.isFinite(Date.parse(first.recordedAt)) ? [first] : [];
 	}).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt) || a.attemptId.localeCompare(b.attemptId));
+}
+
+export function solveMilestones(progress: ProgressMap): SolveGroup[] {
+	const solves = firstSolves(progress);
 	const days = new Set<string>();
 	const byTrack = [0, 0, 0];
 	const range: PracticeAttempt[] = [], debug: PracticeAttempt[] = [], daily: PracticeAttempt[] = [], challenge: PracticeAttempt[] = [];

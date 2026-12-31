@@ -1,175 +1,145 @@
 <script lang="ts">
-  import Award from '@lucide/svelte/icons/award';
-  import Check from '@lucide/svelte/icons/check';
-  import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
-  import CodeXml from '@lucide/svelte/icons/code-xml';
-  import Flag from '@lucide/svelte/icons/flag';
-  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
-  import type { AchievementId, ProgressAchievement } from '#lib/progress/overview.js';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import Check from '@lucide/svelte/icons/check';
+	import Lock from '@lucide/svelte/icons/lock';
+	import Trophy from '../Trophy.svelte';
+	import DifficultyLabel from '../DifficultyLabel.svelte';
+	import { findQuestion } from '#lib/curriculum/index.js';
+	import { codingDifficultyRating, writtenDifficultyRating } from '#lib/curriculum/difficulty.js';
+	import type { Trophy as Award, TrophyId } from '#lib/progress/trophies.js';
+	import { hapticTap } from '#lib/progress/award-haptics.js';
 
-  let { achievements, loading }: { achievements: ProgressAchievement[]; loading: boolean } = $props();
-  const id = $props.id();
-  const awards = {
-    'first-solve': { title: 'First solve', criterion: 'Submit your first correct program.', completed: 'Submitted your first correct program.', icon: CodeXml },
-    solo: { title: 'Solo solve', criterion: 'Pass a quick check without help.', completed: 'Passed a quick check without help.', icon: Check },
-    transfer: { title: 'New context', criterion: 'After a solo check, solve a problem in a new context at least 24 hours later, without help.', completed: 'Solved a later mixed check without help.', icon: ChevronsRight },
-    'full-track': { title: 'Full track', criterion: 'Solve a problem in every topic of Q1, Q2 or Q3.', completed: 'Practised every topic in one question type.', icon: Flag },
-    'all-topics': { title: 'All topics', criterion: 'Solve a problem in every topic.', completed: 'Practised every topic.', icon: Award }
-  } satisfies Record<AchievementId, { title: string; criterion: string; completed: string; icon: typeof Award }>;
-  const earned = $derived(achievements.filter((achievement) => achievement.earned).length);
-  let selectedId = $state<AchievementId>();
-  const next = $derived(achievements.find((achievement) => !achievement.earned));
-  const selected = $derived(loading ? undefined : achievements.find(({ id }) => id === selectedId) ?? next ?? achievements.at(-1));
+	let { trophies, loading }: { trophies: Award[]; loading: boolean } = $props();
+	const id = $props.id();
+	const earned = $derived(trophies.filter(item => item.earned));
+	const newest = $derived(earned.filter(item => item.receipt).sort((a,b) =>
+		Date.parse(b.receipt!.at) - Date.parse(a.receipt!.at))[0]);
+	let choice = $state<TrophyId>();
+	const selected = $derived(trophies.find(item => item.id === (choice ?? page.url.searchParams.get('trophy')))
+		?? newest ?? earned[0] ?? trophies[0]);
+	const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 </script>
 
-<section class="achievements" aria-labelledby={id + '-heading'}>
-  <header>
-    <h2 id={id + '-heading'}>Achievements</h2>
-    {#if !loading && earned}<p>{earned} earned</p>{/if}
-  </header>
-  <div class="case">
-    <ul aria-label="Achievements">
-      {#each achievements as achievement (achievement.id)}
-        {@const award = awards[achievement.id]}
-        {@const Emblem = award.icon}
-        <li data-award={achievement.id}>
-          <button type="button" class:earned={!loading && achievement.earned} disabled={loading}
-            aria-label={loading ? award.title : award.title + (achievement.earned ? ', earned' : ', locked')}
-            aria-pressed={selected?.id === achievement.id} aria-controls={id + '-detail'}
-            onclick={() => selectedId = achievement.id}>
-            <span class="medal" aria-hidden="true">
-              <span class="rim"><Emblem size={25} strokeWidth={1.8} /></span>
-              {#if !loading && achievement.earned}<span class="stamp"><Check size={11} strokeWidth={3} /></span>{/if}
-            </span>
-            <span>{award.title}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-    <p class="criterion" id={id + '-detail'} aria-live="polite">
-      {#if selected}
-        {#if selected.earned}<Check size={15} aria-hidden="true" />
-        {:else}<LockKeyhole size={14} aria-hidden="true" />{/if}
-        {selected.previous ? 'Earned on the previous course.' : selected.earned ? awards[selected.id].completed : awards[selected.id].criterion}
-      {:else}<span class="skeleton" aria-hidden="true"></span>{/if}
-    </p>
-  </div>
+<section id="trophies" aria-label="Achievements" aria-busy={loading}>
+	<header>
+		<h2>Trophy cabinet</h2>
+		<span>{#if !loading}{earned.length} of {trophies.length} earned{/if}</span>
+	</header>
+	<div class="cabinet">
+		<div class="display" id={id} aria-live="polite">
+			{#if loading}
+				<div class="placeholder"></div>
+			{:else}
+				{@const receipt = selected.receipt}
+				{@const problem = receipt?.attemptId && findQuestion(receipt.id)}
+				<div class="spot">
+					{#key selected.id}<Trophy id={selected.id} size={174} animate />{/key}
+				</div>
+				<div class="caption">
+					<div class="status" class:earned={selected.earned}>
+						{#if selected.earned}
+							<Check size={15} strokeWidth={3} aria-hidden="true" /> Earned
+							{#if receipt}<time datetime={receipt.at}>{date.format(new Date(receipt.day ?? receipt.at))}</time>{/if}
+						{:else}
+							<Lock size={13} aria-hidden="true" /> Locked
+							{#if selected.target > 1} · {selected.current} / {selected.target}{/if}
+						{/if}
+					</div>
+					<h3>{selected.title}</h3>
+					<p>{selected.description}</p>
+					{#if problem}
+						<div class="proof">
+							<a href={resolve('/practice/[id]', { id: problem.id })}>{problem.title}</a>
+							<DifficultyLabel rating={codingDifficultyRating(problem.id)} compact />
+						</div>
+					{:else if receipt?.title}
+						<div class="proof">
+							{#if receipt.id.startsWith('paper-')}
+								<span>{receipt.title}</span>
+							{:else}
+								<a href={'/text/' + receipt.id}>{receipt.title}</a>
+							{/if}
+							<DifficultyLabel rating={writtenDifficultyRating(receipt.id)} compact />
+						</div>
+					{:else if !selected.earned && selected.target > 1}
+						<meter min="0" max={selected.target} value={selected.current} aria-label={selected.title}></meter>
+					{/if}
+				</div>
+			{/if}
+		</div>
+		<ul aria-label="Trophies">
+			{#each trophies as item (item.id)}
+				<li>
+					<button type="button" use:hapticTap disabled={loading} aria-controls={id}
+						aria-pressed={!loading && selected.id === item.id}
+						aria-label={loading ? item.title : item.title + (item.earned ? ', earned' : ', locked')}
+						onclick={() => choice = item.id}>
+						<span class="figure">
+							{#if loading}<span class="placeholder"></span>
+							{:else}
+								<Trophy id={item.id} locked={!item.earned} size={90} />
+								<span class="stamp" class:earned={item.earned}>
+									{#if item.earned}<Check size={11} strokeWidth={3} />{:else}<Lock size={10} />{/if}
+								</span>
+							{/if}
+						</span>
+						{item.title}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	</div>
 </section>
 
 <style>
-  .achievements { min-inline-size: 0; container: achievement-shelf / inline-size; }
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin-block-end: .55rem; }
-  header p { color: var(--muted); font-size: .83rem; }
-  .case { overflow: hidden; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); }
-  ul {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    list-style: none;
-    margin: 0;
-    padding: .65rem;
-    gap: .28rem;
-    background: linear-gradient(174deg, var(--hero-panel), var(--panel) 82%);
-  }
-  li { min-inline-size: 0; --medal-metal: var(--accent); --medal-ink: var(--link); --medal-enamel: var(--hero-panel); }
-  li[data-award='solo'] { --medal-metal: #8cbaca; --medal-ink: var(--blue); --medal-enamel: var(--blue-soft); }
-  li[data-award='transfer'] { --medal-metal: #9cbd94; --medal-ink: var(--sage); --medal-enamel: var(--sage-soft); }
-  li[data-award='full-track'] { --medal-metal: #d9a067; --medal-ink: var(--amber); --medal-enamel: var(--amber-soft); }
-  li[data-award='all-topics'] { --medal-metal: #e4bd71; --medal-ink: var(--amber); --medal-enamel: var(--amber-soft); }
-  button {
-    --finish: var(--line);
-    --bevel: var(--soft);
-    --face: var(--panel);
-    --octagon: polygon(29% 2%, 71% 2%, 98% 29%, 98% 71%, 71% 98%, 29% 98%, 2% 71%, 2% 29%);
-    display: grid;
-    grid-template-rows: auto minmax(2.5em, 1fr);
-    justify-items: center;
-    align-items: center;
-    gap: .25rem;
-    width: 100%;
-    height: 100%;
-    padding: .65rem .2rem .31rem;
-    border: 1px solid transparent;
-    border-radius: .45rem;
-    background: transparent;
-    color: var(--muted);
-    text-align: center;
-    font-size: .83rem;
-    line-height: 1.2;
-    font-weight: 640;
-  }
-  button:not(:disabled):hover, button:focus-visible { background: var(--panel); color: var(--ink); }
-  button:disabled { cursor: default; }
-  button:focus-visible { outline-offset: 1px; }
-  button[aria-pressed='true'] { border-color: var(--line); background: var(--panel); color: var(--ink); }
-  button.earned { --finish: var(--medal-metal); --bevel: color-mix(in srgb, var(--medal-metal), #32241b 44%); --face: var(--medal-enamel); color: var(--ink); }
-  .medal {
-    position: relative;
-    display: grid;
-    place-items: center;
-    isolation: isolate;
-    inline-size: clamp(3rem, 9.2cqi, 4.6rem);
-    aspect-ratio: 1;
-  }
-  .earned .medal::before {
-    content: '';
-    position: absolute;
-    inset: -20%;
-    z-index: -1;
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--medal-metal) 52%, transparent), transparent);
-  }
-  .rim {
-    position: absolute;
-    inset: 0;
-    isolation: isolate;
-    clip-path: var(--octagon);
-    display: grid;
-    place-items: center;
-    background: conic-gradient(from 22.5deg, var(--finish) 12.5%, var(--bevel) 12.5% 25%, var(--finish) 25% 50%, var(--bevel) 50% 62.5%, var(--finish) 62.5% 75%, var(--bevel) 75% 87.5%, var(--finish) 87.5%);
-  }
-  .rim::before, .rim::after { content: ''; position: absolute; z-index: -1; clip-path: var(--octagon); }
-  .rim::before { inset: 3px; background: linear-gradient(143deg, var(--bevel), var(--finish)); }
-  .rim::after { inset: 5px; background: var(--face); }
-  .earned .rim {
-    color: var(--medal-ink);
-    background: conic-gradient(from 22.5deg, var(--finish) 12.5%, var(--bevel) 12.5% 37.5%, var(--finish) 37.5% 62.5%, var(--bevel) 62.5% 75%, var(--finish) 75% 87.5%, #fff1d6 87.5%);
-  }
-  .earned .rim::after {
-    background: linear-gradient(129deg, transparent 32%, light-dark(#fff9, #fff2) 46%, transparent 60%) 100% / 205% 100% no-repeat, var(--face);
-    transition: background-position .52s ease-out;
-  }
-  .earned:hover .rim::after, .earned:focus-visible .rim::after { background-position: 0%; }
-  .stamp {
-    position: absolute;
-    right: 0;
-    bottom: .03rem;
-    display: grid;
-    place-items: center;
-    width: 1.15rem;
-    height: 1.15rem;
-    border: 2px solid var(--panel);
-    border-radius: 50%;
-    background: var(--sage);
-    color: var(--panel);
-  }
-  .criterion {
-    display: flex;
-    align-items: flex-start;
-    gap: .45rem;
-    min-block-size: 3.15rem;
-    padding: .72rem 1rem;
-    border-block-start: 1px solid var(--line);
-    color: var(--muted);
-    font-size: .88rem;
-    line-height: 1.4;
-  }
-  .criterion :global(svg) { flex: none; margin-block-start: .12rem; }
-  .skeleton { inline-size: min(10rem, 100%); block-size: .7rem; margin-block-start: .28rem; border-radius: .2rem; background: var(--soft); }
-  @container achievement-shelf (max-width: 28rem) {
-    ul { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: .45rem; }
-    li { grid-column: span 2; }
-    li:nth-child(4) { grid-column: 2 / span 2; }
-    button { padding-block-start: .4rem; font-size: .76rem; }
-    .medal :global(.rim svg) { width: 20px; height: 20px; }
-  }
-  @media (prefers-reduced-motion: reduce) { .earned .rim::after { transition: none; } }
+	section { margin-block-start:clamp(1.55rem,3vw,2.3rem); scroll-margin-block-start:calc(var(--app-bar-height,3rem) + .8rem); }
+	header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.4rem; margin-bottom:.55rem; }
+	header span, p { color:var(--muted); font-size:.9rem; }
+	.cabinet { display:grid; grid-template-columns:minmax(15.5rem, 29%) 1fr; border:1px solid var(--line); border-radius:.68rem; background:var(--panel); }
+	.display { display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:.5rem; padding:.7rem 1rem 1rem; background:radial-gradient(ellipse at 50% 28%,color-mix(in srgb,var(--amber) 17%,transparent),transparent 58%),var(--hero); border-radius:.65rem 0 0 .65rem; border-right:1px solid var(--line); }
+	.spot { width:min(95%,10.6rem); display:grid; place-items:center; }
+	.caption { min-block-size:9rem; width:100%; overflow-wrap:anywhere; }
+	.status,.proof { display:flex; align-items:center; justify-content:center; gap:.22rem .33rem; flex-wrap:wrap; font-size:.82rem; line-height:1.35; }
+	.status { color:var(--hero-muted); font-weight:600; }
+	.earned { color:var(--sage); }
+	time { white-space:nowrap; font-weight:500; }
+	h3 { margin:.35rem 0; font:610 1.52rem/1.13 var(--display); }
+	p { line-height:1.4; color:var(--hero-muted); }
+	.proof { margin-top:.6rem; font-weight:600; }
+	a { color:var(--link); text-underline-offset:.2em; }
+	meter { margin-top:.45rem; width:80%; height:.65rem; border:0; background:var(--progress-track); border-radius:1rem; overflow:hidden; }
+	meter::-webkit-meter-bar { background:var(--progress-track); border:0; height:.65rem; }
+	meter::-webkit-meter-optimum-value { background:var(--sage); }
+	ul { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin:0; list-style:none; padding:.65rem; gap:.5rem .22rem; }
+	li { display:grid; position:relative; }
+	button { display:flex; flex-direction:column; gap:.5rem; justify-content:center; align-items:center; padding:.65rem .15rem;
+		color:var(--ink); font-size:clamp(.74rem,1.35vw,.88rem); line-height:1.2; font-weight:600; background:transparent; border:1px solid transparent; border-radius:.5rem; }
+	button:hover { background:var(--hover); }
+	button[aria-pressed=true] { border-color:var(--link); background:var(--hero-panel); }
+	.figure { position:relative; display:grid; place-items:center; width:min(95%,5.65rem); aspect-ratio:1; }
+	.stamp { position:absolute; bottom:0; right:0; display:grid; place-items:center; border-radius:50%; width:1.18rem; height:1.18rem; background:var(--panel); border:1px solid var(--line); color:var(--muted); }
+	.stamp.earned { background:var(--sage); color:var(--panel); border-color:var(--panel); }
+	.placeholder { display:block; width:75%; aspect-ratio:1; border-radius:50%; background:var(--soft); }
+	@media(max-width:63rem) {
+		.cabinet { grid-template-columns:1fr; }
+		.display { flex-direction:row; padding:.5rem clamp(.85rem,4vw,2rem); gap:1.25rem; text-align:left; border-radius:.65rem .65rem 0 0; border-right:none; border-bottom:1px solid var(--line); min-height:10.85rem; justify-content:start; }
+		.spot { width:clamp(5rem,22vw,9rem); flex:none; }
+		.caption { min-block-size:0; }
+		.status,.proof { justify-content:start; }
+		.display > .placeholder { width:6rem; }
+	}
+	@media(max-width:42rem) {
+		ul { grid-template-columns:repeat(4, minmax(0,1fr)); gap:.18rem; padding:.4rem; }
+		.figure { width:min(96%,4.2rem); }
+		button { justify-content:start; font-size:.76rem; padding:.35rem .05rem; }
+		.display { gap:.68rem; }
+		.caption { font-size:.85rem; }
+		h3 { font-size:1.35rem; }
+		header span,p,.status,.proof { font-size:.81rem; }
+	}
+	@media(max-width:23.5rem) {
+		ul { grid-template-columns:repeat(3,minmax(0,1fr)); }
+		.display { min-height:12rem; }
+	}
 </style>

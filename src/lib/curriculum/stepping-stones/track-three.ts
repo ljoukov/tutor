@@ -33,13 +33,16 @@ export const trackThreeSteppingStones = {
 	],
 	'bank-divisible-builds': [
 		['pattern-in-trail', 'Count ways to choose positions in order when each new choice must match its place in a pattern.'],
-		['distinct-factor-summary', 'Find factors of a given number using exact divisibility checks.']
+		['bank-ribbon-cuts', 'Test which lengths divide a given number exactly.']
 	],
 
 	// Search a supplied network before searching arrangements that generate their own moves.
 	'tray-neighbours': [['open-neighbours', 'Find the squares that share an edge with one marked position, including at a corner.']],
 	'workshop-exits': [['open-neighbours', 'Check one step in each direction before considering longer slides.']],
-	'next-room-layer': [['one-ink-tick', 'Find the new cells reached in a single round of spreading from several starting cells.']],
+	'next-room-layer': [
+		['one-ink-tick', 'Find the new cells reached in a single round of spreading from several starting cells.'],
+		['open-neighbours', 'List the neighbours reachable in one move from a single starting square.']
+	],
 	'lc-841-keys-and-rooms': [['next-room-layer', 'Follow links from the rooms reached in the previous round.']],
 	'nearest-marked-station': [['next-room-layer', 'Keep track of which rooms are newly reached after a fixed number of steps.']],
 	'fewest-corridors': [['nearest-marked-station', 'Compare destinations by ride count and handle an unreachable destination.']],
@@ -59,7 +62,7 @@ export const trackThreeSteppingStones = {
 	],
 	'shelf-cycle-distance': [
 		['tray-slide-distance', 'Track distances between whole arrangements.'],
-		['cut-and-deal', 'Trace how a rotation changes the order of a sequence.']
+		['bank-rotated-serial', 'Trace a rotation of one row and check which item moves around to the other end.']
 	],
 	'sealed-jugs': [
 		['fewest-corridors', 'Find a shortest sequence of moves and handle an unreachable destination.'],
@@ -80,7 +83,7 @@ export const trackThreeSteppingStones = {
 	],
 	'ipsc-counting-shortest-sorts': [
 		['belt-sort', 'Count every shortest sequence of reorderings, even when several sequences reach the same arrangement.'],
-		['shuffle-and-split', 'Follow a position through a fixed reordering until it returns to its starting point.']
+		['bank-shortest-corridor-counts', 'Count shortest routes that share part of their journey.']
 	],
 	'lock-dials': [
 		['paired-dials', 'Track two dial readings together when checking for a repeated display.'],
@@ -109,7 +112,10 @@ export const trackThreeSteppingStones = {
 		['lc-90-subsets-ii', 'Count selections by their values when identical items are available.'],
 		['bounded-packs', 'Distribute an exact item total among numbered groups, keeping different assignments separate.']
 	],
-	'display-bracelets': [['bead-rings', 'Determine when rotations represent the same ring.']],
+	'display-bracelets': [
+		['bead-rings', 'Determine when rotations represent the same ring.'],
+		['bank-rotated-serial', 'Read a string from a different starting point, wrapping back to the beginning.']
+	],
 	'painted-scraps': [
 		['lc-733-flood-fill', 'Find all the edge-connected squares that belong to a single patch.'],
 		['joined-tiles', 'Recognise layouts that become identical when one is moved across the grid.']
@@ -118,14 +124,23 @@ export const trackThreeSteppingStones = {
 		['lc-90-subsets-ii', 'Avoid producing the same candidate by picking interchangeable repeated entries.'],
 		['lc-1415-happy-strings', 'Order words alphabetically while excluding equal neighbouring letters.']
 	],
-	'quilt-stacks': [['tagged-chip-score', 'Choose a group with a target weight while keeping equal-weight items with different tags distinct.']],
+	'quilt-stacks': [
+		['tagged-chip-score', 'Choose a group with a target weight while keeping equal-weight items with different tags distinct.'],
+		['lc-494-target-sum', 'Split the positions into two groups with a given difference in totals, keeping repeated values distinct.']
+	],
 	'secret-timetable': [['museum-placards', 'Count valid arrangements and identify the alphabetically first one under a placement rule.']],
 
 	// Counts that depend on a previous total, a short history or a fixed boundary.
 	'lc-70-climbing-stairs': [['stepping-stones-small', 'Count ordered jumps to a small target and check that changing the jump order creates a new route.']],
 	'closed-landing': [['lc-70-climbing-stairs', 'Count routes with jumps of one or two steps when every landing is open.']],
-	'workshop-rail': [['stepping-stones-small', 'Count ordered ways to make an exact length, including one way to make length zero.']],
-	'cf-633a-ebony-and-ivory': [['stepping-stones-small', 'See which targets can be reached exactly using any number of jumps of two fixed sizes.']],
+	'workshop-rail': [
+		['stepping-stones-small', 'Count ordered ways to make an exact length, including one way to make length zero.'],
+		['lc-70-climbing-stairs', 'Count ordered sequences with step lengths one and two.']
+	],
+	'cf-633a-ebony-and-ivory': [
+		['stepping-stones-small', 'See which targets can be reached exactly using any number of jumps of two fixed sizes.'],
+		['lc-70-climbing-stairs', 'Combine two fixed move lengths to land exactly on a target.']
+	],
 	'shunting-rounds': [
 		['tray-neighbours', 'Find every arrangement one move can reach.'],
 		['next-room-layer', 'Combine destinations from several starting points into one set for the next round.']
@@ -136,12 +151,12 @@ export const trackThreeSteppingStones = {
 	],
 	'three-blue-flags': [['workshop-rail', 'Build a count from counts of shorter arrangements.']],
 	'lc-494-target-sum': [
-		['stepping-stones-small', 'Add counts from different last choices, including the empty starting case.'],
+		['lc-70-climbing-stairs', 'Count different ways of reaching a total by considering each possible last move.'],
 		['tagged-chip-score', 'Count different choices of positions that lead to the same total, even with repeated values.']
 	],
 	'rewritten-prefix-counts': [
 		['bank-lazy-flat-blocks', 'Work out which repeated block contains a position without listing all the copies.'],
-		['look-and-say', 'Apply a rewriting rule to the result of the previous round.']
+		['bank-badge-packets', 'Rewrite a row in rounds, keeping the results of each round in order.']
 	],
 	'balanced-mirrors': [
 		['bank-rank-label-rolls', 'Locate a one-based position among groups of different sizes.'],
@@ -176,7 +191,10 @@ export const trackThreeSteppingStones = {
 	// Count a block, rank a known choice, then recover a choice from its rank.
 	'bank-rank-label-rolls': [['score-after-each-round', 'Track a running total as each group adds its size, including groups of size zero.']],
 	'bank-rank-cupboard-position': [['bank-gallery-tile', 'Relate a position in a printed list to its row and column when the row rule alternates.']],
-	'bank-rank-three-drawers': [['repair-roster', 'Choose three different people and count each group once regardless of order.']],
+	'bank-rank-three-drawers': [
+		['repair-roster', 'Choose three different people and count each group once regardless of order.'],
+		['two-stamps', 'Choose two distinct positions and count each pair in just one order.']
+	],
 	'ribbon-block': [['bank-rank-three-drawers', 'Try a small selection of exactly three positions, recording each choice in increasing order.']],
 	'signal-book-ends': [
 		['ribbon-block', 'Check how a fixed beginning affects the remaining choices and the required total.'],
@@ -191,13 +209,16 @@ export const trackThreeSteppingStones = {
 		['ribbon-rank', 'Connect one-based positions with counts of earlier choices.'],
 		['bank-rank-label-rolls', 'Find a position inside a group when all the group sizes are given.']
 	],
-	'lc-1415-happy-strings': [['bank-rank-three-drawers', 'Find the requested item in a short list ordered by the first differing position.']],
+	'lc-1415-happy-strings': [
+		['bank-rank-three-drawers', 'Find the requested item in a short list ordered by the first differing position.'],
+		['bank-rank-label-rolls', 'Find which block contains a given position and where it falls within that block.']
+	],
 	'word-rank': [
 		['ribbon-rank', 'Find the position of a known string by counting earlier strings.'],
 		['bank-rank-tool-sequences', 'Count how a previous letter or symbol limits the rest of a sequence.']
 	],
 	'first-parking-list': [
-		['shortest-checkout', 'Process arrivals in order and track how each choice affects the next arrival.'],
+		['bank-snack-counter', 'Track which slots still have stock after earlier customers make their choices.'],
 		['bank-clay-hoppers', 'Choose the first available position when earlier arrivals may already occupy it.']
 	],
 	'rank-composition': [
@@ -216,7 +237,10 @@ export const trackThreeSteppingStones = {
 		['first-parking-list', 'Reconstruct an ordered list of preferences from the final parking arrangement.'],
 		['ribbon-at-position', 'Recover a requested entry from the sizes of earlier groups.']
 	],
-	'bank-rank-ticket-strips': [['rank-composition', 'Count the ways a fixed total can be split before recovering an ordered selection.']],
+	'bank-rank-ticket-strips': [
+		['rank-composition', 'Count the ways a fixed total can be split before recovering an ordered selection.'],
+		['ribbon-at-position', 'Find a sequence by its position in dictionary order when the total number of one symbol is fixed.']
+	],
 	'bank-rank-tool-sequences': [
 		['lc-1415-happy-strings', 'Use dictionary order when the previous symbol limits the next choice.'],
 		['ribbon-rank', 'Find the rank of a known sequence by counting sequences that come before it.']
@@ -305,19 +329,28 @@ export const trackThreeSteppingStones = {
 		['clock-intervals', 'Compare elapsed times across schedules that make choices at finish events.'],
 		['bank-reservoir-readings', 'Keep track of events at exact times between whole seconds.']
 	],
-	'bank-depot-openings': [['bell-events', 'Check when two repeating events coincide.']],
-	'bank-reservoir-readings': [['fraction-walk', 'Keep a fractional result as an exact numerator and denominator.']],
+	'bank-depot-openings': [
+		['bell-events', 'Check when two repeating events coincide.'],
+		['bank-courtyard-bells', 'Find the shared times of two repeating schedules that both start from zero.']
+	],
+	'bank-reservoir-readings': [
+		['fraction-walk', 'Keep a fractional result as an exact numerator and denominator.'],
+		['bank-first-breach', 'Find the first reading beyond a limit, checking what happens when it equals the limit.']
+	],
 	'bank-inspection-desk': [
 		['bank-repair-benches', 'Find the start and finish of a job when an arrival can coincide with a completion.'],
 		['bank-snack-counter', 'Choose from the currently eligible options using several priorities in order.']
 	],
-	'bank-circular-dial-repair': [['ring-lights', 'Propagate a press choice around a closed loop and check that it still works at the join.']],
+	'bank-circular-dial-repair': [
+		['ring-lights', 'Propagate a press choice around a closed loop and check that it still works at the join.'],
+		['bank-signal-relay', 'Apply a rule to neighbouring lamps, including the pair across the join in the circle.']
+	],
 	'bank-survey-dispatches': [
 		['bank-depot-openings', 'Find a time when two repeating schedules with offsets coincide.'],
 		['seal-press-timings', 'Count shared events across a long time interval before adding a third schedule.']
 	],
 	'bank-embroidery-repair': [
-		['ring-lights', 'Track overlapping actions that can cancel one another.'],
+		['bank-circular-dial-repair', 'Trace how presses on neighbouring buttons affect the same dial and can cancel out.'],
 		['bank-three-state-strip', 'Track how earlier presses affect the next row and check the final row where no further presses can help.']
 	]
 } as const;

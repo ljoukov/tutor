@@ -96,7 +96,8 @@ export const trackOneSteppingStones = {
 		['look-and-say', 'Rewrite each completed run and repeat the rewrite on the new string.']
 	],
 	'mirror-split-count': [
-		['bank-balanced-load', 'Check every internal split and use a condition that compares its two sides.']
+		['bank-balanced-load', 'Check every internal split and use a condition that compares its two sides.'],
+		['mirror-prefix', 'Read a block of digits in reverse order and keep the middle digit separate.']
 	],
 	'mirror-change': [
 		['next-mirror', 'Recognise and construct decimal numbers that read the same both ways.'],
@@ -151,7 +152,8 @@ export const trackOneSteppingStones = {
 		['two-stamps', 'Count unordered pairs that meet a numerical rule.']
 	],
 	'distinct-factor-summary': [
-		['bank-prime-window-count', 'Distinguish a prime from a number with a smaller divisor.']
+		['bank-prime-window-count', 'Distinguish a prime from a number with a smaller divisor.'],
+		['bank-ribbon-cuts', 'Check which candidate lengths divide a number exactly.']
 	],
 	'tile-address': [
 		['bank-gallery-tile', 'Locate a tile in a grid when the numbering convention matters.'],
@@ -204,7 +206,8 @@ export const trackOneSteppingStones = {
 		['stone-removals', 'Spot equal neighbours, including several matching pairs in a longer run.']
 	],
 	'bank-signal-relay': [
-		['bank-retired-colours', 'Use the original neighbours for every decision in a single update.']
+		['bank-retired-colours', 'Use the original neighbours for every decision in a single update.'],
+		['queue-in-ticks', 'Decide all changes from the same starting row before moving to a circular row.']
 	],
 	'adjacent-colours': [
 		['last-two-digits', 'Build each new row from overlapping pairs in the previous row.']
@@ -222,18 +225,19 @@ export const trackOneSteppingStones = {
 		['bank-signal-relay', 'Base every update on the same original row.']
 	],
 	'bank-thaw-line': [
-		['longest-run', 'Measure consecutive blocks and recognise blocks that touch an end.'],
+		['bank-ink-proof', 'Update a line for several ticks, using unchanged neighbours throughout each tick.'],
 		['one-ink-tick', 'Trace a single step of spreading when newly changed cells must wait until the next step.']
 	],
 	'bank-badge-packets': [
 		['last-two-digits', 'Process rounds on a shrinking row and save each result for the next round.']
 	],
 	'pattern-in-trail': [
-		['separated-picks', 'Count selections by position at a required length.'],
+		['ribbon-block', 'Count ways to choose positions while keeping earlier choices fixed.'],
 		['tagged-chip-score', 'Count distinct index choices even when their selected values repeat.']
 	],
 	'symmetric-fragments': [
-		['mirror-split-count', 'Split a string at valid cuts and count decompositions of smaller strings.']
+		['mirror-split-count', 'Split a string at valid cuts and count decompositions of smaller strings.'],
+		['bank-balanced-load', 'Check every internal cut and compare the two sides before considering further cuts.']
 	],
 	'separated-picks': [
 		['ribbon-block', 'Count ways to choose exactly the required number of positions for one symbol.'],

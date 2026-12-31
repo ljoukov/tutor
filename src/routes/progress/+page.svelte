@@ -3,6 +3,10 @@
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Gem from '@lucide/svelte/icons/gem';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
+	import Chart from '@lucide/svelte/icons/chart-no-axes-combined';
+	import { trophyCase } from '#lib/progress/trophies.js';
+	import RatingHistory from '#lib/components/sections/RatingHistory.svelte';
 	import History from '@lucide/svelte/icons/history';
 	import Lock from '@lucide/svelte/icons/lock';
 	import LoadingStatus from '#lib/components/LoadingStatus.svelte';
@@ -39,6 +43,7 @@
 	};
 	const overview = $derived(progressOverview(practice.progress, practice.now, paperLock.openedYears, results.rows));
 	const loading = $derived(!practice.progressReady);
+	const trophies = $derived(trophyCase(practice.progress, overview));
 	const milestones = $derived(solveMilestones(practice.progress));
 	const offlineWithoutResults = $derived(practice.syncStatus === 'offline' && practice.activityStatus === 'unavailable');
 	const showActivity = $derived(practice.syncStatus !== 'locked' && !paperLock.active);
@@ -63,6 +68,13 @@
 		<h1>Progress</h1>
 		<a class="history" href={resolve('/progress/history')}><History size={17} aria-hidden="true" /> Exercise history</a>
 	</header>
+	{#if showActivity && !offlineWithoutResults}
+		<nav class="shortcuts" aria-label="Progress sections">
+			<a href="#rating-history"><Chart size={17} aria-hidden="true" /> Problem ratings</a>
+			<a href="#trophies"><TrophyIcon size={17} aria-hidden="true" /> Trophies</a>
+			<a href="#quality-gems"><Gem size={16} aria-hidden="true" /> Gems</a>
+		</nav>
+	{/if}
 
 	{#if practice.syncStatus === 'locked'}
 		<a class="resume" data-sveltekit-reload data-sveltekit-preload-data="false" href={resolve('/welcome') + '?returnTo=%2Fprogress'}>Continue with Google</a>
@@ -106,17 +118,12 @@
 			{/key}
 		</section>
 		{#key data.user?.id}
+			<RatingHistory progress={practice.progress} {loading} />
+			<ProgressAchievements {trophies} {loading} />
 			<SolveMilestones groups={milestones} {loading} />
 			<WrittenProgress results={data.writtenResults} />
 			<ProgressPapers results={data.paperResults} />
 		{/key}
-		<div class="activity-grid">
-			<ProgressAchievements achievements={overview.achievements} {loading} />
-			<section class="activity" aria-labelledby="streaks-title">
-				<h2 id="streaks-title">Streaks and XP</h2>
-				<div class="streak-card"><PracticeActivity {loading} /></div>
-			</section>
-		</div>
 	{/if}
 
 	{#if showActivity && data.user}
@@ -126,35 +133,41 @@
 	{/if}
 
 	{#if showActivity && !offlineWithoutResults}
-		<section class="quality-card" id="quality-gems" aria-labelledby="quality-title">
-			<h2 id="quality-title"><Gem size={18} aria-hidden="true" /> Quality Gems</h2>
-			<div class="quality-value">
-				{#if loading}
-					<LoadingStatus label="Loading Quality Gems…" compact />
-				{:else if gems}
-					<p><strong>{gems}</strong> from {reviewed} {reviewed === 1 ? 'solution' : 'solutions'}</p>
-				{:else}
-					<p>No Quality Gems yet.</p>
-				{/if}
-			</div>
-			<ul class="quality-milestones" role="list" aria-label="Quality Gem milestones" aria-busy={loading}>
-				{#each qualityMilestones as milestone (milestone.id)}
-					{@const earned = !loading && ('gems' in milestone ? gems >= milestone.gems : perfectSolutions >= milestone.perfectSolutions)}
-					<li class:earned>
-						<QualityGem artwork={milestone.id} size={74} loading="lazy" />
-						<strong>{milestone.title}</strong>
-						<small class="milestone-state">
-							{#if earned}Earned
-							{:else if !loading}<Lock size={12} aria-hidden="true" /> Locked{/if}
-						</small>
-						<small>
-							{#if 'gems' in milestone}Earn {milestone.gems} {milestone.gems === 1 ? 'gem' : 'gems'}
-							{:else}Score 3/3 on {milestone.perfectSolutions} {milestone.perfectSolutions === 1 ? 'solution' : 'solutions'}{/if}
-						</small>
-					</li>
-				{/each}
-			</ul>
-		</section>
+		<div class="activity-grid">
+			<section class="activity" aria-labelledby="streaks-title">
+				<h2 id="streaks-title">Streaks and XP</h2>
+				<div class="streak-card"><PracticeActivity {loading} /></div>
+			</section>
+			<section class="quality-card" id="quality-gems" aria-labelledby="quality-title">
+				<h2 id="quality-title"><Gem size={18} aria-hidden="true" /> Quality Gems</h2>
+				<div class="quality-value">
+					{#if loading}
+						<LoadingStatus label="Loading Quality Gems…" compact />
+					{:else if gems}
+						<p><strong>{gems}</strong> from {reviewed} {reviewed === 1 ? 'solution' : 'solutions'}</p>
+					{:else}
+						<p>No Quality Gems yet.</p>
+					{/if}
+				</div>
+				<ul class="quality-milestones" role="list" aria-label="Quality Gem milestones" aria-busy={loading}>
+					{#each qualityMilestones as milestone (milestone.id)}
+						{@const earned = !loading && ('gems' in milestone ? gems >= milestone.gems : perfectSolutions >= milestone.perfectSolutions)}
+						<li class:earned>
+							<QualityGem artwork={milestone.id} size={74} loading="lazy" />
+							<strong>{milestone.title}</strong>
+							<small class="milestone-state">
+								{#if earned}Earned
+								{:else if !loading}<Lock size={12} aria-hidden="true" /> Locked{/if}
+							</small>
+							<small>
+								{#if 'gems' in milestone}Earn {milestone.gems} {milestone.gems === 1 ? 'gem' : 'gems'}
+								{:else}Score 3/3 on {milestone.perfectSolutions} {milestone.perfectSolutions === 1 ? 'solution' : 'solutions'}{/if}
+							</small>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		</div>
 	{/if}
 
 </div>
@@ -162,7 +175,12 @@
 <style>
 	.progress-page { max-width: 68rem; padding-block: 2.65rem 3rem; }
 	.page-heading, .section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; }
-	.page-heading { margin-bottom: clamp(.9rem, 2vw, 1.45rem); }
+	.shortcuts { display:flex; column-gap:clamp(.8rem,3vw,1.65rem); flex-wrap:wrap; margin-bottom:.8rem; }
+	.shortcuts a { display:inline-flex; gap:.36rem; align-items:center; min-height:44px; color:var(--link); font-weight:590; font-size:.91rem; text-decoration:none; }
+	@media(max-width:28rem) {
+		.shortcuts a { font-size:.82rem; gap:.22rem; }
+		.shortcuts { justify-content:space-between; column-gap:.3rem; }
+	}
 	.history, .section-heading a, .resume { display: inline-flex; min-height: 44px; align-items: center; gap: .43rem; color: var(--link); text-decoration: none; font-size: .89rem; font-weight: 590; }
 	a:hover { text-decoration: underline; text-underline-offset: .18em; }
 	.sitting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.35rem; padding: clamp(1rem, 2.6vw, 1.5rem); border: 1px solid var(--hero-line); border-radius: .57rem; background: var(--hero); }
@@ -212,14 +230,14 @@
 	.activity-grid {
 		margin-top: clamp(1.4rem, 4vw, 2.25rem);
 		display: grid;
-		grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr);
 		align-items: start;
 		gap: 1.35rem clamp(1rem, 2.2vw, 1.65rem);
 	}
 	.activity { min-width: 0; }
 	.activity h2 { margin-bottom: .55rem; }
 	.streak-card { padding: .9rem 1rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .72rem; }
-	.quality-card { max-width: 36rem; margin-top: clamp(1.4rem, 4vw, 2.25rem); padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); scroll-margin-block-start: calc(var(--app-bar-height) + .75rem); }
+	.quality-card { max-width: 36rem; padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: .72rem; background: var(--panel); scroll-margin-block-start: calc(var(--app-bar-height) + .75rem); }
 	.quality-card h2 { display: flex; align-items: center; gap: .5rem; }
 	.quality-card h2 :global(svg) { color: var(--link); }
 	.quality-value { display: grid; align-items: center; min-block-size: 2.4rem; margin-top: .25rem; color: var(--muted); font-size: .9rem; }

@@ -10,6 +10,7 @@ interface ExerciseContext {
   runOutput: string;
   reviewContext?: string;
   reviewLabel?: string;
+  reviewSuggestion?: string;
   result?: 'failed' | 'passed' | 'accepted';
   onHelp?: () => void;
 }

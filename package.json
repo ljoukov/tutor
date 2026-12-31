@@ -1,6 +1,6 @@
 {
   "name": "bio-tutor",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -56,6 +56,7 @@
     "marked": "^18.4.0",
     "pdfjs-dist": "^6.5.438",
     "pyodide": "^314.0.8",
+    "web-haptics": "0.0.6",
     "web-push": "4.0.0",
     "workflow": "^5.8.2",
     "ws": "^8.23.1",

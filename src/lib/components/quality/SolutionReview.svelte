@@ -46,13 +46,16 @@
 	const reviewLabel = $derived(focus
 		? 'Code review · ' + (focus.from === focus.to ? 'Line ' + focus.from : 'Lines ' + focus.from + '–' + focus.to)
 		: 'Code review · Accepted solution');
+	const reviewSuggestion = $derived(focus
+		? focus.after === null ? 'Explain these lines' : 'Explain this change'
+		: review ? 'Explain this review' : 'Walk me through my solution');
 
 	$effect(() => {
 		if (!ask || !question || !snapshot?.text || snapshot.truncated) return;
 		const code = snapshot.text;
 		const title = question.title;
 		return ask.attachExercise(() => ({
-			questionId: problemId, title, code, problemSnapshot, result: 'accepted', runOutput: '', reviewLabel,
+			questionId: problemId, title, code, problemSnapshot, result: 'accepted', runOutput: '', reviewLabel, reviewSuggestion,
 			reviewContext: reviewContext(code, { status: result?.status ?? 'pending', review, detail }, verified?.count ?? 0, selected)
 		}));
 	});
