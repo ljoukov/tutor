@@ -10,10 +10,20 @@ type AskEvent = {
 	turnId?: string;
 	runId?: string;
 	model?: string;
+	requestedSpeed?: string;
+	effectiveSpeed?: string;
+	firstAnswerMs?: number;
 	toolCalls?: number;
 	toolFailures?: number;
 	tokens?: ReturnType<typeof askUsage>['tokens'];
 };
+
+// The subscription can serve a different tier from the one we requested.
+// Never copy arbitrary provider fields, the answer, or the prompt to logs.
+export function askSpeed(reply: { requestedSpeed: string; effectiveSpeed?: string }) {
+	const tier = (value?: string) => value === 'standard' || value === 'fast' || value === 'ultrafast' ? value : undefined;
+	return { requestedSpeed: tier(reply.requestedSpeed), effectiveSpeed: tier(reply.effectiveSpeed) };
+}
 
 export function askUsage() {
 	const tokens = { calls: 0, missingUsage: 0, input: 0, cached: 0, uncached: 0, output: 0, reasoning: 0 };

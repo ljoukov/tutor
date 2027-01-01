@@ -11,12 +11,13 @@ test('Ask benchmark requires an explicit live opt-in', () => {
 test('Ask benchmark counts cached and reasoning tokens once per model call', () => {
   const usage = { promptTokens: 150, cachedTokens: 20, responseTokens: 45, thinkingTokens: 5 };
   const rows = [
-    { success: true, sane: true, first: 25, complete: 50, usage: [usage, usage] },
+    { success: true, sane: true, effectiveSpeed: 'standard', first: 25, complete: 50, usage: [usage, usage] },
     { success: true, sane: false, first: 5, complete: 20, usage: [usage] },
     { success: false, fallback: true, first: 2, complete: 10, usage: [usage] }
   ];
   assert.deepEqual(summarize(rows), {
     attempts: 3, success: 2, sane: 1, fallbacks: 1,
+    effectiveSpeeds: { standard: 1, unreported: 1 },
     firstModelTextMs: { n: 2, p50: 5, p90: 25 }, completeMs: { n: 2, p50: 20, p90: 50 },
     tokens: { calls: 4, missingUsage: 0, input: 600, cached: 80, uncached: 520, output: 200, reasoning: 20 }
   });

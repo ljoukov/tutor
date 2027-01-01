@@ -66,7 +66,10 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     await vite.close();
   });
   const { coach } = await vite.ssrLoadModule('/src/lib/server/tutor.ts');
-  const { askUsage } = await vite.ssrLoadModule('/src/lib/server/ask-logging.ts');
+  const { askSpeed, askUsage } = await vite.ssrLoadModule('/src/lib/server/ask-logging.ts');
+  assert.deepEqual(askSpeed({ requestedSpeed: 'fast', effectiveSpeed: 'standard', text: 'private answer' }),
+    { requestedSpeed: 'fast', effectiveSpeed: 'standard' });
+  assert.equal(JSON.stringify(askSpeed({ requestedSpeed: 'private', effectiveSpeed: 'unexpected value' })), '{}');
   const incomplete = askUsage();
   incomplete.add();
   incomplete.add({ promptTokens: 7, cachedTokens: -1, responseTokens: 'private text', message: 'student input' });

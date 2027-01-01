@@ -163,6 +163,8 @@ const deletionHistory = [
 	{ role: 'user', text: 'Show me how to add a dictionary item in Python.' },
 	{ role: 'assistant', text: 'Assign to a key to add it if missing or replace its existing value.\n\n```python\ninventory["pears"] = 4\n```' }
 ];
+// Accept "2-second" and "2 seconds", including Markdown emphasis.
+const twoSeconds = /(?<![\w.])(?:2|two)[\s*‐‑-]+(?:s|sec(?:onds?)?)\b/iu;
 const referenceScenarios = [
 	{
 		name: 'Bookends debug turn names the attached Python error',
@@ -170,7 +172,7 @@ const referenceScenarios = [
 		request: () => ({ ...bookendsRun, text: `Help me debug this run (${bookendsCase}).` }),
 		verify(reply) {
 			assert.match(reply, /TypeError/u);
-			assert.match(reply, /\blist\b.{0,32}\bnot callable\b|\bcall\w*\b.{0,32}\blist\b/iu);
+			assert.match(reply, /\blist\b[^.!?\n]{0,80}\bnot callable\b|\bcall\w*\b[^.!?\n]{0,80}\blist\b/iu);
 			assert.match(reply, /\bline\s+2\b/iu);
 			assert.doesNotMatch(reply, /```|\bprint\s*\(/u);
 		}
@@ -361,7 +363,7 @@ const referenceScenarios = [
 			text: 'What are the Python time and memory limits when I press Submit? Compare This browser and Cloud Python. Is the time limit for all tests together or per test case?'
 		}),
 		verify(reply) {
-			assert.match(reply, /\b(?:2|two)[\s*]+(?:s|sec(?:onds?)?)\b/iu);
+			assert.match(reply, twoSeconds);
 			assert.match(reply, /\b(?:per|each|every)\s+(?:test(?: case)?|case)\b/iu);
 			assert.match(reply, /\b(?:cloud|server)\b/iu);
 			assert.match(reply, /\b512\s*MB\b/iu);
@@ -376,7 +378,7 @@ const referenceScenarios = [
 		directAnswer: true,
 		request: () => ({ ...visitor, text: 'What are the CPU time and RAM limits for this exercise on Cloud Python?' }),
 		verify(reply) {
-			assert.match(reply, /\b(?:2|two)[\s*]+(?:s|sec(?:onds?)?)\b/iu);
+			assert.match(reply, twoSeconds);
 			assert.match(reply, /\b(?:per|each|every)\s+(?:test(?: case)?|case)\b/iu);
 			assert.match(reply, /\b512\s*MB\b/iu);
 			assert.doesNotMatch(reply, /vCPU|\bbytes\b|\bRLIMIT\b|\baddress space\b/iu);

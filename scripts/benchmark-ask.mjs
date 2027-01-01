@@ -39,6 +39,8 @@ export function summarize(rows) {
   return {
     attempts: rows.length, success: successful.length, sane: successful.filter(row => row.sane).length,
     fallbacks: rows.filter(row => row.fallback).length,
+    effectiveSpeeds: Object.fromEntries(Object.entries(Object.groupBy(successful, row => row.effectiveSpeed ?? 'unreported'))
+      .map(([speed, replies]) => [speed, replies.length])),
     firstModelTextMs: times('first'), completeMs: times('complete'),
     tokens: { calls: calls.length, missingUsage: calls.filter(item => item?.promptTokens == null || item.responseTokens == null).length,
       input, cached, uncached: input - cached, output: sum('responseTokens') + reasoning, reasoning }
@@ -127,6 +129,7 @@ async function benchmark(routes, rounds, report) {
           row = { route, name, usage: [], started: performance.now() };
           try {
             const reply = await coach(request, AbortSignal.timeout(90_000));
+            if (['standard', 'fast', 'ultrafast'].includes(reply?.effectiveSpeed)) row.effectiveSpeed = reply.effectiveSpeed;
             row.fallback = reply?.source === 'fallback';
             row.success = !!reply?.text && !reply.notice && !row.fallback && reply.model === model && reply.requestedSpeed === options.speed;
             row.sane = row.success && relevance.test(reply.text) && !/(?:\x60{3}|~{3})/u.test(reply.text) &&

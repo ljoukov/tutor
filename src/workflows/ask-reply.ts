@@ -5,7 +5,7 @@ import {
 import { activePaperSitting } from '../lib/server/paper-sittings.js';
 import { askCoachingContext } from '../lib/server/recommendation-store.js';
 import { coach } from '../lib/server/tutor.js';
-import { askUsage, logAsk } from '../lib/server/ask-logging.js';
+import { askSpeed, askUsage, logAsk } from '../lib/server/ask-logging.js';
 import { captureFeedback } from './feedback.js';
 import type { AskStreamEvent } from '../lib/tutor/protocol.js';
 
@@ -24,7 +24,8 @@ async function generateAskReply(account: string, scope: string, threadId: string
 	let previous: ReplyDelta | undefined;
 	let writing: Promise<void> | undefined;
 	let flushTimer: ReturnType<typeof setTimeout> | undefined;
-	let sentAnswer = false;
+	let firstAnswerMs: number | undefined;
+	let speed: ReturnType<typeof askSpeed> | undefined;
 	let toolCalls = 0;
 	let toolFailures = 0;
 	const usage = askUsage();
@@ -33,7 +34,7 @@ async function generateAskReply(account: string, scope: string, threadId: string
 	let stage: 'claim' | 'paper-status' | 'model' | 'save-reply' | 'publish-reply' = 'claim';
 	const trace = () => ({ turnId, runId, elapsedMs: Date.now() - started, toolCalls, toolFailures });
 	// Only terminal events carry usage. A format repair can also emit diagnostic events.
-	const summary = () => ({ ...trace(), stage, tokens: usage.tokens });
+	const summary = () => ({ ...trace(), stage, ...speed, firstAnswerMs, tokens: usage.tokens });
 
 	function flush() {
 		clearTimeout(flushTimer);
@@ -52,7 +53,7 @@ async function generateAskReply(account: string, scope: string, threadId: string
 			await writer.write(event);
 			return;
 		}
-		if (event.type === 'answer') sentAnswer = true;
+		if (event.type === 'answer') firstAnswerMs ??= Date.now() - started;
 		if (buffered && sameBlock(buffered, event)) {
 			buffered.delta += event.delta;
 		} else {
@@ -89,6 +90,7 @@ async function generateAskReply(account: string, scope: string, threadId: string
 			}
 		});
 		if (!reply) throw new Error('empty-reply');
+		speed = askSpeed(reply);
 		stage = 'paper-status';
 		if (await activePaperSitting(account)) throw new Error('paper-active');
 		stage = 'publish-reply';
@@ -100,7 +102,10 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		}
 
 		stage = 'publish-reply';
-		if (!sentAnswer && !reply.notice) await writer.write({ type: 'answer', delta: reply.text });
+		if (firstAnswerMs === undefined && !reply.notice) {
+			firstAnswerMs = Date.now() - started;
+			await writer.write({ type: 'answer', delta: reply.text });
+		}
 		await writer.write({ type: 'finished', reply: reply.text, ...(reply.reasoning && { reasoning: reply.reasoning }),
 			...(reply.notice && { notice: reply.notice }), ...(reply.qualityReview && { qualityReview: reply.qualityReview }) });
 		logAsk({ ...summary(), outcome: reply.source === 'fallback' ? 'fallback' : 'answered', model: reply.model });
