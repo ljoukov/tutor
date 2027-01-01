@@ -57,18 +57,30 @@ class PaperLock {
 			this.pending.clear();
 		}
 		let version = 0;
-		let fetching = false;
+		let fetching: AbortController | undefined;
 		let disposed = false;
 		let initialPending = !('activePaper' in initial);
+		let retry: number | undefined;
+		const cancelRetry = () => {
+			clearTimeout(retry);
+			retry = undefined;
+		};
+		const retryLater = () => {
+			cancelRetry();
+			if (account && !disposed) retry = window.setTimeout(resume, 10_000);
+		};
+		const rememberYears = (years?: number[]) => {
+			if (years) this.openedYears = [...new Set([...untrack(() => this.openedYears), ...years])];
+		};
 		const apply = (result: PaperStatus) => {
 			if (result.paperStatusUnavailable) {
 				this.status = 'unavailable';
+				retryLater();
 				return;
 			}
+			cancelRetry();
 			if (account) writeLocal(key, result.activePaper);
-			if (result.openedYears) {
-				this.openedYears = [...new Set([...untrack(() => this.openedYears), ...result.openedYears])];
-			}
+			rememberYears(result.openedYears);
 			this.active = currentPaper(account ? result.activePaper : parseLocal<ActivePaper>(key));
 			this.status = 'ready';
 		};
@@ -82,57 +94,89 @@ class PaperLock {
 			if (e instanceof StorageEvent) void invalidate('bio:paper-status');
 		};
 		const checkServer = async () => {
-			if (!account || document.visibilityState === 'hidden' || fetching || initialPending) return;
+			if (disposed || !account || document.visibilityState === 'hidden' || fetching || initialPending) return;
+			cancelRetry();
 			const at = version;
-			fetching = true;
+			const read = new AbortController();
+			fetching = read;
+			const timeout = window.setTimeout(() => read.abort(), 10_000);
 			try {
-				const response = await fetch(resolve('/api/papers/sitting'), { headers: { 'x-paper-account': account } });
+				const response = await fetch(resolve('/api/papers/sitting'), {
+					headers: { 'x-paper-account': account }, cache: 'no-store', signal: read.signal
+				});
 				if (!response.ok) throw new Error('Paper status unavailable');
 				const { active } = await response.json() as { active: ActivePaper | null };
-				if (!disposed && version === at) {
+				if (active !== null && (typeof active?.id !== 'string' || !active.id || !Number.isInteger(active.year) || !Number.isFinite(active.deadline))) {
+					throw new Error('Invalid paper status');
+				}
+				if (!disposed && !read.signal.aborted && version === at) {
 					const previous = this.active;
 					apply({ activePaper: active, paperStatusUnavailable: false });
 					if (previous?.id !== active?.id) void invalidate('bio:paper-status');
 				}
 			} catch {
-				if (!disposed && version === at && this.status === 'loading') this.status = 'unavailable';
-			}
-			finally {
-				fetching = false;
-				if (!disposed && version !== at && this.status === 'loading') void checkServer();
+				// Keep an active sitting locked even if its latest status cannot be read.
+				if (!disposed && fetching === read && version === at && (this.active || this.status !== 'ready')) {
+					this.status = 'unavailable';
+					retryLater();
+				}
+			} finally {
+				clearTimeout(timeout);
+				if (fetching === read) fetching = undefined;
+				if (!disposed && version !== at && this.status !== 'ready') void checkServer();
 			}
 		};
+		// A streamed status or a fetch can stall across an iPad background/resume.
+		// Supersede it and ignore late results, never treating a timeout as "no paper".
+		function resume() {
+			if (disposed || !account || document.hidden) return;
+			initialPending = false;
+			fetching?.abort();
+			fetching = undefined;
+			void checkServer();
+		}
+		const pageshow = (event: PageTransitionEvent) => { if (event.persisted) resume(); };
 		if ('activePaper' in initial) apply(initial);
 		else {
 			this.status = 'loading';
+			retryLater();
 			void initial.then((result) => {
 				if (disposed) return;
+				// The fallback check returns only the active sitting, never past exposures.
+				if (!initialPending) return rememberYears(result.openedYears);
 				initialPending = false;
 				if (version === 0) apply(result);
 				else if (this.status === 'loading') void checkServer();
 			}, () => {
-				if (disposed) return;
+				if (disposed || !initialPending) return;
 				initialPending = false;
 				this.status = 'unavailable';
+				retryLater();
 			});
 		}
 		window.addEventListener('storage', localChange);
 		window.addEventListener('bio-paper-change', localChange);
 		window.addEventListener('focus', checkServer);
-		document.addEventListener('visibilitychange', checkServer);
+		window.addEventListener('online', resume);
+		window.addEventListener('pageshow', pageshow);
+		document.addEventListener('visibilitychange', resume);
 		const tick = window.setInterval(() => {
 			if (this.active && !paperActive(this.active)) {
-				if (account) void checkServer();
-				else this.active = null;
+				if (!account) this.active = null;
+				else if (retry === undefined) void checkServer();
 			}
 		}, 1000);
 		return () => {
 			disposed = true;
+			cancelRetry();
+			fetching?.abort();
 			clearInterval(tick);
 			window.removeEventListener('storage', localChange);
 			window.removeEventListener('bio-paper-change', localChange);
 			window.removeEventListener('focus', checkServer);
-			document.removeEventListener('visibilitychange', checkServer);
+			window.removeEventListener('online', resume);
+			window.removeEventListener('pageshow', pageshow);
+			document.removeEventListener('visibilitychange', resume);
 		};
 	}
 }

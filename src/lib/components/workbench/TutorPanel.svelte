@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { guardReload } from '#lib/release.js';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
   import Gem from '@lucide/svelte/icons/gem';
@@ -44,6 +45,7 @@
   let signIn = $state<HTMLAnchorElement>();
   let Reply = $state<typeof import('./AskReply.svelte').default>();
   let recording = $state(false);
+  onMount(() => guardReload({ blocked: () => recording ? 'Finish dictation first.' : undefined }));
   let voicePreview = $state('');
   const visibleDraft = $derived(recording ? appendTranscript(thread.draft, voicePreview) : thread.draft);
   const hasHint = $derived(thread.turns.some((turn) => turn.request.action === 'hint' && turn.status === 'answered'));

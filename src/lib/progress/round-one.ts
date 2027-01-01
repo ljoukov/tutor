@@ -9,6 +9,7 @@ import type { PracticeAttempt, ProgressMap } from './model.js';
 
 const day = 86_400_000;
 const cases = new Map(questions.map(question => [question.id, submissionCases(question).length]));
+const checksByTechnique = new Map(roundTopics.flatMap(topic => topic.techniques.map(item => [item.id, item.checks] as const)));
 
 // Variant names can differ even when the representation and constraints are identical.
 const variants = [
@@ -95,7 +96,7 @@ export function checkHistory(progress: ProgressMap, now: Date) {
 }
 
 function evidenceFor(technique: RoundTechnique, progress: ProgressMap, at: number,
-	{ seen, independent }: ReturnType<typeof checkHistory>, reserved: ReadonlySet<number>, written?: WrittenResult): TechniqueProgress {
+	{ seen, independent }: ReturnType<typeof checkHistory>, written?: WrittenResult): TechniqueProgress {
 	const evidence: RoundEvidence[] = [];
 	let failedAt = 0;
 	for (const id of [...technique.practice, ...technique.steps]) {
@@ -131,12 +132,31 @@ function evidenceFor(technique: RoundTechnique, progress: ProgressMap, at: numbe
 	const reviewDue = !!latest && (failedAt > Date.parse(latest.at) || at - Date.parse(latest.at) >= 7 * day);
 	const stage = checks.some(item => item.kind === 'transfer') ? 'transfer' : latest ? 'solo'
 		: written?.verdict === 'correct' || evidence.some(item => item.kind === 'practice') ? 'practised' : 'unstarted';
-	const ready = !latest || (at - Date.parse(checks[0].at) >= day && (reviewDue || stage === 'solo'));
-	const nextCheck = ready ? technique.checks.filter(id => !seen.has(problemFamily(id)) &&
-		!reservedExercise(id, reserved) && cases.has(id))
-		.sort((a,b) => (codingDifficultyRating(a)?.score ?? Infinity) - (codingDifficultyRating(b)?.score ?? Infinity))[0] : undefined;
 	return { id: technique.id, title: technique.title, stage, attempted: !!written || evidence.length > 0, ...(written && { written }),
-		reviewDue, ...(nextCheck && { nextCheck }), evidence };
+		reviewDue, evidence };
+}
+
+// Use the same rating band when choosing a variant and when comparing topics.
+// Only independent work in this topic can open the largest jumps.
+function checkPace(topics: TopicProgress[]) {
+	const levels = topics.map(topic => Math.max(0, ...topic.techniques.flatMap(item => item.evidence
+		.filter(entry => entry.kind === 'check' || entry.kind === 'transfer')
+		.map(entry => codingDifficultyRating(entry.id)?.score ?? 0))));
+	const baseline = Math.max(900, Math.min(1300, Math.max(...levels) - 200));
+	return { baseline, targets: levels.map(level => Math.min(2000, Math.max(baseline, level + 100))) };
+}
+
+function nearestCheck(item: TechniqueProgress, target: number, at: number, seen: ReadonlyMap<string, number>,
+	reserved: ReadonlySet<number>) {
+	const first = item.evidence.find(entry => entry.kind === 'check');
+	if (first && (at - Date.parse(first.at) < day || (item.stage === 'transfer' && !item.reviewDue))) return;
+	const eligible = (checksByTechnique.get(item.id) ?? []).flatMap(id => {
+		if (seen.has(problemFamily(id)) || reservedExercise(id, reserved) || !cases.has(id)) return [];
+		const score = codingDifficultyRating(id)?.score;
+		if (!score || score > target + 100) return [];
+		return [{ id, score, distance: Math.abs(score - target) }];
+	});
+	return eligible.sort((a, b) => a.distance - b.distance || a.score - b.score)[0]?.id;
 }
 
 export function roundProgress(progress: ProgressMap, now: Date, opened: readonly number[] = [],
@@ -153,7 +173,7 @@ export function roundProgress(progress: ProgressMap, now: Date, opened: readonly
 	}
 	const reserved = reservedYears(progress, opened);
 	const topics: TopicProgress[] = roundTopics.map(({ id, title, track, techniques: definitions }) => {
-		const techniques = definitions.map(item => evidenceFor(item, progress, now.getTime(), history, reserved, writtenByTechnique.get(item.id)));
+		const techniques = definitions.map(item => evidenceFor(item, progress, now.getTime(), history, writtenByTechnique.get(item.id)));
 		return {
 			id, title, track, techniques,
 			attempted: techniques.some(item => item.attempted),
@@ -162,23 +182,25 @@ export function roundProgress(progress: ProgressMap, now: Date, opened: readonly
 			transfer: techniques.filter(item => item.stage === 'transfer').length
 		};
 	});
+	const { targets } = checkPace(topics);
+	for (const [index, topic] of topics.entries()) {
+		for (const item of topic.techniques) {
+			const next = nearestCheck(item, targets[index], now.getTime(), history.seen, reserved);
+			if (next) item.nextCheck = next;
+		}
+	}
 	return { topics };
 }
 
 // This route is deliberately independent of the short list shown on Home.
 // Even a technique with only one suitable problem can be tested before guided practice.
 export function mixedCheck(topics: TopicProgress[], progress: ProgressMap) {
-	// A strong check can raise the starting point elsewhere. Keep the largest
-	// jumps inside the topic where the learner demonstrated that level.
-	const levels = topics.map(topic => Math.max(0, ...topic.techniques.flatMap(item => item.evidence
-		.filter(entry => entry.kind === 'check' || entry.kind === 'transfer')
-		.map(entry => codingDifficultyRating(entry.id)?.score ?? 0))));
-	const baseline = Math.max(900, Math.min(1300, Math.max(...levels) - 200));
+	const { baseline, targets } = checkPace(topics);
 	const started = new Set(topics.filter(topic => topic.practised).map(topic => topic.id));
 	const candidates = topics.flatMap((topic, index) => {
 		const definition = roundTopics.find(entry => entry.id === topic.id);
 		if (!definition) return [];
-		const target = Math.min(2000, Math.max(baseline, levels[index] + 100));
+		const target = targets[index];
 		return topic.techniques.flatMap(item => {
 			const id = item.nextCheck;
 			if (!id || progress[id]) return [];
@@ -186,12 +208,17 @@ export function mixedCheck(topics: TopicProgress[], progress: ProgressMap) {
 			if (!score || score > target + 100) return [];
 			const prior = item.stage === 'solo' || item.stage === 'transfer';
 			const early = !topic.attempted && definition.prerequisites.some(key => !started.has(key));
-			return [{
+			// A low review is still useful if there is no check near the learner's level.
+			const below = score < Math.max(baseline, target - 100);
+			const check = {
 				id, priority: item.reviewDue ? 0 : prior ? 1 : item.stage === 'practised' ? 2 : early ? 4 : 3,
 				frequency: definition.recent, distance: Math.abs(score - target),
 				href: '/practice/' + encodeURIComponent(id) + '?mode=' + (prior ? 'transfer' : 'check')
-			}];
+			};
+			return [{ below, score, check }];
 		});
 	});
-	return candidates.sort((a,b) => a.priority - b.priority || a.distance - b.distance || b.frequency - a.frequency)[0];
+	return candidates.sort((a, b) => Number(a.below) - Number(b.below) ||
+		a.check.priority - b.check.priority || a.check.distance - b.check.distance ||
+		b.score - a.score || b.check.frequency - a.check.frequency)[0]?.check;
 }

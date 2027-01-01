@@ -48,8 +48,15 @@ test('Ask follows the visible test result and distinguishes runs from verdicts',
   const current = await ask('Does this change help?');
   assert.equal(current.code, revised);
   assert.equal(current.runOutput, 'The code has changed since this run.\n' + selected.runOutput);
+  app.failOnce('Help me debug this run (Example 2 · Wrong output).');
+  await button('Ask about this result').click();
+  await button('Retry').waitFor();
+  const failedId = app.posts.at(-1).turnId;
+  await button('Close Ask').click();
   await button('Ask about this result').click();
   await page.getByRole('log').getByText(/Reply to: Help me debug/).waitFor();
+  assert.ok(failedId);
+  assert.equal(app.posts.at(-1).turnId, failedId);
   assert.equal(app.posts.at(-1).code, 'print(0)');
   assert.equal(app.posts.at(-1).runOutput, selected.runOutput);
   await button('Close Ask').click();

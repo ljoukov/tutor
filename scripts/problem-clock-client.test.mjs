@@ -30,7 +30,7 @@ async function fixture(t) {
     Object.defineProperty(globalThis,name,{value,configurable:true});
     t.after(() => { if (original) Object.defineProperty(globalThis,name,original); else delete globalThis[name]; });
   }
-  const cacheKey = 'bio:problem:server:' + owner + ':' + problem;
+  const cacheKey = 'bio:problem:server:v2:' + owner + ':' + problem;
   const journalKey = localProblemPrefix(owner, problem) + day + ':tab';
   const queueKey = queuePrefix(owner) + 'batch';
   const slice = (from, to) => ({ resource:problem, mode:'reading', from:(start+from)*1000, to:(start+to)*1000 });
@@ -144,51 +144,67 @@ test('returning to a problem immediately restores recently acknowledged time bef
   assert.equal(clock.summary.engagedSeconds,18);
 });
 
-test('a newly signed-in device uses the remote first solve and rejects later queued, acknowledged and live work', async (t) => {
-  const {state,cacheKey,queueKey,createClock,snapshot,start,slice,owner,problem,createProblemJournal,periodic} = await fixture(t);
+test('a new device merges later queued, acknowledged and live work without changing time to first solve', async (t) => {
+  const {state,cacheKey,queueKey,createClock,snapshot,start,slice,owner,problem,createProblemJournal,periodic,day} = await fixture(t);
   const finishedAt = (start + 20) * 1000 + 500;
   const response = Promise.withResolvers();
   const get = t.mock.method(globalThis,'fetch',() => response.promise);
   const clock = createClock();
   assert.equal(clock.ready,false);
-  assert.equal(clock.finishedAt,undefined);
+  assert.equal(clock.firstSolveSeconds,undefined);
   const later = { slices:[slice(60,90),slice(86_400,86_405)] };
   state.set(queueKey,JSON.stringify(later));
-  response.resolve(Response.json({ ...snapshot(20), finishedAt }));
+  response.resolve(Response.json({ ...snapshot(30), finishedAt }));
   await settled();
-  assert.equal(clock.ready,true);
-  assert.equal(clock.finishedAt,finishedAt);
-  const expected = {engagedSeconds:20, sessions:1,interruptions:0,interruptionSeconds:0};
-  assert.deepEqual(clock.summary,expected);
+  const check = (current, engagedSeconds, gap = 0) => {
+    assert.equal(current.ready,true);
+    assert.equal(current.firstSolveSeconds,20);
+    assert.deepEqual(current.summary,{engagedSeconds,sessions:2,interruptions:gap ? 1 : 0,interruptionSeconds:gap});
+  };
+  check(clock,65,30);
+  const refreshed = Promise.withResolvers();
+  get.mock.mockImplementation(() => refreshed.promise);
   const laterTime = Date.now()+15_000;
   t.mock.method(Date,'now',() => laterTime);
+  state.delete(queueKey);
   window.dispatchEvent(new CustomEvent('bio:activity-ack',{detail:{account:owner,batch:later}}));
+  check(clock,65,30);
   periodic[0]();
   await new Promise(done => setTimeout(done,20));
-  assert.equal(get.mock.callCount(),1);
-  const journal = createProblemJournal(owner);
-  journal.record(problem,(start+21)*1000,(start+70)*1000,'reading');
-  assert.deepEqual(clock.summary,expected);
-  journal.flush();
-  assert.deepEqual(clock.summary,expected);
-  assert.equal(JSON.parse(state.get(cacheKey)).finishedAt,finishedAt);
-  get.mock.mockImplementation(async () => Response.json({...snapshot(20), finishedAt}));
-  window.dispatchEvent(new CustomEvent('bio:activity-ack',{detail:{account:owner,batch:{slices:[slice(2,3)]}}}));
-  await new Promise(done => setTimeout(done,20));
   assert.equal(get.mock.callCount(),2);
-  // The next visit can recover the cutoff before it has progress or network access.
+  const requested = new URL(get.mock.calls[1].arguments[0],'https://local.test').searchParams.getAll('day');
+  assert.ok(requested.includes(String(day)) && requested.includes(String(day+1)));
+  check(clock,65,30);
+  // The live edit fills the gap and overlaps both the server and the in-flight upload.
+  const journal = createProblemJournal(owner);
+  journal.record(problem,(start+21)*1000,(start+70)*1000,'editing');
+  check(clock,95);
+  state.set(queueKey,JSON.stringify({slices:[slice(21,70)]}));
+  journal.flush();
+  check(clock,95);
+  // The second read sees the acknowledged batch and five extra seconds from another device.
+  const next = start+86_400;
+  const remote = { ...snapshot(30), finishedAt };
+  remote.days[0] = {...remote.days[0],last:start+90,engagedSeconds:60,interruptions:1,interruptionSeconds:30};
+  remote.days.push({day:day+1,first:next,last:next+10,engagedSeconds:10,sessions:1,interruptions:0,interruptionSeconds:0});
+  remote.detail[0].present.push([start+60,start+90]);
+  remote.detail[0].engaged.push([start+60,start+90]);
+  remote.detail.push({day:day+1,present:[[next,next+10]],engaged:[[next,next+10]]});
+  refreshed.resolve(Response.json(remote));
+  await settled();
+  check(clock,100);
+  assert.deepEqual(JSON.parse(state.get(cacheKey)),remote);
   navigator.onLine = false;
+  get.mock.mockImplementation(async () => { throw new Error('offline'); });
   const revisited = createClock();
-  assert.equal(revisited.ready,true);
-  assert.equal(revisited.finishedAt,finishedAt);
-  assert.deepEqual(revisited.summary,expected);
+  check(revisited,100);
+  await settled();
+  check(revisited,100);
 });
 
-test('a pending local solve clips a legacy cache and asks for its exact historical boundary day', async (t) => {
-  const {state,cacheKey,journalKey,queueKey,createClock,snapshot,span,day,start,slice} = await fixture(t);
-  const previous = snapshot(100);
-  previous.detail = [];
-  state.set(cacheKey,JSON.stringify(previous));
+test('a pending solve ignores the old clipped cache and keeps queued edits when an earlier receipt arrives', async (t) => {
+  const {state,cacheKey,journalKey,queueKey,createClock,snapshot,span,day,start,slice,owner,problem} = await fixture(t);
+  state.set('bio:problem:server:' + owner + ':' + problem,JSON.stringify(snapshot(100)));
   const finish = (start+20)*1000+500;
   const remoteFinish = (start+8)*1000+501;
   const response = Promise.withResolvers();
@@ -202,16 +218,34 @@ test('a pending local solve clips a legacy cache and asks for its exact historic
   state.set(queueKey,JSON.stringify({slices:[slice(95,1000)]}));
   window.dispatchEvent(new Event('bio:problem-queue'));
   assert.equal(clock.ready,true);
-  assert.deepEqual(clock.summary,{engagedSeconds:20,sessions:1,interruptions:0,interruptionSeconds:0});
-  response.resolve(Response.json({...snapshot(9), finishedAt:remoteFinish}));
+  assert.deepEqual(clock.summary,{engagedSeconds:1000,sessions:1,interruptions:0,interruptionSeconds:0});
+  assert.equal(clock.firstSolveSeconds,20);
+  const remote = {...snapshot(100),finishedAt:remoteFinish};
+  response.resolve(Response.json(remote));
   await settled();
-  assert.equal(clock.summary.engagedSeconds,9);
-  const cache = JSON.parse(state.get(cacheKey));
-  assert.equal(cache.finishedAt,remoteFinish);
-  assert.equal(cache.days[0].engagedSeconds,9);
+  assert.equal(clock.summary.engagedSeconds,1000);
+  assert.equal(clock.firstSolveSeconds,9);
+  assert.deepEqual(JSON.parse(state.get(cacheKey)),remote);
 });
 
-test('an earlier local solve truncates the remote boundary detail and omits following sessions', async (t) => {
+test('a cached total stays visible while the exact day needed to split a pending solve loads', async (t) => {
+  const {state,cacheKey,createClock,snapshot,day,start} = await fixture(t);
+  state.set(cacheKey,JSON.stringify({...snapshot(100),detail:[]}));
+  const response = Promise.withResolvers();
+  const get = t.mock.method(globalThis,'fetch',() => response.promise);
+  const clock = createClock((start+20)*1000+500);
+  assert.equal(clock.ready,true);
+  assert.equal(clock.summary.engagedSeconds,100);
+  assert.equal(clock.firstSolveSeconds,undefined);
+  const search = new URL(get.mock.calls[0].arguments[0],'https://local.test').searchParams;
+  assert.ok(search.getAll('day').includes(String(day)));
+  response.resolve(Response.json(snapshot(101)));
+  await settled();
+  assert.equal(clock.summary.engagedSeconds,101);
+  assert.equal(clock.firstSolveSeconds,20);
+});
+
+test('an earlier local solve only changes the split, leaving later sessions and the cached remote receipt intact', async (t) => {
   const {state,cacheKey,createProblemTime,snapshot,start,day,owner,problem,periodic} = await fixture(t);
   const finish = (start+20)*1000+500;
   const response = snapshot(100);
@@ -223,23 +257,29 @@ test('an earlier local solve truncates the remote boundary detail and omits foll
   const get = t.mock.method(globalThis,'fetch',async () => Response.json(response));
   const clock = createProblemTime();
   const endWatch = clock.watch(owner,problem,finish);
-  const expected = {engagedSeconds:20,sessions:1,interruptions:0,interruptionSeconds:0};
+  t.after(endWatch);
+  const expected = {engagedSeconds:105,sessions:2,interruptions:0,interruptionSeconds:0};
+  assert.equal(clock.firstSolveSeconds,20);
   assert.deepEqual(clock.summary,expected);
   await settled();
   assert.deepEqual(clock.summary,expected);
-  assert.equal(clock.finishedAt,finish);
+  assert.equal(clock.firstSolveSeconds,20);
   assert.equal(JSON.parse(state.get(cacheKey)).finishedAt,remoteFinish);
   const later = Date.now()+15_000;
   t.mock.method(Date,'now',() => later);
   periodic[0]();
   await new Promise(done => setTimeout(done,20));
   assert.equal(get.mock.callCount(),2);
+  assert.equal(clock.firstSolveSeconds,20);
+  assert.deepEqual(clock.summary,expected);
   endWatch();
-  // Discarding the rejected local receipt restores the server's actual cutoff.
+  // Discarding the rejected local receipt restores the server's time to first solve.
   const restored = clock.watch(owner,problem);
-  assert.equal(clock.finishedAt,remoteFinish);
-  assert.equal(clock.summary.engagedSeconds,105);
+  t.after(restored);
+  assert.equal(clock.firstSolveSeconds,105);
+  assert.deepEqual(clock.summary,expected);
   restored();
   t.after(clock.watch(owner,'another-problem'));
-  assert.equal(clock.finishedAt,undefined);
+  assert.equal(clock.firstSolveSeconds,undefined);
+  assert.equal(clock.summary.engagedSeconds,0);
 });

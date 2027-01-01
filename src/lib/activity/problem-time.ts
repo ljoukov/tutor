@@ -10,6 +10,7 @@ export interface ProblemTotals {
 }
 export interface ProblemDaySummary extends ProblemTotals { day: number; first: number; last: number; endedByBreak?: boolean }
 export interface ProblemSpanDay { day: number; present: SecondRange[]; engaged: SecondRange[]; breaks?: number[] }
+/** finishedAt marks the first accepted submission. Both arrays cover all practice. */
 export interface ProblemTimeResponse { days: ProblemDaySummary[]; detail: ProblemSpanDay[]; finishedAt?: number }
 /** Retain samples whose midpoints precede the first accepted submission. */
 export function clipProblemDay(day: ProblemSpanDay, finishedAt: number): ProblemSpanDay {
@@ -70,6 +71,22 @@ export function sumProblemDays(days: readonly ProblemDaySummary[]): ProblemTotal
 		previous = day;
 	}
 	return totals;
+}
+
+/** Split only the day containing the first solve. Later work stays in the total. */
+export function secondsToFirstSolve(days: readonly ProblemDaySummary[], exact: ReadonlyMap<number, ProblemSpanDay>, solvedAt?: number) {
+	if (solvedAt === undefined) return;
+	const until = Math.ceil((solvedAt - 500) / 1000);
+	let seconds = 0;
+	for (const day of days) {
+		if (day.last <= until) seconds += day.engagedSeconds;
+		else if (day.first < until) {
+			const spans = exact.get(day.day);
+			if (!spans) return; // Wait for boundary detail rather than estimate a partial day.
+			seconds += summariseProblemDay(clipProblemDay(spans, solvedAt))?.engagedSeconds ?? 0;
+		}
+	}
+	return seconds;
 }
 
 export function screenBreak(at: number) {

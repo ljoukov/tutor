@@ -2,7 +2,8 @@
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { navigating } from '$app/state';
   import { onMount } from 'svelte';
-  import { watchRelease } from '#lib/release.js';
+  import { online } from 'svelte/reactivity/window';
+  import { reloadBlocker, saveForReload, watchRelease } from '#lib/release.js';
   import Refresh from '@lucide/svelte/icons/refresh-cw';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
@@ -13,9 +14,11 @@
   import ThemeControl from './ThemeControl.svelte';
   import PythonSettingsDialog from './PythonSettingsDialog.svelte';
 
-  let { user, children, learnerSettings = false, canUpdate = true }: {
+  let { user, children, learnerSettings = false, canUpdate = true, reloadBlocked, onReload }: {
     user: Learner;
     canUpdate?: boolean;
+    reloadBlocked?: string;
+    onReload?: () => void;
     children?: Snippet<[closeAndFocus: () => void]>;
     learnerSettings?: boolean;
   } = $props();
@@ -24,6 +27,9 @@
   let watcher: ReturnType<typeof watchRelease>;
   let candidate = $state<string | null>(null);
   const available = $derived(canUpdate && candidate);
+  const blocked = $derived(online.current === false ? 'Connect to the internet to reload.'
+    : reloadBlocked || reloadBlocker());
+  let saveFailed = $state(false);
   let checking = $state(false);
   let intent = 0;
   const lastAttempt = 'bio:release-navigation:' + build.version;
@@ -37,6 +43,13 @@
   function recentlyTried() {
     try { return Date.now() - Number(sessionStorage.getItem(lastAttempt)) < 15 * 60_000; }
     catch { return true; }
+  }
+  function reloadApp() {
+    if (checking || blocked || !menu.open || navigating.to || document.hidden || !navigator.onLine) return;
+    saveFailed = !saveForReload();
+    if (saveFailed) return;
+    onReload?.();
+    location.reload();
   }
   async function applyUpdate(destination?: URL) {
     const request = ++intent;
@@ -130,6 +143,7 @@
   if (!menu.open) {
     appearance?.collapse();
     copyStatus = 'idle';
+    saveFailed = false;
   }
 }} onfocusout={(event) => {
   if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) closeMenu();
@@ -154,6 +168,14 @@
         <button type="button" class="settings update" aria-busy={checking} onclick={() => { if (!checking) void applyUpdate(); }}>
           <Refresh size={16} aria-hidden="true" />{checking ? 'Checking…' : 'Update BIO to v' + available}
         </button>
+      {:else}
+        <button type="button" class="settings reload" disabled={!!blocked || checking}
+          aria-describedby={blocked || saveFailed ? titleId + '-reload' : undefined} onclick={reloadApp}>
+          <Refresh size={16} aria-hidden="true" />Reload app
+        </button>
+        {#if blocked || saveFailed}
+          <div class="reason" role="status" id={titleId + '-reload'}>{blocked || 'Couldn’t save your draft. Copy your work before leaving.'}</div>
+        {/if}
       {/if}
       {#if learnerSettings}<button type="button" class="settings" onclick={openSettings}><Settings size={16} aria-hidden="true" />Settings</button>{/if}
       <ThemeControl bind:this={appearance} />
@@ -197,6 +219,9 @@
   .settings { display: flex; align-items: center; gap: .48rem; width: 100%; min-height: 40px; padding: .42rem .5rem; border: 0; border-radius: .3rem; text-align: start; background: transparent; color: inherit; font-size: .88rem; }
   .settings:hover { background: var(--hover); }
   .settings.update { color:var(--link); font-weight:650; }
+  .settings.reload, .settings.update { min-height: 44px; }
+  .reload:disabled { color: var(--muted); cursor: default; background: none; }
+  .reason { color: var(--muted); font-size: .8rem; padding: 0 .5rem .45rem 2rem; }
   .update-dot { position:absolute; top:2px; right:2px; width:12px; height:12px; background:var(--sage); border:2px solid var(--panel); border-radius:50%; }
   .logout { width: 100%; display: flex; align-items: center; gap: .5rem; margin-top: .18rem; padding: .5rem .6rem; min-height: 38px; color: var(--editor-error); background: transparent; border: 0; border-radius: .3rem; text-align: start; font-size: .9rem; font-weight: 620; }
   .logout:hover { background: var(--editor-error-bg); }

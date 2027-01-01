@@ -42,12 +42,12 @@ const meshAndCascadeExercises: PracticeQuestion[] = [
 				"output": "8\n3"
 			},
 			{
-				"input": "2 2 2\n1 1 4\n2 2 3",
-				"output": "2\n0 1\n1 3"
+				"input": "2 3 0",
+				"output": "0\n0 0 0\n0 0 0"
 			},
 			{
-				"input": "3 3 3\n2 2 20\n1 1 9\n3 3 6",
-				"output": "22\n1 3 0\n3 0 2\n0 2 2"
+				"input": "3 4 4\n2 2 2\n2 2 2\n2 3 3\n2 2 3",
+				"output": "0\n0 2 1 0\n2 0 1 1\n0 2 1 0"
 			},
 			{
 				"input": "2 4 4\n1 2 71\n2 3 37\n1 4 17\n2 1 9",

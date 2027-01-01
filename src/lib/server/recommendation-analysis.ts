@@ -28,6 +28,10 @@ const schema = z.object({ picks: z.array(z.string()), focus: z.string(), rationa
 
 const instructions = `Choose the next BIO Round One Python problems. Return up to three distinct IDs from candidates, with the best next problem first. The others should be viable choices now in other useful topics when possible. Explain the first choice once in rationale (one student-facing sentence, max 270 characters). Focus is the skill or habit (max 100 characters). For a check or transfer, do not reveal the method. If the first choice has priority, keep it first. These are returns to unfinished work or reviews of a specific technique. A second check needs a different context at least 24 hours later.
 
+Never put an alternativeOnly problem first. At most one of the three choices may be an easier review. When the last submission was a smaller exercise, look for the unfinished parent problem in recent activity and /sessions. The student can resume their draft. Prefer a next check on the decision that changed, or a new challenge in a demonstrated strength. Do not mistake an older low-rated review for the student's current level.
+
+Compare problems as well as attempts. Many submissions on one problem represent one learning episode. Separate work before the first pass from later refinements. For a long session inspect an earlier edit and the later code, using the events in /activity if needed. Identify the decision that changed or the first rule still missing. Do not infer difficulty or lack of effort from retry counts, time or inactivity. Read feedback and Ask in order relative to the first pass.
+
 Rank rated candidates against their topic targetRating. Use the first candidate as the default. Prefer a fresh step up in the topic of a strong independent solve, with similarly demanding alternatives elsewhere. For an introductory pool, rotate through reachable topics and question types. A supported repair or spaced check may take priority. Assisted or repeated solves do not justify a larger jump. For written work, distinguish the grader's verdict from self-assessment. A relevant partial answer can justify a coding repair. Separate timed paper marks from practice results. When choosing between appropriate candidates, favour a skill from a lower-scoring marked part of a fresh, uninterrupted paper. Part (a) tests coding. Later parts test written reasoning. Marks are self-reported. A null mark is pending. Do not attribute a missing mark to a particular technique without supporting work.
 
 For the supervisor, return one observation and one nextCheck. Each should add information the rationale does not already give.
@@ -64,10 +68,10 @@ function candidates(evidence: RecommendationEvidence) {
   const steps = steppingStoneLinks.get(attempt.questionId);
   const eligible = options.filter(({ question, kind, skillId, earlierCheck }) => kind !== 'repair' || 'kind' in attempt ||
     skillId === repairSkill || steps?.some(([id]) => id === question.id) || hasRelevantDiscussion || earlierCheck);
-  return eligible.map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating, priority }) => ({
+  return eligible.map(({ question, skillId, kind, reason, introductory, earlierCheck, targetRating, priority, alternativeOnly }) => ({
     ...catalog.get(question.id),
     id: question.id, title: question.title, skill: question.skill, difficulty: codingDifficulty(question.id), skillId,
-    track: roundById.get(catalog.get(question.id)?.topicId ?? '')?.track, purpose: kind, reason, ...(priority && { priority }), ...(introductory && { introductory: true }),
+    track: roundById.get(catalog.get(question.id)?.topicId ?? '')?.track, purpose: kind, reason, ...(priority && { priority }), ...(alternativeOnly && { alternativeOnly }), ...(introductory && { introductory: true }),
     ...(earlierCheck && { earlierCheck }), ...(targetRating && { targetRating })
   }));
 }
@@ -85,6 +89,26 @@ function fallbackFor(pool: ReturnType<typeof candidates>): PracticeRecommendatio
 
 export function fallbackRecommendation(evidence: RecommendationEvidence): PracticeRecommendation {
   return fallbackFor(candidates(evidence));
+}
+
+// Keep the comparison with the previous submit and the original acceptance.
+// Repeated refinements of one solution mustn't use the whole code budget.
+export function reviewAttempts(progress: RecommendationEvidence['progress'], current: RecommendationEvidence['attempt'],
+  recent: PracticeAttempt[]) {
+  const chosen = new Map<string, PracticeAttempt>();
+  const add = (entry?: PracticeAttempt) => {
+    if (entry && chosen.size < 43 && entry.recordedAt <= current.recordedAt) chosen.set(entry.attemptId, entry);
+  };
+  if (!('kind' in current)) {
+    add(current);
+    add(recent.find(entry => entry.questionId === current.questionId && entry.attemptId !== current.attemptId));
+    add(progress[current.questionId]?.firstSolved);
+  }
+  const byProblem = Object.values(progress).map(record => record.latest)
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+  byProblem.slice(0, 10).forEach(add);
+  recent.forEach(add);
+  return [...chosen.values()];
 }
 
 function resultOf(attempt: PracticeAttempt) {
@@ -253,7 +277,9 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     const key = reference({ problemId: attempt.questionId, event: 'saved-' + attempt.attemptId,
       at: attempt.recordedAt, label: attempt.passed ? 'Accepted submission' : 'Code submission' });
     if (code?.trim()) workKeys.add(key);
-    return { ...resultOf(attempt), difficulty: catalog.get(attempt.questionId)?.difficulty,
+    const solvedAt = evidence.progress[attempt.questionId]?.firstSolved?.recordedAt;
+    return { ...resultOf(attempt), ...(solvedAt && solvedAt < attempt.recordedAt && { revisionAfterPass: true }),
+      difficulty: catalog.get(attempt.questionId)?.difficulty,
       problemRating: catalog.get(attempt.questionId)?.problemRating,
       skill: catalog.get(attempt.questionId)?.skill,
       evidence: key, ...(code && { submittedCodeExcerpt: code }) };
@@ -272,7 +298,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
     skills,
     paperEvidence: evidence.paperEvidence ?? null,
     progress, recentSubmissions: evidence.recentAttempts.filter((item) => catalog.has(item.questionId) && item.attemptId !== evidence.attempt.attemptId)
-      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 42).map(coding),
+      .slice(0, 42).map(coding),
     recentText: evidence.recentText?.filter((item) => item.attemptId !== evidence.attempt.attemptId)
       .slice(0, 16).map((item) => written(item)),
     conversations: conversationsFor(evidence, reference), recentActivity: recentActivity(evidence),
@@ -333,7 +359,7 @@ export async function analyzePractice(evidence: RecommendationEvidence, generate
   if (!picks.length || picks.length > 3 || new Set(picks).size !== picks.length || !picks.every((id) => allowed.has(id)) ||
     !usableText(focus.trim(), 100) || !usableText(rationale.trim(), 270)) return withAnalysis(fallbackFor(pool));
   const first = allowed.get(picks[0]);
-  if (pool[0]?.priority && pool[0].id !== first?.id) return withAnalysis(fallbackFor(pool));
+  if (first?.alternativeOnly || (pool[0]?.priority && pool[0].id !== first?.id)) return withAnalysis(fallbackFor(pool));
   if (first?.purpose === 'transfer' || first?.purpose === 'check') return withAnalysis({ picks, focus: 'Independent check', rationale: first.reason, source: 'model' });
   return withAnalysis({ picks, focus: focus.trim(), rationale: rationale.trim(), source: 'model' });
 }

@@ -77,7 +77,14 @@ test('difficulty ratings and explanations cover every listed problem exactly onc
 	assert.equal(codingDifficultyRating('bank-radio-window')?.source, 'bio');
 	// Both schedules in Depot openings repeat within 50 × 50 minutes of arrival.
 	// Two departures also has offsets, longer periods and a deadline.
-	assert.ok(codingDifficultyRating('bank-depot-openings').score <= codingDifficultyRating('bank-two-departures').score);
+	assert.ok(codingDifficultyRating('bank-depot-openings').score < codingDifficultyRating('bank-two-departures').score);
+	// Counting every joint event adds a second constraint to finding the first.
+	assert.ok(codingDifficultyRating('bank-two-departures').score < codingDifficultyRating('seal-press-timings').score);
+	// Sparse endpoints and timed interval restrictions are adapted tasks, with local estimates.
+	for (const id of ['bank-covered-length', 'bank-channel-calibration']) {
+		assert.equal(codingDifficultyRating(id).source, 'bio');
+		assert.ok(codingDifficultyRating(id).score > codingDifficultyRating('bank-reservoir-readings').score);
+	}
 	const { adaptiveExercise } = await vite.ssrLoadModule('/src/lib/curriculum/skills.ts');
 	assert.equal(adaptiveExercise('bank-signal-patterns').context, adaptiveExercise('roll-call-cards').context);
 	assert.equal(codingDifficulty('bank-signal-patterns'), codingDifficulty('roll-call-cards'));

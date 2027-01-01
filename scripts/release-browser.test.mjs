@@ -32,6 +32,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
     });
     const account = page.getByLabel('Account for ' + id, { exact: true });
     const update = page.getByRole('button', { name: /^Update BIO/ });
+    const reloadApp = page.getByRole('button', { name: 'Reload app', exact: true });
     const mainLink = name => page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name, exact: true });
     async function check(version) {
       served.version = version;
@@ -43,10 +44,11 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
       await response.finished();
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     }
-    async function unavailable() {
+    async function unavailable(blocked = false) {
       assert.equal(await account.getAttribute('title'), 'Account');
       await account.click();
       assert.equal(await update.count(), 0);
+      if (blocked) assert.ok(await reloadApp.isDisabled());
       await account.click();
     }
     async function loadAndCheck(path) {
@@ -73,8 +75,90 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
       assert.deepEqual(await page.evaluate(() => window.headerShifts), []);
       assert.deepEqual(documents, [], 'finding a release must not reload');
     }
-    return { page, visit, served, check, account, update, mainLink, documents, unavailable, loadAndCheck };
+    return { page, visit, served, check, account, update, reloadApp, mainLink, documents, unavailable, loadAndCheck };
   }
+
+  await t.test('a tablet can reload the same exercise with Ask open and no release marker, without losing edits', async t => {
+    const { page, visit, account, reloadApp, documents } = await tab(t, 'tablet');
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+    });
+    await page.route(versionPath, route => route.abort());
+    await page.route('**/api/python/draft*', route => route.fulfill({ status: 503, json: {} }));
+    await visit('/practice/next-ticket?topic=1.02');
+    const url = page.url();
+    const code = 'print(int(input()) + 3)';
+    const editor = page.getByRole('textbox', { name: 'Python editor' });
+    await editor.fill(code);
+    await page.getByRole('button', { name: 'Custom', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Input', exact: true });
+    await input.fill('123');
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Ask' }).waitFor();
+    const question = page.getByRole('textbox', { name:'Ask a question' });
+    await question.fill('Can I avoid the extra loop?');
+    await account.click();
+    await Promise.all([page.waitForEvent('domcontentloaded'), reloadApp.click()]);
+    assert.equal(page.url(), url);
+    await page.waitForFunction(text => document.querySelector('.cm-content')?.innerText === text, code);
+    assert.equal(await input.inputValue(), '123');
+    assert.deepEqual(documents, ['/practice/next-ticket', '/practice/next-ticket']);
+    const ask = page.getByRole('button', { name:'Ask', exact:true });
+    if (await ask.getAttribute('aria-expanded') !== 'true') await ask.click();
+    await question.waitFor();
+    assert.equal(await question.inputValue(), 'Can I avoid the extra loop?');
+    await question.clear();
+    await page.getByRole('button', { name:'Close Ask' }).click();
+
+    const runner = Promise.withResolvers();
+    await page.route('**/runtime/python-worker/**/runner.js', async route => {
+      await runner.promise;
+      await route.fallback();
+    });
+    try {
+      await page.getByRole('button', { name: 'Run', exact: true }).click();
+      await account.click();
+      assert.ok(await reloadApp.isDisabled());
+      await account.click();
+      await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    } finally { runner.resolve(); }
+
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; });
+    await editor.fill('print(42)');
+    await account.click();
+    await reloadApp.click();
+    await page.getByText(/Couldn’t save your draft/).waitFor();
+    assert.equal(await editor.innerText(), 'print(42)');
+    assert.equal(documents.length, 2);
+  });
+
+  await t.test('manual reload restores a written draft on a phone and waits for connectivity', async t => {
+    const { page, visit, account, reloadApp, documents } = await tab(t, 'written', true);
+    await visit('/text/foundation-run-trace');
+    const answer = page.getByRole('textbox', { name: 'Your answer' });
+    const showAnswer = page.getByRole('button', { name: 'Answer', exact: true });
+    await showAnswer.click();
+    await answer.fill('Track how many match in a row.');
+    const scratch = page.getByRole('button', { name: 'Python', exact: true });
+    await scratch.click();
+    const editor = page.getByRole('textbox', { name: 'Python editor' });
+    await editor.fill('print(3)');
+    await account.click();
+    await page.context().setOffline(true);
+    await page.getByText('Connect to the internet to reload.').waitFor();
+    assert.ok(await reloadApp.isDisabled());
+    await page.context().setOffline(false);
+    await Promise.all([page.waitForEvent('domcontentloaded'), reloadApp.click()]);
+    await page.waitForFunction(() => document.querySelector('#text-answer')?.readOnly === false);
+    await showAnswer.click();
+    assert.equal(await answer.inputValue(), 'Track how many match in a row.');
+    await scratch.click();
+    await page.waitForFunction(() => document.querySelector('.cm-content')?.innerText === 'print(3)');
+    assert.equal(documents.length, 2);
+  });
 
   await t.test('equal, older and legacy builds keep navigation in the current document', async t => {
     const { visit, page, check, mainLink, unavailable, documents, served } = await tab(t, 'mixed');
@@ -98,6 +182,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
     await loadAndCheck('/progress');
     await account.click();
     await update.waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Reload app' }).count(), 0);
     served.version = older;
     await Promise.all([page.waitForResponse(versionPath), update.click()]);
     await page.getByTitle('Account', { exact: true }).waitFor();
@@ -151,7 +236,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
   });
 
   await t.test('a newer hint never interrupts Ask, a paused paper, a written answer or a review', async t => {
-    const { visit, page, check, account, unavailable, documents } = await tab(t, 'protected');
+    const { visit, page, check, account, update, reloadApp, unavailable, documents } = await tab(t, 'protected');
     await visit('/');
     await check(newer);
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
@@ -160,7 +245,12 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
     const draft = page.getByRole('textbox', { name: 'Ask a question' });
     await draft.fill('Can you explain this?');
     await page.getByRole('button', { name: 'Close Ask' }).click();
-    await unavailable();
+    // The saved draft can survive a deliberate reload, but must defer an upgrade.
+    assert.equal(await account.getAttribute('title'), 'Account');
+    await account.click();
+    assert.equal(await update.count(), 0);
+    assert.ok(await reloadApp.isEnabled());
+    await account.click();
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     assert.equal(await draft.inputValue(), 'Can you explain this?');
     await draft.clear();
@@ -173,7 +263,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
       window.dispatchEvent(new Event('bio-paper-change'));
     });
     await page.getByRole('link', { name: 'Resume paper', exact: true }).first().waitFor();
-    await unavailable();
+    await unavailable(true);
     const paths = ['/text/foundation-run-trace', '/practice/next-ticket/review?attempt=example'];
     for (const path of paths) {
       await visit(path);
@@ -200,7 +290,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
         field.press('Enter')
       ]);
       await page.getByRole('button', { name: 'Close Ask' }).click();
-      await unavailable();
+      await unavailable(true);
       save();
       await page.getByTitle('Update available').waitFor();
       await Promise.all([page.waitForEvent('domcontentloaded'), mainLink('Progress').click()]);
@@ -240,7 +330,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
     await field.press('Enter');
     await retry.waitFor();
     await close.click();
-    await unavailable();
+    await unavailable(true);
     await mainLink('Progress').click();
     await page.waitForURL('**/progress');
     assert.deepEqual(documents, ['/']);
@@ -296,7 +386,7 @@ test('a long-lived BIO tab only upgrades to a verified newer release at a safe m
       await visit('/progress');
       await post;
       await check(newer);
-      await unavailable();
+      await unavailable(true);
     } finally { gate.resolve(); }
     await page.getByTitle('Update available').waitFor();
   });

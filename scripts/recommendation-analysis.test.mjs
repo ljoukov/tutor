@@ -348,3 +348,28 @@ test('live subscription recommends a scoped repair when the discussion confirms 
 
   console.log({ picks: selected.map(({ title, topic, purpose }) => ({ title, topic, purpose })), rationale: overlap.rationale });
 });
+
+test('revising a solved problem preserves its first pass and evidence from other problems', async () => {
+  const { reviewAttempts } = await vite.ssrLoadModule('/src/lib/server/recommendation-analysis.ts');
+  const series = Array.from({ length: 49 }, (_, index) => ({
+    ...attempt('longest-run', index === 0 || index === 48), attemptId: 'attempt-' + index,
+    recordedAt: new Date(Date.UTC(2026, 11, 4, 9, index)).toISOString()
+  }));
+  const latest = series.at(-1);
+  const different = attempt('next-ticket', true);
+  const progress = {
+    'longest-run': { solved: true, latest, firstSolved: series[0], best: latest, attempts: series.length },
+    'next-ticket': { solved: true, latest: different, firstSolved: different, best: different, attempts: 1 }
+  };
+  const selected = reviewAttempts(progress, latest, series.slice(-43).reverse());
+  assert.deepEqual(selected.slice(0, 4), [latest, series.at(-2), series[0], different]);
+  assert.equal(new Set(selected.map(row => row.attemptId)).size, 43);
+  await analyzePractice({ progress, attempt: latest, recentAttempts: selected, conversations: [] }, async ({ input }) => {
+    const data = JSON.parse(input);
+    assert.equal(data.current.revisionAfterPass, true);
+    assert.equal(data.recentSubmissions[0].revisionAfterPass, true);
+    assert.equal(data.recentSubmissions[1].revisionAfterPass, undefined);
+    assert.equal(data.recentSubmissions[2].id, 'next-ticket');
+    return { value: { picks: [data.candidates[0].id], focus: 'Runs', rationale: 'Check the last group.' } };
+  });
+});

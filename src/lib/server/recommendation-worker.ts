@@ -12,7 +12,7 @@ import { getFirestore, learnerDocument } from './firestore.js';
 import { readPaperResults } from './paper-results.js';
 import { recommendationActivity } from './recommendation-activity.js';
 import { recentAskEvidence } from './recent-ask-evidence.js';
-import { analyzePractice, fallbackRecommendation } from './recommendation-analysis.js';
+import { analyzePractice, fallbackRecommendation, reviewAttempts } from './recommendation-analysis.js';
 import { claimRecommendationWork, recommendationDocument, saveRecommendationResult } from './recommendation-store.js';
 import { createSessionArchive } from './session-archive.js';
 
@@ -35,15 +35,15 @@ export async function processRecommendationJob(key: string, revision: string, an
 				.select('id','at','kind','resource','outcome','cases','failedCases').get(),
 			readPaperResults(state.account), readWrittenResults(state.account)
 		]);
-		const ids = new Set(recent.docs.slice(0, 16).map((doc) => doc.id));
-		if (!('kind' in state.attempt)) ids.add(state.attempt.attemptId);
-		const snapshots = ids.size ? await learner.firestore.getAll(...[...ids].map((id) => learner.collection('submissionCode').doc(id))) : [];
+		const recentAttempts = reviewAttempts(progress, state.attempt, recent.docs.map(doc => doc.data() as PracticeAttempt));
+		const ids = recentAttempts.slice(0, 16).map(item => item.attemptId);
+		const snapshots = ids.length ? await learner.firestore.getAll(...ids.map(id => learner.collection('submissionCode').doc(id))) : [];
 		const texts = new Map([...recentText.docs, ...legacyText.docs].map((doc) => {
 			const completion = doc.data() as TextCompletion;
 			return [completion.attemptId, completion] as const;
 		}));
 		const evidence: RecommendationEvidence = {
-			attempt: state.attempt, progress, recentAttempts: recent.docs.map((d) => d.data() as PracticeAttempt),
+			attempt: state.attempt, progress, recentAttempts,
 			recentText: [...texts.values()].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 16),
 			writtenResults: writtenResults ?? [],
 			paperEvidence: paperResults?.map(({ year, endedAt, score, maximum, questions, exposure, paused }) =>

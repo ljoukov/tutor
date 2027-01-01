@@ -1,3 +1,32 @@
+import { SvelteSet } from 'svelte/reactivity';
+
+// Only mounted workspaces register. Check and save synchronously in the same
+// click as reload, so typing can't race a network request or a version probe.
+type ReloadGuard = { blocked?: () => string | undefined; save?: () => boolean };
+const guards = new SvelteSet<ReloadGuard>();
+
+export function guardReload(guard: ReloadGuard) {
+	guards.add(guard);
+	return () => { guards.delete(guard); };
+}
+
+export function reloadBlocker() {
+	for (const guard of guards) {
+		const reason = guard.blocked?.();
+		if (reason) return reason;
+	}
+}
+
+export function saveForReload() {
+	try {
+		for (const guard of guards) if (guard.save && !guard.save()) return false;
+		return true;
+	} catch {
+		// Storage may be full, disabled or inaccessible in this browsing mode.
+		return false;
+	}
+}
+
 const savedWork = 'bio:work-saved';
 
 // Send no submission, account or draft data to the release watcher.

@@ -1,17 +1,41 @@
+import type { LlmUsageTokens } from '@ljoukov/llm';
 import { queueCloudLog } from './cloud-logging.js';
 
 type Stage = 'admission' | 'workflow-start' | 'stream-open' | 'stream-read' | 'claim' | 'paper-status'
 	| 'model' | 'guided-format' | 'guided-rewrite' | 'concept-reference' | 'save-reply' | 'publish-reply';
 type AskEvent = {
 	stage: Stage;
-	outcome: 'answered' | 'fallback' | 'failed' | 'recovered';
+	outcome: 'answered' | 'fallback' | 'failed' | 'recovered' | 'superseded';
 	elapsedMs?: number;
 	turnId?: string;
 	runId?: string;
 	model?: string;
 	toolCalls?: number;
 	toolFailures?: number;
+	tokens?: ReturnType<typeof askUsage>['tokens'];
 };
+
+export function askUsage() {
+	const tokens = { calls: 0, missingUsage: 0, input: 0, cached: 0, uncached: 0, output: 0, reasoning: 0 };
+	function count(value?: number) {
+		return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+	}
+	function add(usage?: LlmUsageTokens) {
+		tokens.calls++;
+		const input = count(usage?.promptTokens);
+		const response = count(usage?.responseTokens);
+		if (input === undefined || response === undefined) tokens.missingUsage++;
+		// The SDK includes cached tokens in promptTokens and excludes thinking from responseTokens.
+		const cached = Math.min(count(usage?.cachedTokens) ?? 0, input ?? 0);
+		const reasoning = count(usage?.thinkingTokens) ?? 0;
+		tokens.input += input ?? 0;
+		tokens.cached += cached;
+		tokens.uncached += (input ?? 0) - cached;
+		tokens.output += (response ?? 0) + reasoning;
+		tokens.reasoning += reasoning;
+	}
+	return { add, tokens };
+}
 
 function errorDetails(error: unknown) {
 	if (!(error instanceof Error)) return {};
@@ -34,7 +58,7 @@ function errorDetails(error: unknown) {
 
 export function logAsk(event: AskEvent, error?: unknown) {
 	// Only emit operational metadata. Provider errors can contain student text or model output.
-	const warning = event.outcome !== 'answered';
+	const warning = event.outcome !== 'answered' && event.outcome !== 'superseded';
 	const payload = {
 		message: 'BIO Ask',
 		...event,

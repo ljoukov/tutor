@@ -41,9 +41,11 @@
   const browsing = $derived(['/', '/progress', '/progress/history', '/curriculum', '/curriculum/papers'].includes(page.url.pathname));
   const canUpdate = $derived(browsing && paperLock.allowsAssistance && !ask.open && !ask.unfinished &&
     practice.syncStatus === 'synced' && !practice.hasPendingAttempts);
+  const reloadBlocked = $derived(inSitting || paperLock.active ? 'Finish your paper first.'
+    : practice.hasPendingAttempts ? 'Waiting for your submission to sync.' : undefined);
   const evaluation = $derived(practiceId ? commands.current : undefined);
-  const evaluating = $derived(Boolean(evaluation?.busy && evaluation.questionId === practiceId));
-  const finishedAt = $derived.by(() => {
+  const evaluating = $derived(Boolean(evaluation?.waitingForTests && evaluation.questionId === practiceId));
+  const firstSolvedAt = $derived.by(() => {
     const record = practiceId ? practice.progress[practiceId] : undefined;
     if (!record?.solved) return undefined;
     const first = earliestSolve(record.firstSolved, record.best, record.latest);
@@ -110,7 +112,7 @@
     {/if}
     <div class="controls">
       {#if practiceId}
-        <ProblemTime account={user.id} resource={practiceId} paused={!screen.allowed || onBreak} {evaluating} {finishedAt} />
+        <ProblemTime account={user.id} resource={practiceId} paused={!screen.allowed || onBreak} {evaluating} {firstSolvedAt} />
       {/if}
       <HeaderProgress studying={workspace || inSitting || !!paperLock.active} />
       <button class="fullscreen" class:apple={screen.mode.appleMobile} type="button" disabled={!fullscreenAvailable}
@@ -138,7 +140,7 @@
           </button>
         {/if}
       </div>
-      {#key screen.allowed}<AccountMenu {user} learnerSettings {canUpdate}>
+      {#key screen.allowed}<AccountMenu {user} learnerSettings {canUpdate} {reloadBlocked} onReload={() => ask.hide()}>
         {#snippet children()}
           {#if !workspace && paperLock.allowsAssistance && screen.allowed}<FocusMenu />{/if}
         {/snippet}

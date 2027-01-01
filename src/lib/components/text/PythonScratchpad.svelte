@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { guardReload } from '#lib/release.js';
   import { noteStudyEvent, runOutcome } from '#lib/activity/events.js';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Play from '@lucide/svelte/icons/play';
@@ -27,6 +28,7 @@
   let note = $state('');
   let snapshot = $state.raw<RunContext | null>(null);
   let version = 0;
+  onMount(() => guardReload({ blocked: () => phase ? 'Wait for Python to finish or stop the run.' : undefined }));
 
   function stop() {
     noteStudyEvent('run', { outcome: 'stopped' });

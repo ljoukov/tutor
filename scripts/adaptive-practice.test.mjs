@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
-let server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, codingDifficultyRating, skills;
+let choosePracticeRecommendations, server, addAttempt, adaptiveExercise, exercisesForSkill, skillById, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, summarizeSkills, questions, codingDifficulty, codingDifficultyRating, skills;
 let roundTopics, submissionCases, roundProgress, mixedCheck, progressOverview, smallerExercise, repairLabel, bankTopicId, difficulties;
 const now = new Date('2026-12-04T10:00:00.000Z');
 const firstDay = '2026-12-03T09:00:00.000Z';
@@ -12,7 +12,7 @@ before(async () => {
 	server = await createServer({ mode: 'test', logLevel: 'error', server: { middlewareMode: true, ws: false } });
 	({ addAttempt } = await server.ssrLoadModule('/src/lib/progress/model.ts'));
 	({ adaptiveExercise, exercisesForSkill, skillById, skills } = await server.ssrLoadModule('/src/lib/curriculum/skills.ts'));
-	({ chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, smallerExercise, repairLabel } =
+	({ choosePracticeRecommendations, chooseExerciseForSkill, chooseNextExercise, practiceOptions, practiceOptionsForText, smallerExercise, repairLabel } =
 		await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts'));
 	({ summarizeSkills } = await server.ssrLoadModule('/src/lib/progress/skill-progress.ts'));
 	({ progressOverview } = await server.ssrLoadModule('/src/lib/progress/overview.ts'));
@@ -562,12 +562,15 @@ test('rated mixed reviews consider later matching transfers and topics with no u
 	assert.ok(!unrelated.some(({ question, kind }) => question.id === 'bank-margin-editor' && kind === 'transfer'));
 	const earlier = checked('gaps-between-readings');
 	const progress = records(earlier, later);
-	const due = practiceOptions(progress, later, now)[0];
-	assert.equal(due.kind, 'transfer');
-	assert.equal(due.question.id, 'last-two-digits');
-	assert.equal(due.href, '/practice/last-two-digits?mode=transfer');
+	const ranked = practiceOptions(progress, later, now);
+	const review = ranked.find(option => option.kind === 'transfer');
+	assert.equal(review.question.id, 'adjacent-colours');
+	assert.equal(review.href, '/practice/adjacent-colours?mode=transfer');
+	assert.equal(review.priority, undefined, '24 hours allows a transfer without making it due');
+	assert.equal(review.alternativeOnly, true);
+	assert.equal(ranked[0].question.id, 'bank-radio-window');
 	assert.equal(chooseNextExercise(progress, { basedOnAttemptId: later.attemptId,
-		questionId: 'bank-radio-window', reason: 'An earlier ranking.' }, later, now).question.id, due.question.id);
+		questionId: review.question.id, reason: 'An earlier ranking.' }, later, now).question.id, ranked[0].question.id);
 	const early = new Date(Date.parse(firstDay) + 86400000 - 1);
 	assert.ok(!practiceOptions(progress, later, early).some(item => item.kind === 'transfer'));
 
@@ -698,4 +701,19 @@ test('a stepping stone or a failed variant keeps its family out of blind recomme
 			}
 		}
 	}
+});
+
+test('an older easy review cannot displace demonstrated ability or a targeted repair', () => {
+	const older = checked('gaps-between-readings');
+	const counting = checked('roll-call-cards');
+	const pass = attempt('bank-two-departures', { recordedAt: '2026-12-24T09:00:00.000Z' });
+	const asOf = new Date('2026-12-24T10:00:00.000Z');
+	const progress = records(older, counting, pass);
+	const stale = { questionId:'last-two-digits', basedOnAttemptId:pass.attemptId, picks:['last-two-digits', 'bank-snack-counter'], reason:'Earlier review' };
+	const suggestions = choosePracticeRecommendations(progress, stale, asOf);
+	assert.equal(suggestions.length, 3);
+	assert.ok(codingDifficultyRating(suggestions[0].question.id).score >= 1300);
+	assert.ok(suggestions.some(option => codingDifficultyRating(option.question.id).score >= 1400));
+	const fail = attempt('gallery-labels', { passed:false, mode:'check', recordedAt:'2026-12-24T09:30:00.000Z' });
+	assert.equal(chooseNextExercise(records(older, counting, pass, fail), null, fail, asOf).kind, 'repair');
 });

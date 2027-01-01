@@ -78,6 +78,18 @@ export class PythonDraftClient {
     this.cache();
   }
 
+  saveForReload(code: string) {
+    if (this.saved.code !== code || this.accountChanged || this.remote) return false;
+    if (!this.saved.pending && !this.captureHistory && !code && !this.saved.base) return true;
+    // edit() saves the plain text immediately. If another tab replaced it or
+    // the write failed, don't overwrite that tab or discard this editor.
+    if (localStorage.getItem(this.key) !== code) return false;
+    this.cache();
+    const stored = JSON.parse(localStorage.getItem(this.key + ':sync') ?? 'null') as LocalDraft | null;
+    return stored?.code === code && stored.pending === this.saved.pending && stored.base === this.saved.base
+      && stored.assisted === this.saved.assisted;
+  }
+
   choose(useCloud: boolean) {
     if (!this.remote) return;
     const { draft, assisted } = this.remote;

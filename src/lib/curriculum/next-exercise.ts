@@ -24,6 +24,7 @@ export interface PracticeChoice {
 	question: PracticeQuestion;
 	topic?: { id: string; title: string };
 	priority?: 'review' | 'return';
+	alternativeOnly?: true;
 	returnLabel?: 'Resume draft' | 'Return to problem';
 	href: string;
 	reason: string;
@@ -657,6 +658,10 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 		(adaptiveExercise(prior.questionId)?.role === 'prerequisite' && paced[0]?.skillId === bankTopicId(prior.questionId))) return paced;
 
 	const intro = paced[0]?.introductory;
+	// A topic can be absent from the bounded shortlist. Its review still has
+	// to compete with the level demonstrated elsewhere, even after a long gap.
+	const strongest = Math.max(0, ...Array.from(independent, id => codingDifficultyRating(id)?.score ?? 0));
+	const baseline = paced[0]?.targetRating ? Math.min(1300, Math.max(1000, strongest - 200)) : 0;
 	const attempted = topicAttempts(progress);
 	const evidence = roundProgress(progress, now);
 	const started = new Set(evidence.topics.filter(topic => topic.practised).map(topic => topic.id));
@@ -677,26 +682,38 @@ export function practiceOptions(progress: ProgressMap, submitted?: PracticeAttem
 			const recent = attempted.get(skill.id) ?? [];
 			const level = Math.max(800, ...recent.filter(record => independent.has(record.latest.questionId))
 				.map(record => codingDifficultyRating(record.latest.questionId)?.score ?? 0));
-			const targetRating = Math.min(2000, Math.max(level + 100, paced.find(option => option.skillId === skill.id)?.targetRating ?? 1000));
-			if (rating.score > targetRating + 100 || rating.score < targetRating - 200) return [];
+			const targetRating = Math.min(2000, Math.max(baseline, level + 100, paced.find(option => option.skillId === skill.id)?.targetRating ?? 1000));
+			if (rating.score > targetRating + 100 || (!transfer && rating.score < Math.max(baseline - 100, targetRating - 200))) return [];
 			const priority = technique.reviewDue ? 0 : transfer ? 1 : 2;
 			const previous = technique.evidence.findLast(item => item.kind === 'check' || item.kind === 'transfer');
 			const days = previous && Math.floor((now.getTime() - Date.parse(previous.at)) / reviewIntervalMs);
 			const option: PracticeChoice = {
 				...choice(question, skill, transfer ? 'transfer' : 'check'), targetRating,
 				...(intro && { introductory: true }),
-				...(transfer && { priority: 'review' }),
+				...(transfer && technique.reviewDue && rating.score >= Math.max(baseline, targetRating - 100) &&
+					prior.assessment?.mode !== 'transfer' && { priority: 'review' }),
 				reason: days && days >= 7 ? `You solved a similar problem on your own ${days} days ago.`
 					: transfer ? reasons.transfer : 'You’ve practised this idea. Try it on your own.'
 			};
 			return [{ option, priority, recent: definition.recent, distance: Math.abs(rating.score - targetRating) }];
 		});
-	}).sort((a, b) => a.priority - b.priority || b.recent - a.recent || a.distance - b.distance);
-	const reviews = checks.filter(({ option }) => option.priority).map(({ option }) => option);
-	const fresh = checks.filter(({ option }) => !option.priority).map(({ option }) => option);
-	// Preserve a natural step up after success. A targeted first check can be
-	// offered alongside it, with a due independent review taking precedence.
-	return distinct([...reviews, ...paced.slice(0, 1), ...fresh.slice(0, 3), ...paced.slice(1)]);
+	}).sort((a, b) => a.priority - b.priority || a.distance - b.distance || (b.option.targetRating ?? 0) - (a.option.targetRating ?? 0) || b.recent - a.recent);
+	const reviews = checks.filter(({ option }) => option.kind === 'transfer').map(({ option }) => option);
+	const fresh = checks.filter(({ option }) => option.kind === 'check').map(({ option }) => option);
+	// A different context becomes available after a day. It needn't displace
+	// new work every day. Reserve one slot for retrieval and one for a step up.
+	const review = reviews.find(option => option.priority) ?? reviews[0];
+	const lead = review && (!baseline || review.priority);
+	const ordered = distinct([
+		...(lead ? [review] : []), ...paced.slice(0, 1), ...fresh.slice(0, 1),
+		...(!lead && review ? [review] : []), ...paced.slice(1), ...fresh.slice(1, 3)
+	]);
+	if (!baseline) return ordered;
+	const core = ordered.filter(option => (codingDifficultyRating(option.question.id)?.score ?? 0) >= baseline &&
+		(option.kind !== 'transfer' || option.priority));
+	if (!core.length) return ordered;
+	const alternatives = ordered.filter(option => !core.includes(option)).map(option => ({ ...option, alternativeOnly: true as const }));
+	return [...core.slice(0, 2), ...alternatives.slice(0, 1), ...core.slice(2), ...alternatives.slice(1)];
 }
 
 export function resumeDraft(progress: ProgressMap, draft: RecentDraft | null, now: Date, writtenAt?: string) {
@@ -745,13 +762,13 @@ function nextPracticeContext(progress: ProgressMap, recommendation: NextProblemR
 		? practiceOptionsForText(progress, recommendation.relatedPicks ?? (recommendation.relatedToText === false ? [] : [recommendation.questionId]),
 			recommendation.relatedPicks?.length || recommendation.relatedToText ? recommendation.basedOnTextVerdict : undefined, now)
 		: practiceOptions(progress, submitted, now);
-	const suggested = options.find(({ question, priority }) => question.id === currentRecommendation?.questionId &&
-		(!options[0]?.priority || options[0].priority === priority));
+	const suggested = options.find(({ question, alternativeOnly }) => !alternativeOnly && question.id === currentRecommendation?.questionId &&
+		(!options[0]?.priority || options[0].question.id === question.id));
 	const resultAccepted = latestText ? !writtenNeedsRepair(currentRecommendation?.basedOnTextVerdict) : prior?.passed;
 	const primary = suggested && currentRecommendation
 		? { ...suggested, reason: suggested.kind === 'transfer' || suggested.kind === 'check' || resultAccepted ? suggested.reason : currentRecommendation.reason }
 		: options[0];
-	return { primary, options, picks: currentRecommendation?.picks ?? [] };
+	return { primary, options, picks: suggested ? currentRecommendation?.picks ?? [] : [] };
 }
 
 export function chooseNextExercise(

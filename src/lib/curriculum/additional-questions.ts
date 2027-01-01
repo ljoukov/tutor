@@ -287,12 +287,14 @@ export const additionalQuestions: PracticeQuestion[] = [
 			explanation: 'Car 1 starts at bay 2. Car 2 parks in bay 1. Car 3 can start at bay 1 and pass both occupied bays.'
 		}],
 		tests: [
-			{ input: '2 1 3', output: '2 1 1' },
 			{ input: '1', output: '1' },
 			{ input: '1 2 3 4', output: '1 1 1 1' },
 			{ input: '4 3 2 1', output: '4 3 2 1' },
-			{ input: '2 4 1 3 5', output: '3 1 3 1 1' },
-			{ input: '3 1 5 2 4 8 7 6', output: '2 4 1 4 1 8 7 1' }
+			{ input: '3 1 5 2 4 8 7 6', output: '2 4 1 4 1 8 7 1' },
+			{
+				input: '13 26 2 10 3 6 17 23 15 9 5 1 8 22 14 19 24 16 11 7 20 21 25 12 18 4',
+				output: '12 3 5 26 11 5 20 11 10 3 19 24 1 15 9 18 3 24 15 18 18 9 3 3 3 1'
+			}
 		]
 	}
 ];

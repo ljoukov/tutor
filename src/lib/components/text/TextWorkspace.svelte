@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { guardReload } from '#lib/release.js';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import BookOpen from '@lucide/svelte/icons/book-open';
@@ -37,6 +38,12 @@
   let answer = $state<HTMLTextAreaElement>();
   const subject = $derived(data.writtenSubject);
   const keys = $derived({ answer:storageKey, code:storageKey + ':scratch', input:storageKey + ':stdin' });
+
+  onMount(() => guardReload({
+    save: () => (!hasAnswerDraft || localStorage.getItem(keys.answer) === values.answer)
+      && (localStorage.getItem(keys.code) ?? '') === values.code
+      && (localStorage.getItem(keys.input) ?? '') === values.input
+  }));
 
   onMount(() => {
     try {

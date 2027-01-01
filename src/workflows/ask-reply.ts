@@ -5,7 +5,7 @@ import {
 import { activePaperSitting } from '../lib/server/paper-sittings.js';
 import { askCoachingContext } from '../lib/server/recommendation-store.js';
 import { coach } from '../lib/server/tutor.js';
-import { logAsk } from '../lib/server/ask-logging.js';
+import { askUsage, logAsk } from '../lib/server/ask-logging.js';
 import { captureFeedback } from './feedback.js';
 import type { AskStreamEvent } from '../lib/tutor/protocol.js';
 
@@ -27,10 +27,13 @@ async function generateAskReply(account: string, scope: string, threadId: string
 	let sentAnswer = false;
 	let toolCalls = 0;
 	let toolFailures = 0;
+	const usage = askUsage();
 	const started = Date.now();
 	let runId: string | undefined;
 	let stage: 'claim' | 'paper-status' | 'model' | 'save-reply' | 'publish-reply' = 'claim';
 	const trace = () => ({ turnId, runId, elapsedMs: Date.now() - started, toolCalls, toolFailures });
+	// Only terminal events carry usage. A format repair can also emit diagnostic events.
+	const summary = () => ({ ...trace(), stage, tokens: usage.tokens });
 
 	function flush() {
 		clearTimeout(flushTimer);
@@ -76,6 +79,7 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		stage = 'model';
 		const reply = await coach(request, AbortSignal.timeout(95_000), publish, {
 			account, coaching, previousWork, problemSnapshot, caseLabel, warned,
+			onUsage: usage.add,
 			onTool(_name, succeeded) {
 				toolCalls++;
 				if (!succeeded) toolFailures++;
@@ -90,19 +94,22 @@ async function generateAskReply(account: string, scope: string, threadId: string
 		stage = 'publish-reply';
 		await flush();
 		stage = 'save-reply';
-		if (!await completeAskTurn(account, scope, threadId, turnId, lease, reply.text, reply.reasoning, reply.notice, reply.qualityReview)) return;
+		if (!await completeAskTurn(account, scope, threadId, turnId, lease, reply.text, reply.reasoning, reply.notice, reply.qualityReview)) {
+			logAsk({ ...summary(), outcome: 'superseded', model: reply.model });
+			return;
+		}
 
 		stage = 'publish-reply';
 		if (!sentAnswer && !reply.notice) await writer.write({ type: 'answer', delta: reply.text });
 		await writer.write({ type: 'finished', reply: reply.text, ...(reply.reasoning && { reasoning: reply.reasoning }),
 			...(reply.notice && { notice: reply.notice }), ...(reply.qualityReview && { qualityReview: reply.qualityReview }) });
-		logAsk({ ...trace(), stage, outcome: reply.source === 'fallback' ? 'fallback' : 'answered', model: reply.model });
+		logAsk({ ...summary(), outcome: reply.source === 'fallback' ? 'fallback' : 'answered', model: reply.model });
 	} catch (error) {
 		await flush()?.catch(() => {});
 		await failAskTurn(account, scope, threadId, turnId, lease).catch(() => {});
 		const message = error instanceof Error && error.message === 'paper-active'
 			? 'Ask opens after you finish your paper.' : 'Could not reply. Try again.';
-		logAsk({ ...trace(), stage, outcome: 'failed' }, error);
+		logAsk({ ...summary(), outcome: 'failed' }, error);
 		await writer.write({ type: 'failed', message }).catch(() => {});
 	} finally {
 		try { await writer.close(); }

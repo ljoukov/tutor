@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendSpan, clipProblemDay, screenBreak, summariseProblemDay, sumProblemDays } from '../src/lib/activity/problem-time.ts';
+import { appendSpan, clipProblemDay, secondsToFirstSolve, screenBreak, summariseProblemDay, sumProblemDays } from '../src/lib/activity/problem-time.ts';
 
 test('leaving full screen ends the sitting even if the break is shorter than a timer sample', () => {
   const spans = new Map();
@@ -43,4 +43,19 @@ test('problem sessions and short interruptions follow unioned foreground presenc
   // Out-of-order measurements can close a previously apparent gap.
   assert.deepEqual(measure([[0,1],[601,602],[50,555]]),
     {engagedSeconds:507,sessions:1,interruptions:2,interruptionSeconds:95});
+});
+
+test('first solve uses only active seconds before acceptance, preserving edits and retries in the total', () => {
+  const exact = new Map();
+  appendSpan(exact, 86390, 86410, true);
+  appendSpan(exact, 86410, 86415, false);
+  appendSpan(exact, 86415, 86430, true);
+  const days = [...exact.values()].map(summariseProblemDay);
+  assert.equal(secondsToFirstSolve(days, exact), undefined, 'a failed submission is not a solve');
+  assert.equal(secondsToFirstSolve(days, exact, 86400000), 10);
+  assert.equal(secondsToFirstSolve(days, exact, 86412500), 20, 'waiting does not earn active seconds');
+  assert.equal(secondsToFirstSolve(days, exact, 86416500), 21);
+  assert.equal(secondsToFirstSolve(days, exact, 86416501), 22);
+  assert.equal(secondsToFirstSolve(days, new Map(), 86416501), undefined, 'missing boundary detail cannot be estimated');
+  assert.equal(sumProblemDays(days).engagedSeconds, 35);
 });

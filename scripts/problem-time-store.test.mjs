@@ -14,7 +14,7 @@ test('problem time stays exact after late cross-day updates, retries, legacy all
   t.after(() => vite.close());
   const store = await vite.ssrLoadModule('/src/lib/server/activity-store.ts');
   const timer = await vite.ssrLoadModule('/src/lib/server/problem-time-store.ts');
-  const { sumProblemDays } = await vite.ssrLoadModule('/src/lib/activity/problem-time.ts');
+  const { sumProblemDays, secondsToFirstSolve } = await vite.ssrLoadModule('/src/lib/activity/problem-time.ts');
   const {getFirestore,learnerDocument} = await vite.ssrLoadModule('/src/lib/server/firestore.ts');
   const api = await vite.ssrLoadModule('/src/routes/api/activity/problem/+server.ts');
   const user = { id:randomUUID(),name:'Isolated test',email:'timer@example.test' };
@@ -81,7 +81,7 @@ test('problem time stays exact after late cross-day updates, retries, legacy all
     assert.deepEqual(sumProblemDays(refreshed.days),{engagedSeconds:17,sessions:3,interruptions:1,interruptionSeconds:3});
   });
 
-  await t.test('an accepted coding attempt clips the snapshot, including a boundary day the client did not request', async () => {
+  await t.test('the first solve splits active time without dropping later work or unrelated days', async () => {
     const learner = learnerDocument(getFirestore(), user.id);
     const question = learner.collection('questions').doc(problem);
     const attempt = (seconds, passed = true) => ({
@@ -97,13 +97,15 @@ test('problem time stays exact after late cross-day updates, retries, legacy all
       ...[newer, first, failed].map(item => attempts.doc(item.attemptId).set(item)),
       attempts.doc(randomUUID()).set({ ...attempt(0), questionId: 'look-and-say' })
     ]);
+    const before = ({days,detail,finishedAt}) => secondsToFirstSolve(days, new Map(detail.map(d => [d.day,d])), finishedAt);
     const cut = await timer.readProblemTime(user.id, problem, [day, day+2]);
     assert.equal(cut.finishedAt, Date.parse(first.recordedAt));
     assert.deepEqual(cut.detail.find(item => item.day === day+1), {
-      day: day+1, present: [[base+12,base+16]], engaged: [[base+12,base+16]]
-    }); // The second with a midpoint exactly at submission belongs to the subsequent interval.
+      day: day+1, present: [[base+12,base+20],[base+620,base+630]], engaged: [[base+12,base+20],[base+620,base+630]]
+    });
+    assert.equal(before(cut), 8, 'a sample exactly at acceptance belongs to later work');
     assert.deepEqual(cut.detail.find(item => item.day === day+2), { day: day+2, present: [], engaged: [] });
-    assert.deepEqual(sumProblemDays(cut.days), { engagedSeconds: 8, sessions: 1, interruptions: 1, interruptionSeconds: 4 });
+    assert.deepEqual(sumProblemDays(cut.days), { engagedSeconds: 22, sessions: 2, interruptions: 1, interruptionSeconds: 4 });
     assert.equal((await question.get()).get('firstSolved.attemptId'), first.attemptId);
     assert.equal((await ref.collection('days').doc(String(day+1)).get()).get('engagedSeconds'), 18);
 
@@ -112,8 +114,10 @@ test('problem time stays exact after late cross-day updates, retries, legacy all
     await writeAttempt(user.id, offline);
     const revised = await timer.readProblemTime(user.id, problem, []);
     assert.equal(revised.finishedAt, Date.parse(offline.recordedAt));
-    assert.deepEqual(revised.days.map(summary => summary.day), [day]);
-    assert.deepEqual(revised.detail, [{ day, present: [[base,base+2],[base+6,base+8]], engaged: [[base,base+2],[base+6,base+8]] }]);
+    assert.deepEqual(revised.days.map(summary => summary.day), [day, day+1]);
+    assert.equal(before(revised), 4);
+    assert.equal(sumProblemDays(revised.days).engagedSeconds, 22);
+    assert.deepEqual(revised.detail, [{ day, present: [[base,base+2],[base+6,base+12]], engaged: [[base,base+2],[base+6,base+8]] }]);
     await learner.collection('textAttempts').doc(randomUUID()).set({
       questionId: written.slice(8), recordedAt: new Date(base*1000).toISOString(), grade: { verdict: 'correct' }
     });

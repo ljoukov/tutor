@@ -85,3 +85,52 @@ test('the optional bank extends every skill while the guided path stays small', 
     }
   }
 });
+
+test('recurring schedules meet after long offsets in either order, including the last minute', async (t) => {
+  const vite = await createServer({ mode: 'test', logLevel: 'silent', server: { middlewareMode: true, ws: false } });
+  t.after(() => vite.close());
+  const { findQuestion } = await vite.ssrLoadModule('/src/lib/curriculum/index.ts');
+  const { isRoundCheck } = await vite.ssrLoadModule('/src/lib/curriculum/round-one/index.ts');
+  const { addAttempt } = await vite.ssrLoadModule('/src/lib/progress/model.ts');
+  const { roundProgress } = await vite.ssrLoadModule('/src/lib/progress/round-one.ts');
+  const count = (start, step, end) => start > end ? 0 : 1 + Math.floor((end - start) / step);
+  for (const [id, oldTotal] of [['bank-two-departures', 7], ['seal-press-timings', 8]]) {
+    const ferry = id === 'bank-two-departures';
+    const { examples, tests } = findQuestion(id);
+    const longGaps = new Set();
+    let lastMinutePair = false, asymmetricPeriods = false;
+    for (const { input, output } of [...examples, ...tests]) {
+      const [a, p, b, q, end] = input.split(' ').map(Number);
+      assert.ok([a, b, end].every(n => Number.isInteger(n) && n >= (ferry ? 0 : 1) && n <= 1e12));
+      assert.ok([p, q].every(n => Number.isInteger(n) && n >= 1 && n <= (ferry ? 1000 : 25)));
+      // Scan one complete cycle minute by minute after both schedules have started.
+      let period = p;
+      while (period % q) period += p;
+      const start = Math.max(a, b);
+      let first = start;
+      while (first < start + period && ((first - a) % p || (first - b) % q)) first++;
+      const shared = first < start + period ? count(first, period, end) : 0;
+      const total = count(a, p, end) + count(b, q, end) - shared;
+      assert.equal(output, ferry ? (shared ? String(first) : 'NONE') : total + ' ' + shared, input);
+      if (shared && first > start && Math.abs(a - b) > 1e11 && p !== q) {
+        longGaps.add(a < b ? 'A' : 'B');
+        if (first === end && tests.some(row => row.input === [a, p, b, q, end - 1].join(' '))) lastMinutePair = true;
+      }
+      // Even after aligning the starts, schedule B can need more than Q steps to meet A.
+      if (shared && first - start > q * q) asymmetricPeriods = true;
+    }
+    assert.deepEqual(longGaps, new Set(['A', 'B']), id + ' must catch searches bounded from the original departures');
+    assert.ok(lastMinutePair && asymmetricPeriods, id);
+
+    // A receipt from the previous case set stays a completed step, with no independent-check credit.
+    assert.equal(isRoundCheck(id), false);
+    const now = new Date('2026-01-07T12:00:00Z');
+    const record = addAttempt(undefined, {
+      questionId: id, attemptId: id, recordedAt: now.toISOString(),
+      passed: true, totalCases: oldTotal, passedCases: oldTotal
+    });
+    const history = roundProgress({ [id]: record }, now).topics.flatMap(topic => topic.techniques)
+      .flatMap(technique => technique.evidence).filter(item => item.id === id);
+    assert.ok(history.length && history.every(item => item.kind === 'step'), id);
+  }
+});

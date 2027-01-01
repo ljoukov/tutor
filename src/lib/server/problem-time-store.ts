@@ -2,7 +2,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { DocumentReference, Transaction } from '@google-cloud/firestore';
 import { findQuestion } from '#lib/curriculum/index.js';
 import { findWrittenSubject } from '#lib/curriculum/written.js';
-import { clipProblemDay, screenBreak, summariseProblemDay, type ProblemDaySummary, type ProblemSpanDay, type ProblemTimeResponse, type SecondRange } from '#lib/activity/problem-time.js';
+import { screenBreak, summariseProblemDay, type ProblemDaySummary, type ProblemSpanDay, type ProblemTimeResponse, type SecondRange } from '#lib/activity/problem-time.js';
 import { earliestSolve, type PracticeAttempt, type QuestionProgress } from '#lib/progress/model.js';
 import { getFirestore, learnerDocument } from './firestore.js';
 
@@ -182,7 +182,7 @@ async function codingCompletion(tx: Transaction, learner: DocumentReference, res
 	const doc = await tx.get(learner.collection('questions').doc(resource));
 	const progress = doc.data() as QuestionProgress | undefined;
 	if (!progress?.solved) return;
-	if (progress.firstSolved) return { at: Date.parse(progress.firstSolved.recordedAt) };
+	if (progress.firstSolved?.passed) return { at: Date.parse(progress.firstSolved.recordedAt) };
 	const history = await tx.get(learner.collection('attempts').where('questionId', '==', resource).where('passed', '==', true));
 	let first = earliestSolve(progress.best, progress.latest);
 	for (const receipt of history.docs) first = earliestSolve(first, receipt.data() as PracticeAttempt);
@@ -195,29 +195,17 @@ export async function readProblemTime(uid: string, resource: string, detailDays:
 	await ensureTimeIndex(learner, resource);
 	const { result, repair } = await db.runTransaction(async (tx) => {
 		const completion = await codingCompletion(tx, learner, resource);
-		// Each activity second belongs to the interval containing its UTC midpoint.
-		const end = completion ? Math.ceil((completion.at - 500) / 1000) : Infinity;
-		const boundary = Math.floor(end / daySeconds);
+		// Keep the complete history. Include exact spans on the day of the first
+		// solve so the browser can split that day's work after merging local edits.
 		const collection = learner.collection('problemTimes').doc(resource).collection('days');
-		const summaries = await tx.get((completion ? collection.where('day', '<=', boundary) : collection).select(...summaryFields));
+		const summaries = await tx.get(collection.select(...summaryFields));
+		const days = summaries.docs.map(doc => doc.data() as ProblemDaySummary)
+			.filter(summary => summary.first !== undefined).sort((a,b) => a.day - b.day);
 		const requested = new Set(detailDays);
-		if (completion) requested.add(boundary);
-		const refs = [...requested].filter(day => day <= boundary).map(day => dayDoc(learner, resource, day));
+		if (completion) requested.add(Math.floor(completion.at / 86_400_000));
+		const refs = [...requested].map(day => dayDoc(learner, resource, day));
 		const docs = refs.length ? await tx.getAll(...refs) : [];
-		const clipped = new Map<number, ProblemSpanDay>();
-		for (const doc of docs) {
-			const day = Number(doc.id);
-			const exact = recordedProblemSpan(day, doc.get('present'), doc.get('engaged'), doc.get('breaks'));
-			clipped.set(day, day === boundary && completion ? clipProblemDay(exact, completion.at) : exact);
-		}
-		const days = summaries.docs.flatMap(doc => {
-			const summary = doc.data() as ProblemDaySummary;
-			if (summary.first === undefined) return [];
-			if (summary.day !== boundary) return [summary];
-			const last = summariseProblemDay(clipped.get(boundary)!);
-			return last ? [last] : [];
-		}).sort((a,b) => a.day - b.day);
-		const detail = [...requested].map(day => clipped.get(day) ?? { day, present: [], engaged: [] });
+		const detail = docs.map(doc => recordedProblemSpan(Number(doc.id), doc.get('present'), doc.get('engaged'), doc.get('breaks')));
 		const result = { days, detail, ...(completion && { finishedAt: completion.at }) };
 		return { result, repair: completion?.repair };
 	}, {readOnly: true});

@@ -13,6 +13,10 @@ const stripQueries = Array.from({ length: stripGroups }, (_, index) => {
 const parsingLists = paperReference(2024, 'Q2(a)');
 const alternatingLookups = Array.from({ length: 16 }, () => "OE 2\nEO 2\nEE 2\nOO 2").join('\n');
 
+const nestedExhibits = Array.from({ length: 1_200 }, (_, i) =>
+	'OPEN ' + String.fromCharCode(97 + Math.floor(i / 676), 97 + Math.floor(i / 26) % 26, 97 + i % 26));
+const galleryItems = 'ITEM 1000000\n'.repeat(1_200);
+
 export const q2StructuresBank: PracticeQuestion[] = [
 	{
 		id: "reel-invoice",
@@ -106,7 +110,7 @@ A block can contain other blocks. Each repetition of an outer block includes all
 		],
 		tests: [
 			{ input: "1\nS 8", output: "8" },
-			{ input: "4\nS 7\nB 0\nS 100\nE", output: "7" },
+			{ input: "12\nS 7\nB 3\nS 5\nB 0\nB 2\nS 8\nE\nE\nS 0\nS 4\nE\nS 1", output: "35" },
 			{ input: "6\nB 9\nB 9\nE\nE\nS 2\nS 3", output: "5" },
 			{ input: "7\nB 2\nB 3\nS 1000000000\nE\nS 4\nE\nS 1", output: "999999974" },
 			{ input: "6\nB 1000000000\nB 1000000000\nS 1000000000\nE\nE\nS 9", output: "999999673" },
@@ -257,7 +261,11 @@ An exhibit scores the sum of the values attributed directly to it. The scores of
 			{ input: "7\nOPEN top\nITEM -2\nOPEN lower\nITEM -1\nCLOSE\nITEM -3\nCLOSE", output: "lower -1" },
 			{ input: "6\nOPEN zed\nITEM 4\nCLOSE\nOPEN alpha\nITEM 4\nCLOSE", output: "zed 4" },
 			{ input: "11\nOPEN a\nITEM 7\nOPEN b\nOPEN c\nITEM 18\nCLOSE\nITEM -3\nCLOSE\nITEM 9\nITEM 10\nCLOSE", output: "a 26" },
-			{ input: "9\nOPEN first\nITEM 1000000\nITEM 1000000\nOPEN second\nITEM 1000000\nCLOSE\nITEM 1000000\nITEM 1000000\nCLOSE", output: "first 4000000" },
+			{
+				input: '4803\nOPEN first\n' + galleryItems + nestedExhibits.join('\n') +
+					'\nITEM -1000000\n' + 'CLOSE\n'.repeat(nestedExhibits.length) + galleryItems + 'CLOSE',
+				output: 'first 2400000000'
+			},
 		],
 	},
 	{
@@ -450,6 +458,10 @@ Both new values are computed from the old display. Find the first tick when the 
 			{ input: "1000000000000 1 1000000000000 25 1000000000000", output: "1 1" },
 			{ input: "4 6 12 8 27", output: "6 0" },
 			{ input: "1 25 1 24 1000000000000", output: "80000000000 1666666667" },
+			{ input: "17 23 999999000000 2 1000000000000", output: "43478739131 21739" },
+			{ input: "999999000101 4 5 22 1000000000000", output: "45454772705 22725" },
+			{ input: "999999999999 1 4 4 999999999999", output: "250000000000 0" },
+			{ input: "999999999999 1 4 4 1000000000000", output: "250000000001 1" },
 		],
 	},
 	{

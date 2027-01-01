@@ -66,7 +66,7 @@ export const trackOneRatings = {
 		'bank-wind-window': [1200, 'The blocks overlap and the readings may be negative across a long sequence.'],
 		'bank-balanced-load': [1100, 'Every gap is a candidate, and negative weights mean either side can gain or lose total weight.'],
 		'bank-club-budget': [1300, 'Whole-penny shares and leftover pennies obey different rules, including ties.'],
-		'bank-two-departures': [1200, 'The ferries can start at different times and the final minute can be very large.'],
+		'bank-two-departures': [1300, 'The ferries can start a trillion minutes apart. Both must have started, and a shared departure at the deadline counts.'],
 		'bank-display-total': [1200, 'Both long numbers and their output use the chosen base.'],
 		'bank-reordered-labels': [1200, 'Digit multiplicities, leading zeros and repeated labels all affect the pair count.'],
 		'bank-ink-proof': [1100, 'Every move uses the preceding row, with fixed ends and up to a hundred rounds.'],

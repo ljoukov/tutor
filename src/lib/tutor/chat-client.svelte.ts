@@ -1,4 +1,5 @@
 import { noteStudyEvent } from '#lib/activity/events.js';
+import { reportFailure } from '#lib/diagnostics.js';
 import { resolve } from '$app/paths';
 import { Conversation, type Turn } from './context.svelte';
 import type { AskStreamEvent, TutorError, TutorPending, TutorPracticeRequest, TutorResponse, TutorStatus } from './protocol';
@@ -22,6 +23,35 @@ class ApiError extends Error {
 
 const reconnectDelays = [150, 300, 600, 1000, 1600, 2500, 4000, 6500];
 const admissionTimeoutMs = 20_000;
+const readTimeoutMs = 15_000;
+const frameTimeoutMs = 30_000;
+
+// Abort the individual fetch, including any pending body read. The stream's
+// parent signal cancels the entire sequence of reconnects when Ask closes.
+function timedRead(parent?: AbortSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  parent?.addEventListener('abort', abort, { once: true });
+  const started = Date.now();
+  function timeout() {
+    if (controller.signal.aborted) return;
+    reportFailure(parent ? 'ask.streamTimeout' : 'ask.readTimeout', { elapsedMs: Date.now() - started });
+    abort();
+  }
+  let timer = window.setTimeout(timeout, readTimeoutMs);
+  return {
+    controller,
+    receivedFrame() {
+      clearTimeout(timer);
+      timer = window.setTimeout(timeout, frameTimeoutMs);
+    },
+    dispose() {
+      clearTimeout(timer);
+      parent?.removeEventListener('abort', abort);
+      controller.abort();
+    }
+  };
+}
 
 interface AskCursor {
   threadId: string;
@@ -102,7 +132,9 @@ export class SubjectChat {
   beforeThread = $state<string | null>(null);
   private destroyed = false;
   private revision = 0;
-  private reading = false;
+  private reading?: AbortController;
+  private readonly lifecycle = new AbortController();
+  private sleeping = false;
   private channel?: BroadcastChannel;
   private following = false;
   private cursor?: AskCursor;
@@ -117,7 +149,36 @@ export class SubjectChat {
 
   get busy() { return this.switching || this.writing || this.thread.turns.some((t) => t.status === 'pending'); }
 
+  canRestoreDraft() {
+    const { draft, id } = this.thread;
+    return !draft || (!!id && browserValue('sessionStorage', this.prefix + ':selected') === id &&
+      browserValue('localStorage', this.prefix + ':draft:' + id) === draft);
+  }
+
   listen() {
+    // A suspended iPad can retain a dead socket and freeze the request timer.
+    // Resume only the reader. Admission and the server workflow are independent.
+    const sleep = () => {
+      this.sleeping = true;
+      this.stopReading();
+    };
+    const wake = () => {
+      if (document.hidden) return;
+      this.sleeping = false;
+      if (!this.following) return;
+      this.stopReading();
+      void this.connect();
+    };
+    const options = { signal: this.lifecycle.signal };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) sleep();
+      else if (this.sleeping) wake();
+    }, options);
+    window.addEventListener('pagehide', sleep, options);
+    window.addEventListener('pageshow', event => { if (event.persisted || this.sleeping) wake(); }, options);
+    window.addEventListener('focus', () => { if (this.sleeping) wake(); }, options);
+    window.addEventListener('online', wake, options);
+    this.sleeping = document.hidden;
     if (this.account && typeof BroadcastChannel !== 'undefined') {
       this.channel = new BroadcastChannel(this.prefix);
       this.channel.onmessage = (e) => { if (e.data === this.thread.id && this.following && !this.reader) void this.refresh(); };
@@ -126,13 +187,21 @@ export class SubjectChat {
 
   pause() {
     this.following = false;
-    this.abortReader();
+    this.stopReading();
   }
 
   dispose() {
     this.destroyed = true;
     this.pause();
+    this.lifecycle.abort();
     this.channel?.close();
+  }
+
+  private stopReading() {
+    this.reading?.abort();
+    this.reading = undefined;
+    if (this.availability === 'loading') this.availability = 'idle';
+    this.abortReader();
   }
 
   private abortReader() {
@@ -140,10 +209,11 @@ export class SubjectChat {
     this.reader = undefined;
   }
 
-  private async view(params: Record<string,string> = {}, action?: 'new' | 'select'): Promise<AskThreadView> {
+  private async view(params: Record<string,string> = {}, action?: 'new' | 'select', signal = AbortSignal.timeout(readTimeoutMs)): Promise<AskThreadView> {
     const query = new URLSearchParams({ scope: this.scope, ...params });
     const response = await fetch(resolve('/api/ask/threads') + (action ? '' : '?' + query), {
       method: action ? 'POST' : 'GET',
+      signal,
       headers: action ? { ...this.headers, 'Content-Type':'application/json' } : this.headers,
       body: action ? JSON.stringify({ scope:this.scope, threadId:params.threadId, action }) : undefined
     });
@@ -242,14 +312,24 @@ export class SubjectChat {
   async connect() {
     if (this.destroyed) return;
     this.following = true;
-    if (this.availability === 'loading') return;
-    if (this.thread.id && this.availability === 'ready' && !this.generationUnavailable) { await this.refresh(); return; }
+    if (this.sleeping || this.reading || this.writing || this.switching) return;
+    if (this.thread.id && this.availability === 'ready' && !this.generationUnavailable) {
+      const pending = this.thread.turns.find(turn => turn.status === 'pending');
+      if (pending) {
+        pending.interrupted = false;
+        this.followPending();
+      } else await this.refresh();
+      return;
+    }
     this.error = '';
     if (!this.thread.id) this.availability = 'loading';
     const revision = ++this.revision;
+    const read = timedRead();
+    this.reading = read.controller;
+    const { signal } = read.controller;
     try {
       if (!this.account) { this.availability = 'sign-in-required'; return; }
-      const statusRequest = fetch(resolve('/api/tutor'), { headers:this.headers })
+      const statusRequest = fetch(resolve('/api/tutor'), { headers:this.headers, signal })
         .then(async (response) => {
           if (response.ok) return (await response.json() as TutorStatus).status;
           if (response.status === 423) return 'paper-active';
@@ -257,15 +337,15 @@ export class SubjectChat {
           if (response.status === 409 && (await response.json()).code === 'account-changed') return 'account-changed';
           return 'unconfigured';
         }).catch(() => 'unconfigured');
-      const selected = browserValue('sessionStorage', this.prefix + ':selected');
+      const selected = this.thread.id || browserValue('sessionStorage', this.prefix + ':selected');
       let view: AskThreadView;
-      try { view = await this.view(selected ? { threadId:selected } : {}); }
+      try { view = await this.view(selected ? { threadId:selected } : {}, undefined, signal); }
       catch (error) {
         if (!selected || !(error instanceof ApiError) || error.status !== 404) throw error;
-        view = await this.view();
+        view = await this.view({}, undefined, signal);
       }
       const status = await statusRequest;
-      if (!this.destroyed && revision === this.revision) {
+      if (!this.destroyed && this.reading === read.controller && revision === this.revision) {
         if (status === 'account-changed' || status === 'paper-active' || status === 'sign-in-required') {
           this.availability = status;
           this.thread = new Conversation('');
@@ -275,18 +355,29 @@ export class SubjectChat {
         this.generationUnavailable = status !== 'ready';
         this.accept(view, true);
       }
-    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); }
+    } catch (error) {
+      if (!this.destroyed && this.reading === read.controller && revision === this.revision) this.report(error);
+    } finally {
+      read.dispose();
+      if (this.reading === read.controller) this.reading = undefined;
+    }
   }
 
   async refresh() {
-    if (!this.thread.id || this.destroyed || this.reading || this.switching || this.writing || this.loadingEarlier || this.loadingHistory) return;
-    this.reading = true;
+    if (!this.thread.id || this.destroyed || this.sleeping || !this.following || this.reading ||
+      this.switching || this.writing || this.loadingEarlier || this.loadingHistory) return;
+    const read = timedRead();
+    this.reading = read.controller;
     const revision = this.revision;
     try {
-      const view = await this.view({ threadId:this.thread.id });
-      if (!this.destroyed && revision === this.revision) this.accept(view);
-    } catch (error) { if (!this.destroyed && revision === this.revision) this.report(error); }
-    finally { this.reading = false; }
+      const view = await this.view({ threadId:this.thread.id }, undefined, read.controller.signal);
+      if (!this.destroyed && this.reading === read.controller && revision === this.revision) this.accept(view);
+    } catch (error) {
+      if (!this.destroyed && this.reading === read.controller && revision === this.revision) this.report(error);
+    } finally {
+      read.dispose();
+      if (this.reading === read.controller) this.reading = undefined;
+    }
   }
 
   async choose(action: 'new' | 'select', threadId = crypto.randomUUID() as string) {
@@ -400,6 +491,7 @@ export class SubjectChat {
     } catch {
       // The POST may have reached the server before the connection closed.
       // Check the saved turn before offering a retry with the same ID.
+      if (!this.destroyed) reportFailure('ask.send');
     } finally {
       turn.unsaved = !admitted;
       this.writing = false;
@@ -433,7 +525,7 @@ export class SubjectChat {
       this.cursor = undefined;
       return;
     }
-    if (pending.interrupted || !this.following || this.destroyed || this.writing || this.availability !== 'ready') return;
+    if (pending.interrupted || !this.following || this.sleeping || this.destroyed || this.writing || this.availability !== 'ready') return;
     if (this.cursor?.threadId !== this.thread.id || this.cursor.turnId !== pending.id) {
       this.abortReader();
       this.cursor = { threadId: this.thread.id, turnId: pending.id, index: 0 };
@@ -452,14 +544,15 @@ export class SubjectChat {
     let absent = false;
     let settled = false;
     try {
-      while (current() && misses <= reconnectDelays.length) {
+      for (let attempt = 0; current() && attempt <= reconnectDelays.length; attempt++) {
         absent = false;
+        const read = timedRead(signal);
         try {
           const query = new URLSearchParams({
             scope: this.scope, threadId: cursor.threadId, turnId: cursor.turnId, startIndex: String(cursor.index)
           });
           const response = await fetch(resolve('/api/tutor/stream') + '?' + query, {
-            headers: { ...this.headers, Accept: 'application/x-ndjson' }, cache: 'no-store', signal
+            headers: { ...this.headers, Accept: 'application/x-ndjson' }, cache: 'no-store', signal: read.controller.signal
           });
           const pending = current();
           if (!pending) return;
@@ -469,8 +562,8 @@ export class SubjectChat {
             // same saved turn can be re-admitted without creating a second turn.
             if (misses >= 4 && cursor.index === 0 && !cursor.retriedAdmission) {
               cursor.retriedAdmission = true;
-              const admission = await this.postTurn(cursor.threadId, pending, signal);
-              await admission.body?.cancel();
+              const admission = await this.postTurn(cursor.threadId, pending, read.controller.signal);
+              void admission.body?.cancel().catch(() => {});
             }
           } else {
             if (!response.ok) {
@@ -484,6 +577,7 @@ export class SubjectChat {
             await readReply(response, (event) => {
               const turn = current();
               if (!turn) return false;
+              read.receivedFrame();
               turn.unsaved = false;
               cursor.index++;
               misses = 0;
@@ -518,11 +612,13 @@ export class SubjectChat {
             });
           }
         } catch { /* Retry the stream from the last complete frame. */ }
-        if (!current() || misses === reconnectDelays.length) break;
+        finally { read.dispose(); }
+        if (!current() || attempt === reconnectDelays.length) break;
         await waitToReconnect(reconnectDelays[misses++], signal);
       }
       const turn = current();
       if (turn) {
+        reportFailure('ask.interrupted');
         if (absent && cursor.index === 0) {
           turn.status = 'failed';
           turn.error = 'Send interrupted.';

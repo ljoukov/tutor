@@ -3,6 +3,7 @@ import { getContext, setContext } from 'svelte';
 interface WorkspaceCommands {
   questionId: string;
   busy: boolean;
+  waitingForTests: boolean;
   canRun: boolean;
   canSubmit: boolean;
   run: () => void;

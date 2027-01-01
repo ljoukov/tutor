@@ -26,7 +26,13 @@ if (emulator) {
 
 const proxy = 'https://ask-model.example.test/responses';
 const frame = (event) => `data: ${JSON.stringify(event)}\n\n`;
-const complete = { type: 'response.completed', response: { status: 'completed', model: 'gpt-6.2-sol', output: [] } };
+const complete = { type: 'response.completed', response: {
+  status: 'completed', model: 'gpt-6.2-sol', output: [],
+  usage: { input_tokens: 150, input_tokens_details: { cached_tokens: 20 },
+    output_tokens: 50, output_tokens_details: { reasoning_tokens: 5 }, total_tokens: 200 }
+} };
+const expectedUsage = calls => ({ calls, missingUsage: 0, input: 150 * calls, cached: 20 * calls,
+  uncached: 130 * calls, output: 50 * calls, reasoning: 5 * calls });
 const providerEvents = (answer) => [
   { type: 'response.reasoning_text.delta', delta: 'Private reasoning' },
   { type: 'response.reasoning_summary_text.delta', delta: '**Checking context**' },
@@ -60,6 +66,11 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     await vite.close();
   });
   const { coach } = await vite.ssrLoadModule('/src/lib/server/tutor.ts');
+  const { askUsage } = await vite.ssrLoadModule('/src/lib/server/ask-logging.ts');
+  const incomplete = askUsage();
+  incomplete.add();
+  incomplete.add({ promptTokens: 7, cachedTokens: -1, responseTokens: 'private text', message: 'student input' });
+  assert.deepEqual(incomplete.tokens, { calls: 2, missingUsage: 2, input: 7, cached: 0, uncached: 7, output: 0, reasoning: 0 });
 
   function respond(events, gate) {
     globalThis.fetch = async (url, request) => {
@@ -225,8 +236,10 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
       ? toolResponse(['explain_concept', { topic: 'del a[b] in Python lists and dictionaries' }, 'call_del'])
       : providerEvents(reference));
   };
+  const conceptUsage = askUsage();
   const docs = await coach({ action:'ask', questionId:'bank-visitor-badges', code:'# student-draft-marker', text:'del a[b]' },
-    AbortSignal.timeout(5_000), async (event) => { events.push(event); });
+    AbortSignal.timeout(5_000), async (event) => { events.push(event); }, { onUsage: conceptUsage.add });
+  assert.deepEqual(conceptUsage.tokens, expectedUsage(2), 'count both the routing and the reference call');
   assert.equal(docs.text, reference);
   assert.equal(docs.source, 'reference');
   assert.equal(calls.length, 2);
@@ -293,10 +306,13 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     return providerResponse(providerEvents(catalogText));
   };
   const toolsUsed = [];
+  const catalogUsage = askUsage();
   const catalogReply = await coach({
     action: 'ask', page: 'practice', text: 'Compare Market day and Visitor badges. How much XP have I earned?',
     solved: ['bank-club-budget'], activity: { points: 9876 }
-  }, AbortSignal.timeout(5_000), undefined, { onTool: (name, succeeded) => toolsUsed.push([name, succeeded]) });
+  }, AbortSignal.timeout(5_000), undefined, { onTool: (name, succeeded) => toolsUsed.push([name, succeeded]), onUsage: catalogUsage.add });
+  assert.deepEqual(catalogUsage.tokens, expectedUsage(3), 'three completed model calls, independent of the five tool invocations');
+  assert.ok(!('tokens' in catalogReply));
   assert.equal(catalogReply.text, catalogText);
   assert.deepEqual(toolsUsed, [
     ['list_problems', true], ['list_problems', true],
@@ -308,8 +324,10 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   respond(providerEvents('print(123)'));
   const branch = { questionId: 'branch-sensors', action: 'ask', code: 'def count(room):\n    pass' };
   const fallback = async (runOutput, more = {}) => {
+    const usage = askUsage();
     const result = await coach({ ...branch, text: 'What should I check?', runOutput, ...more },
-      AbortSignal.timeout(5_000), undefined, { previousWork: { ...branch, runOutput } });
+      AbortSignal.timeout(5_000), undefined, { previousWork: { ...branch, runOutput }, onUsage: usage.add });
+    assert.deepEqual(usage.tokens, expectedUsage(2), 'count an unsuccessful rewrite before falling back');
     assert.equal(result.source, 'fallback');
     assert.doesNotMatch(result.text, /Try tracing one step|print\(/);
     return result.text;

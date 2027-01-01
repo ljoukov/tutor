@@ -5,6 +5,7 @@ import { blindTitle } from '#lib/curriculum/check-mode.js';
 import { papers } from '#lib/curriculum/index.js';
 import { exerciseYears, reserveFromIds, reservedExercise, reservedYears } from '#lib/papers/reserve.js';
 import { readWrittenResults } from './written-results.js';
+import { logFailure } from './failure-log.js';
 import { roundProgress } from '#lib/progress/round-one.js';
 import { calculateActivity, localDay } from '#lib/progress/activity.js';
 import type { AttemptResult } from '#lib/progress/model.js';
@@ -45,7 +46,10 @@ export function askRecords(request: TutorPracticeRequest, account?: string) {
 		if (!account) return Promise.resolve(reserveFromIds(request.solved ?? []));
 		return reservedRead ??= Promise.all([progress(), openedPaperYears(account)])
 			.then(([records, opened]) => reservedYears(records, opened))
-			.catch(() => new Set(papers.map(({ year }) => year)));
+			.catch(error => {
+				logFailure('ask.paperAccess', error);
+				return new Set(papers.map(({ year }) => year));
+			});
 	}
 	async function protectedExercise(id: string) {
 		return exerciseYears(id).length > 0 && reservedExercise(id, await reserved());

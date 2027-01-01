@@ -2,6 +2,7 @@
   import { afterNavigate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount, tick, untrack } from 'svelte';
+  import { guardReload } from '#lib/release.js';
   import { MediaQuery } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
@@ -82,6 +83,11 @@
   });
   const suggestedAction = $derived<TutorAction>(questionId && canReviewQuality && solved && exercise?.result !== 'failed' ? 'quality' : 'ask');
   const chat = $derived(new SubjectChat(account, scope, contextForTurn));
+  onMount(() => guardReload({
+    blocked: () => chat.writing || chat.switching ? 'Wait for Ask to finish saving.'
+      : chat.thread.turns.some(turn => turn.unsaved) ? 'Retry the unsent message in Ask first.' : undefined,
+    save: () => chat.canRestoreDraft()
+  }));
   $effect(() => {
     // Closing Ask stops its reader. A saved reply can still be pending until
     // the student next opens the thread, even after generation has finished.
@@ -218,15 +224,20 @@
 
   $effect(() => {
     const selected = ask.run;
-    if (!mounted || !ask.open || !selected || scope === 'general' || chat.availability !== 'ready' || chat.generationUnavailable || chat.busy || chat.thread.closed) return;
+    if (!mounted || !ask.open || !selected || scope === 'general' || chat.availability !== 'ready' || chat.generationUnavailable || chat.thread.closed) return;
+    const last = chat.thread.turns.at(-1);
+    if (chat.busy && !last?.interrupted) return;
     untrack(() => {
       historyOpen = false;
       const attachment = snapshot(selected);
       const text = written ? 'How can I check my reasoning with this code?' : 'Help me debug this run (' + selected.label + ').';
-      const last = chat.thread.turns.at(-1);
-      if (last?.caseLabel !== selected.label || last.request.code !== attachment.code || last.request.runOutput !== attachment.runOutput || last.request.writtenAnswer !== attachment.writtenAnswer) {
+      if (last?.caseLabel === selected.label && last.request.code === attachment.code &&
+        last.request.runOutput === attachment.runOutput && last.request.writtenAnswer === attachment.writtenAnswer) {
+        // An explicit second tap should reconnect the same turn, never start a duplicate.
+        if (last.status === 'failed' || last.interrupted) chat.retry(last.id);
+      } else if (!chat.busy) {
         chat.send({ ...attachment, action:'ask', text }, false, selected.label);
-      }
+      } else return;
       ask.run = null;
     });
   });

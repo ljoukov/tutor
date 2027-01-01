@@ -10,8 +10,7 @@ const ready = (page) => timer(page).filter({ hasText: /\d:\d\d/ }).waitFor();
 
 async function seconds(page) {
   await ready(page);
-  const [minutes, secs] = (await timer(page).innerText()).trim().split(':').map(Number);
-  return minutes * 60 + secs;
+  return (await timer(page).innerText()).trim().split(':').reduce((total, part) => total * 60 + Number(part), 0);
 }
 
 async function openDetails(page) {
@@ -98,7 +97,7 @@ function submissionResponse(passed) {
 test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTORE_EMULATOR_HOST }, async (t) => {
   const app = await startAskFixture(t, { localFirestore: true });
 
-  await t.test('Run and Submit pause active time, and a passed submission freezes it without hiding supervisor activity', async () => {
+  await t.test('time resumes after a failed submission and tracks revisions separately from time to first solve', async () => {
     const account = 'clock-evaluation-' + randomUUID();
     const { context, page, visit, reload } = await app.session(account);
     const changes = [];
@@ -160,12 +159,19 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       await foreground(true);
       await step(page, 2);
       closeTo(await seconds(page), beforeRejected, 0);
+      await code('print(1)');
+      await step(page, 3);
+      closeTo(await seconds(page), beforeRejected + 3, 0);
+      assert.equal(await timer(page).getAttribute('title'), 'Time on this problem');
+      assert.ok(await page.getByRole('button', { name: 'Stop', exact: true }).isVisible());
       finishEvaluation();
       await page.getByRole('status').getByText('Wrong output', { exact: true }).waitFor();
       assert.ok((await rejectedRequest).ok());
+      await code('print(2)');
       await step(page, 6);
-      closeTo(await seconds(page), beforeRejected + 6);
+      closeTo(await seconds(page), beforeRejected + 9, 0);
       await openDetails(page);
+      assert.equal(await row(page, 'To first solve').count(), 0);
       assert.match(await row(page, 'Interruptions').innerText(), /^1 · 11s$/);
       assert.equal(await row(page, 'Sessions').innerText(), '2');
       await timer(page).press('Escape');
@@ -194,9 +200,11 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       // sending Enter to the timer, or the keystroke can reopen the receipt.
       await page.getByRole('button', { name: 'Submission details' }).and(page.locator(':focus')).waitFor();
       closeTo(await seconds(page), beforeAccepted, 0);
-      assert.equal(await timer(page).getAttribute('title'), 'Final time on this problem');
+      assert.equal(await timer(page).getAttribute('title'), 'Time on this problem');
       await openDetails(page);
-      const interruptions = await row(page, 'Interruptions').innerText();
+      assert.equal(await row(page, 'To first solve').innerText(), beforeAccepted + 's');
+      assert.equal(await row(page, 'After first solve').innerText(), '0s');
+      await code('print(0)');
 
       const stayed = page.waitForResponse((response) => successfulBatch(response)?.slices.some((slice) =>
         slice.resource === 'next-ticket' && slice.to > acceptedAt && slice.mode !== 'away'));
@@ -213,10 +221,20 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
         await page.evaluate(() => window.dispatchEvent(new Event('online')));
       })()]);
       await page.clock.runFor(20_000);
-      closeTo(await seconds(page), beforeAccepted, 0);
+      closeTo(await seconds(page), beforeAccepted + 28, 0);
       await openDetails(page);
-      assert.equal(await row(page, 'Interruptions').innerText(), interruptions);
-      assert.equal(await row(page, 'Sessions').innerText(), '2', 'reviewing a solved exercise cannot add a timed session');
+      assert.equal(await row(page, 'To first solve').innerText(), beforeAccepted + 's');
+      assert.equal(await row(page, 'After first solve').innerText(), '28s');
+      assert.equal(await row(page, 'Interruptions').innerText(), '2 · 22s');
+      assert.equal(await row(page, 'Sessions').innerText(), '3');
+      const beforeRetry = await evaluate(submit);
+      await step(page, 5);
+      closeTo(await seconds(page), beforeRetry, 0);
+      finishEvaluation();
+      await page.getByRole('status').getByText('Wrong output', { exact: true }).waitFor();
+      await code('print(int(input()) + 2)');
+      await step(page, 4);
+      closeTo(await seconds(page), beforeRetry + 4, 0);
       assert.ok(changes.flatMap((batch) => batch.slices).some((slice) => slice.evaluating === true));
       const departures = changes.flatMap((batch) => batch.events).filter((event) => event.kind === 'interruption');
       assert.ok(departures.some((event) => event.at < acceptedAt), 'judging retains a genuine departure');
@@ -229,10 +247,12 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       assert.equal((await persisted.json()).finishedAt, acceptedAt);
       await reload();
       await step(page, 12);
-      closeTo(await seconds(page), beforeAccepted, 0);
-      assert.equal(await timer(page).getAttribute('title'), 'Final time on this problem');
+      closeTo(await seconds(page), beforeAccepted + 44, 0);
+      assert.equal(await timer(page).getAttribute('title'), 'Time on this problem');
       await openDetails(page);
-      assert.equal(await row(page, 'Interruptions').innerText(), interruptions);
+      assert.equal(await row(page, 'Interruptions').innerText(), '2 · 22s');
+      assert.equal(await row(page, 'To first solve').innerText(), beforeAccepted + 's');
+      assert.equal(await row(page, 'After first solve').innerText(), '44s');
     } finally {
       pending?.cancel();
       await context.close();
@@ -380,6 +400,57 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       await page.getByRole('timer').waitFor();
       assert.equal(await timer(page).count(), 0);
     } finally { await context.close(); }
+  });
+
+  await t.test('long-running problems still tick each second and show both parts of active time', async () => {
+    for (const [width, colorScheme] of [[320,'dark'], [1280,'light']]) {
+      const { context, page, visit } = await app.session('long-clock-' + randomUUID(), { width, height: 812 });
+      const history = Promise.withResolvers();
+      try {
+        const day = Math.floor(Date.now() / 86400000) - 4;
+        const start = day * 86400;
+        const end = start + 36061;
+        const finishedAt = (start + 3631) * 1000;
+        await context.route('**/api/activity/problem?*', async route => {
+          await history.promise;
+          await route.fulfill({json:{
+            finishedAt,
+            days: [{day, first:start, last:end, sessions:1, interruptions:0, interruptionSeconds:0, engagedSeconds:end-start}],
+            detail: [{day, present:[[start,end]], engaged:[[start,end]]}]
+          }});
+        });
+        await page.emulateMedia({ colorScheme });
+        await page.addInitScript(() => {
+          window.timerShifts = [];
+          new PerformanceObserver(list => window.timerShifts.push(...list.getEntries().filter(entry =>
+            !entry.hadRecentInput && entry.sources.some(({node}) => node instanceof Element && node.closest('.app > header')))))
+            .observe({type:'layout-shift', buffered:true});
+        });
+        await startClock(page);
+        await visit(first);
+        await page.evaluate(() => document.fonts.ready);
+        const positions = () => page.locator('.app > header .controls > *').evaluateAll(nodes =>
+          nodes.map(node => [node.offsetLeft, node.offsetWidth]));
+        const pending = await positions();
+        await page.evaluate(() => { window.timerShifts = []; });
+        history.resolve();
+        await ready(page);
+        await step(page, 2);
+        assert.equal(await timer(page).innerText(), '10:01:03');
+        assert.deepEqual(await positions(), pending);
+        assert.equal(await page.evaluate(() => window.timerShifts.length), 0);
+        await openDetails(page);
+        await step(page, 1);
+        assert.equal(await timer(page).innerText(), '10:01:04');
+        assert.equal(await row(page, 'To first solve').innerText(), '1h 0m 31s');
+        assert.equal(await row(page, 'After first solve').innerText(), '9h 0m 33s');
+        for (const part of [page.locator('.app > header .controls'), page.locator('.time-detail')]) {
+          const box = await part.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+        }
+        if (process.env.BIO_SCREEN_SHOTS) await page.screenshot({ path: process.env.BIO_SCREEN_SHOTS + '/time-' + width + '.png' });
+      } finally { history.resolve(); await context.close(); }
+    }
   });
 
   await t.test('signed historical time renders only for its owner after an account switch', async () => {

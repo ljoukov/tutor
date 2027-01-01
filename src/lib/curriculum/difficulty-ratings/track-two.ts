@@ -85,7 +85,7 @@ export const trackTwoRatings = {
 		'gallery-labels': [1300, 'Nested exhibits have separate scores, and ties depend on opening order rather than closing order.'],
 		'stage-cue-values': [1300, 'The same cue can change in several nested scenes and must return to its earlier value when each scene ends.'],
 		'service-loads': [1400, 'A department’s load includes its whole hierarchy below it, while the records arrive in branch order.'],
-		'seal-press-timings': [1600, 'Two schedules can ring together, and the time window can extend to a trillion.'],
+		'seal-press-timings': [1500, 'The two totals must agree on shared rings even when the presses start far apart and the final minute is very large.'],
 		'sweeper-endpoint': [1600, 'The position alone does not tell you what a repeating tape will do next, and up to 10¹⁸ commands are possible.']
 	},
 	Hard: {

@@ -1,6 +1,7 @@
 export const failureStages = [
 	'quality.network', 'quality.timeout', 'quality.revision', 'quality.runtime', 'quality.stream',
-	'page.load', 'python.runtime', 'progress.sync'
+	'page.load', 'python.runtime', 'progress.sync',
+	'ask.readTimeout', 'ask.streamTimeout', 'ask.send', 'ask.interrupted'
 ] as const;
 type Stage = (typeof failureStages)[number];
 export const maxFailureDuration = 600_000;

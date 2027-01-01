@@ -4,7 +4,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import { resolve } from '$app/paths';
-  import { noteSavedWork } from '#lib/release.js';
+  import { guardReload, noteSavedWork } from '#lib/release.js';
   import LoadingStatus from '#lib/components/LoadingStatus.svelte';
   import { chooseNextExercise } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -37,6 +37,10 @@
     ? chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now) : undefined);
   const endpoint = '/api/text-completions';
   const pendingKey = $derived(storageKey + ':pending-completion');
+  onMount(() => guardReload({
+    blocked: () => checking || wait === 'grading' ? 'Waiting for your answer to be checked.' : undefined,
+    save: () => !pending || localStorage.getItem(pendingKey) === JSON.stringify(pending)
+  }));
 
   function retain(request: Submission | null) {
     const previousId = pending?.attemptId;

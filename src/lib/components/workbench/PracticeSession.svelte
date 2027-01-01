@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardReload } from '#lib/release.js';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Check from '@lucide/svelte/icons/check';
   import CodeXml from '@lucide/svelte/icons/code-xml';
@@ -96,6 +97,7 @@
   const accepted = $derived(submittedAttempt?.passed && paperLock.allowsAssistance ? submittedAttempt : null);
   let action = $state<Action>('run');
   let progress = $state<PythonProgress | null>(null);
+  let waitingForTests = $state(false);
   let error = $state('');
   let stopped = $state(false);
   let lastRunCode = $state<string | null>(null);
@@ -170,6 +172,27 @@
       assisted: () => markAssisted(false)
     });
     draftRestored = true;
+    const testKey = draftKey + ':reload-test';
+    try {
+      const test = JSON.parse(sessionStorage.getItem(testKey) ?? 'null');
+      if (typeof test?.input === 'string' && typeof test.expected === 'string') {
+        customInput = test.input;
+        customExpected = test.expected;
+        custom = test.selected === true;
+        sessionStorage.removeItem(testKey);
+      }
+    } catch { /* Custom cases are optional until edited. */ }
+    const unguard = guardReload({
+      blocked: () => progress ? 'Wait for the tests to finish or stop the run.'
+        : draftStatus === 'conflict' ? 'Choose which draft to keep first.' : undefined,
+      save: () => {
+        if (!draftClient.saveForReload(editorCode)) return false;
+        if (!customInput && !customExpected) return true;
+        const test = JSON.stringify({ input: customInput, expected: customExpected, selected: custom });
+        sessionStorage.setItem(testKey, test);
+        return sessionStorage.getItem(testKey) === test;
+      }
+    });
     const helpInAnotherTab = (event: StorageEvent) => {
       if (assessment && event.key === helpKey && event.newValue === 'used') markAssisted();
     };
@@ -177,6 +200,7 @@
     window.addEventListener('pagehide', stopOnExit, true);
     window.addEventListener('storage', helpInAnotherTab);
     return () => {
+      unguard();
       draftClient.dispose();
       window.removeEventListener('pagehide', stopOnExit, true);
       window.removeEventListener('storage', helpInAnotherTab);
@@ -185,7 +209,7 @@
   onDestroy(() => {
     if (progress) {
       noteStudyEvent(action, { outcome: 'stopped', ...(lastRunCode !== null && { snapshot: workSnapshot(lastRunCode, editSnapshotLimit) }) });
-      setProblemEvaluating(question.id, false);
+      setWaiting(false);
     }
     runVersion++;
     runner.dispose();
@@ -197,7 +221,7 @@
     return commands.attach(() => {
       if (!studyScreen.allowed || question?.id !== questionId) return;
       return {
-        questionId, busy: !!progress, canRun, canSubmit,
+        questionId, busy: !!progress, waitingForTests, canRun, canSubmit,
         run: () => progress ? stop() : void run('run'), submit: () => void run('submit')
       };
     });
@@ -228,7 +252,14 @@
     try { localStorage.setItem(helpKey, 'used'); } catch { /* The open check still records help. */ }
     if (sync) draftClient?.noteAssistance();
   }
+  function setWaiting(waiting: boolean) {
+    if (waitingForTests === waiting) return;
+    waitingForTests = waiting;
+    setProblemEvaluating(question.id, waiting);
+  }
   function setCode(next: string, history: () => PythonDraftHistory | null) {
+    // A run can still be checking the previous version while the student works.
+    if (next !== editorCode) setWaiting(false);
     editorCode = next;
     if (!next.trim()) repeated = undefined;
     draftClient?.edit(next, history);
@@ -296,7 +327,7 @@
     noteStudyEvent(action, { outcome: 'stopped', ...(lastRunCode !== null && { snapshot: workSnapshot(lastRunCode, editSnapshotLimit) }) });
     runVersion++;
     runner.cancel();
-    setProblemEvaluating(question.id, false);
+    setWaiting(false);
     progress = null;
     timing = undefined;
     stopped = true;
@@ -327,7 +358,7 @@
     mobilePane = 'results';
     consoleTab = 'result';
     confirmingReset = false;
-    setProblemEvaluating(question.id, true);
+    setWaiting(true);
     progress = { phase: 'loading', done: 0, total: cases.length };
     try {
       const finished = await runner.run(submittedCode, cases, (update) => {
@@ -366,7 +397,7 @@
       }
     } finally {
       if (version === runVersion) {
-        setProblemEvaluating(question.id, false);
+        setWaiting(false);
         progress = null;
       }
     }

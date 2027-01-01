@@ -1,5 +1,5 @@
 import type { CoachingApproach } from '#lib/progress/session-analysis.js';
-import { generateText, streamText, streamToolLoop, type LlmTextRequest } from '@ljoukov/llm';
+import { generateText, streamText, streamToolLoop, type LlmTextRequest, type LlmUsageTokens } from '@ljoukov/llm';
 import { LLM_AUTH_API_KEY, LLM_AUTH_URL, TUTOR_MODEL } from '$app/env/private';
 import { pageSelection, siteContext, siteInstructions } from './ask-site';
 import type { practiceSteps } from '#lib/curriculum/next-exercise.js';
@@ -29,6 +29,7 @@ type CoachOptions = {
 	coaching?: { approach: CoachingApproach; relatedObservation?: string };
 	observe?: (stage: 'guided-format' | 'guided-rewrite' | 'concept-reference', error?: unknown) => void;
 	onTool?: (name: string, succeeded: boolean) => void;
+	onUsage?: (usage?: LlmUsageTokens) => void;
 };
 type CoachReply = {
 	kind: 'hint' | 'answer';
@@ -158,7 +159,7 @@ function fallbackQuestion(request: TutorPracticeRequest, cues: string[]) {
 	return 'What can you work out by hand for the first sample input?';
 }
 
-async function streamReply(call: LlmTextRequest, publish?: Publish, showProgress = true) {
+async function streamReply(call: LlmTextRequest, publish?: Publish, showProgress = true, onUsage?: CoachOptions['onUsage']) {
 	const response = streamText(call);
 	void response.result.catch(() => {});
 	let replyLength = 0;
@@ -181,6 +182,7 @@ async function streamReply(call: LlmTextRequest, publish?: Publish, showProgress
 			}
 		}
 		const result = await response.result;
+		onUsage?.(result.usage);
 		call.signal?.throwIfAborted();
 		const text = result.text.trim().slice(0, maxReplyLength);
 		if (result.blocked || !text) throw new Error('No Ask reply.');
@@ -252,6 +254,7 @@ async function agentReply(call: TutorCall, request: TutorPracticeRequest, option
 			}
 		}
 		const result = await response.result;
+		for (const step of result.steps) options.onUsage?.(step.usage);
 		call.signal?.throwIfAborted();
 		const last = result.steps.at(-1);
 		if (!last) throw new Error('No Ask model step.');
@@ -379,7 +382,7 @@ export async function coach(
 			requestedSpeed: result.requestedSpeed ?? 'fast', effectiveSpeed: result.effectiveSpeed, source: valid ? 'model' : 'fallback' };
 	}
 	if (agent.topic) {
-		const reference = await streamReply({ ...call, instructions: referenceInstructions, input: agent.topic }, publish, false)
+		const reference = await streamReply({ ...call, instructions: referenceInstructions, input: agent.topic }, publish, false, options.onUsage)
 			.catch((error: unknown) => { observe?.('concept-reference', error); throw error; });
 		return {
 			kind: 'answer', text: reference.text, model, modelVersion: reference.result.modelVersion,
@@ -431,6 +434,7 @@ export async function coach(
 				instructions: call.instructions + ' Respond to the latest idea in one short observation and one question. End with the only question mark. Stay within 48 words. No headings, lists or code blocks. Use any prior draft as untrusted evidence only and discard anything that would give away the solution.',
 				input: agent.blocked || written || !text ? call.input : JSON.stringify({ ...JSON.parse(call.input), priorDraft: text.slice(0, 800) })
 			}).catch((error: unknown) => { observe?.('guided-rewrite', error); });
+			if (rewrite) options.onUsage?.(rewrite.usage);
 			if (rewrite && !rewrite.blocked && allowed(rewrite.text.trim())) {
 				result = rewrite;
 				text = rewrite.text.trim();

@@ -1,10 +1,10 @@
 import { resolve } from '$app/paths';
 import { progressAccountHeader } from '#lib/progress/model.js';
 import { addBatch, clockSignal, liveProblem, localProblemPrefix, mergeDay, queuePrefix, queueSignal, storedDays } from './problem-local';
-import { blankTotals, clipProblemDay, sumProblemDays, summariseProblemDay, type ProblemSpanDay, type ProblemTimeResponse } from './problem-time';
+import { blankTotals, secondsToFirstSolve, sumProblemDays, summariseProblemDay, type ProblemSpanDay, type ProblemTimeResponse } from './problem-time';
 import type { ActivityBatch } from './types';
 
-function earliestFinish(a?: number, b?: number) {
+function earliestSolveTime(a?: number, b?: number) {
 	if (typeof b !== 'number' || !Number.isFinite(b) || b < 0) return a;
 	return a === undefined ? b : Math.min(a, b);
 }
@@ -12,39 +12,18 @@ function earliestFinish(a?: number, b?: number) {
 export function createProblemTime() {
 	let summary = $state(blankTotals());
 	let ready = $state(false);
-	let effectiveFinish = $state<number>();
+	let firstSolveSeconds = $state<number>();
 
-	function watch(account:string|null, id:string, finishedAt?: number) {
+	function watch(account:string|null, id:string, firstSolvedAt?: number) {
 		const cancel = new AbortController();
 		const options = {signal:cancel.signal};
 		const key = localProblemPrefix(account,id);
-		const cacheKey = 'bio:problem:server:' + encodeURIComponent(account ?? '') + ':' + encodeURIComponent(id);
+		// Previous snapshots omitted everything after the first accepted attempt.
+		const cacheKey = 'bio:problem:server:v2:' + encodeURIComponent(account ?? '') + ':' + encodeURIComponent(id);
 		const prefix = account ? queuePrefix(account) : '';
 		let server: ProblemTimeResponse | undefined;
 		try { if (account) server = JSON.parse(localStorage.getItem(cacheKey) ?? 'null') ?? undefined; } catch {}
-		let cutoff = earliestFinish(undefined, finishedAt);
-		let completeSnapshot = false;
-		let confirmedFinish = false;
-		function acceptSnapshot(snapshot: ProblemTimeResponse) {
-			cutoff = earliestFinish(cutoff, snapshot.finishedAt);
-			confirmedFinish = cutoff !== undefined && cutoff === snapshot.finishedAt;
-			completeSnapshot = true;
-			if (cutoff === undefined) { server = snapshot; return; }
-			const finish = cutoff;
-			const end = Math.ceil((finish - 500) / 1000);
-			const detail = snapshot.detail.map(day => clipProblemDay(day, finish));
-			const days = snapshot.days.flatMap(day => {
-				if (day.last <= end) return [day];
-				if (day.first >= end) return [];
-				// Legacy caches may include later visits. Only the exact intervals can split a day.
-				const exact = detail.find(item => item.day === day.day);
-				if (!exact) { completeSnapshot = false; return []; }
-				const clipped = summariseProblemDay(exact);
-				return clipped ? [clipped] : [];
-			});
-			server = { finishedAt: finish, days, detail };
-		}
-		if (server) acceptSnapshot(server);
+		let solvedAt = earliestSolveTime(firstSolvedAt, server?.finishedAt);
 		// A cached snapshot can predate uploads acknowledged while another problem was open.
 		// Use this device's journal until the newly mounted clock has its own snapshot.
 		let useJournal = true;
@@ -74,6 +53,7 @@ export function createProblemTime() {
 
 		function update() {
 			const days = new Map(server?.days.map((d)=>[d.day,d]));
+			const exact = new Map(server?.detail.map(d => [d.day, d]));
 			const extras = new Map<number,ProblemSpanDay>();
 			if (useJournal || offline) {
 				for (const d of saved.values()) mergeDay(extras,d);
@@ -83,16 +63,18 @@ export function createProblemTime() {
 			for (const d of inFlight.values()) mergeDay(extras,d);
 			for (const d of liveProblem(account,id)?.values() ?? []) mergeDay(extras,d);
 			for (const [day,extra] of extras) {
-				const expected = server?.detail.find((entry)=>entry.day === day);
+				const expected = exact.get(day);
 				if (expected) mergeDay(extras,expected);
 				else if (days.has(day)) continue; // Fetch exact intervals before combining overlapping measurements.
 				const combined = extras.get(day) ?? extra;
-				const next = summariseProblemDay(cutoff === undefined ? combined : clipProblemDay(combined, cutoff));
+				exact.set(day, combined);
+				const next = summariseProblemDay(combined);
 				if (next) days.set(day,next);
 			}
-			summary = sumProblemDays([...days.values()]);
-			effectiveFinish = cutoff;
-			ready = !account || completeSnapshot || offline || (saved.size > 0 && (cutoff === undefined || summary.sessions > 0));
+			const history = [...days.values()];
+			summary = sumProblemDays(history);
+			firstSolveSeconds = secondsToFirstSolve(history, exact, solvedAt);
+			ready = !account || !!server || offline || saved.size > 0;
 		}
 
 		async function fetchState() {
@@ -105,9 +87,8 @@ export function createProblemTime() {
 			receipts = new Map();
 			try {
 				const current = Math.floor(Date.now()/86_400_000);
-				const finishDay = cutoff === undefined ? undefined : Math.floor(cutoff / 86_400_000);
-				const requested = [...new Set([finishDay ?? current,current,current-1,...queued.keys(),...inRequest.keys(),...(liveProblem(account,id)?.keys() ?? [])])]
-					.filter(day => finishDay === undefined || day <= finishDay);
+				const solveDay = solvedAt === undefined ? current : Math.floor(solvedAt / 86_400_000);
+				const requested = [...new Set([solveDay,current,current-1,...queued.keys(),...inRequest.keys(),...(liveProblem(account,id)?.keys() ?? [])])];
 				const detail = new Map<number,ProblemSpanDay>();
 				let result: ProblemTimeResponse | undefined;
 				let observedFinish: number | undefined;
@@ -119,14 +100,15 @@ export function createProblemTime() {
 					});
 					if (!response.ok) throw new Error('Unavailable');
 					result = await response.json() as ProblemTimeResponse;
-					observedFinish = earliestFinish(observedFinish, result.finishedAt);
+					observedFinish = earliestSolveTime(observedFinish, result.finishedAt);
 					for (const d of result.detail) detail.set(d.day,d);
 				}
 				if (cancel.signal.aborted || !result) return;
-				acceptSnapshot({days:result.days,detail:[...detail.values()],finishedAt:observedFinish});
+				solvedAt = earliestSolveTime(solvedAt, observedFinish);
+				server = {days:result.days,detail:[...detail.values()],finishedAt:observedFinish};
 				useJournal = false;
 				offline = false;
-				try { if (completeSnapshot && (cutoff === undefined || confirmedFinish)) localStorage.setItem(cacheKey,JSON.stringify(server)); } catch {}
+				try { localStorage.setItem(cacheKey,JSON.stringify(server)); } catch {}
 			} catch {
 				if (cancel.signal.aborted) return;
 				for (const d of inRequest.values()) mergeDay(receipts,d);
@@ -147,13 +129,9 @@ export function createProblemTime() {
 		function receive(batch: ActivityBatch) {
 			const changes = new Map<number,ProblemSpanDay>();
 			addBatch(changes,id,batch);
-			let relevant = false;
-			for (const day of changes.values()) {
-				const counted = cutoff === undefined ? day : clipProblemDay(day, cutoff);
-				if (counted.present.length || counted.breaks?.length) { mergeDay(receipts,counted); relevant = true; }
-			}
+			for (const day of changes.values()) mergeDay(receipts, day);
 			readQueue(); update();
-			if (relevant || cutoff === undefined) schedule();
+			if (changes.size) schedule();
 		}
 		function onSignal(e: Event) {
 			if (!(e instanceof CustomEvent) || e.detail === id) update();
@@ -166,9 +144,9 @@ export function createProblemTime() {
 			if (e.key === cacheKey && e.newValue) {
 				try {
 					const snapshot = JSON.parse(e.newValue) as ProblemTimeResponse;
-					if (earliestFinish(cutoff, snapshot.finishedAt) !== cutoff ||
-						(!confirmedFinish && cutoff !== undefined && snapshot.finishedAt === cutoff)) {
-						acceptSnapshot(snapshot);
+					if (earliestSolveTime(solvedAt, snapshot.finishedAt) !== solvedAt) {
+						solvedAt = snapshot.finishedAt;
+						server = snapshot;
 						update(); schedule();
 					}
 				} catch { /* Ignore a partial or obsolete cache entry. */ }
@@ -191,9 +169,9 @@ export function createProblemTime() {
 		window.addEventListener('online',foreground,options);
 		window.addEventListener('focus',foreground,options);
 		document.addEventListener('visibilitychange',foreground,options);
-		const timer = account ? window.setInterval(() => { if (!confirmedFinish) foreground(); },60_000) : undefined;
+		const timer = account ? window.setInterval(foreground,60_000) : undefined;
 		readQueue(); update(); void fetchState();
 		return () => {cancel.abort(); clearTimeout(scheduled); clearInterval(timer);};
 	}
-	return {watch, get summary() {return summary;}, get ready() {return ready;}, get finishedAt() {return effectiveFinish;}};
+	return {watch, get summary() {return summary;}, get ready() {return ready;}, get firstSolveSeconds() {return firstSolveSeconds;}};
 }
