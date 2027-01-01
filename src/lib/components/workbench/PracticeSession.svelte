@@ -2,6 +2,8 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Check from '@lucide/svelte/icons/check';
   import CodeXml from '@lucide/svelte/icons/code-xml';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Terminal from '@lucide/svelte/icons/terminal';
   import { onDestroy, onMount, tick } from 'svelte';
@@ -12,6 +14,7 @@
   import type { AssessmentMode, AttemptResult, PracticeAttempt } from '#lib/progress/model.ts';
   import { canContinueCheck } from '#lib/progress/model.js';
   import { blindTitle } from '#lib/curriculum/check-mode.js';
+  import { smallerExercise } from '#lib/curriculum/next-exercise.js';
   import { nextSolveMilestone } from '#lib/progress/activity.js';
   import { medalArtwork } from '#lib/components/AwardMedal.svelte';
   import { getProgress } from '#lib/progress/context.svelte.ts';
@@ -84,6 +87,7 @@
   const helpKey = $derived(practiceDraftKey + ':help');
   let runVersion = 0;
   let results = $state<PythonCaseResult[]>([]);
+  let resultIndex = $state(0);
   let timing = $state<PythonRunTiming>();
   let submittedAttempt = $state.raw<PracticeAttempt | null>(null);
   let celebrateOnSubmit = $state(false);
@@ -101,6 +105,13 @@
   let mobilePane = $state<MobilePane>('problem');
   let descriptionWidth = $state(44);
   let editorHeight = $state(59);
+  let expanded = $state(false);
+  const expandLabel = $derived(expanded ? 'Restore panels' : 'Expand editor');
+  function toggleEditor() {
+    mobilePane = 'code';
+    expanded = !expanded;
+    editor.focus();
+  }
   let confirmingReset = $state(false);
   let resetButton = $state<HTMLButtonElement>();
   let cancelButton = $state<HTMLButtonElement>();
@@ -109,6 +120,33 @@
   let customInput = $state('');
   let customExpected = $state('');
   let ranCustom = $state(false);
+  // An empty custom expectation asks Python to run without grading the output.
+  const unchecked = $derived(ranCustom && !results[0]?.expected.trim() &&
+    (results[0]?.status === 'passed' || results[0]?.status === 'wrong-answer'));
+  // Keep this signal local to the open problem. A run is never a submission.
+  let repeated = $state.raw<{ example: number; passed: number; sources: string[] }>();
+  const askedWithWork = $derived.by(() => {
+    if (!assisted || assessment) return false;
+    const lines = sourceLines(editorCode);
+    return lines.length >= 2 || (lines[0]?.trim().length ?? 0) >= 24;
+  });
+  const suggestedStepId = $derived.by(() => {
+    if (assessment || !paperLock.allowsAssistance || practice.activityStatus !== 'ready' || practice.progress[question.id]?.solved ||
+      (submittedAttempt && !stale && consoleTab === 'result') || (!askedWithWork && (repeated?.sources.length ?? 0) < 3)) return;
+    return smallerExercise(question.id, practice.progress)?.id;
+  });
+
+  function sourceLines(code: string) {
+    return code.split('\n').map(line => line.trimEnd()).filter(line => line && !line.trimStart().startsWith('#'));
+  }
+  function noteExamples(code: string, example: number, finished: PythonCaseResult[]) {
+    if (example < 0) { repeated = undefined; return; }
+    const source = sourceLines(code).join('\n');
+    if (!source) return;
+    const passed = finished.filter(result => result.status === 'passed').length;
+    const prior = repeated?.example === example && passed <= repeated.passed ? repeated.sources : [];
+    repeated = { example, passed, sources: prior.length >= 3 || prior.includes(source) ? prior : [...prior, source] };
+  }
   let canRun = $derived(!progress && !!editorCode.trim() && (custom || !!question.examples.length));
   let canSubmit = $derived(!progress && !!editorCode.trim() && !!question.tests.length);
   const panes = [
@@ -124,6 +162,7 @@
     } catch { localHistoryAvailable = false; assisted = !!assessment; }
     draftClient = new PythonDraftClient(draftKey, { questionId: question.id, assessment }, accountId, {
       restore: ({ code, history }) => {
+        repeated = undefined;
         editorCode = code;
         restoredDraft = { code, history };
       },
@@ -168,10 +207,13 @@
     if (!questionId) return;
     return ask.attachExercise(() => {
       if (!studyScreen.allowed || question?.id !== questionId) return;
-      const result = stale ? undefined : submittedAttempt?.passed ? 'accepted'
-        : (error && !stopped) || results.some((entry) => entry.status !== 'passed') ? 'failed'
-        : results.length ? 'passed' : undefined;
-      return { questionId, title: assessment && !assisted && !practice.progress[questionId]?.solved ? blindTitle(question) : question.title, code: editorCode, runOutput: lastOutput(), result, onHelp: markAssisted };
+      const result = stale || !results.length || unchecked ? undefined : submittedAttempt?.passed ? 'accepted'
+        : results[resultIndex].status === 'passed' ? 'passed' : 'failed';
+      const output = lastOutput();
+      const runOutput = stale && output ? `The code has changed since this run.\n${output}` : output;
+      const saved = accepted && lastRunCode !== null ? { attemptId: accepted.attemptId, code: lastRunCode } : undefined;
+      return { questionId, title: assessment && !assisted && !practice.progress[questionId]?.solved ? blindTitle(question) : question.title,
+        code: editorCode, runOutput, result, accepted: saved, onHelp: markAssisted };
     });
   });
   $effect(() => {
@@ -188,6 +230,7 @@
   }
   function setCode(next: string, history: () => PythonDraftHistory | null) {
     editorCode = next;
+    if (!next.trim()) repeated = undefined;
     draftClient?.edit(next, history);
     if (!accountId) return;
     try {
@@ -210,24 +253,25 @@
   }
   function caseText(index: number, includeCase = true) {
     const result = results[index];
-    if (!includeCase) return [`${caseLabel(index)}: ${result.status}`, excerpt(result.stderr, 1700)].filter(Boolean).join('\n');
-    return [`${caseLabel(index)}: ${result.status}`, `Input:\n${excerpt(result.input, 950)}`,
-      `Expected:\n${excerpt(result.expected, 950)}`, `Output:\n${excerpt(result.stdout, 950)}`,
-      excerpt(result.stderr, 1700)].filter(Boolean).join('\n');
+    const status = `${caseLabel(index)}: ${unchecked ? 'unchecked' : result.status}`;
+    const diagnostic = excerpt(result.stderr, 1700);
+    if (!includeCase) return [status, diagnostic].filter(Boolean).join('\n');
+    const summary = ranCustom ? '' : `${results.filter(item => item.status === 'passed').length}/${results.length} ${action === 'run' ? 'examples' : 'test cases'} passed.`;
+    const expected = ranCustom && !result.expected.trim() ? 'No expected output supplied.'
+      : `${ranCustom ? 'Expected (student supplied)' : 'Expected'}:\n${excerpt(result.expected, 950)}`;
+    return [status, summary, `Input:\n${excerpt(result.input, 950)}`, expected,
+      `Output:\n${excerpt(result.stdout, 950)}`, diagnostic].filter(Boolean).join('\n');
   }
   function lastOutput() {
-    if (error) return error;
-    if (!results.length) return '';
-    const index = results.findIndex((result) => result.status !== 'passed');
-    const status = index < 0 ? `${results.length} test cases passed.` : caseText(index);
-    return stale ? `The code has changed since this run.\n${status}` : status;
+    if (error) return stopped ? error : `Runner error: ${error}`;
+    return results.length ? caseText(resultIndex) : '';
   }
-  function askAboutResult(index: number, label: string) {
+  function askAboutResult(label: string) {
     if (!paperLock.allowsAssistance) return;
     if (!practice.progress[question.id]?.solved) markAssisted();
     ask.aboutRun({
-      label: index < 0 ? 'Python could not start' : `${caseLabel(index)} · ${label}`,
-      runOutput: index < 0 ? error : caseText(index), code: lastRunCode ?? editorCode
+      label: error ? 'Runner error' : `${caseLabel(resultIndex)} · ${label}`,
+      runOutput: lastOutput(), code: lastRunCode ?? editorCode
     });
   }
   async function startReset() {
@@ -239,9 +283,10 @@
     confirmingReset = false;
     if (confirmed) {
       editor.clear();
+      repeated = undefined;
       lastRunCode = null; results = []; timing = undefined; error = ''; consoleTab = 'cases';
       await tick();
-      document.getElementById(`${id}-code`)?.querySelector<HTMLElement>('.cm-content')?.focus();
+      editor.focus();
     } else {
       await tick();
       resetButton?.focus();
@@ -278,6 +323,7 @@
     results = [];
     timing = undefined;
     lastRunCode = submittedCode;
+    expanded = false;
     mobilePane = 'results';
     consoleTab = 'result';
     confirmingReset = false;
@@ -291,19 +337,25 @@
       });
       if (version !== runVersion) return;
       results = finished;
+      const failed = finished.findIndex((result) => result.status !== 'passed');
+      resultIndex = Math.max(0, failed);
 
       if (next === 'submit') {
+        repeated = undefined;
         const passedCases = finished.filter((item) => item.status === 'passed').length;
         onAttempt?.({ passed: passedCases === finished.length, passedCases, totalCases: finished.length,
           ...(assessment && known && { checkSession, assessment: { mode: assessment, assistance: submittedAssistance } }) }, submittedCode);
         celebrateOnSubmit = paperLock.allowsAssistance;
         submittedAttempt = practice.lastSubmission?.questionId === question.id ? practice.lastSubmission : null;
+      } else if (!assessment && !ranCustom && paperLock.allowsAssistance) {
+        noteExamples(submittedCode, failed, finished);
       }
-      const failed = finished.findIndex((result) => result.status !== 'passed');
       noteStudyEvent(next, {
-        outcome: runOutcome(finished), cases: finished.length,
-        failedCases: finished.filter((item) => item.status !== 'passed').length,
-        ...(failed >= 0 && { runOutput: excerpt(caseText(failed, next === 'run'), runDiagnosticLimit - 4) }),
+        ...(!unchecked && {
+          outcome: runOutcome(finished), cases: finished.length,
+          failedCases: finished.filter((item) => item.status !== 'passed').length,
+          ...(failed >= 0 && { runOutput: excerpt(caseText(failed, next === 'run'), runDiagnosticLimit - 4) })
+        }),
         ...(next === 'submit' && submittedAttempt ? { attemptId: submittedAttempt.attemptId }
           : { snapshot: workSnapshot(submittedCode, editSnapshotLimit) })
       });
@@ -327,10 +379,10 @@
   }
 </script>
 
-<div class="workbench" data-pane={mobilePane} style:--description-width={`${descriptionWidth}%`} style:--editor-height={`${editorHeight}%`}>
+<div class="workbench" class:expanded data-pane={mobilePane} style:--description-width={`${descriptionWidth}%`} style:--editor-height={`${editorHeight}%`}>
   <div class="mobile-panes" role="group" aria-label="Workspace view">
     {#each panes as { key, label, Icon } (key)}
-      <button type="button" aria-pressed={mobilePane === key} aria-controls={`${id}-${key}`} onclick={() => mobilePane = key}>
+      <button type="button" aria-pressed={mobilePane === key} aria-controls={`${id}-${key}`} onclick={() => { expanded = false; mobilePane = key; }}>
         <Icon size={15} aria-hidden="true"/>{label}
       </button>
     {/each}
@@ -338,7 +390,7 @@
   </div>
   <div class="problem surface" id={`${id}-problem`}>
     <div class="pane-bar section-name"><BookOpen size={16} aria-hidden="true" />Description</div>
-    <ExerciseDescription {question} {assessment} {assisted} {reserved} steppingStones={availableSteps} {topics} relatedText={availableText} />
+    <ExerciseDescription {question} {assessment} {assisted} {suggestedStepId} {reserved} steppingStones={availableSteps} {topics} relatedText={availableText} />
   </div>
   <PaneDivider orientation="vertical" label="Problem width" panel={`${id}-problem`} min={28} max={65} bind:value={descriptionWidth} />
 
@@ -352,12 +404,16 @@
             <span>Clear code?</span><button type="button" bind:this={cancelButton} onclick={() => finishReset(false)}>Cancel</button>
             <button type="button" onclick={() => finishReset(true)}>Clear</button>
           {:else}
-            <span>Python 3</span>
+            <span class="language">Python 3</span>
             {#if accountId}<span class="draft-status" title={draftMessages[draftStatus][1]} role="status">
               <span aria-hidden="true">{draftMessages[draftStatus][0]}</span><span class="sr-only">{draftMessages[draftStatus][1]}</span>
             </span>{/if}
             <button type="button" class="icon-button" aria-label="Clear code" title="Clear code" bind:this={resetButton}
               onclick={startReset} disabled={!!progress || !editorCode}><RotateCcw size={15} aria-hidden="true" /></button>
+            <button type="button" class="icon-button expand" aria-label={expandLabel} title={expandLabel}
+              aria-controls={`${id}-problem ${id}-results`} onclick={toggleEditor} disabled={!!progress}>
+              {#if expanded}<Minimize2 size={17} aria-hidden="true" />{:else}<Maximize2 size={17} aria-hidden="true" />{/if}
+            </button>
           {/if}
         </div>
       </header>
@@ -380,7 +436,7 @@
       </div>
       <div class="console-scroll">
         {#if consoleTab === 'result'}
-          <RunResults blind={!!assessment && !assisted} {results} {timing} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
+          <RunResults blind={!!assessment && !assisted} {results} bind:index={resultIndex} {unchecked} {timing} {progress} {action} {error} {stale} {stopped} {ranCustom} {submittedAttempt}
             bind:receiptButton onReceipt={accepted ? () => solveDialog.showReceipt() : undefined} onAsk={askAboutResult} />
         {:else}
           <TestCases examples={question.examples} bind:custom bind:input={customInput} bind:expected={customExpected} />
@@ -404,8 +460,12 @@
   .surface { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--editor-line); border-radius: .47rem; background: var(--editor-panel); }
   .workbench :global(.cm-scroller), .problem :global(article) { overscroll-behavior: contain; }
   .problem, .code-pane, .console { display: flex; flex-direction: column; }
-  .code-pane { position: relative; }
+  .code-pane { position: relative; container: code / inline-size; }
   .editor { display: grid; grid-template-rows: var(--editor-height) .45rem minmax(0, 1fr); min-width: 0; min-height: 0; }
+  /* Keep the editor, statement scroll position and custom cases mounted. */
+  .workbench.expanded { grid-template-columns: minmax(0, 1fr); }
+  .expanded .editor { grid-template-rows: minmax(0, 1fr); }
+  .expanded .problem, .expanded .console, .expanded :global(.divider) { display: none; }
   .pane-bar, .console-bar { display: flex; flex: none; align-items: center; min-height: 2.45rem; background: var(--editor-toolbar); border-bottom: 1px solid var(--editor-line); }
   .pane-bar { padding-inline: .8rem .45rem; justify-content: space-between; }
   .section-name, .console-bar button { display: inline-flex; align-items: center; gap: .43rem; font-size: .88rem; font-weight: 640; }
@@ -426,6 +486,12 @@
   button:disabled { opacity: .45; cursor: default; }
   .editor-tools button { border-radius: .3rem; padding: .35rem .4rem; }
   .editor-tools .icon-button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+  @container code (max-width: 480px) {
+    .shortcut-hint { display: none; }
+  }
+  @container code (max-width: 332px) {
+    .editor-tools .language { display: none; }
+  }
   .console-bar { gap: .2rem; padding-inline: .3rem; }
   .console-bar button, .mobile-panes button { min-height: 2.4rem; border-block: 2px solid transparent; padding: 0 .55rem; }
   .console-bar button[aria-pressed=true], .mobile-panes button[aria-pressed=true] { color: var(--editor-ink); border-bottom-color: var(--editor-focus); }
@@ -437,6 +503,7 @@
     .console-bar button, .editor-tools button, .editor-tools .icon-button, .draft-conflict button { min-height: 44px; min-width: 44px; }
   }
   @container workspace (max-width: 740px) {
+    .workbench:not(.expanded) .editor-tools .expand { display: none; }
     .workbench { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
     .mobile-panes { min-width: 0; display: flex; align-items: center; padding-inline: .2rem; border-bottom: 1px solid var(--editor-line); background: var(--editor-toolbar); }
     .mobile-panes button { min-height: 44px; min-width: 44px; display: flex; align-items: center; gap: .32rem; font-weight: 650; font-size: .82rem; }

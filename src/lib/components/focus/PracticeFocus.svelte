@@ -24,7 +24,7 @@
   });
   $effect(() => {
     const id = subject;
-    const active = !!id && canCheckIn;
+    const active = !!id && screen.mounted && canCheckIn;
     untrack(() => focus.enter(active));
   });
   $effect(() => {

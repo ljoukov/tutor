@@ -1,22 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startAskFixture } from './ask-browser-fixture.mjs';
-
-async function enterFullscreen(page) {
-  await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click();
-  await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
-}
+import { resumeStudy, startAskFixture } from './ask-browser-fixture.mjs';
 
 async function leaveFullscreen(page) {
   await page.evaluate(() => document.exitFullscreen());
-  await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).waitFor();
-  assert.equal(await page.getByRole('combobox', { name: 'What interrupted you?' }).count(), 0);
+  await page.getByRole('combobox', { name: 'What interrupted you?', exact: true }).waitFor();
+  assert.equal(await page.locator('dialog:modal').count(), 0, 'a native modal must not block the return prompt');
 }
 
-test('practice stays usable when the browser leaves fullscreen', { timeout: 90_000 }, async t => {
+test('interrupted work stays in place until the student resumes', { timeout: 90_000 }, async t => {
   const app = await startAskFixture(t, { realFullscreen: true });
 
-  await t.test('a pending submission finishes once and its next step survives a focus change', async () => {
+  await t.test('a submission finishes once while hidden and its next step survives another interruption', async () => {
     const { page, context, visit } = await app.session('interrupted-code');
     const release = Promise.withResolvers();
     const attempts = [];
@@ -38,7 +33,7 @@ test('practice stays usable when the browser leaves fullscreen', { timeout: 90_0
       });
       await context.route('**/api/quality?*', route => route.fulfill({ json: { status: 'rated', gems: 3, earned: 3 } }));
       await visit('/practice/next-ticket');
-      await enterFullscreen(page);
+      await page.getByRole('button', { name: 'Enter full screen', exact: true }).click();
       const editor = page.getByRole('textbox', { name: 'Python editor' });
       await editor.focus();
       const originalEditor = await editor.elementHandle();
@@ -48,17 +43,19 @@ test('practice stays usable when the browser leaves fullscreen', { timeout: 90_0
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
       await started;
       await leaveFullscreen(page);
-      assert.equal(await editor.isVisible(), true);
-      await page.keyboard.press('ControlOrMeta+Shift+Enter');
+      assert.equal(await editor.isVisible(), false);
       const saved = page.waitForResponse(response => response.url().endsWith('/api/progress') && response.request().method() === 'POST');
       release.resolve();
       await saved;
+      assert.equal(await page.locator('dialog:modal').count(), 0);
+      await page.keyboard.press('ControlOrMeta+Shift+Enter');
+      await resumeStudy(page, { fullscreen: false });
       const receipt = page.getByRole('dialog').filter({ hasText: 'Quality Gems' });
       await receipt.getByRole('button', { name: 'Continue', exact: true }).click();
       const next = page.getByRole('dialog', { name: 'Up next' });
       await next.waitFor();
-      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await leaveFullscreen(page);
+      await resumeStudy(page, { fullscreen: false });
       await next.getByRole('button', { name: 'Back to test results' }).click();
       await editor.waitFor();
       assert.equal(await originalEditor.evaluate(node => node.isConnected && node.innerText), code);
@@ -71,17 +68,20 @@ test('practice stays usable when the browser leaves fullscreen', { timeout: 90_0
     }
   });
 
-  await t.test('the answer, scratchpad and undo history survive a keyboard resize and fullscreen exit', async () => {
+  await t.test('the answer and scratchpad survive an Android keyboard resize and fullscreen exit', async () => {
     const { page, context, visit } = await app.session('interrupted-writing', { width: 390, height: 844 });
     try {
       await context.route('**/api/text-completions?*', route => route.fulfill({ json: { completion: null } }));
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 15)' });
+        Object.defineProperty(screen, 'height', { value: 844 });
+      });
       await page.emulateMedia({ colorScheme: 'dark' });
       await visit('/text/foundation-run-trace');
-      assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+      await page.getByRole('button', { name: 'Enter full screen', exact: true }).click();
       await page.getByRole('button', { name: 'Write an answer' }).click();
       const answer = page.getByRole('textbox', { name: 'Your answer', exact: true });
       await answer.fill('The final pair is (3, 3).');
-      await enterFullscreen(page);
       const tabs = page.getByRole('navigation', { name: 'Question workspace' });
       await tabs.getByRole('button', { name: 'Python' }).click();
       const editor = page.getByRole('textbox', { name: 'Python editor' });
@@ -89,15 +89,19 @@ test('practice stays usable when the browser leaves fullscreen', { timeout: 90_0
       const originalEditor = await editor.elementHandle();
       await page.keyboard.insertText('print(');
       await page.setViewportSize({ width: 390, height: 502 });
-      await leaveFullscreen(page);
-      assert.equal(await editor.isVisible(), true);
+      await page.waitForTimeout(250);
       assert.equal(await originalEditor.evaluate(node => document.activeElement === node), true);
       await page.keyboard.insertText('input())');
+      await leaveFullscreen(page);
+      assert.equal(await editor.isVisible(), false);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await resumeStudy(page, { fullscreen: false });
+      await editor.waitFor();
       assert.equal(await originalEditor.evaluate(node => node.isConnected && node.innerText), 'print(input())');
+      assert.equal(await originalEditor.evaluate(node => document.activeElement === node), true);
       await page.keyboard.press('ControlOrMeta+z');
       if ((await editor.innerText()).trim() === 'print(') await page.keyboard.press('ControlOrMeta+z');
       assert.equal((await editor.innerText()).trim(), '', 'the editor keeps its undo history');
-      await page.setViewportSize({ width: 390, height: 844 });
       await tabs.getByRole('button', { name: 'Answer' }).click();
       assert.equal(await answer.inputValue(), 'The final pair is (3, 3).');
     } finally {

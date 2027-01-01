@@ -5,11 +5,12 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { untrack } from 'svelte';
+  import { getFocus } from '#lib/focus/context.svelte.ts';
   import { getStudyScreen } from '#lib/focus/study-screen.svelte.js';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { questionTrack } from '#lib/curriculum/index.js';
-  import { chooseNextExercise, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
+  import { chooseNextExercise, stepReturn, type PracticeChoice } from '#lib/curriculum/next-exercise.ts';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import { progressOverview } from '#lib/progress/overview.js';
   import { writtenPractice } from '#lib/progress/written.svelte.js';
@@ -42,6 +43,7 @@
   } = $props();
   const practice = getProgress();
   const studyScreen = getStudyScreen();
+  const focus = getFocus();
   const titleId = $props.id();
   let dialog: HTMLDialogElement;
   let titleElement: HTMLHeadingElement;
@@ -53,7 +55,7 @@
   let screen = $state<'receipt' | 'next'>('receipt');
   let nextStep = $state.raw<PracticeChoice>();
   let requested = $state(false);
-  const visibleScreen = $derived(requested && attempt?.passed && studyScreen.allowed ? screen : null);
+  const visibleScreen = $derived(requested && attempt?.passed && studyScreen.allowed && !focus.paused ? screen : null);
   let receipt = $state.raw<{ key: string; result: QualityStatus }>();
   let gemBurst = $state<{ x: number; y: number; gems: 1 | 2 | 3 }>();
   const account = $derived(page.data.user?.id);
@@ -89,13 +91,15 @@
     : reward?.milestone === 'streak' ? `${reward.dailyStreak}-day streak!`
     : reward ? 'Problem solved!' : 'Submission accepted');
   function nextLabel(choice: PracticeChoice) {
+    if (choice.returnLabel) return choice.returnLabel;
     if (choice.kind === 'repair') return 'Revisit an earlier topic';
     if (choice.kind === 'application') return 'Open problem';
     return 'Start ' + checkLabel(choice.question.id, choice.kind).toLowerCase();
   }
 
   function selectNextStep(submitted: PracticeAttempt) {
-    nextStep = chooseNextExercise(practice.progress, practice.recommendation, submitted, practice.now);
+    nextStep = stepReturn(account, practice.progress, new Date(), submitted, practice.recommendation?.basedOnTextAt)
+      ?? chooseNextExercise(practice.progress, practice.recommendation, submitted, practice.now);
   }
 
   function show(submitted: PracticeAttempt, view: typeof screen) {

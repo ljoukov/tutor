@@ -221,7 +221,12 @@ test('learner Google entry, deep links and sign-out', { timeout: 90_000 }, async
     await context.addCookies([{ name: 'bio_session', value, httpOnly: true, url: app.origin }]);
     const first = await context.newPage();
     const other = await context.newPage();
-    await Promise.all([first.goto('/progress'), other.goto('/progress')]);
+    // The native account menu opens before hydration. Both the confirmation
+    // dialog and the other tab's sign-out listener need the client running.
+    await Promise.all([first, other].map(tab => Promise.all([
+      tab.waitForResponse(res => new URL(res.url()).pathname === '/api/progress'),
+      tab.goto('/progress')
+    ])));
     await first.getByRole('heading', { name: 'Progress', exact: true }).waitFor();
     await other.getByRole('heading', { name: 'Progress', exact: true }).waitFor();
     const account = first.getByLabel('Account for New Account', { exact: true });

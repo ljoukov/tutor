@@ -48,7 +48,7 @@ export const q3: Technique[] = [
 		example: 'A melody has four beats left. Notes last 2 or 3 beats. After a 3 there is 1 beat left and no completion. After a 2, another 2 fits exactly.',
 		check: 'With at most two equal notes in a row, can prefixes ending in XY and YY share a count just because they both end in Y?',
 		answer: 'No. A further Y is legal after XY and forbidden after YY. Include the current run length in the state.',
-		foundations: ['stepping-stones-small', 'lc-70-climbing-stairs', 'workshop-rail', 'closed-landing'],
+		foundations: ['stepping-stones-small', 'lc-70-climbing-stairs', 'workshop-rail', 'closed-landing', 'festival-stalls'],
 		practice: ['three-blue-flags', 'roll-call-cards', 'bank-signal-patterns', 'shipping-dividers', 'limited-run-rank', 'word-rank'],
 		papers: [[2024, 'abcd'], [2020, 'ab'], [2009, 'ad']]
 	},
@@ -196,11 +196,11 @@ export const q3: Technique[] = [
 	{
 		id: 'q3-combine-states', skill: 'count', title: 'Decide what to keep when histories meet',
 		recognise: 'Several partial solutions leave the same choices ahead. Discarding a repeat could lose a valid solution or a cheaper route.',
-		method: 'Group histories only when every remaining choice works the same way. Add counts for distinct alternatives and multiply counts for independent branches. For a best score keep the better score, adding counts on a tie. With unequal move costs a later route can improve a cost, so process an improved state again if necessary.',
+		method: 'Group histories only when every remaining choice works the same way. Add counts for distinct alternatives and multiply counts for independent branches. If two branches share a parent, fix its choice before checking independence. For a best score keep the better score, adding counts on a tie. With unequal move costs a later route can improve a cost, so process an improved state again if necessary.',
 		example: 'A player earns points and carries a key. Three routes reach the same gate holding the key, scoring 4, 6 and 6. For the best score, save 6 with two ways. For the number of possible routes, save all three ways. A route without the key belongs in a separate group.',
 		check: 'Two different finishes each add 5 points and require the key. What is the best score through this gate and how many routes achieve it?',
 		answer: 'The score is 11. Each of the two best arrivals can use either finish, giving four routes. Counting the lower-scoring arrival would give two extra routes that finish on 9.',
-		foundations: ['lc-70-climbing-stairs', 'closed-landing'],
+		foundations: ['lc-70-climbing-stairs', 'closed-landing', 'reporting-lines', 'signal-forks'],
 		practice: [
 			'lc-494-target-sum', 'one-blue-plaque', 'bank-divisible-builds', 'branch-sensors',
 			'rehearsal-requests', 'cabin-changes'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { clickClientLink, startAskFixture } from './ask-browser-fixture.mjs';
+import { clickClientLink, resumeStudy, startAskFixture } from './ask-browser-fixture.mjs';
 
 const first = '/practice/next-ticket';
 const timer = (page) => page.getByLabel('Time on this problem', { exact: true });
@@ -134,6 +134,7 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       }
       async function foreground(visible) {
         await page.evaluate((visible) => window.setPracticeForeground(visible), visible);
+        if (visible) await resumeStudy(page);
       }
 
       await code('print(int(input()) + 1)');
@@ -166,6 +167,7 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       closeTo(await seconds(page), beforeRejected + 6);
       await openDetails(page);
       assert.match(await row(page, 'Interruptions').innerText(), /^1 · 11s$/);
+      assert.equal(await row(page, 'Sessions').innerText(), '2');
       await timer(page).press('Escape');
 
       const beforeStopped = await evaluate(run);
@@ -212,8 +214,9 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       })()]);
       await page.clock.runFor(20_000);
       closeTo(await seconds(page), beforeAccepted, 0);
+      await openDetails(page);
       assert.equal(await row(page, 'Interruptions').innerText(), interruptions);
-      assert.equal(await row(page, 'Sessions').count(), 0);
+      assert.equal(await row(page, 'Sessions').innerText(), '2', 'reviewing a solved exercise cannot add a timed session');
       assert.ok(changes.flatMap((batch) => batch.slices).some((slice) => slice.evaluating === true));
       const departures = changes.flatMap((batch) => batch.events).filter((event) => event.kind === 'interruption');
       assert.ok(departures.some((event) => event.at < acceptedAt), 'judging retains a genuine departure');
@@ -266,30 +269,38 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       await page.clock.fastForward(599_000);
       closeTo(await seconds(page), beforeAway, 0);
       await page.evaluate(() => window.setPracticeForeground(true));
+      await resumeStudy(page);
       await step(page, 3);
+      await openDetails(page);
       assert.equal(await row(page, 'Interruptions').innerText(), '1 · 9m 59s');
-      assert.equal(await row(page, 'Sessions').count(), 0);
+      assert.equal(await row(page, 'Sessions').innerText(), '2');
       await page.evaluate(() => window.setPracticeForeground(false));
       await page.clock.fastForward(600_000);
       await page.evaluate(() => window.setPracticeForeground(true));
+      await resumeStudy(page);
       await step(page, 2);
+      await openDetails(page);
       assert.equal(await row(page, 'Interruptions').innerText(), '1 · 9m 59s');
-      assert.equal(await row(page, 'Sessions').innerText(), '2');
+      assert.equal(await row(page, 'Sessions').innerText(), '3');
       const beforeBriefBreak = await seconds(page);
       await page.evaluate(() => window.setPracticeForeground(false));
       await step(page, 2);
       await page.evaluate(() => window.setPracticeForeground(true));
       await step(page, 4);
-      closeTo(await seconds(page), beforeBriefBreak + 4);
-      assert.equal(await row(page, 'Sessions').innerText(), '2', 'a brief focus change does not split practice');
-      assert.equal(await row(page, 'Interruptions').innerText(), '2 · 10m 1s');
+      closeTo(await seconds(page), beforeBriefBreak, 0);
+      await resumeStudy(page);
+      await step(page, 2);
+      closeTo(await seconds(page), beforeBriefBreak + 2, 0);
+      await openDetails(page);
+      assert.equal(await row(page, 'Sessions').innerText(), '4', 'even a brief screen interruption starts a new session');
+      assert.equal(await row(page, 'Interruptions').innerText(), '2 · 10m 5s', 'time waiting at the gate also counts as away');
       const beforeIdle = await seconds(page);
       await step(page, 155);
-      closeTo(await seconds(page) - beforeIdle, 116);
+      closeTo(await seconds(page) - beforeIdle, 120, 0);
       const afterIdle = await seconds(page);
       await step(page, 20);
       closeTo(await seconds(page), afterIdle, 0);
-      assert.equal(await row(page, 'Sessions').innerText(), '2', 'quiet reading does not create another session');
+      assert.equal(await row(page, 'Sessions').innerText(), '4', 'quiet reading does not create another session');
       assert.ok(writes.length > 0 && writes.every((status) => status === 200), 'signed-in timing must reach Firestore: ' + writes);
     } finally { await context.close(); }
   });
@@ -322,8 +333,11 @@ test('time on each BIO problem', { timeout: 210_000, skip: !process.env.FIRESTOR
       await step(two, 20);
       closeTo(await seconds(two), 42);
       await two.evaluate(() => window.setPracticeForeground(false));
+      // Restore Chrome's actual active tab as well as the controllable clock's visibility.
+      // Otherwise a later navigation can dispatch a trusted blur from the background tab.
       await one.bringToFront();
       await one.evaluate(() => window.setPracticeForeground(true));
+      await resumeStudy(one);
       await step(one, 4);
       closeTo(await seconds(one), 46);
       await one.goto('/curriculum?written=paper-2022-q1b');

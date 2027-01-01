@@ -97,7 +97,12 @@ export const q3CountBank: PracticeQuestion[] = [
 		skill: "Combine counts from the branches of a tree",
 		difficulty: "Stretch",
 		adaptive: { skillId: "count", role: "application", context: "building-sensors" },
-		hints: ["Choose a room to start from and picture its branches.", "For a room with no sensor, what must every room immediately below it have?"],
+		hints: [
+			"Two rooms can both be U. Which value tells you whose neighbours to look up?",
+			"If you enter room 2 from room 1, which neighbour of room 2 would take you straight back?",
+			"Consider a leaf marked U. Which choices does it have when its neighbour has a sensor, and which when it doesn’t?",
+			"In the sample, what must you decide about room 2 before you can choose independently for rooms 1 and 3?"
+		],
 		rubric: ["Enforce fixed room statuses.", "Handle isolated rooms and impossible branches.", "Combine independent branch choices multiplicatively."],
 		sourceRefs: [],
 		examples: [

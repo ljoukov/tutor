@@ -607,7 +607,8 @@
 					"stepping-stones-small",
 					"lc-70-climbing-stairs",
 					"workshop-rail",
-					"closed-landing"
+					"closed-landing",
+					"festival-stalls"
 				],
 				"checks": [
 					"roll-call-cards",
@@ -639,6 +640,8 @@
 					"bank-divisible-builds"
 				],
 				"steps": [
+					"reporting-lines",
+					"signal-forks",
 					"closed-landing",
 					"lc-70-climbing-stairs"
 				],

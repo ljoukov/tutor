@@ -63,7 +63,7 @@ test('an accepted coding submission opens next steps after the award', { timeout
     await page.keyboard.press('Escape');
     await next.waitFor({ state: 'hidden' });
     await results.getByText('Accepted', { exact: true }).waitFor();
-    await ask.getByRole('button', { name: 'Review code quality', exact: true }).waitFor();
+    await ask.getByRole('button', { name: 'Quick review', exact: true }).waitFor();
     assert.equal(await ask.getByRole('button', { name: 'Where should I start?' }).count(), 0);
     assert.equal(await results.getByRole('link').count(), 0);
     await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Submission details');

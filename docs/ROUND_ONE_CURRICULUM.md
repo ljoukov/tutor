@@ -1,21 +1,21 @@
 # Round One curriculum audit
 
-## 5.2 coverage
+## Current coverage
 
 The [Round One map](../src/lib/curriculum/round-one/index.ts) groups techniques under the question where students are most likely to use them. It covers all 215 marked parts from 2007–2026. The recent-paper count uses 2017–2026. The original 15 groups still guide practice sequencing. The account stores attempts, and the competition-specific map determines what they demonstrate.
 
 | Question | Topics | Techniques | Coding exercises |
 | --- | ---: | ---: | ---: |
-| Q1 | 12 | 73 | 96 |
-| Q2 | 13 | 92 | 147 |
-| Q3 | 12 | 77 | 47 |
-| All | 37 | 242 | 290 |
+| Q1 | 12 | 73 | 79 |
+| Q2 | 13 | 92 | 99 |
+| Q3 | 12 | 77 | 115 |
+| All | 37 | 242 | 293 |
 
-Each technique has a direct exercise outside a sitting. The bank includes 203 standalone written tasks, including 17 new ones. The [written map](../src/lib/curriculum/round-one/written-practice.ts) credits what a variant actually asks. Releasing a reserved paper also makes its close variants available. With 2021 and 2018 reserved for a new learner, 228 techniques have immediately available practice.
+Coding exercises are counted once using the same primary question as the problem bank. A problem can support techniques in several questions. Each technique has a direct exercise outside a sitting. The bank includes 203 standalone written tasks, including 17 new ones. The [written map](../src/lib/curriculum/round-one/written-practice.ts) credits what a variant actually asks. Releasing a reserved paper also makes its close variants available. With 2021 and 2018 reserved for a new learner, 228 techniques have immediately available practice.
 
 Of the 242 techniques, 158 have direct programming practice, 128 have an independent coding check and 47 have checks in at least two distinct problem families. The others rely on narrower evidence. A written answer can earn practice credit. Independent credit requires a fresh check, the complete case count and an unaided session. Demonstrating transfer requires a different family at least 24 hours later. Timed papers with official mark schemes remain the way to estimate competition scores.
 
-The [stepping stones](../scripts/stepping-stones.test.mjs) include 432 links for 194 Medium and Hard problems and 78 Easy ones. The tests check that reserving any pair of papers preserves a lower-rated step for every available Medium or Hard target. In-app Codeforces adaptations use local checks. Use the official judge for its complete tests. Materially changed exercises carry BIO estimates.
+The [stepping stones](../scripts/stepping-stones.test.mjs) include 436 links for 196 Medium and Hard problems and 79 Easy ones. Reporting lines practises orienting a tree. Festival stalls separates counts on a path. Signal forks combines child counts for a fixed parent. These are preparation for Branch sensors and do not confer independent credit for it. The tests check that reserving any pair of papers preserves a lower-rated step for every available Medium or Hard target. In-app Codeforces adaptations use local checks. Use the official judge for its complete tests. Materially changed exercises carry BIO estimates.
 
 ## 3.2 coverage (historical)
 

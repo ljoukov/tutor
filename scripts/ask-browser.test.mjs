@@ -74,7 +74,8 @@ test('saved Ask conversations', async (t) => {
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
       await visit('/practice/next-ticket?mode=check');
       await chat.open();
-      const quality = chat.panel.getByRole('button', { name: 'Review code quality' });
+      const quality = chat.panel.getByRole('button', { name: 'Quick review', exact: true });
+      const full = chat.log.getByRole('link', { name: 'View full code review', exact: true });
       assert.equal(await quality.count(), 0);
       await chat.close();
       await page.getByRole('button', { name: 'Code', exact: true }).click();
@@ -85,9 +86,11 @@ test('saved Ask conversations', async (t) => {
       await quality.click();
       await chat.log.getByText(/If you keep the next number/).waitFor();
       const first = app.posts.find((post) => post.scope === scope && post.action === 'quality');
+      assert.equal(await full.count(), 0, 'a draft has no saved review');
       assert.equal(first.code, 'n = int(input())\nprint(n + 1)');
       await reload();
       await chat.log.getByText(/If you keep the next number/).waitFor();
+      assert.equal(await full.count(), 0, 'reopening a blind check does not reveal a review');
       await chat.close();
       await page.getByRole('button', { name: 'Code', exact: true }).click();
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
@@ -133,8 +136,16 @@ test('saved Ask conversations', async (t) => {
       assert.equal(await page.locator('.workbench').getAttribute('data-pane'), 'code');
       const reviews = app.posts.filter((post) => post.scope === scope && post.action === 'quality');
       assert.equal(reviews.length, 2);
+      assert.equal(await full.getAttribute('href'), '/practice/next-ticket/review?attempt=' + saved.attemptId);
+      assert.equal(await chat.log.getByText('For your accepted solution').count(), 0, 'the accepted version matches this draft');
       assert.equal(reviews[1].reviewContext, undefined);
       assert.notEqual(reviews[0].threadId, reviews[1].threadId);
+      await chat.close();
+      await editor.focus();
+      await page.keyboard.insertText('# editing after acceptance');
+      await chat.open();
+      await chat.log.getByText('For your accepted solution', { exact: true }).waitFor();
+      assert.equal(await full.getAttribute('href'), '/practice/next-ticket/review?attempt=' + saved.attemptId);
       await visit('/progress#quality-gems');
       const gems = page.getByRole('region', { name: 'Quality Gems', exact: true });
       const milestones = gems.getByRole('list', { name: 'Quality Gem milestones' });

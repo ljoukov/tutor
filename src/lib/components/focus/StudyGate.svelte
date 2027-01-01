@@ -2,6 +2,7 @@
 	import Maximize from '@lucide/svelte/icons/maximize';
 	import { getStudyScreen, type ReturnReason } from '#lib/focus/study-screen.svelte.js';
 
+	let { paper }: { paper: boolean } = $props();
 	const screen = getStudyScreen();
 	const unavailable = $derived(screen.ready && !screen.mode.available && !screen.full);
 	let choice = $state<ReturnReason | ''>('');
@@ -10,12 +11,12 @@
 <section aria-labelledby="screen-title" class="gate">
 	<div class="notice">
 		<h1 id="screen-title">{screen.paperPauseError ? 'Check your connection' : screen.paperPausing ? 'Pausing paper…' :
-			screen.needsHomeScreen ? 'Open BIO from your Home Screen' : screen.interrupted ? 'Paper paused' : 'Full screen required'}</h1>
+			screen.needsHomeScreen ? 'Open BIO from your Home Screen' : screen.interrupted ? (paper ? 'Paper paused' : 'Practice paused') : 'Full screen required'}</h1>
 		<p role="status">
 			{#if screen.paperPauseError}
 				BIO couldn’t confirm the pause. The timer may still be running. Reconnect to try again.
 			{:else if screen.needsHomeScreen}
-				Typing ends full screen in Safari. For a timed paper, tap <strong>Share</strong> in Safari,
+				Typing ends full screen in Safari. Tap <strong>Share</strong>,
 				choose <strong>Add to Home Screen</strong> and leave <strong>Open as Web App</strong> on.
 				Open BIO from its icon and expand it to fill the screen.
 			{:else if screen.mode.split}
@@ -25,7 +26,7 @@
 			{:else if screen.failed}
 				Allow full screen in your browser, then try again.
 			{:else if !screen.interrupted}
-				Use BIO on its own to open this paper.
+				Switching apps or leaving full screen pauses {paper ? 'the paper' : 'practice'}.
 			{:else if !screen.full}
 				Return to full screen to continue.
 			{/if}

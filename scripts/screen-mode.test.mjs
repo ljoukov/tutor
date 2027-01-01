@@ -43,8 +43,30 @@ test('only document fullscreen qualifies in a desktop browser, including an inst
 	assert.equal(readScreenMode().split, false, 'mixed-DPI display');
 	win.outerHeight = 1024;
 	assert.equal(readScreenMode().split, true, 'narrow full-height window');
+	win.outerWidth = win.innerWidth = 1366;
+	win.outerHeight = win.innerHeight = 493;
+	assert.equal(readScreenMode().split, true, 'short full-width window');
 	await exitFullscreen();
 	assert.equal(readScreenMode().fullscreen, false);
+});
+
+test('Android tablet keyboards keep full width, including with an external mouse', async t => {
+	const { win, doc, navigator } = device(t, { tablet: false });
+	navigator.userAgent = 'Android';
+	await enterFullscreen();
+	doc.activeElement = { closest: () => ({}) };
+	win.innerHeight = 594;
+	assert.equal(readScreenMode().split, false);
+	win.innerWidth = 900;
+	assert.equal(readScreenMode().split, true, 'a split is still visible while typing');
+	await exitFullscreen();
+	win.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });
+	assert.equal(readScreenMode().standalone, true);
+	assert.equal(readScreenMode().split, true, 'an installed app must also fill the display');
+	win.innerWidth = 1366;
+	assert.equal(readScreenMode().split, false);
+	doc.activeElement = null;
+	assert.equal(readScreenMode().split, true, 'a persistent short window without a keyboard');
 });
 
 test('native document fullscreen cannot support an iPad editor, even when advertised', async t => {

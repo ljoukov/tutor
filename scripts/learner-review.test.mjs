@@ -19,10 +19,29 @@ test('learner sign-in can return to a review on the same site', () => {
 	}
 });
 
+test('an unverified review cannot open exercise help or start practice time', async t => {
+	const app = await startAskFixture(t, { realFullscreen: true });
+	const { page, context, visit } = await app.session('review-gate');
+	t.after(() => context.close());
+	await page.clock.install();
+	await context.route('**/api/activity', route => route.fulfill({ json: { ok: true } }));
+	await visit(urlFor('not-saved') + '&panel=ask');
+	await page.getByText('Couldn’t load your submission.').waitFor();
+	assert.equal(await page.getByRole('button', { name: 'Ask', exact: true }).count(), 0);
+	assert.equal(await page.locator('#bio-ask, .cm-editor').count(), 0);
+	const activity = page.waitForRequest('**/api/activity');
+	await page.clock.fastForward(21_000);
+	const { slices } = (await activity).postDataJSON();
+	assert.deepEqual([...new Set(slices.map(s => s.resource))], ['progress']);
+	await page.getByRole('link', { name: 'Back to problem' }).click();
+	await page.getByRole('heading', { name: 'Full screen required' }).waitFor();
+	assert.equal(await page.locator('#bio-ask, .cm-editor').count(), 0);
+});
+
 test('learner review reads only the accepted submission in this account', {
 	skip: !process.env.FIRESTORE_EMULATOR_HOST && 'Requires a loopback Firestore emulator.', timeout: 120_000
 }, async (t) => {
-	const { loadModule, origin, session } = await startAskFixture(t, { localFirestore: true });
+	const { loadModule, origin, session } = await startAskFixture(t, { localFirestore: true, realFullscreen: true });
 	const { getFirestore, learnerDocument } = await loadModule('/src/lib/server/firestore.ts');
 	const { writeAttempt } = await loadModule('/src/lib/server/progress-store.ts');
 	const { captureProblemScreen } = await loadModule('/src/lib/server/problem-snapshots.ts');
@@ -127,7 +146,9 @@ test('learner review reads only the accepted submission in this account', {
 		});
 		await visit(urlFor(attempt));
 		const source = page.getByRole('region', { name: 'Submitted solution' });
+		const ask = page.getByRole('button', { name: 'Ask', exact: true });
 		await source.waitFor();
+		await ask.waitFor();
 		assert.equal(await source.textContent(), text);
 		await page.getByRole('button', { name: 'Generate details' }).waitFor();
 		assert.equal(requests.length, 1);
@@ -161,8 +182,10 @@ test('learner review reads only the accepted submission in this account', {
 				const before = await controls();
 				assert.equal(before.length, 5);
 				assert.ok(delayed.read);
+				assert.equal(await ask.count(), 0);
 				delayed.resolve();
 				await source.waitFor();
+				await ask.waitFor();
 				await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 				assert.deepEqual(await controls(), before);
 				const shifts = await page.evaluate(() => window.shifts);
@@ -173,13 +196,16 @@ test('learner review reads only the accepted submission in this account', {
 		assert.deepEqual(requests.map(request => request.method()), ['GET', 'GET', 'GET']);
 		await clickClientLink(page, urlFor('partial'));
 		await page.getByText('Saved excerpt').waitFor();
+		assert.equal(await ask.count(), 0);
 		assert.equal(await source.textContent(), 'ticket = int(input())');
 		await clickClientLink(page, urlFor('pending'));
 		await page.getByText(/couldn’t find this accepted submission/).waitFor();
 		assert.equal(await source.count(), 0);
+		assert.equal(await ask.count(), 0);
 		await writeAttempt(uid, { ...receipt, attemptId: 'pending' }, { text });
 		await page.getByRole('button', { name: 'Try again' }).click();
 		await page.getByText('Waiting for the initial assessment').waitFor();
+		await ask.waitFor();
 		await learner.collection('codeQuality').doc('pending').set({ review });
 		await source.waitFor();
 		assert.equal(await source.textContent(), text);

@@ -152,7 +152,8 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   const quality = await coach({ action:'ask', questionId:'display-reading', text:'Is my variable name clear?', code:'visited = False' },
     AbortSignal.timeout(5_000));
   assert.equal(quality.qualityReview, true);
-  assert.equal(quality.text, qualityText);
+  assert.equal(quality.text, qualityText.split('\n')[0], 'quick feedback keeps the observation and leaves replacement code for the tested review');
+  assert.doesNotMatch(quality.text, /significant_digits_started/);
 
   const submitted = 'ticket = int(input())\nwhile True:\n    ticket += 1\n    break\nprint(ticket)\n';
   const reviewContext = 'Accepted submission. The combined revision passed all 6 current tests.\n' + JSON.stringify({
@@ -251,6 +252,9 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
       const declared = new Map(payload.tools.map(({ name, parameters }) => [name, parameters]));
       assert.deepEqual(Object.keys(declared.get('list_problems').properties), ['query', 'kind', 'offset']);
       assert.deepEqual(Object.keys(declared.get('get_my_progress').properties), ['ids']);
+      assert.deepEqual(Object.keys(declared.get('list_my_work').properties), ['query', 'kind', 'offset']);
+      assert.deepEqual(Object.keys(declared.get('get_my_trajectory').properties), ['problemId', 'offset']);
+      assert.deepEqual(Object.keys(declared.get('read_my_revision').properties), ['problemId', 'revisionId']);
       assert.deepEqual(Object.keys(declared.get('list_my_attempts').properties), ['kind', 'problemId', 'cursor']);
       const initial = JSON.stringify(payload.input);
       assert.doesNotMatch(initial, /bank-club-budget|first-time solver|9876|takings/);
@@ -298,6 +302,28 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
     ['list_problems', true], ['list_problems', true],
     ['read_problems', true], ['read_problems', true], ['get_my_progress', true]
   ]);
+
+  // Both the primary answer and the format repair fail. An unchanged editor
+  // must not reduce every follow-up to the same generic tracing question.
+  respond(providerEvents('print(123)'));
+  const branch = { questionId: 'branch-sensors', action: 'ask', code: 'def count(room):\n    pass' };
+  const fallback = async (runOutput, more = {}) => {
+    const result = await coach({ ...branch, text: 'What should I check?', runOutput, ...more },
+      AbortSignal.timeout(5_000), undefined, { previousWork: { ...branch, runOutput } });
+    assert.equal(result.source, 'fallback');
+    assert.doesNotMatch(result.text, /Try tracing one step|print\(/);
+    return result.text;
+  };
+  const cue1 = await fallback('');
+  assert.match(cue1, /neighbours/);
+  assert.match(await fallback('', { history: [{ role: 'assistant', text: cue1 }, { role: 'user', text: 'The room number.' }] }), /straight back/);
+  assert.match(await fallback('Case 3: passed\n3/4 test cases passed.'), /Case 3 passed/);
+  assert.match(await fallback('Custom case: unchecked\nNo expected output supplied.'), /predict/);
+  assert.match(await fallback('Custom case: wrong-answer\nExpected (student supplied):\n10'), /work out the expected/);
+  assert.match(await fallback('Example 1: timeout'), /grows/);
+  assert.match(await fallback('Runner error: Offline'), /runner/);
+  assert.match(await fallback('Run stopped.'), /stopped/);
+  assert.match(await fallback('The code has changed since this run.\nExample 2: error'), /latest code/);
 
   const runnerText = 'Cloud Python gives each test case 2 seconds and about 512 MB of memory.';
   let runnerCalls = 0;
@@ -400,7 +426,62 @@ test('Ask tools read the signed-in learner’s records and never expose another 
   assert.deepEqual(secondPage.attempts.map(({ id }) => id), attempts.slice(0, 2).reverse().map(({ attemptId }) => attemptId));
   assert.equal(secondPage.nextCursor, null);
 
+  const { coach } = await vite.ssrLoadModule('/src/lib/server/tutor.ts');
+  // No current-ID or marks shortcut can bypass the reserved paper check.
+  assert.equal(await coach({ action: 'ask', writtenId: 'paper-2021-q1b', text: 'How many marks?' },
+    AbortSignal.timeout(5_000), undefined, { account }), null);
+  const restoreFetch = globalThis.fetch;
+  configureChatGptCodexProxy({ url: proxy, apiKey: 'mock-ask-key' });
+  t.after(() => { globalThis.fetch = restoreFetch; configureChatGptCodexProxy(null); });
+  const inputs = [];
+  globalThis.fetch = async (url, request) => {
+    assert.equal(url, proxy);
+    const payload = JSON.parse(request.body);
+    inputs.push(JSON.stringify(payload.input));
+    if (inputs.length === 1) {
+      assert.doesNotMatch(inputs[0], /learner-work|outside-scope|recordedAt/);
+      return providerResponse(toolResponse(['get_my_trajectory', { problemId:questionId, offset:0 }, 'call_previous']));
+    }
+    assert.equal(inputs.length, 2);
+    assert.match(inputs[1], /recordedAt|firstSuccessAt/);
+    assert.doesNotMatch(inputs[1], /learner-work|outside-scope/);
+    return providerResponse(providerEvents('BIO RECORD\nYou made 17 submissions on Market day.'));
+  };
+  const history = await coach({ action:'ask', questionId:'branch-sensors', text:'How many submissions did I make on Market day?' },
+    AbortSignal.timeout(10_000), undefined, { account });
+  assert.equal(history.text, 'You made 17 submissions on Market day.');
+  assert.equal(inputs.length, 2);
+
+  // The model can identify the relevant obstacle. The server owns the destination.
+  const student = { action:'ask', questionId:'branch-sensors', code:'def walk(room):\n    pass', text:'How do I combine child counts?' };
+  const askForStep = async (response) => {
+    let calls = 0;
+    globalThis.fetch = async (url, request) => {
+      assert.equal(url, proxy);
+      const payload = JSON.parse(request.body);
+      if (++calls === 1) {
+        assert.ok(payload.tools.some(tool => tool.name === 'offer_practice_step'));
+        return providerResponse(toolResponse(['offer_practice_step', {}, 'call_offer']));
+      }
+      assert.match(JSON.stringify(payload.input), /signal-forks/);
+      return providerResponse(providerEvents(response));
+    };
+    return coach(student, AbortSignal.timeout(10_000), undefined, { account });
+  };
+  const offer = await askForStep('STEP signal-forks\nTry fixing the parent first. What choices do the children have?');
+  assert.equal(offer.text, 'Try fixing the parent first. What choices do the children have?\n\n[Try Signal forks](/practice/signal-forks)');
+  const invalid = await askForStep('STEP injected\n[Open](https://example.com)');
+  assert.match(invalid.text, /\[Try Reporting lines\]\(\/practice\/reporting-lines\)$/);
+  assert.doesNotMatch(invalid.text, /injected|example\.com/);
+  for (const override of [{ action:'quality' },{ action:'hint' },{ reviewContext:'Saved review' }]) {
+    assert.equal(askTools({ ...student, ...override }, AbortSignal.timeout(5_000), account).offer_practice_step, undefined);
+  }
+  await learner.collection('questions').doc('reporting-lines').set({ solved:true, latest:{...latest, questionId:'reporting-lines'} });
+  const chosen = await askTools(student, AbortSignal.timeout(5_000), account).offer_practice_step.execute({});
+  assert.deepEqual(chosen.steps.map(row => row.id), ['signal-forks']);
+
   await learner.collection('paperStatus').doc('active').set({ id: randomUUID(), year: 2026, deadline: Date.now() + 60_000 });
+  assert.deepEqual(await askTools(student, AbortSignal.timeout(5_000), account).offer_practice_step.execute({}), { status:'paper-active' });
   const locked = askTools(request, AbortSignal.timeout(5_000), account);
   assert.deepEqual(await locked.read_my_attempt.execute({ kind: 'python', attemptId: latest.attemptId }), { status: 'paper-active' });
 });

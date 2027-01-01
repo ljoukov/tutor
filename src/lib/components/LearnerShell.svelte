@@ -31,15 +31,24 @@
   const ask = provideAsk();
   const paperLock = providePaperLock(untrack(() => data.paperStatus));
   const coding = $derived(page.route.id === '/practice/[id]');
-  const workspace = $derived(coding || page.url.pathname.startsWith('/text/'));
+  const workspace = $derived(coding || page.route.id === '/text/[id]');
   const sitting = $derived(page.route.id === sittingRoute);
-  const resource = $derived(sitting
+  const reader = $derived(page.route.id === '/curriculum/papers/[year]/[question]');
+  const resource = $derived((sitting || reader || workspace) && !page.error
     ? 'bio:screen:' + encodeURIComponent(user.id) + ':' + page.url.pathname : null);
-  const screen = provideStudyScreen(() => resource, () => {
-    if (focus.paused) focus.takeBreak(false);
-  });
   const onBreak = $derived(workspace && focus.paused);
-  const assistance = $derived(paperLock.allowsAssistance && screen.allowed && !onBreak);
+  const screen = provideStudyScreen(() => resource, () => onBreak);
+  const reviewing = $derived(page.route.id === '/practice/[id]/review');
+  const showAsk = $derived.by(() => {
+    if (page.error || !screen.allowed || onBreak) return false;
+    if (!reviewing) return true;
+    // A review URL identifies a problem before the server has verified the saved solution.
+    // Only the mounted accepted solution can supply its discussion context.
+    const exercise = ask.exercise?.();
+    return practice.syncStatus !== 'locked' && exercise?.review?.uid === user.id &&
+      exercise.questionId === page.params.id && exercise.review.attemptId === page.data.attemptId;
+  });
+  const assistance = $derived(paperLock.allowsAssistance && showAsk);
   let viewportWidth = $state(1180);
   let askWidth = $state(328);
   const askMinWidth = 290;
@@ -68,14 +77,16 @@
 <ActivityTracker account={user.id} />
 <div class="app" class:workspace class:coding
   style:--focus-extra={focusHeight + 'px'} style:--ask-workspace-width={Math.min(askWidth, askMaxWidth) + 'px'}>
-  <AppHeader {user} {onBreak} />
+  <AppHeader {user} {onBreak} {showAsk} />
   <PracticeFocus bind:height={focusHeight} />
   <div class="page-shell" class:docked>
-    <main id="main-content" tabindex="-1" class:discussing={page.route.id === '/practice/[id]/review' && ask.open && assistance}>
+    <main id="main-content" tabindex="-1" class:discussing={reviewing && ask.open && assistance}>
       {#if !screen.allowed}
-        {#key resource}<StudyGate />{/key}
+        {#key resource}<StudyGate paper={sitting} />{/key}
       {/if}
-      <div class="content" hidden={!screen.allowed || onBreak} inert={!screen.allowed || onBreak}>{@render children()}</div>
+      {#if sitting || screen.mounted}
+        <div class="content" hidden={!screen.allowed || onBreak} inert={!screen.allowed || onBreak}>{@render children()}</div>
+      {/if}
     </main>
     {#if docked}
       <PaneDivider orientation="vertical" label="Ask width" panel="bio-ask" min={askMinWidth} max={askMaxWidth} bind:value={askWidth} pixels trailing />

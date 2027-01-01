@@ -6,7 +6,7 @@
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
   import { blindTitle } from '#lib/curriculum/check-mode.js';
   import { isRoundCheck } from '#lib/curriculum/round-one/index.js';
-  import { choosePracticeRecommendations, resumeDraft, type PracticeChoice } from '#lib/curriculum/next-exercise.js';
+  import { choosePracticeRecommendations, resumeDraft, stepReturn, type PracticeChoice } from '#lib/curriculum/next-exercise.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
   import type { RecentDraft } from '#lib/progress/recommendations.svelte.js';
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
@@ -31,7 +31,10 @@
   const draft = $derived(mounted && !paper.active && account && practice.syncStatus !== 'locked'
     ? resumeDraft(practice.progress, recentEdit(account, practice.recentDraft), new Date(), practice.recommendation?.basedOnTextAt)
     : undefined);
-  const next = $derived(draft ?? recommendations[0]);
+  const returning = $derived(mounted && !paper.active && practice.progressReady && practice.syncStatus !== 'locked'
+    ? stepReturn(account, practice.progress, new Date(), undefined, practice.recommendation?.basedOnTextAt)
+    : undefined);
+  const next = $derived(draft ?? returning ?? recommendations[0]);
   const alternatives = $derived(recommendations.filter(item => item.question.id !== next?.question.id).slice(0, 2));
   const practiced = $derived(!!practice.recommendation || Object.keys(practice.progress).length > 0);
   const primary = $derived(paper.active
@@ -40,9 +43,9 @@
     : next ? {
       heading: heading(next),
       rating: codingDifficultyRating(next.question.id),
-      reason: draft ? draft.reason : explanation(recommendations[0]),
-      label: draft ? 'Resume draft' : practice.progress[next.question.id]?.solved ? 'Revisit problem'
-        : isMixedCheck(next) ? 'Start mixed check' : practiced ? 'Continue practice' : 'Start practice',
+      reason: draft?.reason ?? returning?.reason ?? explanation(recommendations[0]),
+      label: draft ? 'Resume draft' : returning?.returnLabel ?? (practice.progress[next.question.id]?.solved ? 'Revisit problem'
+        : isMixedCheck(next) ? 'Start mixed check' : practiced ? 'Continue practice' : 'Start practice'),
       href: next.href
     }
     : { heading: 'Choose a problem', label: 'Problem bank', href: '/curriculum?view=bank' });

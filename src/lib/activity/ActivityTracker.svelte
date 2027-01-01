@@ -9,6 +9,8 @@
   const resource = $derived.by(() => {
     // Obtain subject IDs from loaded, validated data. Never capture the URL, query, or referrer.
     const data = page.data as {question?:{id:string}; writtenSubject?:{id:string}; year?:number};
+    // Reading or discussing a saved solution never starts a practice session.
+    if (page.route.id === '/practice/[id]/review') return 'progress';
     if (data.question) return data.question.id;
     if (data.writtenSubject) return 'written:' + data.writtenSubject.id;
     if (data.year) return 'paper-' + data.year;

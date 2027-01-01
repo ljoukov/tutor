@@ -8,10 +8,11 @@
   import type { Conversation, RunContext, Turn } from '#lib/tutor/context.svelte.ts';
   import type { TutorAction, TutorStatus } from '#lib/tutor/protocol.ts';
   import AskDictation from './AskDictation.svelte';
+  import LearnerReviewLink from '../quality/LearnerReviewLink.svelte';
 
   type Availability = TutorStatus['status'] | 'idle' | 'loading' | 'error' | 'paper-active' | 'account-changed';
   let { active, availability, errorMessage, thread, busy, retryDisabled, isExercise, canReviewQuality, reviewing, canHint, suggestion, suggestionAction, run, signInHref, prepareSignIn,
-    onSend, onRetry, onReconnect, onDraft, hasEarlier, loadingEarlier, onEarlier }: {
+    fullReview, onOpenReview, onSend, onRetry, onReconnect, onDraft, hasEarlier, loadingEarlier, onEarlier }: {
     active: boolean;
     availability: Availability;
     errorMessage: string;
@@ -21,6 +22,8 @@
     isExercise: boolean;
     canReviewQuality: boolean;
     reviewing: boolean;
+    fullReview?: { questionId: string; attemptId: string; exact?: { attemptId: string; code: string }; current: boolean };
+    onOpenReview: () => void;
     canHint: boolean;
     suggestion: string;
     suggestionAction: TutorAction;
@@ -157,13 +160,15 @@
         </button>
       {/if}
       {#if showSuggestion}
-        <button class="suggestion" type="button" disabled={busy || recording} onclick={() => send(suggestionAction, suggestion)}>
+        <button class="suggestion" type="button" disabled={busy || recording} title={suggestionAction === 'quality' ? 'Review the current draft' : undefined} onclick={() => send(suggestionAction, suggestion)}>
           {#if suggestionAction === 'quality'}<Gem size={15} aria-hidden="true" />{:else}<CornerDownRight size={14} aria-hidden="true" />{/if}{suggestion}
         </button>
       {/if}
       {#each thread.turns as turn (turn.id)}
         {@const notice = turnNotice(turn)}
         {@const interrupted = turn.status === 'failed' || turn.interrupted}
+        <!-- The final practice action is validated separately, even while Markdown is loading. -->
+        {@const reply = isExercise ? turn.reply.replace(/(?:^|\r?\n\r?\n)\[Try [^\r\n]*(?:\r?\n)*$/u, '') : turn.reply}
         <div data-turn={turn.id}>
           {#if turn.contextLabel && !isExercise}<small class="turn-context">{turn.contextLabel}</small>{/if}
           {#if turn.caseLabel && turn.request.runOutput}
@@ -184,9 +189,18 @@
               <p>{turn.reply}</p>
             </div>
           {:else if Reply}
-            <Reply {turn} />
-          {:else if turn.reply}
-            <p class="message" aria-busy={turn.status === 'pending' && !turn.interrupted}><span class="sr-only">Reply: </span>{turn.reply}</p>
+            <Reply {turn} {reply} />
+          {:else if reply}
+            <p class="message" aria-busy={turn.status === 'pending' && !turn.interrupted}><span class="sr-only">Reply: </span>{reply}</p>
+          {/if}
+          {#if fullReview && turn.status === 'answered' && !turn.notice && !turn.request.reviewContext &&
+            turn.request.questionId === fullReview.questionId && (turn.qualityReview || turn.request.action === 'quality')}
+            {@const match = fullReview.exact && fullReview.exact.code === turn.request.code ? fullReview.exact : undefined}
+            <div class="review-link">
+              <LearnerReviewLink full questionId={fullReview.questionId} attemptId={match?.attemptId ?? fullReview.attemptId}
+                onOpen={onOpenReview} />
+              {#if !match || !fullReview.current}<span>For your accepted solution</span>{/if}
+            </div>
           {/if}
           <div class="notice" class:error={interrupted} class:sr-only={!notice}>
             <p role="status">{notice}</p>
@@ -204,7 +218,7 @@
           <div class="prompts">
             {#if reviewing}<button type="button" class="hint" onclick={() => send('ask', suggestion)} disabled={busy || recording}><CornerDownRight size={15} aria-hidden="true" />{suggestion}</button>{/if}
             {#if canHint}<button type="button" class="hint" onclick={() => send('hint')} disabled={busy || recording}><Lightbulb size={15} aria-hidden="true" />{hasHint ? 'Another hint' : 'Get a hint'}</button>{/if}
-            {#if showQualityShortcut}<button type="button" class="hint" onclick={() => send('quality')} disabled={busy || recording}><Gem size={15} aria-hidden="true" />Review code quality</button>{/if}
+            {#if showQualityShortcut}<button type="button" class="hint" title="Review the current draft" onclick={() => send('quality')} disabled={busy || recording}><Gem size={15} aria-hidden="true" />Quick review</button>{/if}
           </div>
         {/if}
         <div class="field">
@@ -240,6 +254,8 @@
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .notice, .error, .availability { font-size: .88rem; color: var(--muted); }
   .notice { margin-block-end: .72rem; }
+  .review-link { display: grid; justify-items: start; margin-block: -.45rem .85rem; }
+  .review-link span { font-size: .8rem; color: var(--muted); }
   .notice p { margin: 0; }
   .conduct-notice { margin-block-end: .75rem; padding: .48rem .66rem; border-inline-start: 3px solid var(--editor-error); border-radius: .25rem; color: var(--editor-error); background: var(--editor-error-bg); font-size: .88rem; line-height: 1.45; }
   .conduct-notice p { margin: .12rem 0 0; }

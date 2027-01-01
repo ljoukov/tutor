@@ -1,4 +1,5 @@
 import type { PracticeQuestion } from '../types';
+import { treePractice } from './tree-practice';
 import { q3CountBank } from './q3-count';
 
 const nightBusChain = ['512 511 1 512', ...Array.from({ length: 511 }, (_, i) => `${i + 1} ${i + 2}`)].join('\n');
@@ -603,5 +604,6 @@ export const q3SearchBank: PracticeQuestion[] = [
 			{ input: "7 6\nA D\nB D\nD E\nC F\nF G\nB G", output: "65\nABCDEFG" },
 		],
 	},
-	...q3CountBank
+	...q3CountBank,
+	...treePractice
 ];

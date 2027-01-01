@@ -155,6 +155,11 @@
     }
   });
 
+  export function focus() {
+    view?.focus();
+    view?.requestMeasure();
+  }
+
   export function clear() {
     if (view?.state.doc.length) view.dispatch({
       changes: { from: 0, to: view.state.doc.length }, annotations: isolateHistory.of('full')

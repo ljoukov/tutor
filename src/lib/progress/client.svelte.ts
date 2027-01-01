@@ -303,6 +303,8 @@ export function createProgress() {
 	return {
 		get now() { return now; },
 		get progress() { return progress; },
+		// Links to saved work must never target a queued, unacknowledged submission.
+		get savedProgress() { return syncStatus === 'locked' ? {} : remote; },
 		get progressReady() { return progressReady; },
 		get hasPendingAttempts() { return pending.length > 0; },
 		get activityStatus() {

@@ -3,6 +3,7 @@
   import type { SteppingStone } from '#lib/curriculum/stepping-stones.js';
   import type { PracticeTopicLink } from '#lib/curriculum/topic-practice.js';
   import type { AssessmentMode, AttemptResult } from '#lib/progress/model.ts';
+  import { practiceDraftKey as draftFor } from '#lib/python/draft.js';
   import PracticeSession from './PracticeSession.svelte';
   import type { TextProblemLink } from './RelatedText.svelte';
 
@@ -16,9 +17,7 @@
     accountId?: string | null;
     onAttempt?: (result: AttemptResult, code: string) => void;
   } = $props();
-  const practiceDraftKey = $derived(accountId === null
-    ? `bio-tutor:python-draft:${question.id}`
-    : `bio-tutor:account:v2:${encodeURIComponent(accountId)}:draft:${question.id}`);
+  const practiceDraftKey = $derived(draftFor(accountId, question.id));
   const draftKey = $derived(assessment ? practiceDraftKey + ':' + assessment : practiceDraftKey);
 </script>
 

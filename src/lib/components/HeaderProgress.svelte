@@ -28,7 +28,7 @@
   a:hover { color: var(--link); }
   a > span { gap: .23rem; }
   .count { min-inline-size: 1.65rem; text-align: end; }
-  small { color: var(--muted); font-size: .75rem; letter-spacing: .025em; }
+  small { inline-size: 1.125rem; color: var(--muted); font-size: .75rem; letter-spacing: .025em; }
   .streak { gap: .2rem; color: var(--muted); font-weight: 545; }
   .streak .count { text-align: start; }
   .streak-label { min-inline-size: 3.75rem; }
@@ -42,8 +42,9 @@
     .streak-compact { display: inline; }
   }
   @media (max-width: 540px) {
-    a { gap: .22rem; font-size: .78rem; } small { font-size: .64rem; }
+    a { gap: .22rem; font-size: .78rem; } small { inline-size: .94rem; font-size: .64rem; }
     a > span { gap: .11rem; }
-    .count { min-inline-size: 0; inline-size: 3ch; }
+    /* Reserve three digits even before the variable font is available. */
+    .count { min-inline-size: 0; inline-size: 1.56rem; }
   }
 </style>

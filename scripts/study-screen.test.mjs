@@ -16,13 +16,13 @@ function simulateIPad(standalone) {
 	Object.defineProperty(navigator, 'standalone', {value: standalone});
 	Object.defineProperty(screen, 'width', {value: 1366});
 	Object.defineProperty(screen, 'height', {value: 1024});
-	Object.defineProperty(screen.orientation, 'type', {value: 'landscape-primary'});
+	Object.defineProperty(screen.orientation, 'type', {value: 'landscape-primary', configurable:true});
 }
 
 const sitting = '/curriculum/papers/sit/2025';
 const emptyPaper = route => route.fulfill({ json: { active: null, sitting: null, now: Date.now() } });
 
-test('only a timed paper requires full screen, across direct links and in-app navigation', {timeout: 180_000}, async t => {
+test('practice and timed papers require full screen across direct links and in-app navigation', {timeout: 180_000}, async t => {
 	const app = await startAskFixture(t, { realFullscreen: true });
 	for (const width of [390, 1280]) await t.test('reload and resume at ' + width, async () => {
 		const { page, context, visit } = await app.session('screen-' + width, { width, height: 844 });
@@ -36,11 +36,11 @@ test('only a timed paper requires full screen, across direct links and in-app na
 				}).observe({ type:'layout-shift', buffered:true });
 			});
 			const button = page.getByRole('button', { name: 'Enter fullscreen', exact: true });
-			for (const colorScheme of ['light','dark']) {
+			for (const path of [sitting, '/practice/next-ticket']) for (const colorScheme of ['light','dark']) {
 				await page.emulateMedia({ colorScheme });
 				const release = Promise.withResolvers();
 				await page.route('**/api/progress', async route => { await release.promise; await route.fulfill({json:{progress:{}}}); }, { times: 1 });
-				const loading = visit(sitting);
+				const loading = visit(path);
 				try {
 					await gate(page).waitFor({timeout:60_000});
 					await page.evaluate(() => document.fonts.ready);
@@ -54,9 +54,11 @@ test('only a timed paper requires full screen, across direct links and in-app na
 					assert.deepEqual(await enter(page).boundingBox(), prompt);
 					assert.ok(await page.evaluate(() => window.shifts.reduce((a,b) => a+b,0) < .02 && document.documentElement.scrollWidth <= innerWidth));
 					assert.equal(await page.locator('[data-protected-statement], .cm-editor').count(), 0);
-					await photo(page, 'full-screen-' + width + '-' + colorScheme);
+					await photo(page, (path === sitting ? 'paper-' : 'practice-') + width + '-' + colorScheme);
 				} finally { release.resolve(); }
 			}
+			await clickClientLink(page, sitting);
+			await page.waitForURL('**' + sitting);
 			await enter(page).click();
 			await page.getByRole('button', { name: 'Start paper', exact: true }).waitFor();
 			await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
@@ -85,68 +87,119 @@ test('only a timed paper requires full screen, across direct links and in-app na
 		} finally { await context.close(); }
 	});
 
-	await t.test('practice survives an iPad keyboard resize and a native full-screen exit while typing', async () => {
-		const { context, page, visit } = await app.session('tablet-practice', { width: 1366, height: 1024 });
+	await t.test('Safari points to the Home Screen app before any editor opens', async () => {
+		const { context, page, visit } = await app.session('tablet-browser', { width: 1366, height: 1024 });
 		try {
 			await context.route('**/api/papers/sitting*', emptyPaper);
-			await context.route('**/api/python/draft*', route => {
-				const draft = route.request().method() === 'PUT' ? route.request().postDataJSON() : null;
-				return route.fulfill({json:{draft, assisted:false}});
-			});
-			await context.route('**/api/text-completions?*', route => route.fulfill({json:{completion:null}}));
 			await page.addInitScript(simulateIPad, false);
-			await page.addInitScript(() => {
-				// A tab may still hold a pending explanation after upgrading from 4.0.0.
-				sessionStorage.setItem('bio:screen:tablet-practice:/practice/next-ticket', 'exit');
-			});
-			await visit('/practice/next-ticket');
-			const editor = page.getByRole('textbox', { name: 'Python editor' });
-			await editor.waitFor();
-			assert.equal(await gate(page).count(), 0);
-			assert.equal(await page.getByRole('button', {name:'Enter fullscreen'}).count(), 0);
-			// Recreate a tab that had already entered native full screen before the keyboard opened.
-			await page.evaluate(() => document.documentElement.requestFullscreen());
-			await editor.focus();
-			await page.keyboard.insertText('print(');
-			await page.setViewportSize({width:1366, height:580});
-			await page.evaluate(() => document.exitFullscreen());
-			await waitFrame(page);
-			assert.equal(await editor.isVisible(), true);
-			await page.keyboard.insertText('42)');
-			assert.equal((await editor.innerText()).trim(), 'print(42)');
-			assert.equal(await pick(page).count(), 0);
-			await page.setViewportSize({width:670, height:1024});
-			await page.evaluate(() => document.dispatchEvent(new Event('fullscreenerror')));
-			await waitFrame(page);
-			assert.equal(await gate(page).count(), 0);
-			await page.getByRole('heading', { name: 'Next ticket' }).waitFor();
-			await clickClientLink(page, '/text/paper-2023-q3c');
-			const links = page.getByRole('navigation', { name: '2023 paper questions' });
-			await links.waitFor();
-			await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-			await waitFrame(page);
-			assert.equal(await links.isVisible(), true);
-			assert.equal(await pick(page).count(), 0);
-
-			await page.setViewportSize({width:1366, height:1024});
-			await clickClientLink(page, sitting);
-			await page.getByRole('heading', { name: 'Open BIO from your Home Screen' }).waitFor();
-			assert.equal(await enter(page).count(), 0);
-			assert.equal(await page.getByRole('button', {name:'Enter fullscreen'}).count(), 0);
-			assert.equal(await page.getByRole('button', {name:'Start paper'}).count(), 0);
+			for (const path of ['/practice/next-ticket', '/text/foundation-run-trace', sitting]) {
+				await visit(path);
+				await page.getByRole('heading', { name: 'Open BIO from your Home Screen' }).waitFor();
+				assert.equal(await page.getByRole('button', {name:/Enter full ?screen/}).count(), 0);
+				assert.equal(await page.locator('.cm-editor, [data-answer-editor]').count(), 0);
+				assert.equal(await page.getByRole('button', {name:'Start paper'}).count(), 0);
+			}
 			await photo(page, 'tablet-install');
 		} finally { await context.close(); }
 	});
 
-	await t.test('untimed originals can load without requesting full screen', async () => {
+	await t.test('installed iPad practice tolerates typing and rotation, then pauses for a split window', async () => {
+		const { context, page, visit } = await app.session('tablet-practice', { width: 1366, height: 1024 });
+		try {
+			await context.route('**/api/papers/sitting*', emptyPaper);
+			await context.route('**/api/python/draft*', route => route.fulfill({json:{draft:null, assisted:false}}));
+			await context.route('**/api/text-completions?*', route => route.fulfill({json:{completion:null}}));
+			const interruptions = [];
+			page.on('request', request => {
+				if (request.url().endsWith('/api/activity') && request.method() === 'POST') {
+					for (const {kind, outcome, resource} of request.postDataJSON().events) {
+						if (kind === 'interruption') interruptions.push([resource, outcome]);
+					}
+				}
+			});
+			await page.addInitScript(simulateIPad, true);
+			await visit('/practice/next-ticket');
+			const editor = page.getByRole('textbox', { name: 'Python editor' });
+			await editor.focus();
+			await page.keyboard.insertText('print(');
+			await page.setViewportSize({width:1366, height:580});
+			await page.evaluate(() => {
+				window.dispatchEvent(new Event('blur'));
+				window.dispatchEvent(new Event('resize'));
+				window.dispatchEvent(new Event('focus'));
+			});
+			await page.waitForTimeout(350);
+			await page.keyboard.insertText('42)');
+			assert.equal((await editor.innerText()).trim(), 'print(42)');
+			assert.equal(await pick(page).count(), 0);
+			await page.setViewportSize({width:670, height:580});
+			await pick(page).waitFor();
+			assert.equal(await editor.isVisible(), false);
+			await page.setViewportSize({width:1366, height:1024});
+			await resumeStudy(page);
+			await editor.and(page.locator(':focus')).waitFor();
+			assert.equal((await editor.innerText()).trim(), 'print(42)');
+			await clickClientLink(page, '/text/foundation-run-trace');
+			const answer = page.getByRole('textbox', { name: 'Your answer', exact: true });
+			await answer.fill('Written');
+			await page.evaluate(() => {
+				Object.defineProperty(screen.orientation, 'type', {value: 'portrait-primary'});
+				screen.orientation.dispatchEvent(new Event('change'));
+			});
+			await page.setViewportSize({width:1024, height:1366});
+			await page.waitForTimeout(250);
+			await page.setViewportSize({width:1024, height:800});
+			await page.waitForTimeout(250);
+			await page.keyboard.insertText(' answer');
+			assert.equal(await answer.inputValue(), 'Written answer');
+			assert.equal(await pick(page).count(), 0);
+			await page.setViewportSize({width:650, height:800});
+			await pick(page).waitFor();
+			assert.equal(await answer.isVisible(), false);
+			await page.setViewportSize({width:1024, height:1366});
+			await resumeStudy(page);
+			assert.equal(await answer.inputValue(), 'Written answer');
+			await answer.focus();
+			await page.setViewportSize({width:1024, height:800});
+			await answer.blur();
+			await page.setViewportSize({width:1024, height:1050});
+			await page.waitForTimeout(225);
+			await page.setViewportSize({width:1024, height:1366});
+			await page.waitForTimeout(325);
+			assert.equal(await pick(page).count(), 0, 'keyboard dismissal may resize in stages');
+			await answer.focus();
+			await page.setViewportSize({width:1024, height:800});
+			await answer.blur();
+			await answer.focus();
+			await page.waitForTimeout(550);
+			assert.equal(await pick(page).count(), 0, 'typing resumed while the keyboard stayed up');
+			await answer.blur();
+			await pick(page).waitFor({timeout:3000});
+			assert.equal(await answer.isVisible(), false, 'a persistent short pane requires no second resize event');
+			await page.setViewportSize({width:1024, height:1366});
+			await resumeStudy(page);
+			assert.deepEqual(interruptions, [['next-ticket', 'split'], ['written:foundation-run-trace', 'split'], ['written:foundation-run-trace', 'split']]);
+		} finally { await context.close(); }
+	});
+
+	await t.test('interactive original papers require full screen before loading a question or scratchpad', async () => {
 		const {context, page, visit} = await app.session('reader');
 		try {
 			await context.route('**/curriculum/papers/source/**', route => route.fulfill({status: 502, body:''}));
 			await visit('/curriculum/papers/2025/q2');
+			await gate(page).waitFor();
+			const scratch = page.getByRole('button', { name: 'Python scratchpad' });
+			assert.equal(await scratch.count(), 0);
+			await enter(page).click();
 			await page.getByText(/Couldn’t load the question paper/).waitFor();
-			assert.equal(await gate(page).count(), 0);
-			assert.equal(await page.evaluate(() => Boolean(document.fullscreenElement)), false);
+			await scratch.click();
+			const editor = page.getByRole('textbox', { name: 'Python editor' });
+			await editor.waitFor();
+			await page.evaluate(() => document.exitFullscreen());
+			await pick(page).waitFor();
+			assert.equal(await editor.isVisible(), false);
+			await resumeStudy(page, {fullscreen:false});
+			await editor.waitFor();
 		} finally { await context.close(); }
 	});
 
@@ -191,10 +244,10 @@ test('only a timed paper requires full screen, across direct links and in-app na
 			assert.equal(await enter(page).count(), 0);
 			assert.equal(await page.getByRole('button', {name:'Enter fullscreen'}).isDisabled(), true);
 			await visit('/practice/next-ticket');
-			await page.getByRole('heading', { name: 'Next ticket' }).waitFor();
+			await gate(page).waitFor();
 			await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click();
-			await waitFrame(page);
-			assert.equal(await gate(page).count(), 0);
+			await page.getByText(/Allow full screen/).waitFor();
+			assert.equal(await page.locator('.cm-editor').count(), 0);
 			assert.equal(await pick(page).count(), 0);
 		} finally { await context.close(); }
 	});

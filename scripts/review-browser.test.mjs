@@ -15,7 +15,7 @@ const code = [
 test('learner reviews test the full revision before displaying edits or attaching them to Ask', {
 	skip: !process.env.FIRESTORE_EMULATOR_HOST, timeout: 130_000
 }, async t => {
-	const app = await startAskFixture(t, { localFirestore:true });
+	const app = await startAskFixture(t, { localFirestore:true, realFullscreen:true });
 	const { getFirestore, learnerDocument } = await app.loadModule('/src/lib/server/firestore.ts');
 	const { findQuestion } = await app.loadModule('/src/lib/curriculum/index.ts');
 	const { submissionCases } = await app.loadModule('/src/lib/python/submission-cases.ts');
@@ -61,6 +61,7 @@ test('learner reviews test the full revision before displaying edits or attachin
 				assert.equal(await comparison.getByRole('region', {name:'Suggested revision'}).count(), 0);
 				await comparison.getByRole('button', {name:'Ask about this review'}).click();
 				await suggestion('Explain this review').waitFor();
+				assert.equal(await suggestion('Quick review').count(), 0);
 				assert.equal(await suggestion('Explain this change').count(), 0);
 				await suggestion('Close Ask').click();
 			} finally { gate.resolve(); }
@@ -86,10 +87,13 @@ test('learner reviews test the full revision before displaying edits or attachin
 			}
 			const composer = chat.getByRole('textbox', { name:'Ask a question' });
 			const text = valid ? 'Why is the while loop not needed?' : 'How does my stack work?';
+			app.scriptAnswer(text, { reply: 'Read the change alongside your original code.', qualityReview: true });
 			await composer.fill(text);
 			const sent = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/api/tutor');
 			await composer.press('Enter');
 			const turn = (await sent).postDataJSON();
+			await chat.getByText('Read the change alongside your original code.', { exact: false }).waitFor();
+			assert.equal(await chat.getByRole('link', { name: 'View full code review' }).count(), 0);
 			assert.equal(turn.questionId, questionId);
 			assert.equal(turn.scope, 'exercise/' + questionId);
 			assert.equal(turn.action, 'ask');

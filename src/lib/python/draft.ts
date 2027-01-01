@@ -5,6 +5,10 @@ export const pythonDraftCodeLimit = 64 * 1024;
 export const pythonDraftHistoryLimit = 256 * 1024;
 export const pythonDraftHistorySteps = 100;
 
+export function practiceDraftKey(account: string | null, id: string) {
+	return account === null ? `bio-tutor:python-draft:${id}` : `bio-tutor:account:v2:${encodeURIComponent(account)}:draft:${id}`;
+}
+
 export interface PythonDraftScope {
 	questionId: string;
 	assessment: AssessmentMode | null;

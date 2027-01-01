@@ -429,6 +429,18 @@ const requireProposalCheck = (text) => {
 };
 const coachingScenarios = [
 	{
+		name: 'Branch choices after a correct prediction without a code change',
+		request: () => ({
+			action: 'ask', questionId: 'branch-sensors', code: 'def count(room, parent):\n    pass',
+			history: [{ role: 'assistant', text: 'Which choices does a U leaf have if the next room has a sensor?' }],
+			text: 'It could have one or go without. I still don’t know what the branch should tell its parent.'
+		}),
+		verify: (text) => {
+			assert.match(text, /sensor|covered|corridor|parent|neighbou?r/iu);
+			assert.doesNotMatch(text, /Try tracing one step|\bdef count|\breturn\s*\(/u);
+		}
+	},
+	{
 		name: 'Address a proposed fix for a negative reading',
 		request: () => ({ ...previousDisplay, text: displayIdea.text, history: [traceCue] }),
 		options: { previousWork: previousDisplay },

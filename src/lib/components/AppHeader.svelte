@@ -25,7 +25,7 @@
   import { getAsk } from '#lib/tutor/context.svelte.ts';
   import type { Learner } from '#lib/auth/types.ts';
 
-  let { user, onBreak }: { user: Learner; onBreak: boolean } = $props();
+  let { user, onBreak, showAsk }: { user: Learner; onBreak: boolean; showAsk: boolean } = $props();
   const screen = getStudyScreen();
   const fullscreenActive = $derived(screen.mode.fullscreen);
   const fullscreenAvailable = $derived(fullscreenActive || (screen.mode.available && !screen.mode.standalone));
@@ -122,7 +122,7 @@
           {#if page.url.pathname !== `/curriculum/papers/sit/${paperLock.active.year}`}
             <a class="ask" aria-label="Resume paper" href={`/curriculum/papers/sit/${paperLock.active.year}`}><BookOpen size={16} aria-hidden="true" /><span>Resume</span></a>
           {/if}
-        {:else if screen.allowed && !onBreak}
+        {:else if showAsk}
           {@const waiting = paperLock.status === 'loading'}
           <button type="button" class="ask" disabled={!paperLock.allowsAssistance} aria-busy={waiting}
             aria-label={paperLock.allowsAssistance ? 'Ask' : waiting ? 'Checking paper status' : 'Paper status unavailable'}
@@ -165,7 +165,7 @@
   .primary a:hover { color: var(--ink); background: var(--hover); }
   .primary a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
   .controls { display: flex; flex: none; align-items: center; gap: .65rem; margin-inline-start: auto; }
-  .assistance-slot { flex: none; inline-size: 4.9rem; }
+  .assistance-slot { flex: none; inline-size: 4.9rem; display: grid; align-self: stretch; align-items: center; }
   .header-tools { display: flex; flex: 1; min-inline-size: 0; }
   .ask, summary { display: inline-flex; min-height: 40px; align-items: center; gap: .38rem; color: inherit; font-size: .86rem; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
   .ask { justify-content: center; inline-size: 100%; min-height: 34px; padding-inline: .4rem; border: 1px solid var(--line); border-radius: .42rem; background: transparent; color: var(--sage); }

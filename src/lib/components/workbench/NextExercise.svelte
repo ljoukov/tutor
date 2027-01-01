@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { rememberStep } from '#lib/progress/step-return.js';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
   import { codingDifficultyRating } from '#lib/curriculum/difficulty.js';
@@ -13,7 +15,8 @@
 
 {#if next?.kind === 'repair'}
   <div class="next">
-    <a class="next-exercise" href={next.href} aria-label={'Next problem · ' + next.question.title}>
+    <a class="next-exercise" href={next.href} aria-label={'Next problem · ' + next.question.title}
+      onclick={() => { if (!attempt.assessment && next) rememberStep(page.data.user?.id, attempt.questionId, next.question.id); }}>
       <span>
         <small>{repairLabel(attempt.questionId, next.question.id)}</small>
         <span class="rated-title"><strong>{next.question.title}</strong><DifficultyLabel rating={codingDifficultyRating(next.question.id)} /></span>

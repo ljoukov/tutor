@@ -11,6 +11,8 @@
   interface Props {
     blind: boolean;
     results: PythonCaseResult[];
+    index: number;
+    unchecked: boolean;
     timing?: PythonRunTiming;
     progress: PythonProgress | null;
     action: 'run' | 'submit';
@@ -21,23 +23,22 @@
     submittedAttempt: PracticeAttempt | null;
     receiptButton?: HTMLButtonElement;
     onReceipt?: () => void;
-    onAsk: (index: number, label: string) => void;
+    onAsk: (label: string) => void;
   }
-  let { blind, results, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, receiptButton = $bindable(), onReceipt, onAsk }: Props = $props();
+  let { blind, results, index = $bindable(), unchecked, timing, progress, action, error, stale, stopped, ranCustom, submittedAttempt, receiptButton = $bindable(), onReceipt, onAsk }: Props = $props();
   const paperLock = getPaperLock();
   const checkingPaper = $derived(paperLock.status === 'loading' && !paperLock.active);
   const showAsk = $derived(paperLock.allowsAssistance || checkingPaper);
   let passed = $derived(results.filter((result) => result.status === 'passed').length);
   const labels = { passed: 'Passed', 'wrong-answer': 'Wrong output', error: 'Runtime error', timeout: 'Time limit' } as const;
-  let selection = $state<{ items: PythonCaseResult[]; index: number } | null>(null);
-  const index = $derived(results === selection?.items ? selection.index : Math.max(0, results.findIndex((item) => item.status !== 'passed')));
   const selected = $derived(results[index]);
+  const noExpectation = $derived(ranCustom && !selected?.expected.trim());
   type ResultField = 'Input' | 'Expected' | 'Output';
   let expandedField = $state.raw<{ label: ResultField; result: PythonCaseResult }>();
   const previewLength = 1600;
 
-  function select(index: number) {
-    selection = { items: results, index };
+  function select(next: number) {
+    index = next;
     expandedField = undefined;
   }
 
@@ -73,9 +74,9 @@
   </div>
 {/snippet}
 
-{#snippet askButton(caseIndex: number, label: string, text: string)}
+{#snippet askButton(label: string, text: string)}
   <button class="ask" type="button" disabled={!paperLock.allowsAssistance} title={checkingPaper ? 'Checking paper status' : undefined}
-    onclick={() => onAsk(caseIndex, label)}><MessageCircleQuestion size={15} aria-hidden="true" />{text}</button>
+    onclick={() => onAsk(label)}><MessageCircleQuestion size={15} aria-hidden="true" />{text}</button>
 {/snippet}
 
 <div class="results" aria-busy={!!progress}>
@@ -83,19 +84,24 @@
     <p class="notice" role="status"><span class="activity" aria-hidden="true"></span>{progress.phase === 'loading' ? 'Starting Python…' : progress.phase === 'remote' ? 'Running in the cloud…' : `Running ${progress.done}/${progress.total} cases…`}</p>
   {:else if error}
     <div class="summary"><strong role="status" class:failure={!stopped}>{error}</strong>
-      {#if !stopped && showAsk}{@render askButton(-1, 'Error', 'Ask about this error')}{/if}
+      {#if !stopped && showAsk}{@render askButton('Error', 'Ask about this error')}{/if}
     </div>
   {:else if selected}
     <div class="summary">
       <div role="status">
-        <strong class:failure={passed !== results.length}>
-          {#if passed === results.length}<CircleCheck size={18} aria-hidden="true" />{action === 'submit' ? 'Accepted' : 'Passed'}
+        <strong class:unchecked class:failure={!unchecked && passed !== results.length}>
+          {#if unchecked}Run complete
+          {:else if passed === results.length}<CircleCheck size={18} aria-hidden="true" />{action === 'submit' ? 'Accepted' : 'Passed'}
           {:else}<CircleAlert size={18} aria-hidden="true" />{selected.status === 'passed' ? 'Tests failed' : labels[selected.status]}{/if}
         </strong>
-        <p>{passed}/{results.length} {ranCustom ? 'custom cases' : action === 'run' ? 'examples' : 'cases'} passed{stale ? ' · Code changed since this run' : ''}</p>
+        {#if !ranCustom}
+          <p>{passed}/{results.length} {action === 'run' ? 'examples' : 'cases'} passed{stale ? ' · Code changed since this run' : ''}</p>
+        {:else if stale}
+          <p>Code changed since this run</p>
+        {/if}
       </div>
-      {#if selected.status !== 'passed'}
-        {#if showAsk}{@render askButton(index, labels[selected.status], 'Ask about this result')}{/if}
+      {#if !unchecked && selected.status !== 'passed'}
+        {#if showAsk}{@render askButton(labels[selected.status], 'Ask about this result')}{/if}
       {:else if onReceipt || (checkingPaper && submittedAttempt?.passed)}
         <button class="submission-details" type="button" aria-haspopup="dialog" bind:this={receiptButton}
           disabled={!onReceipt} title={checkingPaper ? 'Checking paper status' : undefined} onclick={onReceipt}>Submission details</button>
@@ -108,7 +114,7 @@
       <select aria-label="Test result case" value={index} onchange={(event) => select(Number(event.currentTarget.value))}>
         {#each results as item, i (i)}<option value={i}>{caseName(i)} · {labels[item.status]}</option>{/each}
       </select>
-    {:else}
+    {:else if !ranCustom}
       <div class="case-picker" role="group" aria-label="Test result case">
         {#each results as item, i (i)}
           <button type="button" aria-pressed={index === i} aria-label={`${caseName(i)} · ${labels[item.status]}`} onclick={() => select(i)}>
@@ -119,9 +125,9 @@
       </div>
     {/if}
     {#if selected.stderr}<pre class="stderr">{selected.stderr}</pre>{/if}
-    <dl>
+    <dl class:noExpectation>
       {@render resultField('Input', selected.input)}
-      {@render resultField('Expected', selected.expected)}
+      {#if !noExpectation}{@render resultField('Expected', selected.expected)}{/if}
       {@render resultField('Output', selected.stdout)}
     </dl>
   {/if}
@@ -133,6 +139,7 @@
   .summary { display: flex; justify-content: space-between; align-items: flex-start; gap: .45rem .75rem; flex-wrap: wrap; }
   strong, .notice, button { display: inline-flex; align-items: center; gap: .38rem; }
   strong { color: var(--editor-pass); font-size: 1rem; font-weight: 660; }
+  .unchecked { color: var(--editor-ink); }
   .summary p, .notice { margin: .2rem 0 0; color: var(--editor-muted); font-size: .8rem; }
   .failure, :global(.case-picker svg.failure) { color: var(--editor-error); }
   :global(.case-picker svg.passed) { color: var(--editor-pass); }
@@ -150,6 +157,8 @@
   .case-picker button[aria-pressed=true], select { border-color: var(--editor-line); }
   select { margin: .65rem 0; max-width: 100%; }
   dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+  .summary + dl { margin-top: .65rem; }
+  @container workspace (width > 470px) { dl.noExpectation { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   dt { color: var(--editor-muted); font-size: .81rem; }
   dd { margin: .23rem 0 0; }
   pre { font: .82rem/1.5 var(--mono); margin: 0; padding: .45rem .55rem; border-radius: .3rem; background: var(--editor-toolbar); overflow: auto; }

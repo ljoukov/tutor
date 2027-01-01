@@ -1,6 +1,7 @@
 import { checkHistory, problemFamily, roundProgress } from '#lib/progress/round-one.js';
 import { reservedExercise, reservedYears } from '#lib/papers/reserve.js';
 import { skillEvidence } from '#lib/progress/skill-progress.js';
+import { stepPath } from '#lib/progress/step-return.js';
 import { addAttempt, earliestSolve, type PracticeAttempt, type ProgressMap, type QuestionProgress } from '#lib/progress/model.ts';
 import type { NextProblemRecommendation, RecentDraft } from '#lib/progress/recommendations.svelte.ts';
 import type { TextGrade } from '#lib/progress/text-completion.ts';
@@ -23,6 +24,7 @@ export interface PracticeChoice {
 	question: PracticeQuestion;
 	topic?: { id: string; title: string };
 	priority?: 'review' | 'return';
+	returnLabel?: 'Resume draft' | 'Return to problem';
 	href: string;
 	reason: string;
 	kind: PracticeChoiceKind;
@@ -95,9 +97,9 @@ export function repairLabel(currentId: string, candidateId: string) {
 	return current && candidate && candidate.score < current.score ? 'Try a smaller problem' : 'Try a related problem';
 }
 
-function repairChoice(skill: Skill, progress: ProgressMap, current: string) {
+function repairChoices(skill: Skill, progress: ProgressMap, current: string): PracticeChoice[] {
 	const target = codingDifficultyRating(current);
-	if (!target) return;
+	if (!target) return [];
 	const noHarder = (id: string) => {
 		const rating = codingDifficultyRating(id);
 		return rating && rating.score <= target.score && difficulties.indexOf(rating.difficulty) <= difficulties.indexOf(target.difficulty);
@@ -116,17 +118,41 @@ function repairChoice(skill: Skill, progress: ProgressMap, current: string) {
 		if (source.id !== skill.id && !canIntroduce(source.id, topicAttempts(progress))) continue;
 		linked.push({ ...choice(question, source, 'repair'), reason });
 	}
-	if (linked.length) return linked.find(({ question }) => question.adaptive?.repairFor?.includes(current)) ?? linked[0];
+	if (linked.length) {
+		const first = linked.findIndex(({ question }) => question.adaptive?.repairFor?.includes(current));
+		if (first > 0) linked.unshift(...linked.splice(first, 1));
+		return linked;
+	}
 	const placement = adaptiveExercise(current);
-	if (!placement || placement.role === 'prerequisite') return;
+	if (!placement || placement.role === 'prerequisite') return [];
 	const smaller = choices(skill, 'repair', progress, current).filter(({ question }) => noHarder(question.id) && !reservedExercise(question.id, reserved))
 		.map((candidate) => ({ ...candidate, reason: repairLabel(current, candidate.question.id) + ' first.' }));
 	const easy = smaller.filter(isEasy);
 	const available = easy.length ? easy : smaller;
-	return available.find(({ question }) => !progress[question.id]) ?? available[0];
+	const best = available.find(({ question }) => !progress[question.id]) ?? available[0];
+	return best ? [best] : [];
+}
+
+function repairChoice(skill: Skill, progress: ProgressMap, current: string) {
+	return repairChoices(skill, progress, current)[0];
+}
+
+// The workbench and Ask share the same first choice. Ask may pick a different
+// authored step when the student's question pinpoints a particular obstacle.
+export function practiceSteps(id: string, progress: ProgressMap) {
+	const topic = bankTopicId(id);
+	const skill = topic && skillById(topic);
+	if (!skill || progress[id]?.solved) return [];
+	return repairChoices(skill, progress, id).flatMap(({ question, reason }) => {
+		const role = adaptiveExercise(question.id)?.role;
+		if (role === 'check' || role === 'transfer' || progress[question.id]?.solved) return [];
+		return [{ id: question.id, title: question.title,
+			reason: steppingStoneLinks.get(id)?.some(([step]) => step === question.id) ? reason : question.skill }];
+	});
 }
 
 export function smallerExercise(id: string, progress: ProgressMap) {
+	if (progress[id]?.solved) return;
 	const topic = bankTopicId(id);
 	const skill = topic && skillById(topic);
 	return skill ? repairChoice(skill, progress, id)?.question : undefined;
@@ -159,23 +185,52 @@ function afterSteppingStone(progress: ProgressMap, step: PracticeAttempt | undef
 	if (firstPass(progress[step.questionId])?.attemptId !== step.attemptId) return;
 	const gap = Date.parse(step.recordedAt) - Date.parse(previous.recordedAt);
 	if (gap <= 0 || gap > 7 * reviewIntervalMs) return;
-	const topic = bankTopicId(previous.questionId);
+	return linkedFollowup(progress, step.questionId, previous.questionId, !!previous.assessment);
+}
+
+function linkedFollowup(progress: ProgressMap, stepId: string, parentId: string, assessment: boolean): PracticeChoice | undefined {
+	const topic = bankTopicId(parentId);
 	const skill = topic && skillById(topic);
 	if (!skill) return;
-	if (!steppingStoneLinks.get(previous.questionId)?.some(([id]) => id === step.questionId)) {
+	if (!steppingStoneLinks.get(parentId)?.some(([id]) => id === stepId)) {
 		// The support button can also recommend a prerequisite when all direct
 		// links are checks. Reconstruct that choice before the new solve.
-		if (previous.assessment || bankTopicId(step.questionId) !== skill.id) return;
+		if (assessment || bankTopicId(stepId) !== skill.id) return;
 		const before = { ...progress };
-		delete before[step.questionId];
-		if (repairChoice(skill, before, previous.questionId)?.question.id !== step.questionId) return;
+		delete before[stepId];
+		if (repairChoice(skill, before, parentId)?.question.id !== stepId) return;
 	}
 	// Keep the original draft for ordinary practice. An assessment needs fresh
 	// evidence in its own skill, even if the step belonged to a different one.
-	if (previous.assessment) return focusedCheckAfterRepair(skill, progress, step.questionId)[0];
-	const question = findQuestion(previous.questionId);
+	if (assessment) return focusedCheckAfterRepair(skill, progress, stepId)[0];
+	const question = findQuestion(parentId);
 	if (!question || !suitableDifficulty(question.id, skill.id, progress)) return;
 	return { ...choice(question, skill, 'application'), priority: 'return' as const, reason: 'You finished the smaller problem. Continue your draft.' };
+}
+
+// A learner can choose a smaller problem before submitting anything. Only a
+// first practice solve on that path can take precedence over the usual picks.
+export function stepReturn(account: string | null | undefined, progress: ProgressMap, now: Date,
+	submitted?: PracticeAttempt, writtenAt?: string): PracticeChoice | undefined {
+	if (!account) return;
+	const step = latestCodingAttempt(progress);
+	if (!step?.passed || step.assessment || (submitted && submitted.attemptId !== step.attemptId) ||
+		firstPass(progress[step.questionId])?.attemptId !== step.attemptId) return;
+	const path = stepPath(account, step.questionId);
+	if (!path || Date.parse(step.recordedAt) < path.at || now.getTime() - path.at > 7 * reviewIntervalMs ||
+		(writtenAt && Date.parse(writtenAt) >= path.at)) return;
+	const parent = progress[path.parentId];
+	if (parent?.solved || parent?.latest.assessment || reservedExercise(path.parentId, reservedYears(progress))) return;
+	for (const { latest } of Object.values(progress)) {
+		if (latest.attemptId === step.attemptId || Date.parse(latest.recordedAt) < path.at) continue;
+		// Permit only completed nested steps between this detour and the solve.
+		const child = path.descendants.find(item => item.stepId === latest.questionId);
+		if (!child || !latest.passed || latest.assessment || Date.parse(latest.recordedAt) < child.at) return;
+	}
+	const followup = linkedFollowup(progress, step.questionId, path.parentId, false);
+	if (!followup) return;
+	return { ...followup, returnLabel: path.hasDraft ? 'Resume draft' : 'Return to problem',
+		reason: path.hasDraft ? followup.reason : 'You finished the smaller problem. Pick up where you left off.' };
 }
 
 function unresolvedDifficulty(skillId: string, progress: ProgressMap) {

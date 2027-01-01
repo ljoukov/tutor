@@ -172,8 +172,18 @@ export const trackThreeSteppingStones = {
 		['bank-shortest-corridor-counts', 'Combine route counts when several paths meet at the same place.']
 	],
 	'branch-sensors': [
-		['service-loads', 'Combine the contributions of separate branches beneath a common parent.'],
-		['three-blue-flags', 'Count completions whose allowed local choices depend on an earlier choice.']
+		['reporting-lines', 'Start with the director, turn two-way links into branches and pass one total back from each team.'],
+		['signal-forks', 'Count the choices on each branch when the parent’s choice is fixed.']
+	],
+	'reporting-lines': [
+		['next-room-layer', 'Follow links by room number and leave out rooms already reached.']
+	],
+	'signal-forks': [
+		['festival-stalls', 'Keep separate counts for different endings along a single line.'],
+		['reporting-lines', 'Collect a result from each child before computing the parent’s result.']
+	],
+	'festival-stalls': [
+		['closed-landing', 'Count ways to reach a position where some moves are forbidden.']
 	],
 	'shipping-dividers': [
 		['bank-balanced-load', 'Check every gap in a row of weights as a possible divider.'],

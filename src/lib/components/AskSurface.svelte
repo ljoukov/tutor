@@ -56,6 +56,20 @@
   const reviewContext = $derived(exercise?.reviewContext?.slice(0, reviewContextLimit));
   const canReviewQuality = $derived(hasCode && !reviewContext);
   const solved = $derived(!!questionId && (exercise?.result === 'accepted' || practice.progress[questionId]?.solved === true));
+  const fullReview = $derived.by(() => {
+    if (!account || !questionId || !exercise || reviewContext || page.route.id !== '/practice/[id]') return;
+    const record = practice.savedProgress[questionId];
+    if (!record?.solved) return;
+    const accepted = [record.latest, record.firstSolved, record.best, record.lastIndependent, record.firstIndependent]
+      .map(attempt => attempt?.passed && attempt.questionId === questionId ? attempt.attemptId : undefined);
+    const attemptId = accepted[0] ?? record.bestQuality?.attemptId ?? accepted.find(Boolean);
+    if (!attemptId) return;
+    // Only the current editor knows which source was accepted. Older conversations
+    // can still link to saved work, but must distinguish it from the draft.
+    const saved = exercise.accepted;
+    const exact = saved && (saved.attemptId === record.bestQuality?.attemptId || accepted.includes(saved.attemptId)) ? saved : undefined;
+    return { questionId, attemptId, exact, current: exact?.code === exercise.code };
+  });
   const suggested = $derived.by(() => {
     if (sitePage === 'curriculum' && !selection?.topic) return 'Which topic should I try next?';
     if (selection?.technique) return 'Can you show me another example?';
@@ -63,7 +77,7 @@
     if (exercise?.reviewSuggestion) return exercise.reviewSuggestion;
     if (!hasCode) return solved ? 'How could I revisit this problem?' : 'Where should I start?';
     if (exercise?.result === 'failed') return 'Help me debug this result';
-    if (solved) return 'Review code quality';
+    if (solved) return 'Quick review';
     return exercise?.result === 'passed' ? 'What else should I test?' : 'What should I check in my code?';
   });
   const suggestedAction = $derived<TutorAction>(questionId && canReviewQuality && solved && exercise?.result !== 'failed' ? 'quality' : 'ask');
@@ -105,6 +119,7 @@
     const solved = Object.entries(practice.progress).filter(([, item]) => item.solved).map(([id]) => id);
     const { todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } = practice.activity;
     const next = nextModule?.resumeDraft(practice.progress, practice.recentDraft, practice.now, practice.recommendation?.basedOnTextAt)
+      ?? nextModule?.stepReturn(account, practice.progress, new Date(), undefined, practice.recommendation?.basedOnTextAt)
       ?? nextModule?.chooseNextExercise(practice.progress, practice.recommendation, undefined, practice.now);
     return { ...location, nextQuestionId: next?.question.id, solved:solved.slice(0,200), activity:{ todaySolved, dailyStreak, weeklyStreak, points, bonusPoints } };
   }
@@ -322,6 +337,7 @@
   {:else if mounted}
     {#if exercise?.reviewLabel || context}<div class="subject">{exercise?.reviewLabel ?? context}</div>{/if}
     <TutorPanel active={ask.open} availability={chat.availability} errorMessage={chat.error || (chat.generationUnavailable ? 'Replies are unavailable right now.' : '')} thread={chat.thread} busy={chat.busy || chat.generationUnavailable} retryDisabled={chat.switching || chat.writing || chat.generationUnavailable} isExercise={!!questionId} {canReviewQuality} reviewing={!!reviewContext}
+      {fullReview} onOpenReview={() => ask.hide()}
       canHint={!!questionId && (!solved || exercise?.result === 'failed')} suggestion={suggested} suggestionAction={suggestedAction}
       run={ask.run} {signInHref} {prepareSignIn} onSend={send} onRetry={(id) => chat.retry(id)}
       onReconnect={() => chat.connect()} onDraft={(value) => chat.draft(value)} hasEarlier={chat.beforeTurn !== null}

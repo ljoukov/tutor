@@ -8,6 +8,8 @@ interface ExerciseContext {
   problemSnapshot?: string;
   code: string;
   runOutput: string;
+  accepted?: { attemptId: string; code: string };
+  review?: { uid: string; attemptId: string };
   reviewContext?: string;
   reviewLabel?: string;
   reviewSuggestion?: string;

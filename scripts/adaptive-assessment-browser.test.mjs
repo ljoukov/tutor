@@ -82,7 +82,7 @@ test('an unassisted blank-editor check and a check with help record different ev
     await page.getByRole('heading', { name: 'Stones on the Table', exact: true }).waitFor();
     await submit(null, null, 'input()\ns = input()\nprint(sum(a == b for a, b in zip(s, s[1:])))');
     await award.getByRole('button', { name: 'Continue', exact: true }).click();
-    const resume = nextSteps.getByRole('link', { name: 'Open problem · Longest run', exact: true });
+    const resume = nextSteps.getByRole('link', { name: 'Resume draft · Longest run', exact: true });
     assert.match(await resume.getAttribute('href'), /^\/practice\/longest-run\?topic=\d\.\d\d$/);
     await resume.click();
     await page.waitForURL('**/practice/longest-run?topic=*');
@@ -108,6 +108,34 @@ test('an unassisted blank-editor check and a check with help record different ev
     const description = page.getByRole('article');
     assert.doesNotMatch(await description.innerText(), /breadth.first search|look at a smaller|try a (smaller|related) problem/i);
     assert.equal(await page.getByRole('link', { name: 'Next problem', exact: true }).count(), 0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a stepping stone taken before submitting leads back to the saved practice draft', { timeout: 120_000 }, async (t) => {
+  const app = await startAskFixture(t);
+  const { page, context, visit } = await app.session('step-without-failure');
+  try {
+    const editor = page.getByRole('textbox', { name: 'Python editor' });
+    await visit('/practice/longest-run');
+    await editor.focus();
+    await page.keyboard.insertText('best = 0');
+    await page.getByText('Stepping stones', { exact: true }).click();
+    await page.getByRole('link', { name: 'Stones on the Table', exact: true }).click();
+    await page.getByRole('heading', { name: 'Stones on the Table', exact: true }).waitFor();
+    await editor.focus();
+    await page.keyboard.insertText('input()\ns = input()\nprint(sum(a == b for a, b in zip(s, s[1:])))');
+    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 60_000 });
+    const resume = page.getByRole('link', { name: 'Resume draft · Longest run', exact: true });
+    assert.equal(await resume.getAttribute('href'), '/practice/longest-run?topic=1.02');
+
+    await visit('/');
+    await page.getByRole('link', { name: 'Resume draft', exact: true }).click();
+    await page.waitForURL('**/practice/longest-run?topic=*');
+    await editor.filter({ hasText: 'best = 0' }).waitFor();
+    assert.equal((await editor.innerText()).trim(), 'best = 0');
   } finally {
     await context.close();
   }

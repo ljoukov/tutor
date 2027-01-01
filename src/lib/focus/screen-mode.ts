@@ -30,7 +30,7 @@ function controls() {
 }
 
 /** The web platform exposes window size, not which other apps are present. */
-function smallerWindow(mobile: boolean, fullscreen: boolean, standalone: boolean) {
+function smallerWindow(mobile: boolean, fullscreen: boolean, standalone: boolean, keyboardClosing: boolean) {
 	const screen = window.screen;
 	let width = screen.width, height = screen.height;
 	if (!width || !height || !window.innerWidth || !window.innerHeight) return standalone;
@@ -38,8 +38,13 @@ function smallerWindow(mobile: boolean, fullscreen: boolean, standalone: boolean
 	if (!mobile) {
 		// A maximised browser window is insufficient. Once the API is active,
 		// compare the outer window (unaffected by page zoom) with its display.
-		return fullscreen && window.outerWidth > 0 && window.outerWidth < width * .96 &&
-			window.innerWidth < width * .96 && window.outerHeight >= height * .94;
+		if (!fullscreen || !window.outerWidth || !window.outerHeight) return false;
+		const narrow = window.outerWidth < width * .96 && window.innerWidth < width * .96;
+		const short = window.outerHeight < height * .94 && window.innerHeight < height * .94;
+		// Moving between monitors with different scale factors can change
+		// both dimensions in proportion. A split usually reduces just one.
+		return narrow && short ? Math.abs(window.outerWidth / width - window.outerHeight / height) > .04
+			: narrow || short;
 	}
 
 	// Older iPads report portrait screen dimensions after rotation. Use the
@@ -60,19 +65,20 @@ function smallerWindow(mobile: boolean, fullscreen: boolean, standalone: boolean
 	if (narrow) return true;
 	// Browser bars may take substantial space before a fullscreen request.
 	// Older mobile browsers also resize the layout when a keyboard appears.
-	return (fullscreen || standalone) && short &&
+	return (fullscreen || standalone) && short && !keyboardClosing &&
 		!document.activeElement?.closest('input,textarea,[contenteditable="true"]');
 }
 
-export function readScreenMode() {
+export function readScreenMode(keyboardClosing = false) {
 	if (typeof window === 'undefined') {
 		return { fullscreen: false, split: false, available: false, standalone: false, appleMobile: false };
 	}
 	const { fullscreen, available, appleMobile } = controls();
 	const ios = (navigator as Navigator & { standalone?: boolean }).standalone;
-	const mobile = appleMobile || window.matchMedia('(pointer: coarse)').matches;
+	// A connected mouse can make the primary pointer fine on an Android tablet.
+	const mobile = appleMobile || /Android/.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
 	const standalone = mobile && (ios === true || window.matchMedia('(display-mode: standalone)').matches);
-	return { appleMobile, fullscreen, split: smallerWindow(mobile, fullscreen, standalone), available, standalone };
+	return { appleMobile, fullscreen, split: smallerWindow(mobile, fullscreen, standalone, keyboardClosing), available, standalone };
 }
 
 export async function enterFullscreen() {

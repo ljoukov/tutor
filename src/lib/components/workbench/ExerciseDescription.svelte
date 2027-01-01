@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import DifficultyLabel from '#lib/components/DifficultyLabel.svelte';
@@ -12,6 +13,7 @@
   import { getPaperLock } from '#lib/papers/lock.svelte.ts';
   import { paperSourceLabels } from '#lib/papers/navigation.js';
   import { getProgress } from '#lib/progress/context.svelte.ts';
+  import { rememberStep } from '#lib/progress/step-return.js';
   import { repairLabel, smallerExercise } from '#lib/curriculum/next-exercise.js';
   import { blindTitle, checkLabel } from '#lib/curriculum/check-mode.js';
   import { exampleTopics } from '#lib/curriculum/round-one/examples.js';
@@ -22,10 +24,10 @@
   import { cloudPythonAddressSpaceMiB, pythonCaseTimeoutMs } from '#lib/python/limits.js';
   import RelatedText, { type TextProblemLink } from './RelatedText.svelte';
 
-  let { question, relatedText, steppingStones, topics, reserved, assessment = null, assisted = false }: {
+  let { question, relatedText, steppingStones, topics, reserved, assessment = null, assisted = false, suggestedStepId }: {
     question: PracticeQuestion; relatedText: TextProblemLink[]; steppingStones: SteppingStone[];
     topics: PracticeTopicLink[]; reserved: ReadonlySet<number>;
-    assessment?: AssessmentMode | null; assisted?: boolean;
+    assessment?: AssessmentMode | null; assisted?: boolean; suggestedStepId?: string;
   } = $props();
   const runtimeLimits = `${pythonCaseTimeoutMs / 1000} seconds per test case · ${cloudPythonAddressSpaceMiB} MB memory · Python standard library only`;
   const titleId = $props.id();
@@ -44,6 +46,22 @@
   const needsSupport = $derived(paper.allowsAssistance && assessment && assisted && !record?.solved);
   const smaller = $derived(needsSupport && practice.activityStatus === 'ready'
     ? smallerExercise(question.id, practice.progress) : undefined);
+  const suggested = $derived.by(() => {
+    if (!suggestedStepId || assessment || record?.solved || !paper.allowsAssistance || practice.activityStatus !== 'ready' ||
+      practice.progress[suggestedStepId]?.solved) return;
+    const role = adaptiveExercise(suggestedStepId)?.role;
+    if (role === 'check' || role === 'transfer') return;
+    const linked = steppingStones.find(stone => stone.id === suggestedStepId);
+    if (linked) return linked;
+    const step = smallerExercise(question.id, practice.progress);
+    if (step?.id === suggestedStepId) return { id: step.id, title: step.title, href: '/practice/' + encodeURIComponent(step.id) };
+  });
+  let stepsOpen = $state(false);
+  function followStep(id: string) {
+    if (!assessment && !record?.solved && !practice.progress[id]?.solved && paper.allowsAssistance) {
+      rememberStep(page.data.user?.id, question.id, id);
+    }
+  }
 </script>
 
 {#snippet contract(title: string, text: string)}
@@ -61,6 +79,13 @@
         <LearnerReviewLink questionId={question.id} attemptId={reviewAttempt} />
       {:else if assessment}
         <span>{assisted ? 'Practice attempt' : checkLabel(question.id, assessment)}</span>
+      {:else if suggested && !stepsOpen}
+        {@const step = suggested}
+        <a class="suggested" href={step.href} aria-label={repairLabel(question.id, step.id) + ' · ' + step.title}
+          aria-describedby={titleId + '-suggestion'} title={step.title} onclick={() => followStep(step.id)}>
+          <span>Try <strong>{step.title}</strong></span>
+          <span id={titleId + '-suggestion'}><DifficultyLabel rating={codingDifficultyRating(step.id)} compact /></span>
+        </a>
       {/if}
     </div>
     <h1 id={titleId}>{assessment && !assisted && !record?.solved ? blindTitle(question) : question.title}</h1>
@@ -76,12 +101,12 @@
       </nav>
     {/if}
     {#if steppingStones.length}
-      <details class="stepping-stones">
+      <details class="stepping-stones" bind:open={stepsOpen}>
         <summary>Stepping stones</summary>
         <ul>
           {#each steppingStones as stone (stone.id)}
             <li>
-              <a href={stone.href} aria-label={stone.title} aria-describedby={titleId + '-' + stone.id}>
+              <a href={stone.href} aria-label={stone.title} aria-describedby={titleId + '-' + stone.id} onclick={() => followStep(stone.id)}>
                 <span>{stone.title}</span>
                 <span id={titleId + '-' + stone.id}><DifficultyLabel rating={codingDifficultyRating(stone.id)} compact /></span>
               </a>
@@ -177,6 +202,9 @@
   header { margin-block-end: 1rem; }
   h1 { font-family: var(--display); font-size: clamp(1.375rem, calc(1.2rem + .5vw), 1.75rem); font-weight: 550; line-height: 1.2; letter-spacing: -.018em; margin: .45rem 0 0; }
   .metadata { --review-link: var(--editor-function); display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 2rem; color: var(--editor-muted); font-size: .82rem; }
+  .metadata .suggested { display: flex; align-items: center; min-inline-size: 0; gap: .4rem; min-height: 2rem; color: var(--editor-muted); font-size: inherit; text-decoration: none; }
+  .suggested span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .suggested strong { color: var(--editor-function); text-decoration: underline; text-underline-offset: .18em; }
   .topic-links { display: flex; flex-wrap: wrap; gap: 0 .75rem; min-inline-size: 0; margin-block-start: .45rem; }
   .paper-references { margin:.35rem 0 0; font-size:.85rem; color:var(--editor-muted); }
   .topic-links.loading { visibility: hidden; }
@@ -193,7 +221,7 @@
   .stepping-stones a > span:first-child { text-decoration: underline; text-underline-offset: .18em; }
   .stepping-stones p { max-inline-size: 58ch; margin: .14rem 0 0; color: var(--editor-muted); font-size: .85rem; line-height: 1.38; }
   @media (any-pointer: coarse) {
-    .metadata { min-height: 44px; }
+    .metadata, .metadata .suggested { min-height: 44px; }
     .stepping-stones summary, .stepping-stones a, .topic-links a { align-content: center; min-height: 44px; }
   }
   .prompt, .contract-section, .trace { max-inline-size: 67ch; }

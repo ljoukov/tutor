@@ -49,6 +49,8 @@
 	const reviewSuggestion = $derived(focus
 		? focus.after === null ? 'Explain these lines' : 'Explain this change'
 		: review ? 'Explain this review' : 'Walk me through my solution');
+	const discussion = $derived(snapshot?.text && reviewContext(snapshot.text,
+		{ status: result?.status ?? 'pending', review, detail }, verified?.count ?? 0, selected));
 
 	$effect(() => {
 		if (!ask || !question || !snapshot?.text || snapshot.truncated) return;
@@ -56,7 +58,7 @@
 		const title = question.title;
 		return ask.attachExercise(() => ({
 			questionId: problemId, title, code, problemSnapshot, result: 'accepted', runOutput: '', reviewLabel, reviewSuggestion,
-			reviewContext: reviewContext(code, { status: result?.status ?? 'pending', review, detail }, verified?.count ?? 0, selected)
+			review: { uid, attemptId }, reviewContext: discussion
 		}));
 	});
 

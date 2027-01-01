@@ -154,6 +154,62 @@ test('a step does not revive a solved problem, an interrupted attempt or an old 
 	]) assert.notEqual(chooseNextExercise(progress, null, step, now).question.id, failed.questionId);
 });
 
+test('a chosen detour can return through nested unsent drafts without creating progress or bypassing checks', async t => {
+	const { rememberStep } = await server.ssrLoadModule('/src/lib/progress/step-return.ts');
+	const { stepReturn } = await server.ssrLoadModule('/src/lib/curriculum/next-exercise.ts');
+	const { practiceDraftKey } = await server.ssrLoadModule('/src/lib/python/draft.ts');
+	const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+	const storage = new Map();
+	Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+		getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)
+	} });
+	t.after(() => {
+		if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
+		else delete globalThis.localStorage;
+	});
+	t.mock.method(Date, 'now', () => Date.parse(firstDay));
+	const account = 'student/a';
+	const root = 'branch-sensors', middle = 'signal-forks', leaf = 'reporting-lines';
+	storage.set(practiceDraftKey(account, root), 'saved = 1');
+	rememberStep(account, root, middle);
+	rememberStep(account, middle, leaf);
+	const deepest = attempt(leaf, { recordedAt: '2026-12-03T10:00:00.000Z' });
+	const step = attempt(middle, { recordedAt: secondDay });
+	const back = stepReturn(account, records(deepest), now, deepest);
+	assert.equal(back.question.id, middle);
+	assert.equal(back.returnLabel, 'Return to problem');
+	const completed = records(deepest, step);
+	const parent = stepReturn(account, completed, now);
+	assert.equal(parent.question.id, root);
+	assert.equal(parent.returnLabel, 'Resume draft');
+	assert.equal(parent.kind, 'application');
+	assert.doesNotMatch(parent.href, /mode=/);
+	assert.deepEqual(Object.keys(completed), [leaf, middle]);
+	assert.equal(stepReturn('student/b', completed, now), undefined);
+	assert.equal(stepReturn(account, completed, now, deepest), undefined);
+	assert.equal(stepReturn(account, completed, new Date('2026-12-15')), undefined);
+	assert.equal(stepReturn(account, completed, now, undefined, secondDay), undefined);
+	const older = '2026-12-02T10:00:00.000Z';
+	for (const progress of [
+		records(attempt(root, { recordedAt: older }), step),
+		records(attempt(root, { recordedAt: older, passed: false, mode: 'check' }), step),
+		records(attempt(middle, { recordedAt: older }), step),
+		records(attempt(middle, { recordedAt: secondDay, mode: 'check' })),
+		records(attempt('packing-trays', { recordedAt: deepest.recordedAt }), step)
+	]) assert.equal(stepReturn(account, progress, now), undefined);
+
+	rememberStep(account, 'longest-run', middle);
+	assert.equal(stepReturn(account, records(step), now), undefined, 'an unrelated parent cannot be restored');
+	rememberStep(account, 'lc-902-digit-set', 'bank-count-first-mark');
+	assert.equal(stepReturn(account, records(attempt('bank-count-first-mark', { recordedAt: secondDay })), now), undefined,
+		'one stepping stone alone cannot override the Hard gate');
+});
+
+test('a solved parent retires the smaller problem suggestion', () => {
+	assert.equal(smallerExercise('branch-sensors', {})?.id, 'reporting-lines');
+	assert.equal(smallerExercise('branch-sensors', records(attempt('branch-sensors'))), undefined);
+});
+
 test('repairs reserve assessments and never raise the difficulty tier or numeric rating', () => {
 	for (const { id } of questions) {
 		const repair = smallerExercise(id, {});

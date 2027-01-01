@@ -242,7 +242,10 @@ An exhibit scores the sum of the values attributed directly to it. The scores of
 - Each item value is an integer from −1,000,000 to 1,000,000.`,
 		marks: 6,
 		difficulty: "Stretch",
-		hints: ["Give an item to one exhibit. Think about which exhibit becomes current after CLOSE."],
+		hints: [
+			"After CLOSE, which exhibit gets the next item?",
+			"Two exhibits have equal scores. Does the one that closes first also open first if they are nested?"
+		],
 		rubric: ["Exclude child items from a parent’s own score.", "Keep tie order based on opening, even when exhibits close in the opposite order."],
 		sourceRefs: [],
 		examples: [
@@ -340,7 +343,7 @@ The first record is for the top department. After each department’s line come 
 		constraints: "`1 ≤ L ≤ 20,000`. Each weight is an integer from 1 to 1,000,000.",
 		marks: 8,
 		difficulty: "Stretch",
-		hints: ["Find the end of the first direct report, including everything beneath it."],
+		hints: ["In the sample, the first direct report has a report of its own. Which line starts the second direct report of the top department?"],
 		rubric: ["Include every department beneath a record exactly once.", "Separate neighbouring reports and allow the total to exceed a 32-bit integer."],
 		sourceRefs: [],
 		examples: [

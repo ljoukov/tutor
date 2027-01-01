@@ -13,7 +13,7 @@ function savedBreak(key: string) {
 	} catch { return null; }
 }
 
-function studyScreen(resource: () => string | null, onResume: () => void) {
+function studyScreen(resource: () => string | null, onBreak: () => boolean) {
 	// Only an actual completed sitting can open the marking view outside full screen.
 	let reviewing = $state<string | null>(null);
 	let paperPauseError = $state(false);
@@ -27,23 +27,26 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 	let reason = $state<ScreenInterruption | null>(null);
 	let pending: ReturnReason | undefined;
 	let focusCheck = 0;
+	let keyboardCheck = 0;
 	let restore: HTMLElement | undefined;
 	let failed = $state(false);
 	const full = $derived(mode.fullscreen || mode.standalone);
 	const allowed = $derived(!key || (key === current && opened && !reason && full && !mode.split && focused));
+	const readMode = () => readScreenMode(keyboardCheck !== 0);
 
 	function update(event?: Event) {
-		mode = readScreenMode();
+		mode = readMode();
 		ready = true;
 		const hidden = document.hidden || event?.type === 'pagehide';
 		focused = !hidden && event?.type !== 'blur' && (focusCheck !== 0 || document.hasFocus());
 		if (!current || key !== current) return;
 		const cause = !full ? 'exit' : mode.split ? 'split' : hidden ? 'hidden' : !focused ? 'blur' : null;
 		if (cause) {
-			if (opened && !reason) {
+			// A student who explicitly paused before leaving already gave a reason.
+			if (opened && !reason && !onBreak()) {
 				reason = cause;
 				const active = document.activeElement;
-				restore = active instanceof HTMLElement && active.closest('main') ? active : undefined;
+				if (active instanceof HTMLElement && active.closest('main')) restore = active;
 				// A normal link navigation or reload needn't create a new prompt.
 				// Keep outstanding explanations across reloads of this workspace.
 				if (event?.type !== 'pagehide') {
@@ -54,24 +57,25 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 		}
 		if (reason) {
 			if (!pending) return;
-			onResume();
 			noteStudyEvent('returnReason', { outcome: pending });
 			pending = undefined;
 			reason = null;
 			try { sessionStorage.removeItem(current); } catch { /* Optional browser storage. */ }
 			const target = restore;
-			restore = undefined;
 			if (target) void tick().then(() => {
 				if (target.isConnected && allowed) target.focus({ preventScroll: true });
 			});
 		}
 		failed = false;
+		restore = undefined;
 		opened = true;
 	}
 
 	$effect.pre(() => {
 		const next = key;
 		untrack(() => {
+			clearTimeout(keyboardCheck);
+			keyboardCheck = 0;
 			current = next;
 			opened = false;
 			reason = next ? savedBreak(next) : null;
@@ -107,7 +111,7 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 			cancelAnimationFrame(frame);
 			// iPadOS can report a new orientation a frame ahead of the new
 			// viewport. Never debounce a real exit or a visibility change.
-			const next = readScreenMode();
+			const next = readMode();
 			if (allowed && next.split && (next.fullscreen || next.standalone)) {
 				if (!settle) settle = window.setTimeout(() => { settle = 0; update(); }, 150);
 				return;
@@ -119,12 +123,23 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 		for (const event of ['fullscreenerror','webkitfullscreenerror']) document.addEventListener(event, failure, options);
 		for (const event of ['resize','orientationchange','pageshow']) window.addEventListener(event, measure, options);
 		for (const event of ['focus','blur','pagehide']) window.addEventListener(event, checkFocus, options);
+		document.addEventListener('focusout', ({ target }) => {
+			if (!allowed || !current || !(target instanceof HTMLElement) ||
+				!target.matches('input,textarea,[contenteditable="true"]')) return;
+			// Allow the keyboard to slide away, then recheck even if there's
+			// no further resize. A narrow split must still pause immediately.
+			clearTimeout(keyboardCheck);
+			keyboardCheck = window.setTimeout(() => { keyboardCheck = 0; update(); }, 500);
+			// A narrow layout may collapse an editor pane before the resize event.
+			if (target.closest('main') && readMode().split) restore = target;
+		}, options);
 		document.addEventListener('visibilitychange', update, options);
 		window.screen.orientation?.addEventListener('change', measure, options);
 		return () => {
 			controller.abort();
 			clearTimeout(settle);
 			clearTimeout(focusCheck);
+			clearTimeout(keyboardCheck);
 			cancelAnimationFrame(frame);
 		};
 	});
@@ -142,6 +157,8 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 	return {
 		get required() { return !!key; },
 		get allowed() { return allowed; },
+		// Defer the initial workspace, then keep drafts, undo and in-flight submissions alive.
+		get mounted() { return !key || (key === current && opened); },
 		get interrupted() { return key === current && !!reason; },
 		get reason() { return key === current ? reason : null; },
 		get needsHomeScreen() { return mode.appleMobile && !mode.standalone; },
@@ -170,5 +187,5 @@ function studyScreen(resource: () => string | null, onResume: () => void) {
 }
 const [getStudyScreen, setStudyScreen] = createContext<ReturnType<typeof studyScreen>>();
 export { getStudyScreen };
-export const provideStudyScreen = (resource: () => string | null, onResume: () => void) =>
-	setStudyScreen(studyScreen(resource, onResume));
+export const provideStudyScreen = (resource: () => string | null, onBreak: () => boolean) =>
+	setStudyScreen(studyScreen(resource, onBreak));

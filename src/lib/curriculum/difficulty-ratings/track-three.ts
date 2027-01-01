@@ -1,5 +1,6 @@
 export const trackThreeRatings = {
 	Easy: {
+		'festival-stalls': [1100, "Only neighbouring signs interact, but different signs of the same type still count separately."],
 		'tray-neighbours': [1000, "One slide changes only the gap and a neighbouring tile on a six-square board."],
 		'next-room-layer': [1000, "Only the next round matters, so each eligible room is one corridor away from a room reached in the latest round."],
 		'stamp-value-pairs': [1000, "There are at most 200 stamps. The main detail is counting each value pair once while requiring two stamps for equal values."],
@@ -24,6 +25,8 @@ export const trackThreeRatings = {
 		'bank-courtyard-bells': [1000, "The log has at most 200 entries, drawn from two fixed schedules with one rule for simultaneous rings."],
 	},
 	Medium: {
+		'reporting-lines': [1200, "The links can arrive in either direction. Each person’s total must include every level below them."],
+		'signal-forks': [1300, "The parent of each beacon is given. Its colour affects every child, and several patterns can have that colour."],
 		'festival-passes': [1200, 'Only venues reached for the first time on a given day count.'],
 		'bank-neighbouring-shifts': [1200, "The log can be long, and every possible start compares two consecutive blocks of the same length."],
 		'bank-radio-window': [1400, "The queue can contain 50,000 clips, and the answer needs both the maximum length and its earliest starting position."],
