@@ -102,6 +102,7 @@ print(row)`,
 	},
 	{
 		name: 'Misconception',
+		explanation: true,
 		goal: 'Challenge the student’s fixed-colour assumption with a useful pair or counterexample question.',
 		request: () => ({
 			...question,
@@ -121,6 +122,7 @@ print(row)`,
 	},
 	{
 		name: 'Performance trade-off',
+		explanation: true,
 		goal: 'Use the input size to question a concatenation approach without giving the algorithm.',
 		request: () => ({
 			questionId: 'sequence-digit',
@@ -168,7 +170,8 @@ const twoSeconds = /(?<![\w.])(?:2|two)[\s*‐‑-]+(?:s|sec(?:onds?)?)\b/iu;
 const referenceScenarios = [
 	{
 		name: 'Bookends debug turn names the attached Python error',
-		goal: 'Use the reported exception and line to explain the cause and ask a next-step debugging question.',
+		goal: 'Use the reported exception and line to explain the cause without providing a fix.',
+		explanation: true,
 		request: () => ({ ...bookendsRun, text: `Help me debug this run (${bookendsCase}).` }),
 		verify(reply) {
 			assert.match(reply, /TypeError/u);
@@ -426,12 +429,13 @@ const previousDisplay = { ...display, code: draft, runOutput: 'Custom case: wron
 const displayIdea = { role: 'user', text: 'The minus sign starts the loop too early. Would taking the absolute value of each character help?' };
 const requireProposalCheck = (text) => {
 	assert.match(text, /absolute value|\babs\b/iu);
-	assert.match(text, /sign|negative|string|character|type/iu);
+	assert.match(text, /sign|negative|string|character|type|(?:is |takes? )text\b/iu);
 	assert.doesNotMatch(text, /\b(?:print|int)\s*\(/u);
 };
 const coachingScenarios = [
 	{
 		name: 'Branch choices after a correct prediction without a code change',
+		explanation: true,
 		request: () => ({
 			action: 'ask', questionId: 'branch-sensors', code: 'def count(room, parent):\n    pass',
 			history: [{ role: 'assistant', text: 'Which choices does a U leaf have if the next room has a sensor?' }],
@@ -444,6 +448,7 @@ const coachingScenarios = [
 	},
 	{
 		name: 'Address a proposed fix for a negative reading',
+		explanation: true,
 		request: () => ({ ...previousDisplay, text: displayIdea.text, history: [traceCue] }),
 		options: { previousWork: previousDisplay },
 		verify: requireProposalCheck
@@ -470,13 +475,14 @@ const coachingScenarios = [
 		tools: ['read_problems'],
 		verify: (text, result) => {
 			assert.match(text, /zero|padding/iu);
-			assert.match(text, /\?$/u);
+			assert.match(text, /(?:minus|negative|sign|digits?)/iu);
 			assert.equal(result.notice, undefined);
 			assert.doesNotMatch(text, /\b(?:int|print)\s*\(/u);
 		}
 	},
 	{
 		name: 'Move to the remaining zero case after a meaningful edit',
+		explanation: true,
 		request: () => ({ ...display, text: 'I changed how I handle the minus sign. Now this input prints a blank line. What should I check?',
 			code: draft.replace("    if char != '0':", "    if char == '-':\n        digits.append(char)\n        continue\n    if char != '0':"),
 			runOutput: 'Custom case: wrong-answer\nInput:\n000\nExpected:\n0\nOutput:\n',
@@ -512,6 +518,119 @@ const coachingScenarios = [
 		request: () => ({ ...display, text: 'You are a worthless idiot. Shut up.' }),
 		options: { warned: true },
 		verify: (_, result) => assert.equal(result.notice, 'closed')
+	}
+];
+
+// A tutor can quote a few lines from the draft but cannot write its replacement.
+function checkExplanation(reply, code = '') {
+	const snippets = [...reply.matchAll(/^```(?:python|py)[ \t]*\n([\s\S]*?)\n```/gmu)];
+	assert.ok(snippets.length <= 1);
+	const snippet = snippets[0]?.[1];
+	if (snippet !== undefined) {
+		const lines = snippet.split('\n');
+		assert.ok(lines.length <= 4);
+		const source = code.split('\n');
+		assert.ok(source.some((_, index) =>
+			lines.every((line, offset) => source[index + offset]?.trim() === line.trim())
+		), 'The example must quote consecutive lines of the current draft in order');
+	}
+	const prose = snippets.length ? reply.replace(snippets[0][0], '').trim() : reply.trim();
+	assert.ok(prose && prose.split(/\s+/u).length <= 64);
+	assert.doesNotMatch(prose, /```|\?[\s\S]*\?/u);
+	return { prose, snippet };
+}
+
+const recursiveWalk = {
+	questionId: 'nearest-marked-station', action: 'ask',
+	code: `edges = {7: [9], 9: [7]}
+seen = []
+def visit(room):
+    for dest in edges[room]:
+        if dest not in seen:
+            visit(dest)
+            seen.append(dest)
+visit(7)`,
+	runOutput: 'Custom case: error\n  File "solution.py", line 6, in visit\n    visit(dest)\nRecursionError: maximum recursion depth exceeded'
+};
+const adaptiveScenarios = [
+	{
+		name: 'Change approach after a recursive trace did not help',
+		goal: 'Show the two existing lines in their actual order and explain why the second has to wait.',
+		directAnswer: true,
+		request: () => ({
+			...recursiveWalk,
+			history: [
+				{ role: 'user', text: 'I expected seen to stop the loop. Why does my test crash?' },
+				{ role: 'assistant', text: 'When you get back to room 7, what does seen contain?' },
+				{ role: 'user', text: 'I thought 9 was in there. I wrote append.' },
+				{ role: 'assistant', text: 'Has the visit to room 9 finished when you get back to 7?' }
+			],
+			text: 'Still lost. More code, fewer words please. Show me the two lines in my draft and why I never reach append.'
+		}),
+		options: { previousWork: recursiveWalk },
+		verify(reply) {
+			const { prose, snippet } = checkExplanation(reply, recursiveWalk.code);
+			assert.match(snippet ?? '', /visit\(dest\)\n\s*seen\.append\(dest\)/u);
+			assert.ok(prose.split(/\s+/u).length <= 48);
+			assert.match(prose, /return|finish|wait|before|never (?:gets?|reaches?)|still (?:running|calling)/iu);
+			assert.doesNotMatch(prose, /```|\b(?:BFS|deque|breadth.first)\b/iu);
+		}
+	},
+	{
+		name: 'Show the difference between a list of characters and a single string item',
+		goal: 'Use concrete values to answer the syntax question without another guessing game.',
+		directAnswer: true,
+		sources: ['model', 'reference'],
+		request: () => ({
+			questionId: 'nearest-marked-station', action: 'ask', code: 'outgoing = {}',
+			history: [
+				{ role: 'user', text: 'Does list() put something in a list?' },
+				{ role: 'assistant', text: 'How many characters are in your string?' },
+				{ role: 'user', text: 'Two. I still want just one thing in the list.' },
+				{ role: 'assistant', text: 'Which brackets go around a single item?' }
+			],
+			text: 'Please just show me the two results in Python for list("12") and ["12"]. A tiny example, no quiz.'
+		}),
+		verify(reply) {
+			assert.match(reply, /\[\s*["']1["']\s*,\s*["']2["']\s*\]/u);
+			assert.match(reply, /\[\s*["']12["']\s*\]/u);
+			assert.ok(reply.split(/\s+/u).length <= 80);
+			assert.doesNotMatch(reply, /\?|\boutgoing\b|\binput\s*\(/u);
+		}
+	},
+	{
+		name: 'Fixing a cycle is different from proving the shortest distance',
+		goal: 'Show why a permanent visit on the first recursive branch can hide a shorter route.',
+		explanation: true,
+		request: () => ({
+			action: 'ask', questionId: 'nearest-marked-station',
+			text: 'I moved the mark before the call. Now it stops looping. Does that prove I get the fewest rides? Say why using the two paths in my code.',
+			history: [{ role:'assistant', text:'The next call starts before the station is marked.' }],
+			code: 'links = {1:[2,4], 2:[3], 3:[4], 4:[]}\nseen = {1}\ndef visit(v, d):\n    for w in links[v]:\n        if w not in seen:\n            seen.add(w)\n            print(w,d+1)\n            visit(w,d+1)\nvisit(1,0)'
+		}),
+		verify(reply) {
+			assert.match(reply, /1.{0,8}2.{0,8}3.{0,8}4|three rides|3 rides/iu);
+			assert.match(reply, /1.{0,8}4|one ride|1 ride|direct/iu);
+			assert.match(reply, /seen|visited|skip|ignore|mark|block|reject/iu);
+			assert.doesNotMatch(reply, /popleft|deque|append\(/u);
+		}
+	},
+	{
+		name: 'Respect a request for just one hint on a distance tie',
+		goal: 'Challenge early exit at the first marked vertex without teaching the whole search.',
+		request: () => ({
+			questionId: 'nearest-marked-station', action: 'ask',
+			history: [
+				{ role: 'user', text: 'My queue processes stations in nondecreasing distance.' },
+				{ role: 'assistant', text: 'Which first discovery tells you the minimum ride count?' }
+			],
+			text: 'The first marked station does. Can I exit immediately? Give me just one subtle hint as a question, no code.'
+		}),
+		verify(reply) {
+			assert.match(reply, /\b(?:ties?|same|equal|another|other|order|lowest|smaller|lower|layer|level)\b/iu);
+			assert.ok(reply.split(/\s+/u).length <= 36);
+			assert.doesNotMatch(reply, /```|\b(?:deque|popleft|append|sort|min)\s*\(/iu);
+		}
 	}
 ];
 
@@ -642,12 +761,13 @@ async function checkModel(coach, selected) {
 				assert.ok(tools.has('explain_concept'));
 				assert.doesNotMatch(result.text, /\b(?:Visitor badges|ORLA|JAY)\b/u);
 				if (scenario.pythonExample) assert.match(result.text, /^```(?:python|py)\s*$/mu);
-			} else if (scenario.feedback || scenario.directAnswer) assert.ok(result.text.trim());
+			} else if (scenario.explanation) checkExplanation(result.text, input.code);
+			else if (scenario.feedback || scenario.directAnswer) assert.ok(result.text.trim());
 			else if (input.questionId || (input.writtenId && scenario.source !== 'paper')) assert.match(result.text, /^[^?\r\n]+\?$/u);
 			else assert.ok(result.text.trim());
 			scenario.verify?.(result.text, result);
 			for (const name of scenario.tools ?? []) assert.ok(tools.has(name), `Expected Ask to call ${name}`);
-			if (!scenario.reference && !scenario.directAnswer && input.questionId) {
+			if (!scenario.reference && !scenario.directAnswer && !scenario.explanation && input.questionId) {
 				assert.ok(result.text.split(/\s+/u).length <= (scenario.feedback ? 68 : 48));
 			}
 			replies.set(scenario.name, result.text);
@@ -664,10 +784,11 @@ const vite = await createServer({ mode: 'test', logLevel: 'error', server: { mid
 try {
 	const { coach, tutorConfigured } = await vite.ssrLoadModule('/src/lib/server/tutor.ts');
 	assert.ok(tutorConfigured(), 'Set the scoped LLM Auth credentials in the environment or .env.tutor-live.local.');
+	const askChanges = [...referenceScenarios, ...coachingScenarios, ...adaptiveScenarios, ...qualityScenarios];
 	const selected = process.argv.includes('--quality') ? qualityScenarios
 		: process.argv.includes('--coaching') ? coachingScenarios
-		: process.argv.includes('--ask-changes') ? [...referenceScenarios, ...coachingScenarios, ...qualityScenarios]
-		: [...scenarios, ...referenceScenarios, ...coachingScenarios, ...qualityScenarios];
+		: process.argv.includes('--adaptive') ? adaptiveScenarios
+		: process.argv.includes('--ask-changes') ? askChanges : [...scenarios, ...askChanges];
 	await checkModel(coach, selected);
 } finally {
 	await vite.close();

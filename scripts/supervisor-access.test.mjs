@@ -247,6 +247,38 @@ test('supervisor HTML and page data require the separate verified Google session
   } }, 6, 2);
   await gapThread.collection('turns').doc('saved-question').set({ id:'saved-question', sequence:1, createdAt:gapAt,
     request:{ text:'Why is the while loop unnecessary?', code:reviewedCode, reviewContext:reviewAttachment, utcOffsetMinutes:0 }, status:'failed' });
+  // The timeline spans days and the old 120-event page boundary. Large
+  // snapshots must be fetched on demand without constraining event selection.
+  const replayId = randomUUID();
+  const long = learnerDocument(db, replayId);
+  const seeds = db.batch();
+  seeds.set(long, { identity: { uid:replayId, name:'Long history', lastOffsetMinutes:0 } });
+  const days = ['2026-12-03', '2026-12-07'];
+  const at = i => Date.parse(days[Number(i >= 80)] + 'T12:00:00Z') + i * 10_000;
+  const historyCode = i => '# Draft ' + i + '\n' + 'x'.repeat(5800);
+  for (let i = 0; i < 150; ++i) {
+    const id = 'edit-' + i;
+    seeds.set(long.collection('activityEvents').doc(id), { id, at: at(i), kind:i === 149 ? 'run' : 'edit',
+      localDate: days[Number(i >= 80)], offsetMinutes:0, resource:'practice:longest-run', snapshot:{ text:historyCode(i) } });
+  }
+  const conversations = long.collection('askScopes').doc(Buffer.from('exercise/longest-run').toString('base64url')).collection('threads');
+  const askAt = (session, index, i) => {
+    const t = conversations.doc(session);
+    seeds.set(t, { id:session, updatedAt:at(i) + 2000, turnCount:index });
+    seeds.set(t.collection('turns').doc('turn-' + i), { id:'turn-' + i, sequence:index, createdAt:at(i) + 1000, answeredAt:at(i) + 2000,
+      status:'answered', request:{ text:'Question ' + i, code:'draft_' + i }, reply:'Reply ' + i });
+  };
+  askAt('one', 1, 0);
+  askAt('one', 2, 145);
+  askAt('two', 1, 146);
+  await seeds.commit();
+  const historyPath = '/student/' + replayId + '/history/longest-run?event=edit-0';
+  assert.equal((await get(historyPath)).status, 303);
+  assert.equal((await get(historyPath.replace('longest-run','next-ticket'), cookie)).status, 404);
+  assert.equal((await get(historyPath.replace(replayId,learnerId), cookie)).status, 404);
+  const historyResult = await get(historyPath, cookie);
+  assert.match(historyResult.headers.get('cache-control'), /private.*no-store/);
+  assert.deepEqual(await historyResult.json(), { snapshot:{text:historyCode(0)} });
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   for (const width of [390, 1280]) {
@@ -267,7 +299,7 @@ test('supervisor HTML and page data require the separate verified Google session
       await page.getByRole('heading', { name:'Students', exact:true }).waitFor();
       assert.equal(new URL(page.url()).pathname,'/');
       const askMessages = page.getByRole('region', {name:'Ask conversations'});
-      const noMessages = askMessages.getByText('No Ask messages in this part of the timeline.', {exact:true});
+      const noMessages = askMessages.getByText('No Ask messages recorded.', {exact:true});
       const assertNoAskMessages = async () => {
         await noMessages.waitFor();
         assert.equal(await askMessages.getByRole('listitem').count(), 0);
@@ -555,11 +587,12 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.deepEqual(await difficultyNote.boundingBox(), noteBefore);
         assert.deepEqual(await statement.boundingBox(), statementBefore);
         assert.deepEqual(await page.evaluate(() => window.replayShifts), []);
-        await assertNoAskMessages();
+        assert.equal(await askMessages.getByRole('listitem').count(), 2, 'a submit link includes the later conversation');
         await slider.focus();
         await page.keyboard.press('ArrowRight');
         await page.getByText('Why did this run fail?', {exact:true}).waitFor();
-        assert.equal(await askMessages.locator('.reply').count(), 0);
+        assert.equal(await askMessages.locator('.reply').count(), 1, 'an Ask deep link includes the answer');
+        assert.equal(await askMessages.locator('[aria-current=true]').count(), 1);
         await askMessages.getByText('Work attached to this message', {exact:true}).click();
         const attachment = askMessages.locator('details[open]');
         await attachment.getByRole('heading', {name:'Run result'}).waitFor();
@@ -571,7 +604,7 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.equal(await formatted.textContent(), 'total(0)');
         await page.keyboard.press('Home');
         await page.getByText('print(4)', {exact:true}).waitFor();
-        await assertNoAskMessages();
+        assert.equal(await askMessages.getByRole('listitem').count(), 2, 'the oldest checkpoint still shows the complete thread');
       } finally {
         replayGate.resolve();
         queryProto.get = queryGet;
@@ -815,6 +848,45 @@ test('supervisor HTML and page data require the separate verified Google session
         assert.ok(await textContrast(summary) >= 4.5);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
+      await page.goto(origin + '/student/' + replayId + '/problem/longest-run?date=2026-12-03&event=ask-turn-0');
+      const slider = replay.getByRole('slider', {name:'Timeline'});
+      await slider.waitFor();
+      assert.equal(await slider.getAttribute('max'), '155');
+      assert.equal(await slider.inputValue(), '1');
+      const codeView = replay.locator('[aria-labelledby=work-title] pre');
+      assert.equal(await codeView.textContent(), historyCode(0));
+      assert.equal(await askMessages.getByRole('listitem').count(), 4);
+      assert.equal(await askMessages.getByText('Reply 145',{exact:true}).count(), 1);
+      assert.match(await askMessages.locator('[aria-current=true]').innerText(), /Question 0/);
+      assert.equal(await page.getByRole('link', {name:'Long history'}).getAttribute('href'), '/student/' + replayId + '?date=2026-12-03');
+      for (const colorScheme of ['light','dark']) {
+        await page.emulateMedia({colorScheme});
+        assert.ok(await textContrast(askMessages.locator('.jump-message time').first()) >= 4.5);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+      const picker = replay.getByRole('combobox',{name:'Ask conversation'});
+      await picker.selectOption('two');
+      await askMessages.getByText('Reply 146', {exact:true}).waitFor();
+      await codeView.filter({ hasText:'# Draft 146' }).waitFor();
+      assert.equal(await slider.inputValue(), '152');
+      await page.route('**/history/longest-run?event=edit-149', route =>
+        route.fulfill({ status:200, json:{ snapshot:{} } }), { times:1 });
+      await slider.focus();
+      await page.keyboard.press('End');
+      await replay.getByText('Could not load this checkpoint.', {exact:false}).waitFor();
+      await replay.getByRole('button', {name:'Try again'}).click();
+      await codeView.filter({ hasText:'# Draft 149' }).waitFor();
+      assert.equal(await slider.inputValue(), '155');
+      assert.equal(await codeView.textContent(), historyCode(149));
+      await slider.focus();
+      await page.keyboard.press('Home');
+      assert.equal(await codeView.textContent(), historyCode(0));
+      const latestMessage = askMessages.getByRole('listitem').filter({hasText:'Question 145'});
+      await latestMessage.getByText('Work attached to this message').click();
+      await latestMessage.getByText('draft_145', {exact:true}).waitFor();
+      await latestMessage.getByRole('button').click();
+      assert.equal(await slider.inputValue(), '148');
+      await codeView.filter({ hasText:'# Draft 145' }).waitFor();
     } finally { await context.close(); }
   }
   assert.equal((await get('/practice/score-after-each-round', cookie)).status,404);

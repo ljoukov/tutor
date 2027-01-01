@@ -8,8 +8,9 @@ import { findWrittenSubject } from '#lib/curriculum/written.js';
 import { textProblemContext } from '#lib/curriculum/text-problems.js';
 import type { PracticeAttempt } from '#lib/progress/model.js';
 import type { TextCompletion } from '#lib/progress/text-completion.js';
-import type { ReplayEvent, ReplayPage, ReviewAttachment, ReviewProblem } from '#lib/supervisor/replay.js';
-import { readScopeHistory } from './ask-evidence.js';
+import type { AskStoredTurn } from '#lib/tutor/threads.js';
+import type { ReplayContent, ReplayEvent, ReplayPage, ReviewAttachment, ReviewProblem } from '#lib/supervisor/replay.js';
+import { learnerAskScope, readScopeHistory } from './ask-evidence.js';
 import { eventLabels, outcomeLabels } from './supervisor-reports.js';
 
 export const generalAskProblem: ReviewProblem = { id: 'general-ask', kind: 'ask', title: 'General Ask', prompt: '' };
@@ -30,7 +31,13 @@ export function reviewProblem(id: string): ReviewProblem | null {
     rules: context?.rules, partContext: context?.partContext, example: context?.example, diagram: context?.diagram };
 }
 
-const pageSize = 120;
+function resourcesFor(problem: ReviewProblem) {
+  return problem.kind === 'coding' ? [problem.id, 'practice:' + problem.id] : ['written:' + problem.id, problem.id];
+}
+
+function conversationScope(problem: ReviewProblem) {
+  return problem.kind === 'ask' ? 'general' : (problem.kind === 'coding' ? 'exercise/' : 'written/') + problem.id;
+}
 
 const selectedChange = z.object({
   selected: z.literal(true), from: z.int().positive(), to: z.int().positive(),
@@ -57,17 +64,51 @@ function attachedReview(context?: string): ReviewAttachment | undefined {
   return note ? { note } : undefined;
 }
 
+function attachedWork(problem: ReviewProblem, request: AskStoredTurn['request']) {
+  const { code, writtenAnswer, runOutput } = request;
+  const review = problem.kind === 'coding' ? attachedReview(request.reviewContext) : undefined;
+  return code || writtenAnswer || runOutput || review ? { code, writtenAnswer, runOutput, review } : undefined;
+}
+
+// Deferred documents still have to belong to this learner and this problem.
+// IDs are individual Firestore document names, never paths supplied by the client.
+export async function readReplayContent(
+  learner: DocumentReference, problem: ReviewProblem, id: string, thread: string | null
+): Promise<ReplayContent | null> {
+  const validId = /^[a-zA-Z0-9_-]{1,180}$/;
+  if (!validId.test(id)) return null;
+  if (thread !== null) {
+    if (!validId.test(thread) || !id.startsWith('ask-') || !validId.test(id.slice(4))) return null;
+    const ref = learnerAskScope(learner, conversationScope(problem)).collection('threads').doc(thread);
+    const turn = (await ref.collection('turns').doc(id.slice(4)).get()).data() as AskStoredTurn | undefined;
+    return turn ? { attachment: attachedWork(problem, turn.request) } : null;
+  }
+  if (problem.kind === 'ask') return null;
+  if (problem.kind === 'coding' && id.startsWith('saved-') && validId.test(id.slice(6))) {
+    const key = id.slice(6);
+    const [receipt, work] = await learner.firestore.getAll(learner.collection('attempts').doc(key), learner.collection('submissionCode').doc(key));
+    return receipt.get('questionId') === problem.id ? { snapshot: work.data() as WorkSnapshot | undefined } : null;
+  }
+  if (problem.kind === 'written' && id.startsWith('written-') && validId.test(id.slice(8))) {
+    const key = id.slice(8);
+    const answer = (await learner.collection('textAttempts').doc(key).get()).data() as TextCompletion | undefined;
+    return answer?.questionId === problem.id ? { snapshot: { text: answer.answer } } : null;
+  }
+  const event = (await learner.collection('activityEvents').doc(id).get()).data() as ActivityEvent | undefined;
+  return event?.resource && resourcesFor(problem).includes(event.resource) ? { snapshot: event.snapshot } : null;
+}
+
 export async function readProblemReplay(
-  learner: DocumentReference, problem: ReviewProblem, selected: string | null, requestedPage: number
+  learner: DocumentReference, problem: ReviewProblem, selected: string | null
 ): Promise<ReplayPage> {
   const coding = problem.kind === 'coding';
   const general = problem.kind === 'ask';
-  const resources = coding ? [problem.id, 'practice:' + problem.id] : ['written:' + problem.id, problem.id];
+  const resources = resourcesFor(problem);
   const [activity, receipts, legacyText, conversations] = await Promise.all([
     general ? null : learner.collection('activityEvents').where('resource', 'in', resources).get(),
     general ? null : learner.collection(coding ? 'attempts' : 'textAttempts').where('questionId', '==', problem.id).get(),
     coding || general ? null : learner.collection('textCompletions').doc(problem.id).get(),
-    readScopeHistory(learner, general ? 'general' : (coding ? 'exercise/' : 'written/') + problem.id)
+    readScopeHistory(learner, conversationScope(problem))
   ]);
   const attempts = (receipts?.docs ?? []).map((doc) => doc.data() as PracticeAttempt | TextCompletion);
   const old = legacyText?.data() as TextCompletion | undefined;
@@ -87,10 +128,12 @@ export async function readProblemReplay(
     }
   }
   const aliases = new Map<string, string>();
+  let selectedAt: number | undefined;
   const allTurns = conversations.flatMap(({ turns }) => turns);
   for (const doc of activity?.docs ?? []) {
     const event = doc.data() as ActivityEvent;
     const { id, at, kind, snapshot, outcome, cases, failedCases } = event;
+    if (id === selected) selectedAt = at;
     if (kind === 'submit') {
       const saved = attempts.find((attempt) => event.attemptId ? attempt.attemptId === event.attemptId :
         outcome !== 'stopped' && outcome !== 'runner-error' && Math.abs(Date.parse(attempt.recordedAt) - at) < 1500);
@@ -112,10 +155,9 @@ export async function readProblemReplay(
     const thread = { id: record.id, number: index + 1 };
     for (const turn of turns) {
       const id = 'ask-' + turn.id;
-      const { text, code, writtenAnswer, runOutput } = turn.request;
-      const review = coding ? attachedReview(turn.request.reviewContext) : undefined;
+      const { text } = turn.request;
       events.push({ id, at: turn.createdAt, label: 'Asked', kind: 'ask', thread, message: text || 'Asked for a hint',
-        attachment: code || writtenAnswer || runOutput || review ? { code, writtenAnswer, runOutput, review } : undefined,
+        attachment: attachedWork(problem, turn.request),
         result: turn.status === 'failed' ? 'Reply unavailable' : undefined });
       if (turn.status === 'answered') events.push({
         id: id + '-reply', at: turn.answeredAt ?? turn.createdAt, label: 'Ask replied', kind: 'reply', thread,
@@ -125,20 +167,35 @@ export async function readProblemReplay(
   }
   events.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const target = selected ? events.findIndex(({ id }) => id === (aliases.get(selected) ?? selected)) : -1;
-  const pages = Math.max(1, Math.ceil(events.length / pageSize));
-  const page = target < 0 ? Math.min(requestedPage, pages - 1) : Math.floor((events.length - 1 - target) / pageSize);
-  const end = Math.max(0, events.length - page * pageSize);
-  const start = Math.max(0, end - pageSize);
-  const window = events.slice(start, end);
-  const baseline = events.slice(0, start).findLast((event) => event.snapshot || event.id.startsWith('saved-'));
-  if (coding) {
-    const missingCode = [...window, ...(baseline ? [baseline] : [])].filter(({ id }) => id.startsWith('saved-'));
-    if (missingCode.length) {
-      const code = await learner.firestore.getAll(...missingCode.map(({ id }) => learner.collection('submissionCode').doc(id.slice(6))));
-      for (const [index, doc] of code.entries()) missingCode[index].snapshot = doc.data() as WorkSnapshot | undefined;
+  // An interruption or an Ask-open link has no snapshot of its own. Show the
+  // nearest preceding checkpoint instead of silently jumping to the latest day.
+  const selection = target >= 0 ? target : selectedAt === undefined ? events.length - 1
+    : Math.max(0, events.findLastIndex(event => event.at <= selectedAt!));
+
+  // Keep the scrubber and conversations continuous. Bound the heavy part of the
+  // initial response, with first priority given to the selected checkpoint.
+  const nearby = events.map((event, index) => ({ event, distance: Math.abs(index - selection) }))
+    .sort((a, b) => a.distance - b.distance);
+  const saved = nearby.filter(({ event }) => event.id.startsWith('saved-'));
+  const initial = saved.slice(0, 16).map(({ event }) => event);
+  if (initial.length) {
+    const code = await learner.firestore.getAll(...initial.map(({ id }) => learner.collection('submissionCode').doc(id.slice(6))));
+    for (const [index, doc] of code.entries()) initial[index].snapshot = doc.data() as WorkSnapshot | undefined;
+  }
+  for (const { event } of saved.slice(initial.length)) event.deferred = true;
+  let budget = 768 * 1024;
+  for (const { event } of nearby) {
+    const detail = event.snapshot ?? event.attachment;
+    if (!detail) continue;
+    const size = Buffer.byteLength(JSON.stringify(detail));
+    if (size <= budget || event.id === 'written-' + old?.attemptId) {
+      budget -= size;
+      continue;
     }
+    delete event.snapshot;
+    delete event.attachment;
+    event.deferred = true;
   }
   const firstAcceptedId = events.find((event) => event.acceptedAttemptId)?.acceptedAttemptId;
-  return { events: window, selection: target < 0 ? window.length - 1 : target - start, page, pages, total: events.length, baseline,
-    ...(firstAcceptedId && { firstAcceptedId }) };
+  return { events, selection, ...(firstAcceptedId && { firstAcceptedId }) };
 }

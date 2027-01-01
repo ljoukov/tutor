@@ -28,11 +28,10 @@ export function offsetDescription(offset: number | null) {
 	return offset === null ? 'Device time zone unavailable' : 'Device time · ' + zoneLabel(offset);
 }
 
-export function problemUrl(uid: string, id: string, event?: string, date?: string | null, page?: number) {
+export function problemUrl(uid: string, id: string, event?: string, date?: string | null) {
   const query = new URLSearchParams();
   if (event) query.set('event', event);
   if (date) query.set('date', date);
-  if (page) query.set('page', String(page));
   const path = id === 'general-ask' ? '/ask' : '/problem/' + encodeURIComponent(id);
   return '/student/' + encodeURIComponent(uid) + path + (query.size ? '?' + query : '');
 }

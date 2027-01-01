@@ -30,7 +30,13 @@ export interface ReviewAttachment {
   };
 }
 
-export interface ReplayEvent {
+export interface ReplayContent {
+  snapshot?: WorkSnapshot;
+  attachment?: { code?: string; writtenAnswer?: string; runOutput?: string; review?: ReviewAttachment };
+}
+
+export interface ReplayEvent extends ReplayContent {
+  deferred?: boolean;
   id: string;
   at: number;
   label: string;
@@ -38,10 +44,8 @@ export interface ReplayEvent {
   acceptedAttemptId?: string;
   result?: string;
   feedback?: string;
-  snapshot?: WorkSnapshot;
   thread?: { id: string; number: number };
   message?: string;
-  attachment?: { code?: string; writtenAnswer?: string; runOutput?: string; review?: ReviewAttachment };
   replyTiming?: 'unknown';
 }
 
@@ -49,8 +53,4 @@ export interface ReplayPage {
   firstAcceptedId?: string;
   events: ReplayEvent[];
   selection: number;
-  page: number;
-  pages: number;
-  total: number;
-  baseline?: ReplayEvent;
 }

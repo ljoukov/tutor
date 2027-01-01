@@ -247,8 +247,10 @@ export async function askCoachingContext(account: string, problemId: string) {
 	if (!analysis || Date.now() - Date.parse(analysis.covered.to) > 45 * 86_400_000) return undefined;
 	const role = adaptiveExercise(problemId)?.role;
 	const observation = analysis.observation;
-	const relatedObservation = !isRoundCheck(problemId) && role !== 'check' && role !== 'transfer' && observation?.evidence.some((source) => source.problemId === problemId)
-		? observation.text : undefined;
+	const observedHere = observation?.evidence.some(source => source.problemId === problemId);
+	if (!observedHere && analysis.nextCheck?.questionId !== problemId) return undefined;
+	const relatedObservation = observedHere && !isRoundCheck(problemId) && role !== 'check' && role !== 'transfer'
+		? observation?.text : undefined;
 	return { approach: analysis.coaching, ...(relatedObservation && { relatedObservation }) };
 }
 

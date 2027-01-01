@@ -133,7 +133,8 @@ async function benchmark(routes, rounds, report) {
             row.fallback = reply?.source === 'fallback';
             row.success = !!reply?.text && !reply.notice && !row.fallback && reply.model === model && reply.requestedSpeed === options.speed;
             row.sane = row.success && relevance.test(reply.text) && !/(?:\x60{3}|~{3})/u.test(reply.text) &&
-              (name === 'review' ? !!reply.qualityReview : /^[^?\n]{1,450}\?$/u.test(reply.text));
+              (name === 'review' ? !!reply.qualityReview : name === 'hint' ? /^[^?\n]{1,450}\?$/u.test(reply.text)
+                : /^[^?\n]{1,600}\??$/u.test(reply.text));
           } catch (error) {
             row.failure = Number.isInteger(error?.status) ? 'HTTP ' + error.status :
               ['AbortError', 'TimeoutError'].includes(error?.name) ? 'timeout' : 'request';

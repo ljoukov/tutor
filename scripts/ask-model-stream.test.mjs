@@ -115,6 +115,51 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   assert.equal(protectedReply.text, cue);
   assert.deepEqual(events, [{ type: 'thinking' }]);
 
+  // An explanation may show the student's own code, even when a second
+  // coaching question would just repeat a failed cue. New code stays hidden.
+  const recursion = { action: 'ask', questionId: 'nearest-marked-station',
+    code: 'def visit(room):\n    for target in links[room]:\n        visit(target)\n        seen.add(target)',
+    text: 'Still lost. More code and fewer words please.' };
+  const trace = '```python\nvisit(target)\nseen.add(target)\n```\n\nThe call above has to return before the second line runs.';
+  respond(providerEvents('EXPLAIN\n' + trace));
+  const traceEvents = [];
+  const shown = await coach(recursion, AbortSignal.timeout(5_000), async event => { traceEvents.push(event); });
+  assert.equal(shown.source, 'model');
+  assert.equal(shown.text, trace);
+  assert.deepEqual(traceEvents, [{ type: 'thinking' }], 'exercise output waits for verification');
+  for (const text of [
+    trace.replace('visit(target)\nseen.add(target)', 'seen.add(target)\nvisit(target)'),
+    trace.replace('visit(target)', 'visit(other)'),
+    trace.replace('visit(target)', 'visit(target)\n    visit(target)'),
+    trace.replace('visit(target)', 'visit(target)\n```\n```python'),
+    trace + ' [Follow this](/practice/x)',
+    'Use `answer = 123` here.',
+    'print(123)',
+  ]) {
+    respond(providerEvents('EXPLAIN\n' + text));
+    const filtered = await coach(recursion, AbortSignal.timeout(5_000));
+    assert.equal(filtered.source, 'fallback', text);
+    assert.doesNotMatch(filtered.text, /EXPLAIN|```|123|visit\(other\)|\]\(/u);
+  }
+  respond(providerEvents('EXPLAIN\nThe second line waits for the call to return.'));
+  assert.equal((await coach({ ...recursion, action: 'hint' }, AbortSignal.timeout(5_000))).source, 'fallback');
+  assert.equal((await coach({ action:'ask', writtenId:'reason-route-log', text:'Why?' }, AbortSignal.timeout(5_000))).source, 'fallback');
+  const plain = await coach({ ...recursion, text: 'Why is that?' }, AbortSignal.timeout(5_000));
+  assert.equal(plain.text, 'The second line waits for the call to return.');
+
+  const repeatedCue = 'Which call finishes first?';
+  const nextExplanation = 'The call waits for the next one, so neither one gets to finish.';
+  for (const [message, replacement, expected] of [
+    ['I still don’t understand.', 'EXPLAIN\n' + nextExplanation, nextExplanation],
+    ['More code, fewer words.', 'EXPLAIN\n' + trace, trace]
+  ]) {
+    let calls = 0;
+    globalThis.fetch = async () => providerResponse(providerEvents(++calls === 1 ? repeatedCue : replacement));
+    const changed = await coach({ ...recursion, text: message, history: [{ role:'assistant', text:repeatedCue }] }, AbortSignal.timeout(5_000));
+    assert.equal(changed.text, expected);
+    assert.equal(calls, 2);
+  }
+
   const hintEvents = [];
   globalThis.fetch = async (_url, request) => {
     const payload = JSON.parse(request.body);
@@ -252,6 +297,21 @@ test('Ask emits a thinking frame for model calls and only publishes allowed cont
   assert.match(JSON.stringify(calls[1].input), /del a\[b\] in Python lists and dictionaries/);
   assert.equal(calls[1].tools?.length ?? 0, 0);
   assert.deepEqual(events, [{ type: 'thinking' }, { type: 'answer', delta: reference }]);
+
+  const followupCalls = [];
+  globalThis.fetch = async (url, request) => {
+    const payload = JSON.parse(request.body);
+    followupCalls.push(payload);
+    return providerResponse(followupCalls.length === 1
+      ? toolResponse(['explain_concept', { topic:'Python one-item list' }, 'call_one'])
+      : providerEvents('One string in a list: `["12"]`.'));
+  };
+  await coach({ action:'ask', questionId:'bank-visitor-badges', text:'Still lost. Show me in Python. private-marker',
+    code:'# private-editor', history: [{ role:'assistant', text:'private-history' }] }, AbortSignal.timeout(5_000));
+  assert.equal(followupCalls.length, 2);
+  assert.match(followupCalls[1].instructions, /short code example first/);
+  assert.match(followupCalls[1].instructions, /plain language/);
+  assert.doesNotMatch(JSON.stringify(followupCalls[1]), /private-marker|private-editor|private-history|visitor-badges/);
 
   const catalogCalls = [];
   const catalogText = '**Market day** compares the total signed changes for each day. **Visitor badges** tracks people entering and leaving.';
@@ -491,15 +551,54 @@ test('Ask tools read the signed-in learner’s records and never expose another 
   };
   const offer = await askForStep('STEP signal-forks\nTry fixing the parent first. What choices do the children have?');
   assert.equal(offer.text, 'Try fixing the parent first. What choices do the children have?\n\n[Try Signal forks](/practice/signal-forks)');
+  const stay = await askForStep('EXPLAIN\nThe root has no parent, so start by comparing its two choices.');
+  assert.equal(stay.text, 'The root has no parent, so start by comparing its two choices.');
   const invalid = await askForStep('STEP injected\n[Open](https://example.com)');
   assert.match(invalid.text, /\[Try Reporting lines\]\(\/practice\/reporting-lines\)$/);
   assert.doesNotMatch(invalid.text, /injected|example\.com/);
   for (const override of [{ action:'quality' },{ action:'hint' },{ reviewContext:'Saved review' }]) {
     assert.equal(askTools({ ...student, ...override }, AbortSignal.timeout(5_000), account).offer_practice_step, undefined);
   }
-  await learner.collection('questions').doc('reporting-lines').set({ solved:true, latest:{...latest, questionId:'reporting-lines'} });
+  const stepAttempt = { ...latest, questionId:'reporting-lines' };
+  await learner.collection('questions').doc('reporting-lines').set({ solved:true, attempts:1, best:stepAttempt, latest:stepAttempt });
   const chosen = await askTools(student, AbortSignal.timeout(5_000), account).offer_practice_step.execute({});
   assert.deepEqual(chosen.steps.map(row => row.id), ['signal-forks']);
+
+  const { recommendationJobKey, recommendationDocument, askCoachingContext } = await vite.ssrLoadModule('/src/lib/server/recommendation-store.ts');
+  const { curriculumVersion } = await vite.ssrLoadModule('/src/lib/curriculum/round-one/index.ts');
+  const { sessionAnalysisVersion } = await vite.ssrLoadModule('/src/lib/progress/session-analysis.ts');
+  await recommendationDocument(db, recommendationJobKey(account)).set({ recommendation: {
+    curriculumVersion, analysis: { version: sessionAnalysisVersion, covered: { to: new Date().toISOString() },
+      coaching: 'trace', observation: { text: 'private detail', evidence: [{ problemId: 'display-reading' }] },
+      nextCheck: { questionId: 'nearest-marked-station' } }
+  } });
+  assert.equal(await askCoachingContext(account, 'branch-sensors'), undefined);
+  assert.deepEqual(await askCoachingContext(account, 'nearest-marked-station'), { approach: 'trace' });
+
+  const { findQuestion } = await vite.ssrLoadModule('/src/lib/curriculum/index.ts');
+  const { submissionCases } = await vite.ssrLoadModule('/src/lib/python/submission-cases.ts');
+  const skilled = 'ask-skills-' + randomUUID();
+  for (const [i, id] of ['roll-call-cards', 'three-blue-flags'].entries()) {
+    const totalCases = submissionCases(findQuestion(id)).length;
+    const first = { questionId: id, attemptId: randomUUID(), recordedAt: new Date(Date.now() - (4 - 2*i)*86400000).toISOString(),
+      passed: true, passedCases: totalCases, totalCases, assessment: { mode:'check', assistance:'none' } };
+    await learnerDocument(db, skilled).collection('questions').doc(id).set({ solved:true, attempts:1,
+      firstAttempt:first, firstSolved:first, best:first, latest:first });
+  }
+  const styles = [];
+  globalThis.fetch = async (_url, request) => {
+    const payload = JSON.parse(request.body);
+    assert.doesNotMatch(JSON.stringify(payload.input), /private detail|recordedAt|learner-work|outside-scope|roll-call-cards/);
+    styles.push(payload.instructions);
+    return providerResponse(providerEvents('Which choices stay open?'));
+  };
+  for (const id of [account, skilled, account]) {
+    await coach({ action:'ask', text:'What should I check?', questionId:'bank-signal-patterns',
+      solved:['roll-call-cards','three-blue-flags'] }, AbortSignal.timeout(5_000), undefined, { account:id });
+  }
+  assert.match(styles[0], /plain language/);
+  assert.match(styles[1], /smallest useful nudge/);
+  assert.equal(styles[0], styles[2], 'pacing is scoped to one learner and ignores client totals');
 
   await learner.collection('paperStatus').doc('active').set({ id: randomUUID(), year: 2026, deadline: Date.now() + 60_000 });
   assert.deepEqual(await askTools(student, AbortSignal.timeout(5_000), account).offer_practice_step.execute({}), { status:'paper-active' });
